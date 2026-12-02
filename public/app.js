@@ -1079,39 +1079,61 @@
                 return;
             }
 
-            // If no data loaded
-            if (!currentMetar || !stationData) {
-                compactStatus.innerText = 'LOAD AIRPORT DATA';
-                compactStatus.style.backgroundColor = '#333';
-                compactStatus.style.color = '#aaa';
-                card.style.borderLeftColor = '#555';
+            // Do not infer favorable weather from absent values or a previous airport.
+            const unknown = (status, reason) => {
+                compactStatus.innerText = status;
+                compactStatus.style.backgroundColor = 'var(--warn)';
+                compactStatus.style.color = '#000';
+                card.style.borderLeftColor = 'var(--warn)';
                 banner.className = 'hidden';
-                detailsDiv.innerHTML = 'Select an airport to check against your minimums';
+                detailsDiv.textContent = reason;
+            };
+            if (!lastMetarObj || !stationData || activeMetarStation !== currentIcao) {
+                unknown('WEATHER UNKNOWN', 'Load a valid METAR for the selected airport.');
                 return;
             }
-
-            // Calculate actual conditions
+            const observation = Date.parse(lastMetarObj.time?.dt);
+            if (lastMetarObj._efbOffline || lastMetarObj._offline || lastMetarObj._stale ||
+                !Number.isFinite(observation) || Date.now() - observation > 3600000 || observation - Date.now() > 300000) {
+                unknown('STALE / UNKNOWN', 'METAR freshness cannot be confirmed. Obtain current official weather.');
+                return;
+            }
+            const m = lastMetarObj;
             const rwyIdent = document.getElementById('rwySelect').value;
-            let actualXW = 0;
-            if (rwyIdent && currentWind.dir !== 'VRB') {
-                const mv = stationData.magnetic_variation || 0;
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
-                const diff = (currentWind.dir - mv - rwyHdg) * (Math.PI / 180);
-                const speedForXW = currentWind.gust > 0 ? currentWind.gust : currentWind.spd;
-                actualXW = Math.abs(Math.sin(diff) * speedForXW);
+            const rwyNumber = parseInt(rwyIdent.replace(/\D/g, ''), 10);
+            const speed = windToKt(m.wind_speed?.value, m.units?.wind_speed);
+            const gust = m.wind_gust?.value == null ? 0 : windToKt(m.wind_gust.value, m.units?.wind_speed);
+            const vis = visToSM(m.visibility?.value, m.units?.visibility);
+            const clouds = m.clouds;
+            const ceilings = Array.isArray(clouds) ? clouds.filter(c => ['BKN','OVC','VV'].includes(c.type)) : [];
+            const explicitSky = Array.isArray(clouds) && clouds.length > 0 || /\b(?:CLR|SKC|NSC|NCD|CAVOK)\b/.test(m.raw || '');
+            const missingCeiling = !explicitSky || ceilings.some(c => !Number.isFinite(c.altitude));
+            const actualCeil = ceilings.length ? Math.min(...ceilings.map(c => c.altitude * 100)) : Infinity;
+            if (![speed, gust, vis].every(v => Number.isFinite(v) && v >= 0) || missingCeiling ||
+                !Number.isFinite(rwyNumber) || rwyNumber < 1 || rwyNumber > 36) {
+                unknown('WEATHER UNKNOWN', 'Wind, visibility, ceiling or runway data is incomplete. Check official weather.');
+                return;
             }
-
-            let actualCeil = 9999;
-            if (lastMetarObj?.clouds) {
-                const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-                if (cl) actualCeil = cl.altitude * 100;
-            }
-
-            const actualVis = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
-            const actualSteady = currentWind.spd || 0;
-            const actualGust = currentWind.gust || 0;
-            const actualGustFactor = actualGust > 0 ? (actualGust - actualSteady) : 0;
+            const actualVis = vis;
+            const actualSteady = speed;
+            const actualGust = gust;
+            const actualGustFactor = actualGust > 0 ? Math.max(0, actualGust - actualSteady) : 0;
             const actualPeak = Math.max(actualSteady, actualGust);
+            const direction = m.wind_direction?.value;
+            const variable = m.wind_direction?.repr === 'VRB' || currentWind.dir === 'VRB' ||
+                /\b\d{3}V\d{3}\b/.test(m.raw || '');
+            // Use the peak wind as a conservative upper bound for variable direction.
+            let actualXW = 0;
+            if (actualPeak > 0) {
+                if (variable) actualXW = actualPeak;
+                else if (Number.isFinite(direction) && Number.isFinite(stationData.magnetic_variation)) {
+                    const diff = (direction - stationData.magnetic_variation - rwyNumber * 10) * Math.PI / 180;
+                    actualXW = Math.abs(Math.sin(diff) * actualPeak);
+                } else {
+                    unknown('WIND UNKNOWN', 'Wind direction or magnetic variation is unavailable.');
+                    return;
+                }
+            }
 
             // Check each limit
             const violations = [];
@@ -1156,8 +1178,8 @@
                 banner.className = 'hidden';
                 
                 detailsDiv.innerHTML = `
-                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ALL LIMITS MET</div>
-                    <div>• Ceiling: ${actualCeil}ft (min ${activeMinsProfile.minCeil}ft)</div>
+                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ CONFIGURED WEATHER LIMITS MET</div>
+                    <div>• Ceiling: ${Number.isFinite(actualCeil) ? actualCeil + 'ft' : 'No reported ceiling'} (min ${activeMinsProfile.minCeil}ft)</div>
                     <div>• Visibility: ${actualVis}SM (min ${activeMinsProfile.minVis}SM)</div>
                     <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
                     <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
@@ -1769,11 +1791,13 @@
         // already burns enough rate-limit budget; only fetch when the user
         // actually opens the D-ATIS pane.
         let _atisLoadedFor = null;
+        let _atisRequestGeneration = 0;
         async function loadAtisFor(icao, force) {
             const code = (icao || '').toUpperCase();
             if (!code) return;
             if (!force && _atisLoadedFor === code) return;
             _atisLoadedFor = code;
+            const requestGeneration = ++_atisRequestGeneration;
             const issuedEl = document.getElementById('atisIssued');
             const letterEl = document.getElementById('atisLetter');
             const rawEl    = document.getElementById('rawAtis');
@@ -1781,9 +1805,13 @@
             if (letterEl) letterEl.innerText = '…';
             if (issuedEl) issuedEl.innerText = '';
             try {
-                const data = await secureFetch(`/api/atis?station=${code}`);
+                const data = await secureFetch(`/api/atis?station=${code}`, !!force);
+                if (requestGeneration !== _atisRequestGeneration || document.getElementById('icao')?.value.trim().toUpperCase() !== code) return;
+                if (data._efbOffline || data._offline || data._stale) throw new Error('ATIS data unavailable offline');
                 renderAtis(code, data);
             } catch(e) {
+                if (requestGeneration !== _atisRequestGeneration || document.getElementById('icao')?.value.trim().toUpperCase() !== code) return;
+                _atisLoadedFor = null;
                 renderAtis(code, { error: e.message || 'Fetch failed' });
             }
         }
@@ -2423,7 +2451,8 @@
             const icao = document.getElementById('icao').value.trim();
             if (!icao) return;
             const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
-            const elapsed  = Date.now() - lastLoad;
+            const elapsed  = localStorage.getItem('efb_last_success_icao') === icao.toUpperCase() ? Date.now() - lastLoad : Infinity;
+            if (typeof checkMins === 'function') checkMins();
             const ONE_HOUR = 60 * 60 * 1000;
             const FIVE_MIN = 5 * 60 * 1000;
             if (elapsed > ONE_HOUR) {
