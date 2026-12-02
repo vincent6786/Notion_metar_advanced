@@ -7,13 +7,14 @@
 // just read them here. No mutations.
 
 import { Redis } from '@upstash/redis';
+import { identify, clientIp, ACCESS_HOURLY_LIMIT, IP_HOURLY_LIMIT } from '../lib/weather-traffic.mjs';
 
 const kv = new Redis({
     url:   process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
 });
 
-const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT || '1000', 10);
+
 
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
@@ -32,16 +33,15 @@ function getHourKey() {
     return `${getTodayKey()}:${String(d.getUTCHours()).padStart(2,'0')}`;
 }
 
-function normaliseCode(code) {
-    return (code || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
-}
-
 export default async function handler(req, res) {
     setCors(res);
     if (req.method === 'OPTIONS') return res.status(200).end();
 
-    const code = normaliseCode(req.headers['x-access-code']);
-    if (!code || code.length < 4) {
+    res.setHeader('Cache-Control','no-store');
+    if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed'});
+    try {
+    const code = await identify(kv,req);
+    if (!code) {
         return res.status(200).json({
             authenticated: false,
             hourly: { used: 0, limit: ACCESS_HOURLY_LIMIT, pct: 0 },
@@ -49,12 +49,12 @@ export default async function handler(req, res) {
         });
     }
 
-    try {
         const today    = getTodayKey();
         const hourKey  = getHourKey();
-        const [hourly, daily] = await Promise.all([
+        const [hourly, daily, ipHourly] = await Promise.all([
             kv.get(`efb:ratelimit:user:${code}:${hourKey}`),
             kv.get(`efb:users:${code}:calls:${today}`),
+            kv.get(`efb:ratelimit:ip:${clientIp(req)}:${hourKey}`),
         ]);
         const hourlyUsed = parseInt(hourly, 10) || 0;
         const dailyUsed  = parseInt(daily,  10) || 0;
@@ -72,6 +72,7 @@ export default async function handler(req, res) {
                 resets_at: nextHour.toISOString(),
                 resets_in_ms: nextHour.getTime() - now.getTime(),
             },
+            network_hourly: {used:parseInt(ipHourly,10)||0,limit:IP_HOURLY_LIMIT,resets_at:nextHour.toISOString()},
             daily: {
                 used: dailyUsed,
                 date: today,
@@ -79,11 +80,6 @@ export default async function handler(req, res) {
         });
     } catch (err) {
         console.error('[my-usage] Redis error:', err.message);
-        return res.status(200).json({
-            authenticated: true,
-            hourly: { used: 0, limit: ACCESS_HOURLY_LIMIT, pct: 0 },
-            daily:  { used: 0 },
-            error:  'usage unavailable',
-        });
+        return res.status(503).json({error:'Usage unavailable'});
     }
 }
