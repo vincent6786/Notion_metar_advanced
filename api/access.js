@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import crypto from 'crypto';
 
 const kv = new Redis({
     url: process.env.KV_REST_API_URL,
@@ -6,6 +7,44 @@ const kv = new Redis({
 });
 
 const ADMIN_PASSWORD = process.env.API_ADMIN_PASSWORD;
+
+function checkAdmin(password) {
+    if (!ADMIN_PASSWORD || typeof password !== 'string') return false;
+    const a = crypto.createHash('sha256').update(password).digest();
+    const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+    return crypto.timingSafeEqual(a, b);
+}
+
+function getAdminIp(req) {
+    const vf = req.headers['x-vercel-forwarded-for'];
+    if (vf) return String(vf).split(',')[0].trim();
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) return String(forwarded).split(',')[0].trim();
+    return req.socket?.remoteAddress || 'unknown';
+}
+
+const ADMIN_FAIL_LIMIT = 10;
+
+// Returns true if this IP is currently locked out (read-only check)
+async function isAdminLockedOut(ip) {
+    try {
+        const count = await kv.get(`efb:ratelimit:admin:${ip}`);
+        return (parseInt(count, 10) || 0) >= ADMIN_FAIL_LIMIT;
+    } catch (e) {
+        console.error('[Admin] Rate limit check failed:', e.message);
+        return false; // don't lock the admin out on Redis errors
+    }
+}
+
+async function recordAdminFailure(ip) {
+    const key = `efb:ratelimit:admin:${ip}`;
+    try {
+        const count = await kv.incr(key);
+        if (count === 1) await kv.expire(key, 3600);
+    } catch (e) {
+        console.error('[Admin] Rate limit increment failed:', e.message);
+    }
+}
 
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
@@ -79,7 +118,12 @@ export default async function handler(req, res) {
     }
 
     // ── Everything below requires admin password ──────────────────────────
-    if (password !== ADMIN_PASSWORD) {
+    const adminIp = getAdminIp(req);
+    if (await isAdminLockedOut(adminIp)) {
+        return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
+    }
+    if (!checkAdmin(password)) {
+        await recordAdminFailure(adminIp);
         return res.status(401).json({ error: 'Unauthorized' });
     }
 

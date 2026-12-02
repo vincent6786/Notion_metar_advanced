@@ -14,6 +14,14 @@ function isValidPin(pin) {
     return typeof pin === 'string' && /^\d{4,6}$/.test(pin);
 }
 
+const MAX_KEY_LEN = 64;
+const MAX_VALUE_BYTES = 100000;
+
+function isValidKey(key) {
+    return typeof key === 'string' && key.length > 0 && key.length <= MAX_KEY_LEN
+        && /^[A-Za-z0-9_.-]+$/.test(key);
+}
+
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -90,6 +98,8 @@ export default async function handler(req, res) {
 
                 // Single-key fetch (used by updateLastSyncTime, cloudLoad)
                 if (key) {
+                    // _lastUpdated is read by the client sync check (public/core.js); other _ keys are internal
+                    if (!isValidKey(key) || (key.startsWith('_') && key !== '_lastUpdated')) return res.status(400).json({ error: 'Invalid key' });
                     const value = await kv.get(`efb:${pin}:${key}`);
                     return res.json({ value: value ?? null });
                 }
@@ -133,7 +143,9 @@ export default async function handler(req, res) {
                 const { pin, key, value } = req.body;
                 if (!isValidPin(pin))                        return res.status(400).json({ error: 'Invalid PIN' });
                 if (key == null || value == null) return res.status(400).json({ error: 'Missing key or value' });
+                if (!isValidKey(key))                        return res.status(400).json({ error: 'Invalid key' });
                 if (key.startsWith('_'))                     return res.status(400).json({ error: 'Reserved key' });
+                if (JSON.stringify(value).length > MAX_VALUE_BYTES) return res.status(413).json({ error: 'Value too large' });
 
                 // Store value + rolling TTL + update registry
                 await kv.set(`efb:${pin}:${key}`, value, { ex: SETTINGS_TTL });
@@ -147,6 +159,7 @@ export default async function handler(req, res) {
                 if (!isValidPin(pin)) return res.status(400).json({ error: 'Invalid PIN' });
 
                 if (key) {
+                    if (!isValidKey(key) || key.startsWith('_')) return res.status(400).json({ error: 'Invalid key' });
                     await kv.del(`efb:${pin}:${key}`);
                     await registryRemove(pin, key);
                     return res.json({ success: true });

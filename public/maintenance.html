@@ -7,8 +7,8 @@
     <title>METAR GO — Under Maintenance</title>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png">
-    <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icon-192.png">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;700;800&display=swap');
 
@@ -473,7 +473,12 @@
         requestAnimationFrame(animatePct);
 
         // Auto-refresh every 60s to catch when maintenance ends
-        setTimeout(() => location.reload(), 60000);
+        setInterval(() => {
+            fetch('/api/status', { cache: 'no-store' })
+                .then(r => r.json())
+                .then(d => { if (d && d.maintenance === false) location.replace('/'); })
+                .catch(() => {});
+        }, 60000);
 
         // ── ADMIN BYPASS ──
         let tapCount = 0;
@@ -493,37 +498,38 @@
             tapTimer = setTimeout(() => { tapCount = 0; }, 2000);
         });
         
-        // ── Fetch admin code from API on load ──
-        let _adminCode = null;
-        
-        fetch('/api/status')
-          .then(r => r.json())
-          .then(data => { _adminCode = data.adminCode; })
-          .catch(() => {});
-        
-        function checkAdminCode() {
+        function showAdminError(msg) {
+          const el = document.getElementById('adminError');
+          el.innerText = msg;
+          el.style.display = 'block';
+          document.getElementById('adminInput').value = '';
+          setTimeout(() => { el.style.display = 'none'; }, 2000);
+        }
+
+        async function checkAdminCode() {
           const input = document.getElementById('adminInput').value;
-        
-          if (!_adminCode) {
-            document.getElementById('adminError').innerText = '⚠️ Could not load passcode';
-            document.getElementById('adminError').style.display = 'block';
-            return;
-          }
-        
-          if (input === _adminCode) {
-            document.body.style.transition = 'opacity 0.4s ease';
-            document.body.style.opacity = '0';
-            setTimeout(() => {
-              sessionStorage.setItem('admin_bypass', 'true');
-              window.location.replace('/index.html');
-            }, 400);
-          } else {
-            document.getElementById('adminError').innerText = '❌ Incorrect passcode';
-            document.getElementById('adminError').style.display = 'block';
-            document.getElementById('adminInput').value = '';
-            setTimeout(() => {
-              document.getElementById('adminError').style.display = 'none';
-            }, 2000);
+          if (!input) return;
+
+          try {
+            const res = await fetch('/api/status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: input })
+            });
+            if (res.status === 429) { showAdminError('⏳ Too many attempts. Try later.'); return; }
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              document.body.style.transition = 'opacity 0.4s ease';
+              document.body.style.opacity = '0';
+              setTimeout(() => {
+                sessionStorage.setItem('admin_bypass', 'true');
+                window.location.replace('/');
+              }, 400);
+            } else {
+              showAdminError('❌ Incorrect passcode');
+            }
+          } catch (e) {
+            showAdminError('⚠️ Could not verify passcode');
           }
         }
         

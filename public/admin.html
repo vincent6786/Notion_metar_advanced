@@ -585,6 +585,16 @@ async function doLogin() {
       document.getElementById('loginPassword').value = '';
       return;
     }
+    if (res.status === 429) {
+      msg.style.color = 'var(--danger)'; msg.textContent = '⏳ Too many failed attempts — try again in an hour';
+      btn.disabled = false; btn.textContent = 'Unlock →';
+      return;
+    }
+    if (!res.ok) {
+      msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Server error (' + res.status + ')';
+      btn.disabled = false; btn.textContent = 'Unlock →';
+      return;
+    }
     const statsData = await res.json();
     _password = pw;
     document.getElementById('loginScreen').style.display = 'none';
