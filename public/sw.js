@@ -3,7 +3,7 @@
 // Offline-first for static assets, network-first for API calls
 // ================================================================
 
-const CACHE_VERSION = 'metar-go-v5.7.1';
+const CACHE_VERSION = 'metar-go-v5.7.3';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 
@@ -15,17 +15,13 @@ const STATIC_ASSETS = [
     '/init.js',
     '/core.js',
     '/app.js',
-    '/settings.js',
     '/airport-db.js',
     '/airportfrequencies.js',
     '/metar-db.js',
     '/tools-extension.js',
-    '/gc-tools-extension.patch.js',
     '/manifest.json',
-    '/appicon.png',
-    '/plane.png',
     '/airspace-chart.jpg',
-    '/METAR_TAF Abbreviations.pdf',
+    '/METAR_TAF%20Abbreviations.pdf',
     // Leaflet from CDN
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
@@ -34,17 +30,12 @@ const STATIC_ASSETS = [
     'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/plane.png',
 ];
 
-// API routes — network-first, cache fallback
+// API routes cached network-first (stale fallback). Every OTHER /api/ path is
+// network-only (never read from / written to any cache).
 const API_ROUTES = [
     '/api/weather',
-    '/api/awos',
-    '/api/settings',
-    '/api/status',
-    '/api/access',      // access-code validation must never be served from static cache
-    '/api/api-stats',   // admin stats must never be served from static cache
-    '/api/notam',       // NOTAM proxy — always fetch fresh
-    '/api/sigmet',      // SIGMET/AIRMET proxy — always fetch fresh (not cache-first)
-    '/api/check-frame', // frame-embeddability probe — network-first + timed, never a hang
+    '/api/notam',
+    '/api/sigmet',
 ];
 
 // ── Install: pre-cache all static assets ──────────────────────
@@ -100,16 +91,31 @@ self.addEventListener('fetch', event => {
     if (request.method !== 'GET') return;
     if (!url.protocol.startsWith('http')) return;
 
-    // ── API calls: network-first, stale fallback ──
-    const isApiCall = API_ROUTES.some(r => url.pathname.startsWith(r));
-    if (isApiCall) {
-        event.respondWith(networkFirstApi(request));
+    // ── API calls ──
+    if (url.pathname.startsWith('/api/')) {
+        if (API_ROUTES.some(r => url.pathname.startsWith(r))) {
+            event.respondWith(networkFirstApi(request));
+        } else {
+            event.respondWith(networkOnlyApi(request));
+        }
         return;
     }
 
     // ── Static assets: cache-first ──
     event.respondWith(cacheFirstStatic(request));
 });
+
+// ── Strategy: Network-only (ATIS, access, admin, etc. — never stale) ──
+async function networkOnlyApi(request) {
+    try {
+        return await fetch(request);
+    } catch (err) {
+        return new Response(JSON.stringify({ error: 'offline' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}
 
 // ── Strategy: Network-first for API ───────────────────────────
 async function networkFirstApi(request) {

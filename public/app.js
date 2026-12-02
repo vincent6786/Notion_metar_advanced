@@ -1415,7 +1415,7 @@
 
         function formatRawMetar(rawText) {
             if (!rawText) return "";
-            let html = rawText;
+            let html = escHtml(rawText);
             html = html.replace(/(G\d{2,3}KT)/g, '<span style="color:var(--danger);font-weight:800;">$1</span>');
             html = html.replace(/(\s)(M?(\d\/\d|[0-2]))(SM)/g, '$1<span style="color:var(--lifr);font-weight:800;">$2$4</span>');
             html = html.replace(/(VV\d{3}|OVC00[0-4])/g, '<span style="color:var(--danger);font-weight:800;">$1</span>');
@@ -1425,7 +1425,7 @@
 
         function formatNotamText(raw) {
             if (!raw) return "";
-            let h = raw;
+            let h = escHtml(raw);
             h = h.replace(/\b(CLSD|CLOSED|U\/S|UNSERVICEABLE)\b/g, '<span class="n-crit">$1</span>');
             h = h.replace(/\b(OBST|OBSTACLE|WORK|WIP|DANGER|CAUTION|FUGRO)\b/g, '<span class="n-warn">$1</span>');
             h = h.replace(/\b(RWY|TWY|RUNWAY|TAXIWAY|APRON|TWR)\b/g, '<span class="n-bold">$1</span>');
@@ -2847,9 +2847,9 @@
                 <div style="margin-bottom:18px;padding-bottom:16px;border-bottom:2px solid #eee;">
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
                         <div>
-                            <div style="font-size:26px;font-weight:900;letter-spacing:2px;font-family:'SF Mono','Courier New',monospace;color:#111;">${icao}</div>
-                            <div style="font-size:14px;color:#333;margin-top:2px;font-weight:600;">${stName}</div>
-                            <div style="font-size:11px;color:#777;margin-top:2px;">${[stElev, stCoords].filter(Boolean).join('  ·  ')}</div>
+                            <div style="font-size:26px;font-weight:900;letter-spacing:2px;font-family:'SF Mono','Courier New',monospace;color:#111;">${escHtml(icao)}</div>
+                            <div style="font-size:14px;color:#333;margin-top:2px;font-weight:600;">${escHtml(stName)}</div>
+                            <div style="font-size:11px;color:#777;margin-top:2px;">${escHtml([stElev, stCoords].filter(Boolean).join("  ·  "))}</div>
                         </div>
                         <span class="pp-cat" style="background:${catBg[rules]||'#f4f4f6'};color:${catColor[rules]||'#333'};flex-shrink:0;">${rules}</span>
                     </div>
@@ -2938,10 +2938,10 @@
                 const temp = document.getElementById(l.tId)?.textContent?.trim() || '--';
                 const isa  = document.getElementById(l.iId)?.textContent?.trim() || '--';
                 return `<tr>
-                    <td style="font-weight:700;color:#0a6abf;font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${l.label}</td>
-                    <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${wind}</td>
-                    <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${temp}</td>
-                    <td style="font-size:10px;font-weight:700;padding:4px 10px;border-bottom:1px solid #eee;">${isa}</td>
+                    <td style="font-weight:700;color:#0a6abf;font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(l.label)}</td>
+                    <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(wind)}</td>
+                    <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(temp)}</td>
+                    <td style="font-size:10px;font-weight:700;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(isa)}</td>
                 </tr>`;
             }).join('');
             return `<table style="border-collapse:collapse;font-size:12px;width:100%;margin-bottom:4px;border:1px solid #e0e0e0;border-radius:6px;overflow:hidden;">

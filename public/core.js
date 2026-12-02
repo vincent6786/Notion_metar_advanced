@@ -3,8 +3,8 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.1',  // ← set once in index.html
-            title: 'METAR GO — v5.7.1',
+            version: window.APP_VERSION || '5.7.3',  // ← set once in index.html
+            title: 'METAR GO — v5.7.3',
             changes: [
                 {
                     icon: '🩹',

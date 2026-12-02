@@ -1839,7 +1839,7 @@ async function wtFillMagVar() {
     const display = `${Math.abs(mv).toFixed(1)}${dir}`;
     document.getElementById('wtMagVar').value = display;
 
-    if (note) note.innerHTML = `<b style="color:#32d74b;">✓ ${icao}:</b> ${Math.abs(mv).toFixed(1)}° ${dir} — ${mv >= 0 ? 'East is least (TC &lt; MC)' : 'West is best (TC &gt; MC)'}`;
+    if (note) note.innerHTML = `<b style="color:#32d74b;">✓ ${icao}:</b> ${Math.abs(mv).toFixed(1)}° ${dir} — ${mv >= 0 ? 'East is least (MC = TC − var, so TC &gt; MC)' : 'West is best (MC = TC + var, so TC &lt; MC)'}`;
 
     // Sync MC from TC if TC is set, else TC from MC
     const tc = parseFloat(document.getElementById('wtCourse').value);
@@ -4821,8 +4821,8 @@ function renderResources() {
         const isLink = r.type === 'link' || r.type === 'pdf';
 
         let body = '';
-        if (isLink && r.url) {
-            body = `<a href="${escHtml(r.url)}" target="_blank" rel="noopener" style="color:var(--accent);font-size:11px;text-decoration:none;word-break:break-all;display:block;margin-top:4px;">${truncateUrl(r.url)}</a>`;
+        if (isLink && r.url && _safeHttpUrl(r.url)) {
+            body = `<a href="${escHtml(_safeHttpUrl(r.url))}" target="_blank" rel="noopener" style="color:var(--accent);font-size:11px;text-decoration:none;word-break:break-all;display:block;margin-top:4px;">${truncateUrl(r.url)}</a>`;
         } else if (r.type === 'note' && r.note) {
             body = `<div style="font-size:12px;color:#ccc;margin-top:6px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${escHtml(r.note)}</div>`;
         }
@@ -4841,8 +4841,12 @@ function renderResources() {
     }).join('');
 }
 
-function escHtml(s) {
-    return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+// escHtml: defined in core.js (loaded before this file)
+function _safeHttpUrl(u) {
+    try {
+        const p = new URL(String(u || '').trim());
+        return (p.protocol === 'http:' || p.protocol === 'https:') ? p.href : null;
+    } catch (e) { return null; }
 }
 
 function truncateUrl(url) {
@@ -4904,7 +4908,11 @@ async function saveNewResource() {
     } else {
         const url = document.getElementById('resourceUrl')?.value?.trim();
         if (!url) { if (typeof showToast === 'function') showToast('⚠️ URL is required'); return; }
-        item.url = url;
+        let full = url;
+        if (!/^[a-z][a-z0-9+.-]*:/i.test(full) || /^[^/]*:\d+(\/|$)/.test(full)) full = 'https://' + full;
+        const safe = _safeHttpUrl(full);
+        if (!safe) { if (typeof showToast === 'function') showToast('⚠️ URL must be http or https'); else alert('URL must be http or https'); return; }
+        item.url = safe;
     }
 
     _myResources.unshift(item);
@@ -4924,11 +4932,12 @@ async function deleteResource(idx) {
 
 function openResourceInApp(idx) {
     const item = _myResources[idx];
-    if (!item?.url) return;
+    const safeUrl = item?.url && _safeHttpUrl(item.url);
+    if (!safeUrl) return;
     if (typeof openInAppBrowser === 'function') {
-        openInAppBrowser(item.url, item.title || 'Resource');
+        openInAppBrowser(safeUrl, item.title || 'Resource');
     } else {
-        window.open(item.url, '_blank');
+        window.open(safeUrl, '_blank', 'noopener');
     }
 }
 
