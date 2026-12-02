@@ -8,7 +8,11 @@ const kv = new Redis({
 // How long cloud settings persist without activity (1 year rolling TTL)
 const SETTINGS_TTL    = 365 * 24 * 60 * 60;
 // PIN brute-force guard: max attempts per IP per hour
+// Applies to requests for a PIN with NO data yet (that is what PIN guessing looks like,
+// and creating a new backup).
 const PIN_HOURLY_LIMIT = parseInt(process.env.PIN_HOURLY_LIMIT || '30', 10);
+// Requests for a PIN that already has data (normal multi-device sync traffic).
+const PIN_SYNC_HOURLY_LIMIT = parseInt(process.env.PIN_SYNC_HOURLY_LIMIT || '600', 10);
 
 function isValidPin(pin) {
     return typeof pin === 'string' && /^\d{4,6}$/.test(pin);
@@ -16,6 +20,8 @@ function isValidPin(pin) {
 
 const MAX_KEY_LEN = 64;
 const MAX_VALUE_BYTES = 100000;
+const MAX_BATCH_KEYS = 50;
+const MAX_BATCH_BYTES = 300000;
 
 function isValidKey(key) {
     return typeof key === 'string' && key.length > 0 && key.length <= MAX_KEY_LEN
@@ -42,12 +48,19 @@ function getHourKey() {
     return `${date}:${String(d.getUTCHours()).padStart(2,'0')}`;
 }
 
-async function checkPinRateLimit(ip) {
-    const key = `efb:pinlimit:${ip}:${getHourKey()}`;
+// A PIN "has data" when its registry (or _lastUpdated, for pre-registry backups) exists.
+async function pinHasData(pin) {
+    if (!isValidPin(pin)) return false;
+    return (await kv.exists(registryKey(pin), `efb:${pin}:_lastUpdated`)) > 0;
+}
+
+async function checkPinRateLimit(ip, pin) {
     try {
+        const known = await pinHasData(pin);
+        const key = `${known ? 'efb:pinsync' : 'efb:pinlimit'}:${ip}:${getHourKey()}`;
         const count = await kv.incr(key);
         if (count === 1) await kv.expire(key, 3600); // 1h TTL — matches the hourly bucket window
-        return count <= PIN_HOURLY_LIMIT;
+        return count <= (known ? PIN_SYNC_HOURLY_LIMIT : PIN_HOURLY_LIMIT);
     } catch(e) {
         return true; // fail open on Redis errors
     }
@@ -86,7 +99,8 @@ export default async function handler(req, res) {
 
     // Rate limit all PIN-touching requests
     const ip = getClientIp(req);
-    const allowed = await checkPinRateLimit(ip);
+    const reqPin = req.method === 'POST' ? req.body?.pin : req.query?.pin;
+    const allowed = await checkPinRateLimit(ip, reqPin);
     if (!allowed) return res.status(429).json({ error: 'Too many requests. Try again later.' });
 
     try {
@@ -133,15 +147,44 @@ export default async function handler(req, res) {
                     return res.json({ found: true, settings: recovered, migrated: !hadData });
                 }
 
-                const values = await Promise.all(userKeys.map(k => kv.get(`efb:${pin}:${k}`)));
+                const [lastUpdated, ...values] = await Promise.all([
+                    kv.get(`efb:${pin}:_lastUpdated`),
+                    ...userKeys.map(k => kv.get(`efb:${pin}:${k}`)),
+                ]);
                 const settings = {};
                 userKeys.forEach((k, i) => { settings[k] = values[i]; });
-                return res.json({ found: true, settings });
+                return res.json({ found: true, settings, lastUpdated: lastUpdated ?? null });
             }
 
             case 'POST': {
-                const { pin, key, value } = req.body;
+                const { pin, key, value, items } = req.body || {};
                 if (!isValidPin(pin))                        return res.status(400).json({ error: 'Invalid PIN' });
+
+                // Batch form: { pin, items: { key: value, ... } } — one request per sync flush
+                if (items !== undefined) {
+                    if (items === null || typeof items !== 'object' || Array.isArray(items)) return res.status(400).json({ error: 'Invalid items' });
+                    const entries = Object.entries(items);
+                    if (entries.length === 0)                return res.status(400).json({ error: 'No items' });
+                    if (entries.length > MAX_BATCH_KEYS)     return res.status(400).json({ error: 'Too many items' });
+                    let total = 0;
+                    for (const [k, v] of entries) {
+                        if (!isValidKey(k))                  return res.status(400).json({ error: 'Invalid key' });
+                        if (k.startsWith('_'))               return res.status(400).json({ error: 'Reserved key' });
+                        if (v == null)                       return res.status(400).json({ error: 'Missing value' });
+                        const size = JSON.stringify(v).length;
+                        if (size > MAX_VALUE_BYTES)          return res.status(413).json({ error: 'Value too large' });
+                        total += size;
+                    }
+                    if (total > MAX_BATCH_BYTES)             return res.status(413).json({ error: 'Batch too large' });
+
+                    const stamp = new Date().toISOString();
+                    await Promise.all(entries.map(([k, v]) => kv.set(`efb:${pin}:${k}`, v, { ex: SETTINGS_TTL })));
+                    await kv.set(`efb:${pin}:_lastUpdated`, stamp, { ex: SETTINGS_TTL });
+                    await kv.sadd(registryKey(pin), ...entries.map(([k]) => k));
+                    await kv.expire(registryKey(pin), SETTINGS_TTL);
+                    return res.json({ success: true, count: entries.length, lastUpdated: stamp });
+                }
+
                 if (key == null || value == null) return res.status(400).json({ error: 'Missing key or value' });
                 if (!isValidKey(key))                        return res.status(400).json({ error: 'Invalid key' });
                 if (key.startsWith('_'))                     return res.status(400).json({ error: 'Reserved key' });
@@ -149,9 +192,10 @@ export default async function handler(req, res) {
 
                 // Store value + rolling TTL + update registry
                 await kv.set(`efb:${pin}:${key}`, value, { ex: SETTINGS_TTL });
-                await kv.set(`efb:${pin}:_lastUpdated`, new Date().toISOString(), { ex: SETTINGS_TTL });
+                const stamp = new Date().toISOString();
+                await kv.set(`efb:${pin}:_lastUpdated`, stamp, { ex: SETTINGS_TTL });
                 await registryAdd(pin, key);
-                return res.json({ success: true });
+                return res.json({ success: true, lastUpdated: stamp });
             }
 
             case 'DELETE': {

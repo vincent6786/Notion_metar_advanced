@@ -4,9 +4,32 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.19",
+  "v": "5.7.20",
   "date": "2026-12-02",
   "sha": null,
+  "prev": "1274daf",
+  "summary": "v5.7.20: settings sync across devices",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔄",
+    "title": "Settings Sync Across Devices",
+    "desc": "Units and all other preferences now sync between your devices. Changes made offline are sent when you are back online, and coming back to the app picks up changes from your other devices."
+   }
+  ],
+  "notes": [
+   "core.js: SYNC_KEYS registry (str/json localStorage formats) + efb_pref_rwy_* prefix; syncPref() writes localStorage + IndexedDB and queues the change; Storage.set routes through the same queue",
+   "Push queue persisted in localStorage efb_sync_pending, flushed 1.5 s after the last change as ONE POST {pin, items}; also flushed on online, on returning to the app and at startup before pulling",
+   "Pull: startup restore, and on returning after 2+ min away a cheap GET _lastUpdated check, full GET only if newer than efb_sync_pulled_at; changed values trigger a toast and a single reload (deferred while typing or a modal is open)",
+   "cloudRestoreAll now also writes localStorage for synced keys in their own format; device-local keys (cloud PIN, access code, history, caches, tile config, ...) never sync",
+   "api/settings.js: POST accepts {pin, items} (max 50 keys, 100 KB each, 300 KB total); strict PIN_HOURLY_LIMIT now applies only to PINs with no data, PINs with data use PIN_SYNC_HOURLY_LIMIT (default 600/h/IP); full GET also returns lastUpdated"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.19",
+  "date": "2026-12-02",
+  "sha": "1274daf",
   "prev": "f575ca6",
   "summary": "v5.7.19: reliable updates",
   "commits": 1,

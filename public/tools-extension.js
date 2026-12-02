@@ -2090,7 +2090,7 @@ function ensureFuelTypeSelector() {
     const sel = row.querySelector('#fuelType');
     sel.value = getFuelType();
     sel.addEventListener('change', () => {
-        try { localStorage.setItem('efb_fuel_type', sel.value); } catch (e) {}
+        try { syncPref('efb_fuel_type', sel.value); } catch (e) {}
         calcFuel();
     });
 }
@@ -2320,7 +2320,7 @@ function cwInit() {
 // ── Mode switch ───────────────────────────────────────────────────────────
 function cwSetMode(mode, skipSave) {
     _cw.mode = mode;
-    if (!skipSave) localStorage.setItem('cw_mode', mode);
+    if (!skipSave) syncPref('cw_mode', mode);
 
     const vis  = document.getElementById('cw-visual-mode');
     const type = document.getElementById('cw-type-mode');
@@ -2683,7 +2683,7 @@ function cwOnGustChange(val) {
 }
 function cwOnLimitChange(val) {
     _cw.limit = parseFloat(val);
-    localStorage.setItem('cw_limit', val);
+    syncPref('cw_limit', val);
     const lt = document.getElementById('cw-limit');
     if (lt) lt.value = val;
     cwDraw(); cwUpdateStats();

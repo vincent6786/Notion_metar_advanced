@@ -36,7 +36,7 @@ async function call(name, req = {}) {
     await handler({ method: 'GET', headers: {}, query: {}, socket: {}, ...req }, res);
     return res.r;
 }
-const ip = n => ({ 'x-vercel-forwarded-for': `203.0.113.${n}` });
+const ip = n => ({ 'x-vercel-forwarded-for': `203.0.113.${n}`, 'x-forwarded-for': `203.0.113.${n}` });
 
 // ── weather ───────────────────────────────────────────────────────────────
 test('weather: no AVWX key → 503, no cold-start crash', async () => {
@@ -166,6 +166,67 @@ test('settings: internal keys blocked, _lastUpdated readable, oversized values r
     assert.equal(r.code, 200);
     r = await call('settings', { query: { pin: '1234', key: 'theme' } });
     assert.equal(r.body.value, 'dark');
+});
+
+test('settings: batch POST stores every key and stamps _lastUpdated once; old single form still works', async () => {
+    const h = ip(61);
+    let r = await call('settings', { method: 'POST', headers: h, body: { pin: '5555', items: { efb_temp_unit: 'f', efb_favorites: ['KSFO', 'RCTP'], efb_cities_v47: { a: 1 } } } });
+    assert.equal(r.code, 200);
+    assert.equal(r.body.count, 3);
+    const stamp = r.body.lastUpdated;
+    r = await call('settings', { headers: h, query: { pin: '5555' } });
+    assert.equal(r.body.found, true);
+    assert.equal(r.body.settings.efb_temp_unit, 'f');
+    assert.deepEqual(r.body.settings.efb_favorites, ['KSFO', 'RCTP']);
+    assert.equal(r.body.lastUpdated, stamp);
+    assert.equal(Object.keys(r.body.settings).length, 3);
+    // single-key form unchanged
+    r = await call('settings', { method: 'POST', headers: h, body: { pin: '5555', key: 'efb_theme', value: 'dark' } });
+    assert.equal(r.code, 200);
+    r = await call('settings', { headers: h, query: { pin: '5555', key: 'efb_theme' } });
+    assert.equal(r.body.value, 'dark');
+});
+
+test('settings: batch POST rejects reserved keys, too many keys, oversize values and total size', async () => {
+    const h = ip(62);
+    const post = items => call('settings', { method: 'POST', headers: h, body: { pin: '5556', items } });
+    assert.equal((await post({ ok: 1, _registry: 'x' })).code, 400);
+    assert.equal((await post({ '_lastUpdated': 'x' })).code, 400);
+    assert.equal((await post({ 'bad key!': 1 })).code, 400);
+    assert.equal((await post({})).code, 400);
+    assert.equal((await post([1, 2])).code, 400);
+    const many = {}; for (let i = 0; i < 51; i++) many['k' + i] = i;
+    assert.equal((await post(many)).code, 400);
+    assert.equal((await post({ big: 'x'.repeat(100001) })).code, 413);
+    const total = { a: 'x'.repeat(90000), b: 'x'.repeat(90000), c: 'x'.repeat(90000), d: 'x'.repeat(90000) };
+    assert.equal((await post(total)).code, 413);
+    // nothing was written by any rejected batch
+    const r = await call('settings', { headers: h, query: { pin: '5556' } });
+    assert.equal(r.body.found, false);
+});
+
+test('settings: strict limit protects PINs with no data; PINs with data get the sync limit', async () => {
+    process.env.PIN_HOURLY_LIMIT = '2';
+    try {
+        // brand-new PIN: guessing / creating a backup is blocked on the 3rd request from one IP
+        const g = ip(63);
+        const codes = [];
+        for (let i = 0; i < 3; i++) codes.push((await call('settings', { headers: g, query: { pin: '7001' } })).code);
+        assert.deepEqual(codes, [200, 200, 429]);
+
+        // existing PIN: not blocked by the strict limit
+        const e = ip(64);
+        let r = await call('settings', { method: 'POST', headers: e, body: { pin: '7002', items: { efb_temp_unit: 'c' } } });
+        assert.equal(r.code, 200);   // 1st strict hit (creates the backup)
+        for (let i = 0; i < 6; i++) {
+            r = await call('settings', { headers: e, query: { pin: '7002' } });
+            assert.equal(r.code, 200, 'request ' + i);
+        }
+        // ...but the sync limit still applies
+        process.env.PIN_SYNC_HOURLY_LIMIT = '3';
+        r = await call('settings', { headers: e, query: { pin: '7002' } });   // new module instance, fresh read of env; counter already 7 → blocked
+        assert.equal(r.code, 429);
+    } finally { delete process.env.PIN_HOURLY_LIMIT; delete process.env.PIN_SYNC_HOURLY_LIMIT; }
 });
 
 // ── map-config ────────────────────────────────────────────────────────────

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.19',  // ← set once in index.html
-            title: 'METAR GO — v5.7.19'
+            version: window.APP_VERSION || '5.7.20',  // ← set once in index.html
+            title: 'METAR GO — v5.7.20'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -376,22 +376,233 @@
             if (el) { el.innerText = text; el.style.color = color; }
         }
 
-        async function cloudSave(key, value) {
-            const pin = getPin();
-            if (!pin || !navigator.onLine) return;
-            try {
-                const res = await fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ pin, key, value })
-                });
-                if (!res.ok) throw new Error('Save failed');
-                updateSyncStatus('✅ Synced', 'var(--success)');
-            } catch(e) {
-                console.warn('Cloud save failed:', e);
-                updateSyncStatus('⚠️ Sync failed', 'var(--warn)');
-            }
+        // ================================================================
+        // 2a. SETTINGS SYNC (preferences shared between devices)
+        // ================================================================
+        // Registry of synced keys → how the value is stored in localStorage:
+        //   'str'  = plain string (what the existing getters read)
+        //   'json' = JSON.stringify(value) (same as EFB_DB.set)
+        // Everything else is device-local and never leaves the device:
+        // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
+        // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        const SYNC_KEYS = {
+            efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
+            efb_fuel_type: 'str', efb_gng_duration: 'str',
+            efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str',
+            cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
+            efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json',
+            efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
+            efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json'
+        };
+        const SYNC_PENDING_KEY = 'efb_sync_pending';
+        const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
+        const SYNC_FLUSH_DELAY = 1500;
+        const SYNC_AWAY_MS     = 2 * 60 * 1000;
+        let _syncTimer = null, _syncFlushing = null, _syncNeedsReload = false, _syncHiddenAt = 0;
+
+        function syncKeyFormat(key) {
+            if (typeof key !== 'string') return null;
+            if (Object.prototype.hasOwnProperty.call(SYNC_KEYS, key)) return SYNC_KEYS[key];
+            if (key.startsWith('efb_pref_rwy_')) return 'json';
+            return null;
         }
+        function syncActive() { return localStorage.getItem('efb_storage_mode') === 'cloud' && !!getPin(); }
+        function syncGetPending() {
+            try {
+                const o = JSON.parse(localStorage.getItem(SYNC_PENDING_KEY) || '{}');
+                return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+            } catch (e) { return {}; }
+        }
+        function syncSetPending(o) {
+            try {
+                if (Object.keys(o).length) localStorage.setItem(SYNC_PENDING_KEY, JSON.stringify(o));
+                else localStorage.removeItem(SYNC_PENDING_KEY);
+            } catch (e) {}
+        }
+        function syncWriteLocal(key, value, fmt) {
+            try { localStorage.setItem(key, fmt === 'str' ? String(value) : JSON.stringify(value)); } catch (e) {}
+        }
+        // Comparable form of a value, so object/string round trips through Redis don't look like changes
+        function syncCanon(v) {
+            if (v === undefined || v === null) return '\u0000none';
+            if (typeof v === 'string') { try { return JSON.stringify(JSON.parse(v)); } catch (e) { return v; } }
+            return JSON.stringify(v);
+        }
+        function syncReadLocal(key, fmt) {
+            const raw = localStorage.getItem(key);
+            if (raw === null) return undefined;
+            if (fmt === 'str') return raw;
+            try { return JSON.parse(raw); } catch (e) { return raw; }
+        }
+
+        function setLastSyncLabel(iso) {
+            const el = document.getElementById('lastSyncTime');
+            if (!el || !iso) return;
+            const d = new Date(iso);
+            if (!isNaN(d)) el.innerText = d.toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+        }
+
+        /** Save a preference: localStorage (in the key's own format) + IndexedDB, then queue it for the cloud. */
+        // One-time per device: settings that only ever lived on this device (e.g. units
+        // chosen before v5.7.20) are uploaded if the cloud doesn't have them yet.
+        // Values already in the cloud are never overwritten here.
+        async function syncSeedMissing(remote) {
+            if (!syncActive() || localStorage.getItem('efb_sync_seeded_v1')) return;
+            const have = (remote && typeof remote === 'object') ? remote : {};
+            const keys = new Set(Object.keys(SYNC_KEYS));
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('efb_pref_rwy_')) keys.add(k);
+            }
+            for (const k of keys) {
+                if (Object.prototype.hasOwnProperty.call(have, k)) continue;
+                const raw = localStorage.getItem(k);
+                let v = null;
+                if (raw != null) {
+                    if (syncKeyFormat(k) === 'str') v = raw;
+                    else { try { v = JSON.parse(raw); } catch (e) { v = raw; } }
+                } else {
+                    try { v = await EFB_DB.get(k, null); } catch (e) {}
+                }
+                if (v != null) syncEnqueue(k, v);
+            }
+            try { localStorage.setItem('efb_sync_seeded_v1', '1'); } catch (e) {}
+        }
+
+        function syncPref(key, value) {
+            const fmt = syncKeyFormat(key);
+            if (!fmt) return Promise.resolve();          // device-local keys are never routed through sync
+            if (fmt === 'str') value = String(value);
+            const p = EFB_DB.set(key, value);            // its synchronous part writes localStorage as JSON...
+            syncWriteLocal(key, value, fmt);             // ...so write the key's real format right after
+            syncEnqueue(key, value);
+            return Promise.resolve(p).catch(() => {});
+        }
+
+        function syncEnqueue(key, value) {
+            if (!syncActive()) return;
+            const pending = syncGetPending();
+            pending[key] = value;
+            syncSetPending(pending);
+            updateSyncStatus(navigator.onLine ? '⏳ Saving…' : '⏳ Waiting for connection', 'var(--warn)');
+            clearTimeout(_syncTimer);
+            _syncTimer = setTimeout(() => { flushSyncQueue(); }, SYNC_FLUSH_DELAY);
+        }
+
+        /** Send every pending change in as few requests as possible (normally ONE batched POST). */
+        function flushSyncQueue() {
+            clearTimeout(_syncTimer); _syncTimer = null;
+            if (!syncActive() || !Object.keys(syncGetPending()).length) return Promise.resolve(true);
+            if (!navigator.onLine) { updateSyncStatus('⏳ Waiting for connection', 'var(--warn)'); return Promise.resolve(false); }
+            if (_syncFlushing) return _syncFlushing;
+            _syncFlushing = (async () => {
+                const pin = getPin();
+                let lastUpdated = null;
+                try {
+                    for (;;) {
+                        const pending = syncGetPending();
+                        const keys = Object.keys(pending);
+                        if (!keys.length) break;
+                        const items = {}; let n = 0, bytes = 0;
+                        for (const k of keys) {
+                            const sz = JSON.stringify(pending[k]).length;
+                            if (n >= 50 || (n > 0 && bytes + sz > 250000)) break;
+                            items[k] = pending[k]; n++; bytes += sz;
+                        }
+                        const res = await fetch('/api/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ pin, items })
+                        });
+                        if (res.status === 400 || res.status === 413) {
+                            // Can never succeed — drop these so they don't block everything else
+                            const cur = syncGetPending(); Object.keys(items).forEach(k => delete cur[k]); syncSetPending(cur);
+                            throw new Error('Rejected ' + res.status);
+                        }
+                        if (!res.ok) throw new Error('Save failed ' + res.status);
+                        try { lastUpdated = (await res.json()).lastUpdated || lastUpdated; } catch (e) {}
+                        // Remove only what was sent unchanged (edits made while in flight stay queued)
+                        const cur = syncGetPending();
+                        for (const k of Object.keys(items)) {
+                            if (JSON.stringify(cur[k]) === JSON.stringify(items[k])) delete cur[k];
+                        }
+                        syncSetPending(cur);
+                    }
+                    updateSyncStatus('✅ Synced', 'var(--success)');
+                    setLastSyncLabel(lastUpdated);
+                    return true;
+                } catch (e) {
+                    console.warn('Cloud save failed:', e);
+                    updateSyncStatus('⚠️ Sync failed — will retry', 'var(--warn)');
+                    return false;
+                } finally { _syncFlushing = null; }
+            })();
+            return _syncFlushing;
+        }
+
+        /** Apply settings fetched from the cloud. Returns true if any synced value differed locally. */
+        async function syncApplyRemote(settings) {
+            const pending = syncGetPending();
+            let changed = false;
+            for (const [key, raw] of Object.entries(settings || {})) {
+                const fmt = syncKeyFormat(key);
+                if (!fmt || raw == null || Object.prototype.hasOwnProperty.call(pending, key)) continue;
+                let value = fmt === 'str' ? String(raw) : raw;
+                if (key === 'efb_mins_custom' && value && typeof value === 'object') value = JSON.stringify(value);
+                const local = syncReadLocal(key, fmt);
+                const same = fmt === 'str' ? local === value : syncCanon(local) === syncCanon(value);
+                if (same) continue;
+                changed = true;
+                await EFB_DB.set(key, value);
+                syncWriteLocal(key, value, fmt);
+            }
+            return changed;
+        }
+
+        function syncCanReload() {
+            const a = document.activeElement;
+            if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return false;
+            if (document.querySelector('.modal-overlay.active, .whatsnew-overlay.active, .whatsnew-overlay.show, #storageSetup[style*="flex"]')) return false;
+            return true;
+        }
+        function syncDoReload() { _syncNeedsReload = false; setTimeout(() => location.reload(), 1200); }
+
+        /** Flush local edits, then pull from the cloud only if another device changed something. */
+        async function syncPull() {
+            if (!syncActive() || !navigator.onLine) return false;
+            await flushSyncQueue();
+            const pin = getPin();
+            try {
+                const r1 = await fetch(`/api/settings?pin=${pin}&key=_lastUpdated`);
+                if (!r1.ok) return false;
+                const remoteTs = (await r1.json()).value;
+                if (!remoteTs) return false;
+                const seen = localStorage.getItem(SYNC_PULLED_KEY);
+                if (seen && !(Date.parse(remoteTs) > Date.parse(seen))) return false;
+                const r2 = await fetch(`/api/settings?pin=${pin}`);
+                if (!r2.ok) return false;
+                const data = await r2.json();
+                if (!data.found) return false;
+                const changed = await syncApplyRemote(data.settings);
+                try { localStorage.setItem(SYNC_PULLED_KEY, data.lastUpdated || remoteTs); } catch (e) {}
+                setLastSyncLabel(data.lastUpdated || remoteTs);
+                if (changed) {
+                    showToast('⟳ Settings updated from another device');
+                    if (syncCanReload()) syncDoReload(); else _syncNeedsReload = true;
+                }
+                return changed;
+            } catch (e) { console.warn('Sync pull failed:', e); return false; }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') { _syncHiddenAt = Date.now(); flushSyncQueue(); return; }
+            if (!syncActive()) return;
+            if (_syncNeedsReload && syncCanReload()) { syncDoReload(); return; }
+            const away = _syncHiddenAt ? Date.now() - _syncHiddenAt : 0;
+            _syncHiddenAt = 0;
+            if (away >= SYNC_AWAY_MS) syncPull(); else flushSyncQueue();
+        });
 
         async function cloudLoad(key, fallback = null) {
             const pin = getPin();
@@ -409,7 +620,7 @@
             try {
                 const res = await fetch(`/api/settings?pin=${pin}`);
                 const data = await res.json();
-                if (!data.found) return false;
+                if (!data.found) { await syncSeedMissing({}); return false; }
 
                 const entries = Object.entries(data.settings || {});
                 if (entries.length === 0 && data.migrated) {
@@ -420,9 +631,17 @@
                     return 'empty';
                 }
 
+                const pending = syncGetPending();
+                const other = {};
                 for (const [key, value] of entries) {
-                    await EFB_DB.set(key, value);
+                    if (syncKeyFormat(key)) continue;
+                    if (Object.prototype.hasOwnProperty.call(pending, key)) continue;
+                    other[key] = value;
                 }
+                await syncApplyRemote(data.settings);          // synced prefs: IndexedDB + localStorage (own format)
+                await syncSeedMissing(data.settings);          // one-time: upload prefs the cloud doesn't have yet
+                for (const [key, value] of Object.entries(other)) await EFB_DB.set(key, value);
+                try { if (data.lastUpdated) localStorage.setItem(SYNC_PULLED_KEY, data.lastUpdated); } catch (e) {}
                 return entries.length > 0;
             } catch(e) {
                 console.warn('Cloud restore failed:', e);
@@ -439,6 +658,8 @@
                 if (res.ok) {
                     // Strip cloud credentials only — keep all local data
                     localStorage.removeItem('efb_cloud_pin');
+                    localStorage.removeItem(SYNC_PENDING_KEY);
+                    localStorage.removeItem(SYNC_PULLED_KEY);
                     localStorage.removeItem('efb_worldclock_backup');
                     localStorage.removeItem('efb_worldclock_backup_asked');
                     await EFB_DB.delete('_efb_cloud_pin');
@@ -506,8 +727,8 @@
             },
 
             async set(key, value) {
+                if (syncKeyFormat(key)) return syncPref(key, value);   // queued + batched, offline-safe
                 await EFB_DB.set(key, value);
-                if (this.mode === 'cloud' && navigator.onLine) cloudSave(key, value);
             },
 
             async get(key, fallback = null) { return await EFB_DB.get(key, fallback); },
@@ -725,6 +946,8 @@
 
         async function finalizePinSetup(pin) {
             localStorage.setItem('efb_cloud_pin', pin);
+            localStorage.removeItem(SYNC_PENDING_KEY);
+            localStorage.removeItem(SYNC_PULLED_KEY);
             await EFB_DB.set('_efb_cloud_pin', pin);
             await Storage.setMode('cloud');
             const restored = await cloudRestoreAll();
@@ -1580,7 +1803,7 @@
         
         /** Set visibility unit and refresh dashboard */
         function setVisUnit(unit) {
-            localStorage.setItem('efb_vis_unit', unit);
+            syncPref('efb_vis_unit', unit);
             document.getElementById('unitVisSm')?.classList.toggle('active-unit', unit === 'sm');
             document.getElementById('unitVisKm')?.classList.toggle('active-unit', unit === 'km');
             refreshUnitDependentViews();
@@ -1588,7 +1811,7 @@
         
         /** Set temperature unit and refresh dashboard */
         function setTempUnit(unit) {
-            localStorage.setItem('efb_temp_unit', unit);
+            syncPref('efb_temp_unit', unit);
             document.getElementById('unitTempC')?.classList.toggle('active-unit', unit === 'c');
             document.getElementById('unitTempF')?.classList.toggle('active-unit', unit === 'f');
             refreshUnitDependentViews();
@@ -1612,7 +1835,7 @@
         }
         
         function setPressUnit(unit) {
-            localStorage.setItem('efb_press_unit', unit);
+            syncPref('efb_press_unit', unit);
             document.getElementById('unitPressHpa')?.classList.toggle('active-unit',  unit === 'hpa');
             document.getElementById('unitPressInhg')?.classList.toggle('active-unit', unit === 'inhg');
             refreshUnitDependentViews();
@@ -1656,13 +1879,13 @@
         function pressStr(hpa) { return hpa == null ? '--' : pressNum(hpa) + (getPressUnit() === 'inhg' ? ' inHg' : ' hPa'); }
 
         function setAltUnit(unit) {
-            localStorage.setItem('efb_alt_unit', unit);
+            syncPref('efb_alt_unit', unit);
             document.getElementById('unitAltFt')?.classList.toggle('active-unit', unit === 'ft');
             document.getElementById('unitAltM')?.classList.toggle('active-unit', unit === 'm');
             refreshUnitDependentViews();
         }
         function setWindUnit(unit) {
-            localStorage.setItem('efb_wind_unit', unit);
+            syncPref('efb_wind_unit', unit);
             document.getElementById('unitWindKt')?.classList.toggle('active-unit', unit === 'kt');
             document.getElementById('unitWindKmh')?.classList.toggle('active-unit', unit === 'kmh');
             document.getElementById('unitWindMs')?.classList.toggle('active-unit', unit === 'ms');
@@ -1692,7 +1915,7 @@
     
         /** Set dashboard card style and refresh */
         function setDashCardStyle(style) {
-            localStorage.setItem('efb_dash_card_style', style);
+            syncPref('efb_dash_card_style', style);
             document.getElementById('cardStyleRaw')?.classList.toggle('active-unit',      style === 'raw');
             document.getElementById('cardStyleDetailed')?.classList.toggle('active-unit', style === 'detailed');
             renderMultiDashboard();
@@ -1702,7 +1925,7 @@
         // Dashboard view: 'grid' (default) or 'map' (Leaflet overview)
         function getDashView() { return localStorage.getItem('efb_dash_view') || 'grid'; }
         function setDashView(view) {
-            localStorage.setItem('efb_dash_view', view);
+            syncPref('efb_dash_view', view);
             document.getElementById('dashViewGrid')?.classList.toggle('active-unit', view === 'grid');
             document.getElementById('dashViewMap')?.classList.toggle('active-unit',  view === 'map');
             const gridEl = document.getElementById('multiGrid');
@@ -1718,7 +1941,7 @@
         }
 
         function setDashGroupMode(mode) {
-            localStorage.setItem('efb_dash_group_mode', mode);
+            syncPref('efb_dash_group_mode', mode);
             document.getElementById('dashGroupNone')?.classList.toggle('active-unit',      mode === 'none');
             document.getElementById('dashGroupCustom')?.classList.toggle('active-unit',    mode === 'custom');
             document.getElementById('dashGroupCountry')?.classList.toggle('active-unit',   mode === 'country');
@@ -1947,8 +2170,9 @@
             if (!ready) return;
 
             const mode = localStorage.getItem('efb_storage_mode');
-            if (mode === 'cloud' && navigator.onLine && !sessionStorage.getItem('_efb_just_restored')) {
-                await cloudRestoreAll();
+            if (mode === 'cloud' && navigator.onLine) {
+                await flushSyncQueue();   // offline edits from this device win over what is in the cloud
+                if (!sessionStorage.getItem('_efb_just_restored')) await cloudRestoreAll();
             }
             sessionStorage.removeItem('_efb_just_restored');
 

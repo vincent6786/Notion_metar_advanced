@@ -636,13 +636,13 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         let p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, "What's new since v5.7.12");
-        assert.deepEqual(p.vers, ['5.7.19', '5.7.18', '5.7.17', '5.7.16', '5.7.15']);
+        assert.deepEqual(p.vers, ['5.7.20', '5.7.19', '5.7.18', '5.7.17', '5.7.16']);
         assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
         assert.match(p.modal, /See full version history/);
         await page.$eval('.whatsnew-link', e => e.click());
         const after = await page.evaluate(() => [document.getElementById('whatsNewModal').classList.contains('active'),
             localStorage.getItem('efb_seen_version'), document.getElementById('tab-help').offsetParent !== null]);
-        assert.deepEqual(after, [false, '5.7.19', true]);
+        assert.deepEqual(after, [false, '5.7.20', true]);
         assert.deepEqual(errors, []);
         await ctx.close();
 
@@ -650,18 +650,18 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         ({ ctx, page } = await open(null));
         p = await popup(page);
         assert.equal(p.active, true);
-        assert.equal(p.sub, "What's new in v5.7.19");
+        assert.equal(p.sub, "What's new in v5.7.20");
         assert.equal(p.items, 1);
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         await ctx.close();
 
         // (c) current version already seen: no popup
-        ({ ctx, page } = await open('5.7.19'));
+        ({ ctx, page } = await open('5.7.20'));
         assert.equal((await popup(page)).active, false);
         await ctx.close();
 
         // (d) Version History view at phone width
-        ({ ctx, page, errors } = await open('5.7.19', { width: 390, height: 844 }));
+        ({ ctx, page, errors } = await open('5.7.20', { width: 390, height: 844 }));
         await page.evaluate(() => setTab('help'));
         await page.waitForTimeout(400);
         const h = await page.evaluate(() => {
@@ -685,7 +685,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.equal(h.firstOpen, true);
         assert.equal(h.secondOpen, false);
         assert.ok(h.links.includes('https://github.com/vincent6786/Notion_metar_advanced/compare/d4f4721...a1c4185'));
-        assert.ok(h.links[0].endsWith('/compare/f575ca6...main'));
+        assert.ok(h.links[0].endsWith('/compare/1274daf...main'));
         assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
         await page.$eval('.vh-more', e => e.click());
         const h2 = await page.evaluate(() => {
@@ -694,6 +694,112 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         });
         assert.equal(h2.badge, 'Rolled back');
         assert.ok(h2.scrollW <= h2.clientW, 'no horizontal scroll with all cards');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally { await browser.close(); server.close(); }
+});
+
+test('settings sync: format-aware local writes, one batched push, offline queue, pull + toast', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const posts = [], gets = [];
+        const remote = { settings: {}, lastUpdated: '2026-01-01T00:00:00.000Z' };
+        await ctx.route(`${base}/api/**`, route => {
+            const req = route.request();
+            const u = new URL(req.url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/settings') {
+                if (req.method() === 'POST') {
+                    const body = JSON.parse(req.postData());
+                    posts.push(body);
+                    return route.fulfill({ json: { success: true, lastUpdated: '2026-01-02T00:00:00.000Z' } });
+                }
+                gets.push(u.search);
+                if (u.searchParams.get('key') === '_lastUpdated') return route.fulfill({ json: { value: remote.lastUpdated } });
+                return route.fulfill({ json: { found: true, settings: remote.settings, lastUpdated: remote.lastUpdated } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { try {
+            localStorage.setItem('efb_storage_mode', 'cloud'); localStorage.setItem('efb_cloud_pin', '4321');
+            localStorage.setItem('efb_access_code', 'TEST-01');
+        } catch (e) {} });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof syncPref === 'function' && document.getElementById('vhSummaryLine'), null, { timeout: 30000 });
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => document.querySelectorAll('.whatsnew-overlay, .modal-overlay').forEach(e => e.classList.remove('active')));
+        posts.length = 0;
+
+        // (1) syncPref writes the key's own localStorage format and queues it; one batched POST follows
+        const local = await page.evaluate(async () => {
+            syncPref('efb_temp_unit', 'f');
+            syncPref('efb_gng_duration', 4);
+            await Storage.set('efb_favorites', ['KSFO']);
+            syncPref('efb_access_code', 'SHOULD-NOT-SYNC');
+            return {
+                temp: localStorage.getItem('efb_temp_unit'), gng: localStorage.getItem('efb_gng_duration'),
+                favs: localStorage.getItem('efb_favorites'), getter: getTempUnit(),
+                pending: Object.keys(JSON.parse(localStorage.getItem('efb_sync_pending') || '{}')).sort()
+            };
+        });
+        assert.equal(local.temp, 'f');
+        assert.equal(local.gng, '4');
+        assert.equal(local.favs, '["KSFO"]');
+        assert.equal(local.getter, 'f');
+        assert.deepEqual(local.pending, ['efb_favorites', 'efb_gng_duration', 'efb_temp_unit']);
+        assert.equal(posts.length, 0, 'debounced: nothing sent yet');
+        await page.waitForTimeout(2500);
+        assert.equal(posts.length, 1, 'ONE request for all pending keys');
+        assert.equal(posts[0].pin, '4321');
+        assert.deepEqual(Object.keys(posts[0].items).sort(), ['efb_favorites', 'efb_gng_duration', 'efb_temp_unit']);
+        assert.deepEqual(posts[0].items.efb_favorites, ['KSFO']);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_sync_pending')), null);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_access_code')), 'TEST-01', 'device-local key untouched');
+
+        // (2) offline: stays pending, then is sent once back online
+        await ctx.setOffline(true);
+        await page.evaluate(() => { setVisUnit('km'); });
+        await page.waitForTimeout(2200);
+        assert.equal(posts.length, 1);
+        assert.deepEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('efb_sync_pending')))), ['efb_vis_unit']);
+        await ctx.setOffline(false);
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await page.waitForFunction(() => !localStorage.getItem('efb_sync_pending'), null, { timeout: 8000 });
+        assert.equal(posts.length, 2);
+        assert.deepEqual(posts[1].items, { efb_vis_unit: 'km' });
+
+        // (3) device-local keys never travel
+        assert.ok(posts.every(b => !JSON.stringify(b).includes('efb_access_code') && !JSON.stringify(b).includes('efb_cloud_pin')));
+
+        // (4) resume after 3 min away with a newer cloud copy: apply, toast, reload
+        remote.settings = { efb_temp_unit: 'c', efb_vis_unit: 'sm', not_a_pref: 'x' };
+        remote.settings.efb_temp_unit = 'c';
+        await page.evaluate(() => { localStorage.setItem('efb_temp_unit', 'f'); window.__beforeReload = true; });
+        remote.lastUpdated = '2026-01-03T00:00:00.000Z';
+        gets.length = 0;
+        await page.evaluate(() => { _syncHiddenAt = Date.now() - 3 * 60000; document.dispatchEvent(new Event('visibilitychange')); });
+        await page.waitForFunction(() => document.querySelector('.toast-msg')?.innerText.includes('Settings updated from another device'), null, { timeout: 8000 });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_temp_unit')), 'c');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_vis_unit')), 'sm');
+        assert.equal(await page.evaluate(() => localStorage.getItem('not_a_pref')), null);
+        assert.ok(gets.some(q => q.includes('_lastUpdated')), 'cheap timestamp check first');
+        await page.waitForTimeout(2500);   // the single reload
+        assert.equal(await page.evaluate(() => window.__beforeReload), undefined, 'page reloaded once');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_sync_pulled_at')), '2026-01-03T00:00:00.000Z');
+
+        // (5) nothing newer in the cloud: a resume costs one tiny request and changes nothing
+        gets.length = 0;
+        await page.evaluate(() => { _syncHiddenAt = Date.now() - 3 * 60000; document.dispatchEvent(new Event('visibilitychange')); });
+        await page.waitForTimeout(800);
+        assert.equal(gets.length, 1);
+        assert.match(gets[0], /_lastUpdated/);
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally { await browser.close(); server.close(); }
@@ -816,5 +922,55 @@ test('service worker update: banner flow and broken-lifecycle fallback', { timeo
         await browser.close();
         servers.forEach(s => s.close());
         fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('settings sync: first run uploads prefs the cloud lacks, never overwrites cloud values', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const posts = [];
+        await ctx.route(`${base}/api/**`, route => {
+            const req = route.request();
+            const u = new URL(req.url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/settings') {
+                if (req.method() === 'POST') { posts.push(JSON.parse(req.postData())); return route.fulfill({ json: { success: true, lastUpdated: '2026-01-02T00:00:00.000Z' } }); }
+                if (u.searchParams.get('key') === '_lastUpdated') return route.fulfill({ json: { value: '2026-01-01T00:00:00.000Z' } });
+                return route.fulfill({ json: { found: true, settings: { efb_temp_unit: 'c' }, lastUpdated: '2026-01-01T00:00:00.000Z' } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { try {
+            if (sessionStorage.getItem('__seeded_once')) return;
+            sessionStorage.setItem('__seeded_once', '1');
+            localStorage.setItem('efb_storage_mode', 'cloud'); localStorage.setItem('efb_cloud_pin', '4321');
+            localStorage.setItem('efb_access_code', 'TEST-01');
+            // Pre-v5.7.20 device: these never reached the cloud
+            localStorage.setItem('efb_press_unit', 'inhg'); localStorage.setItem('efb_alt_unit', 'm');
+            localStorage.setItem('efb_temp_unit', 'f');      // cloud says 'c' — cloud must win, not be overwritten
+        } catch (e) {} });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof syncPref === 'function', null, { timeout: 30000 });
+        await page.waitForTimeout(4000);
+        const sent = Object.assign({}, ...posts.map(p => p.items || (p.key ? { [p.key]: p.value } : {})));
+        assert.equal(sent.efb_press_unit, 'inhg', 'existing local pressure unit uploaded');
+        assert.equal(sent.efb_alt_unit, 'm', 'existing local altitude unit uploaded');
+        assert.ok(!('efb_temp_unit' in sent), 'cloud value not overwritten by the seed');
+        assert.ok(!('efb_access_code' in sent), 'device-local keys never sent');
+        const st = await page.evaluate(() => ({ temp: localStorage.getItem('efb_temp_unit'), seeded: localStorage.getItem('efb_sync_seeded_v1') }));
+        assert.equal(st.temp, 'c', 'cloud value applied locally');
+        assert.equal(st.seeded, '1');
+        posts.length = 0;
+        await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(3000);
+        const again = Object.assign({}, ...posts.map(p => p.items || {}));
+        assert.ok(!('efb_press_unit' in again), 'seed runs only once per device');
+    } finally {
+        await browser.close();
+        server.close();
     }
 });

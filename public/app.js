@@ -1259,7 +1259,7 @@
             const n = parseInt(v, 10);
             if (!(n >= 1 && n <= 6)) return;
             gngDuration = n;
-            try { localStorage.setItem('efb_gng_duration', String(n)); } catch (e) { /* ignore */ }
+            try { syncPref('efb_gng_duration', String(n)); } catch (e) { /* ignore */ }
             renderGoNoGo();
         }
         function gngSelect(ms) { gngSelected = (gngSelected === ms) ? null : ms; renderGoNoGo(); }   // ms | 'now'
@@ -1871,7 +1871,6 @@
             
             // Write to both Storage (cloud/IndexedDB) AND localStorage so
             // the synchronous checkMins() read is always in sync
-            localStorage.setItem('efb_no_go_banner_enabled', String(enabled));
             await Storage.set('efb_no_go_banner_enabled', enabled);
             
             // Immediately update banner visibility
@@ -2392,7 +2391,7 @@
 
         window.addEventListener('online', () => {
             hideOfflineBanner(); showToast('✅ Back online');
-            if (localStorage.getItem('efb_storage_mode') === 'cloud') cloudRestoreAll();
+            if (localStorage.getItem('efb_storage_mode') === 'cloud') syncPull();
         });
         window.addEventListener('offline', () => { showOfflineBanner(Date.now()); });
 
