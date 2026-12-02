@@ -54,44 +54,62 @@ function getHourKey() {
 }
 
 // ── Access Code Validation ────────────────────────────────────────────────
+function normaliseCode(code) {
+    return (code || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+}
+
+// Returns the user object, or null when the code is missing/unknown/inactive.
+// Does not count anything. Fails open on Redis errors.
 async function validateAccessCode(code) {
-    if (!code) return false;
-    const key = code.toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
-    if (key.length < 4) return false;
+    if (!code) return null;
+    const key = normaliseCode(code);
+    if (key.length < 4) return null;
     try {
         const user = await kv.get(`efb:users:${key}`);
-        if (!(user && user.active)) return false;
-        // Increment per-user daily call counter (fire and forget)
-        const dateKey = getTodayKey();
-        kv.incr(`efb:users:${key}:calls:${dateKey}`).catch(() => {});
-        kv.expire(`efb:users:${key}:calls:${dateKey}`, 172800).catch(() => {});
-        return true;
+        if (!(user && typeof user === 'object' && user.active)) return null;
+        return user;
     } catch(e) {
         console.error('[Access] Redis lookup failed:', e.message);
-        return true; // Fail open on Redis errors — don't block real users
+        return { active: true, _failOpen: true }; // Fail open on Redis errors — don't block real users
     }
 }
 
+// Per-user daily counters (fire and forget). field: calls | cached | avwx | blocked
+// Awaited before responding: Vercel may freeze the function once the response
+// is sent, so fire-and-forget increments could be lost (under-counting).
+async function countUsage(code, ...fields) {
+    const key = normaliseCode(code);
+    if (key.length < 4) return;
+    const date = getTodayKey();
+    try {
+        await Promise.all(fields.flatMap(f => {
+            const k = `efb:users:${key}:${f}:${date}`;
+            return [kv.incr(k), kv.expire(k, 172800)];
+        }));
+    } catch (e) { console.error('[Usage] count failed:', e.message); }
+}
+
 // ── Hourly Rate Limiting ──────────────────────────────────────────────────
-// Two-tier: per access code (the real budget for an authenticated user) and
-// per IP (a backstop so unauthenticated bursts can't drown the backend).
-async function checkRateLimit(accessCode, ip) {
+// Per access code (the real budget for a user; limit = user.hourly_limit or the
+// default). A validated user is not subject to the per-IP backstop, so people
+// sharing a network don't block each other. Requests without a valid user
+// still get the IP backstop.
+async function checkRateLimit(accessCode, ip, user) {
     const hourKey = getHourKey();
     try {
-        // Per-user limit — keyed by normalised access code. Shared across
-        // every device the same user is logged into so PC + iPad + phone all
-        // draw from one bucket.
-        const code = (accessCode || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+        const code = normaliseCode(accessCode);
+        const validUser = !!(user && user.active && !user._failOpen);
+        const hl = user && Number(user.hourly_limit);
+        const userLimit = (Number.isInteger(hl) && hl > 0) ? hl : ACCESS_HOURLY_LIMIT;
         if (code.length >= 4) {
             const userKey = `efb:ratelimit:user:${code}:${hourKey}`;
             const userCount = await kv.incr(userKey);
             if (userCount === 1) await kv.expire(userKey, 7200); // 2h TTL
-            if (userCount > ACCESS_HOURLY_LIMIT) {
-                return { allowed: false, by: 'user', count: userCount, limit: ACCESS_HOURLY_LIMIT };
+            if (userCount > userLimit) {
+                return { allowed: false, by: 'user', count: userCount, limit: userLimit };
             }
         }
-        // Per-IP backstop — always applied so an attacker without a code can't
-        // hammer us.
+        if (validUser) return { allowed: true, by: 'user', limit: userLimit };
         const ipKey = `efb:ratelimit:ip:${ip}:${hourKey}`;
         const ipCount = await kv.incr(ipKey);
         if (ipCount === 1) await kv.expire(ipKey, 7200);
@@ -295,12 +313,19 @@ export default async function handler(req, res) {
     // ── 1. Access Code Check ──────────────────────────────────────────────
     // Skip validation only if ACCESS_GATE_ENABLED is not explicitly 'true'
     const accessCode = req.headers['x-access-code'];
+    let user = null;
+    // Code under which usage is counted: a validated code (gate on), or any
+    // well-formed header code when the gate is off.
+    let usageCode = null;
     if (process.env.ACCESS_GATE_ENABLED === 'true') {
-        const isValid = await validateAccessCode(accessCode);
-        if (!isValid) {
+        user = await validateAccessCode(accessCode);
+        if (!user) {
             console.warn(`[Access] Rejected request — code: ${accessCode ? String(accessCode).slice(0, 2) + '***' : 'none'}, station: ${station}`);
             return res.status(403).json({ error: 'Invalid or missing access code' });
         }
+        usageCode = normaliseCode(accessCode);
+    } else if (normaliseCode(accessCode).length >= 4) {
+        usageCode = normaliseCode(accessCode);
     }
 
     // ── 2a. Shared cache: a hit costs no AVWX call, so it is served before the
@@ -310,6 +335,7 @@ export default async function handler(req, res) {
         try {
             const hit = await kv.get(cacheKey);
             if (hit && typeof hit === 'object') {
+                await countUsage(usageCode, 'calls', 'cached');
                 res.setHeader('Cache-Control', 'no-store');
                 res.setHeader('X-Wx-Cache', 'HIT');
                 return res.status(200).json(hit);
@@ -319,12 +345,14 @@ export default async function handler(req, res) {
 
     // ── 2. Hourly Rate Limit (per access code, with per-IP backstop) ──────
     const clientIp = getClientIp(req);
-    const rl       = await checkRateLimit(accessCode, clientIp);
+    const rl       = await checkRateLimit(accessCode, clientIp, user);
     if (!rl.allowed) {
+        await countUsage(usageCode, 'blocked');
         console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
         return res.status(429).json({
             error: `Rate limit exceeded (${rl.by}). Try again in an hour.`,
             limit: rl.limit,
+            by:    rl.by,
         });
     }
 
@@ -341,6 +369,7 @@ export default async function handler(req, res) {
 
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
         const data = await fetchWithRotation(endpoint, station);
+        await countUsage(usageCode, 'calls', 'avwx');
         if (data && typeof data === 'object') {
             try { await kv.set(cacheKey, data, { ex: WX_CACHE_TTL[type] || 120 }); }
             catch (e) { console.error('[WxCache] write failed:', e.message); }

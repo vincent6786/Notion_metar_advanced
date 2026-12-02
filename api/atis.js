@@ -42,31 +42,39 @@ function getClientIp(req) {
     return req.socket?.remoteAddress || 'unknown';
 }
 
+// Returns the user object (or null). Fails open on Redis errors.
 async function validateAccessCode(code) {
-    if (!code) return false;
+    if (!code) return null;
     const key = code.toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
-    if (key.length < 4) return false;
+    if (key.length < 4) return null;
     try {
         const user = await kv.get(`efb:users:${key}`);
-        return !!(user && user.active);
+        if (!(user && typeof user === 'object' && user.active)) return null;
+        return user;
     } catch(e) {
         console.error('[ATIS][Access] Redis lookup failed:', e.message);
-        return true;  // fail open
+        return { active: true, _failOpen: true };  // fail open
     }
 }
 
-async function checkRateLimit(accessCode, ip) {
+// Same semantics as api/weather.js: per-user limit (user.hourly_limit or the
+// default) shared bucket; valid users skip the IP backstop.
+async function checkRateLimit(accessCode, ip, user) {
     const hourKey = getHourKey();
     try {
         const code = (accessCode || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+        const validUser = !!(user && user.active && !user._failOpen);
+        const hl = user && Number(user.hourly_limit);
+        const userLimit = (Number.isInteger(hl) && hl > 0) ? hl : ACCESS_HOURLY_LIMIT;
         if (code.length >= 4) {
             const k = `efb:ratelimit:user:${code}:${hourKey}`;
             const c = await kv.incr(k);
             if (c === 1) await kv.expire(k, 7200);
-            if (c > ACCESS_HOURLY_LIMIT) {
-                return { allowed: false, by: 'user', count: c, limit: ACCESS_HOURLY_LIMIT };
+            if (c > userLimit) {
+                return { allowed: false, by: 'user', count: c, limit: userLimit };
             }
         }
+        if (validUser) return { allowed: true, by: 'user', limit: userLimit };
         const ipK = `efb:ratelimit:ip:${ip}:${hourKey}`;
         const ipC = await kv.incr(ipK);
         if (ipC === 1) await kv.expire(ipK, 7200);
@@ -128,18 +136,20 @@ export default async function handler(req, res) {
     }
 
     const accessCode = req.headers['x-access-code'];
+    let user = null;
     if (process.env.ACCESS_GATE_ENABLED === 'true') {
-        const valid = await validateAccessCode(accessCode);
-        if (!valid) {
+        user = await validateAccessCode(accessCode);
+        if (!user) {
             return res.status(403).json({ error: 'Invalid or missing access code' });
         }
     }
 
-    const rl = await checkRateLimit(accessCode, getClientIp(req));
+    const rl = await checkRateLimit(accessCode, getClientIp(req), user);
     if (!rl.allowed) {
         return res.status(429).json({
             error: `Rate limit exceeded (${rl.by}). Try again in an hour.`,
             limit: rl.limit,
+            by:    rl.by,
         });
     }
 

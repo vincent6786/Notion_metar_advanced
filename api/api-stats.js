@@ -111,8 +111,18 @@ export default async function handler(req, res) {
         const totalLimit = DAILY_LIMIT * keyCount;
         const totalUsage = keys.reduce((sum, k) => sum + k.usage, 0);
 
+        // Sum of successful AVWX calls attributed to users (registry-based).
+        let usersAvwx = 0;
+        try {
+            const codes = (await kv.smembers('efb:users:_registry')) || [];
+            const vals = await Promise.all(codes.map(c =>
+                kv.get(`efb:users:${c}:avwx:${today}`).then(v => parseInt(v, 10) || 0).catch(() => 0)));
+            usersAvwx = vals.reduce((a, b) => a + b, 0);
+        } catch (e) { console.error('[API Stats] users avwx sum failed:', e.message); }
+
         return res.json({
             date: today,
+            users_avwx_today: usersAvwx,
             keys,
             aggregate: {
                 total_usage:     totalUsage,

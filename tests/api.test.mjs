@@ -241,3 +241,107 @@ test('check-frame: follows redirects safely and judges the final page', async ()
         assert.equal(priv.code, 400);
     } finally { globalThis.fetch = origFetch; }
 });
+
+// ── per-user usage counters & hourly limits ───────────────────────────────
+const today = () => new Date().toISOString().slice(0, 10);
+const val = k => Number(redis.store.get(k)?.v ?? 0);
+const settle = () => new Promise(r => setTimeout(r, 80));
+const addUser = (code, extra = {}) =>
+    redis.store.set(`efb:users:${code}`, { v: JSON.stringify({ name: code, active: true, ...extra }), exp: 0 });
+const rlKeys = (prefix) => [...redis.store.keys()].filter(k => k.startsWith(prefix));
+
+async function withWx(fn) {
+    process.env.AVWX_KEY_1 = 'dummy';
+    process.env.ACCESS_GATE_ENABLED = 'true';
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        return new Response(JSON.stringify({ raw: 'X', flight_rules: 'VFR' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try { await fn(); }
+    finally {
+        globalThis.fetch = origFetch;
+        delete process.env.AVWX_KEY_1; delete process.env.ACCESS_GATE_ENABLED;
+        delete process.env.ACCESS_HOURLY_LIMIT; delete process.env.IP_HOURLY_LIMIT;
+    }
+}
+const wx = (code, station, ipAddr = '198.51.100.1') =>
+    call('weather', { query: { station, type: 'metar' }, headers: { 'x-access-code': code, 'x-forwarded-for': ipAddr } });
+
+test('weather usage: miss counts calls+avwx, cache hit counts calls+cached only and no rate-limit', async () => {
+    await withWx(async () => {
+        addUser('USRA-01');
+        let r = await wx('USRA-01', 'KAAA');
+        assert.equal(r.headers['x-wx-cache'], 'MISS');
+        await settle();
+        const d = today();
+        assert.equal(val(`efb:users:USRA-01:calls:${d}`), 1);
+        assert.equal(val(`efb:users:USRA-01:avwx:${d}`), 1);
+        assert.equal(val(`efb:users:USRA-01:cached:${d}`), 0);
+        const hourKey = rlKeys('efb:ratelimit:user:USRA-01:')[0];
+        assert.equal(val(hourKey), 1);
+
+        r = await wx('USRA-01', 'KAAA');
+        assert.equal(r.headers['x-wx-cache'], 'HIT');
+        await settle();
+        assert.equal(val(`efb:users:USRA-01:calls:${d}`), 2);
+        assert.equal(val(`efb:users:USRA-01:cached:${d}`), 1);
+        assert.equal(val(`efb:users:USRA-01:avwx:${d}`), 1);
+        assert.equal(val(hourKey), 1, 'cache hit must not touch the hourly counter');
+    });
+});
+
+test('weather limits: over the limit → 429, blocked counted, calls not; per-user hourly_limit', async () => {
+    await withWx(async () => {
+        process.env.ACCESS_HOURLY_LIMIT = '1000';
+        addUser('USRB-01', { hourly_limit: 3 });
+        addUser('USRC-01');
+        for (let i = 0; i < 3; i++) assert.equal((await wx('USRB-01', `KB0${i}`)).code, 200);
+        const r = await wx('USRB-01', 'KB09');
+        assert.equal(r.code, 429);
+        assert.equal(r.body.limit, 3);
+        assert.equal(r.body.by, 'user');
+        await settle();
+        const d = today();
+        assert.equal(val(`efb:users:USRB-01:blocked:${d}`), 1);
+        assert.equal(val(`efb:users:USRB-01:calls:${d}`), 3);
+        // user without hourly_limit uses the default and is not blocked
+        for (let i = 0; i < 5; i++) assert.equal((await wx('USRC-01', `KC0${i}`)).code, 200);
+        assert.equal(val(`efb:users:USRC-01:blocked:${d}`), 0);
+    });
+});
+
+test('weather limits: a valid user is not blocked by the IP backstop', async () => {
+    await withWx(async () => {
+        process.env.IP_HOURLY_LIMIT = '2';
+        addUser('USRD-01');
+        for (let i = 0; i < 3; i++) assert.equal((await wx('USRD-01', `KD0${i}`, '198.51.100.77')).code, 200);
+        assert.equal(rlKeys('efb:ratelimit:ip:198.51.100.77').length, 0);
+    });
+});
+
+test('access: hourly_limit validated on update, listed with usage fields', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    try {
+        addUser('USRE-01');
+        await kv_sadd('USRE-01');
+        const adm = (body, n) => call('access', { method: 'POST', headers: ip(n), body: { password: 'pw', ...body } });
+        let r = await adm({ action: 'update', code: 'USRE-01', hourly_limit: 5 }, 20);
+        assert.equal(r.code, 400);
+        r = await adm({ action: 'update', code: 'USRE-01', hourly_limit: 500 }, 21);
+        assert.equal(r.code, 200);
+        r = await adm({ action: 'list' }, 22);
+        const u = r.body.users.find(x => x.code === 'USRE-01');
+        assert.equal(u.hourly_limit, 500);
+        for (const f of ['cached_today', 'avwx_today', 'blocked_today', 'used_this_hour', 'calls_today']) assert.equal(u[f], 0, f);
+        assert.ok(r.body.default_hourly_limit > 0);
+        r = await adm({ action: 'update', code: 'USRE-01', hourly_limit: '' }, 23);
+        r = await adm({ action: 'list' }, 24);
+        assert.equal(r.body.users.find(x => x.code === 'USRE-01').hourly_limit, null);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+function kv_sadd(code) {
+    const e = redis.store.get('efb:users:_registry') || { v: [], exp: 0 };
+    if (!e.v.includes(code)) e.v.push(code);
+    redis.store.set('efb:users:_registry', e);
+}

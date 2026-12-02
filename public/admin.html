@@ -124,7 +124,7 @@
   .stat-lbl { font-size: 10px; color: var(--sub); margin-top: 3px; letter-spacing: 1px; text-transform: uppercase; }
 
   /* ── Inputs ── */
-  input[type=text], input[type=password] {
+  input[type=text], input[type=password], input[type=number] {
     width: 100%;
     background: var(--card2);
     border: 1px solid var(--border2);
@@ -411,6 +411,7 @@
       <div class="drawer-lbl">Name</div>
       <div style="display:flex;gap:8px;margin-bottom:4px;">
         <input type="text" id="drawerName" placeholder="User name" style="flex:1;">
+        <input type="number" id="drawerLimit" min="10" max="100000" step="1" placeholder="Hourly limit" title="Hourly limit (blank = default)" style="width:120px;flex:none;">
         <button class="btn btn-ghost btn-sm" onclick="saveDrawerName()" id="drawerSaveBtn" style="white-space:nowrap;">Save</button>
       </div>
       <div class="msg" id="drawerMsg"></div>
@@ -471,7 +472,7 @@
       <div class="stats-grid" id="userSummary">
         <div class="stat-box"><div class="stat-num" style="color:var(--success)">—</div><div class="stat-lbl">Active</div></div>
         <div class="stat-box"><div class="stat-num" style="color:var(--danger)">—</div><div class="stat-lbl">Revoked</div></div>
-        <div class="stat-box"><div class="stat-num" style="color:var(--accent)">—</div><div class="stat-lbl">Calls Today</div></div>
+        <div class="stat-box"><div class="stat-num" style="color:var(--accent)">—</div><div class="stat-lbl">Served Today</div></div>
       </div>
 
       <!-- Create new code -->
@@ -481,6 +482,9 @@
           <input type="text" id="newName" placeholder="Name (e.g. John)">
           <input type="text" id="newCode" placeholder="Code" class="mono"
                  oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9\-]/g,'')">
+        </div>
+        <div class="form-row">
+          <input type="number" id="newLimit" min="10" max="100000" step="1" placeholder="Hourly limit (blank = default)">
         </div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="randomCode()" style="white-space:nowrap;">🎲 Random</button>
@@ -651,6 +655,11 @@ async function loadFreshStats() {
   }
 }
 
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+let _defaultHourlyLimit = 1000;
+
 // ── Load & render users ───────────────────────────────────────────────────
 async function loadUsers() {
   try {
@@ -666,6 +675,7 @@ async function loadUsers() {
       document.getElementById('userList').innerHTML = `<div class="empty">⚠️ Failed to load users${detail}</div>`;
       return;
     }
+    if (data.default_hourly_limit) _defaultHourlyLimit = data.default_hourly_limit;
     renderUsers(data.users || []);
   } catch(e) {
     document.getElementById('userList').innerHTML = `<div class="empty">⚠️ Failed to load users: ${e.message || 'network error'}</div>`;
@@ -682,7 +692,7 @@ function renderUsers(users) {
   document.getElementById('userSummary').innerHTML = `
     <div class="stat-box"><div class="stat-num" style="color:var(--success)">${active}</div><div class="stat-lbl">Active</div></div>
     <div class="stat-box"><div class="stat-num" style="color:var(--danger)">${revoked}</div><div class="stat-lbl">Revoked</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:var(--accent)">${calls}</div><div class="stat-lbl">Calls Today</div></div>`;
+    <div class="stat-box"><div class="stat-num" style="color:var(--accent)">${calls}</div><div class="stat-lbl">Served Today</div></div>`;
 
   // Update filter chip labels with counts
   document.getElementById('filterAll').textContent     = `All (${users.length})`;
@@ -743,13 +753,18 @@ function renderFilteredUsers(users, q) {
     const created   = u.created ? new Date(u.created).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '—';
     const callsHot  = (u.calls_today || 0) > 10;
     const callsHtml = (u.calls_today > 0)
-      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${u.calls_today} calls</span>`
+      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${u.calls_today} served</span>`
       : '';
     return `
-      <div class="user-row ${u.active ? '' : 'revoked'}" onclick="openDrawer('${u.code}')">
+      <div class="user-row ${u.active ? '' : 'revoked'}" onclick="openDrawer('${esc(u.code)}')">
         <div style="flex:1;min-width:0;">
-          <div class="user-code">${u.code}</div>
-          <div class="user-name">${u.name || '—'} · ${created}</div>
+          <div class="user-code">${esc(u.code)}</div>
+          <div class="user-name">${esc(u.name || '—')} · ${esc(created)}</div>
+          <div class="user-name" style="font-size:11px;">
+            Served ${u.calls_today || 0} (cache ${u.cached_today || 0} / AVWX ${u.avwx_today || 0})
+            · Blocked ${u.blocked_today || 0}
+            · This hour ${u.used_this_hour || 0} / ${u.hourly_limit ? u.hourly_limit : `<span style="opacity:.5;">default ${_defaultHourlyLimit}</span>`}
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
           ${callsHtml}
@@ -783,7 +798,7 @@ async function createCode() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'create', code, name, password: _password })
+      body: JSON.stringify({ action: 'create', code, name, hourly_limit: (document.getElementById('newLimit').value.trim() || null), password: _password })
     });
     const data = await res.json();
 
@@ -793,6 +808,7 @@ async function createCode() {
       msg.style.color = 'var(--success)'; msg.textContent = `✅ Created ${data.code}`;
       document.getElementById('newName').value = '';
       document.getElementById('newCode').value = '';
+      document.getElementById('newLimit').value = '';
       await loadUsers();
       openDrawer(data.code);
     } else {
@@ -820,6 +836,8 @@ function renderStats(data) {
         ${aggregate.total_usage.toLocaleString()}
         <span style="font-size:16px;color:var(--sub);font-weight:400;">/ ${aggregate.total_limit.toLocaleString()}</span>
       </div>
+      <div style="font-size:12px;margin-bottom:6px;"><b>Users' AVWX calls today: ${(data.users_avwx_today || 0).toLocaleString()}</b></div>
+      <div style="font-size:11px;color:var(--sub);margin-bottom:8px;line-height:1.5;">The keys' total can be higher: requests without an access code and AVWX calls made before this update are not attributed to users. "Served" in the user list includes free cache hits.</div>
       <div style="font-size:12px;color:${aggColor};margin-bottom:8px;">${aggregate.total_remaining.toLocaleString()} requests remaining (${aggPct}% used)</div>
       <div class="progress-wrap">
         <div class="progress-bar" style="width:${aggPct}%;background:${aggColor};"></div>
@@ -861,6 +879,7 @@ function openDrawer(code) {
   _drawerCode = code;
   document.getElementById('drawerCode').textContent = code;
   document.getElementById('drawerName').value = u.name || '';
+  document.getElementById('drawerLimit').value = u.hourly_limit || '';
   document.getElementById('drawerMsg').textContent = '';
   document.getElementById('drawerCopyCodeBtn').textContent = '📋 Copy Code';
   document.getElementById('drawerCopyMsgBtn').textContent = '💬 Copy Message';
@@ -900,7 +919,7 @@ async function saveDrawerName() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', code: _drawerCode, name, password: _password })
+      body: JSON.stringify({ action: 'update', code: _drawerCode, name, hourly_limit: (document.getElementById('drawerLimit').value.trim() || null), password: _password })
     });
     const data = await res.json();
     if (data.success) {

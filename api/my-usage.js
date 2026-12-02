@@ -52,13 +52,16 @@ export default async function handler(req, res) {
     try {
         const today    = getTodayKey();
         const hourKey  = getHourKey();
-        const [hourly, daily] = await Promise.all([
+        const [user, hourly, daily] = await Promise.all([
+            kv.get(`efb:users:${code}`),
             kv.get(`efb:ratelimit:user:${code}:${hourKey}`),
             kv.get(`efb:users:${code}:calls:${today}`),
         ]);
+        const hl = user && typeof user === 'object' ? Number(user.hourly_limit) : 0;
+        const hourlyLimit = (Number.isInteger(hl) && hl > 0) ? hl : ACCESS_HOURLY_LIMIT;
         const hourlyUsed = parseInt(hourly, 10) || 0;
         const dailyUsed  = parseInt(daily,  10) || 0;
-        const pct        = Math.min(100, Math.round((hourlyUsed / ACCESS_HOURLY_LIMIT) * 100));
+        const pct        = Math.min(100, Math.round((hourlyUsed / hourlyLimit) * 100));
         const now        = new Date();
         const nextHour   = new Date(Date.UTC(
             now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(),
@@ -67,7 +70,7 @@ export default async function handler(req, res) {
             authenticated: true,
             hourly: {
                 used:      hourlyUsed,
-                limit:     ACCESS_HOURLY_LIMIT,
+                limit:     hourlyLimit,
                 pct,
                 resets_at: nextHour.toISOString(),
                 resets_in_ms: nextHour.getTime() - now.getTime(),
