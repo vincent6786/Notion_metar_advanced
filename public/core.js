@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.6',  // ← set once in index.html
-            title: 'METAR GO — v5.7.6',
+            version: window.APP_VERSION || '5.7.7',  // ← set once in index.html
+            title: 'METAR GO — v5.7.7',
             changes: [
+                {
+                    icon: '⚡',
+                    title: 'Faster, More Reliable Loading',
+                    desc: 'Weather is now shared between users for a short time (METAR 2 min, TAF 5 min), so loads are faster and use less of the data quota. Requests that hang now time out after 12 seconds and fall back to your last saved data instead of spinning forever.'
+                },
                 {
                     icon: '🇹🇼',
                     title: 'Taiwan Virtual ATC Link Fixed',
@@ -1735,6 +1740,15 @@
         // ================================================================
         // 8. BACKEND FETCH LAYER
         // ================================================================
+        // fetch() with a hard timeout so a hung request can never leave the UI
+        // spinning; a timeout rejects like a network error (→ stale-cache fallback).
+        async function fetchWithTimeout(url, opts = {}, ms = 12000) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), ms);
+            try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+            finally { clearTimeout(timer); }
+        }
+
         async function secureFetch(endpoint) {
             const cacheKey = `cache_${endpoint}`;
             const cached   = localStorage.getItem(cacheKey);
@@ -1751,7 +1765,7 @@
             if (accessCode) headers['x-access-code'] = accessCode;
 
             try {
-                const res = await fetch(endpoint, { headers, cache: 'no-store' });
+                const res = await fetchWithTimeout(endpoint, { headers, cache: 'no-store' }, 12000);
 
                 // Access revoked — clear code and show gate
                 if (res.status === 403) {
@@ -2794,7 +2808,7 @@
             meteoDataCache = null;
             try {
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&forecast_days=1&timezone=auto`;
-                const res  = await fetch(url);
+                const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
                 stationOffsetSec = data.utc_offset_seconds || 0;
                 updateSunDisplay();

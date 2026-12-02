@@ -67,6 +67,34 @@ test('weather: rejects bad station / type / coordinates before any upstream call
     }
 });
 
+test('weather: second request within the cache window skips AVWX', async () => {
+    process.env.AVWX_KEY_1 = 'dummy';
+    const origFetch = globalThis.fetch;
+    let avwx = 0;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);   // fake Redis
+        avwx++;
+        return new Response(JSON.stringify({ raw: 'RCTP 021230Z 05012KT 9999 FEW020 25/20 Q1015', flight_rules: 'VFR' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try {
+        const q = { query: { station: 'RCTP', type: 'metar' }, headers: ip(40) };
+        let r = await call('weather', q);
+        assert.equal(r.code, 200);
+        assert.equal(r.headers['x-wx-cache'], 'MISS');
+        r = await call('weather', q);
+        assert.equal(r.code, 200);
+        assert.equal(r.headers['x-wx-cache'], 'HIT');
+        assert.equal(r.body.flight_rules, 'VFR');
+        assert.equal(avwx, 1, 'AVWX should be called once');
+        const ttl = redis.store.get('efb:wxcache:metar:RCTP');
+        assert.ok(ttl && ttl.exp - Date.now() <= 120000, 'METAR cached for at most 2 minutes');
+    } finally {
+        globalThis.fetch = origFetch;
+        delete process.env.AVWX_KEY_1;
+    }
+});
+
 // ── status (maintenance) ──────────────────────────────────────────────────
 test('status: never returns the passcode; POST verifies it and sets bypass cookie', async () => {
     Object.assign(process.env, { MAINTENANCE_MODE: 'true', ADMIN_PASSCODE: 's3cret', MAINTENANCE_BYPASS_KEY: 'bk' });

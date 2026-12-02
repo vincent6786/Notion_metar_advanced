@@ -846,8 +846,9 @@
                 console.log('[World Clock] Station found:', station);
                 
                 // Get timezone from Open-Meteo
-                const tzRes = await fetch(
-                    `https://api.open-meteo.com/v1/forecast?latitude=${station.latitude}&longitude=${station.longitude}&current=temperature_2m&timezone=auto`
+                const tzRes = await fetchWithTimeout(
+                    `https://api.open-meteo.com/v1/forecast?latitude=${station.latitude}&longitude=${station.longitude}&current=temperature_2m&timezone=auto`,
+                    {}, 10000
                 );
                 
                 if (!tzRes.ok) throw new Error("Timezone API failed");

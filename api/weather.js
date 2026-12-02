@@ -31,6 +31,10 @@ const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600', 
 
 const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search'];
 
+// Shared response cache (seconds). Access checks and rate limits still run on
+// every request; a hit only skips the AVWX call, saving quota across users.
+const WX_CACHE_TTL = { metar: 120, taf: 300, notam: 300, station: 604800, near: 86400, search: 86400 };
+
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -321,8 +325,23 @@ export default async function handler(req, res) {
         else if (type === 'search')  endpoint = `https://avwx.rest/api/search/station?text=${encodeURIComponent(station)}`;
         else return res.status(400).json({ error: 'Invalid type parameter' });
 
+        const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
+        try {
+            const hit = await kv.get(cacheKey);
+            if (hit && typeof hit === 'object') {
+                res.setHeader('Cache-Control', 'no-store');
+                res.setHeader('X-Wx-Cache', 'HIT');
+                return res.status(200).json(hit);
+            }
+        } catch (e) { console.error('[WxCache] read failed:', e.message); }
+
         const data = await fetchWithRotation(endpoint, station);
+        if (data && typeof data === 'object') {
+            try { await kv.set(cacheKey, data, { ex: WX_CACHE_TTL[type] || 120 }); }
+            catch (e) { console.error('[WxCache] write failed:', e.message); }
+        }
         res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Wx-Cache', 'MISS');
         return res.status(200).json(data);
     } catch (error) {
         console.error('[AVWX] Error:', error);
