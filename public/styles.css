@@ -250,13 +250,6 @@
             color: #ff3333 !important;
         }
 
-        /* NOTAM Highlighter Styles */
-        .n-crit  { color: #ff453a; font-weight: 800; background: rgba(255, 69, 58, 0.15); padding: 0 4px; border-radius: 3px; }
-        .n-warn  { color: #ff9f0a; font-weight: 700; }
-        .n-bold  { color: #ffffff; font-weight: 700; text-decoration: underline; text-decoration-color: #555; }
-        body.cockpit-dark .n-crit { color: #ff0000; background: #330000; }
-        body.cockpit-dark .n-warn { color: #cc3300; }
-        body.cockpit-dark .n-bold { color: #ff3333; }
 
         /* ============================================================
            5b. THEME: SECTIONAL (VFR Chart)

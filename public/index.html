@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.3';</script>
+    <script>window.APP_VERSION = '5.7.4';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.3</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.4</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -446,29 +446,17 @@
             </div>
         </div>
         <div class="raw-text" id="rawTaf">--</div>
-        <div style="margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="font-weight:700;color:var(--sub-text);">NOTAMs</div>
-            <button onclick="(function(){const ic=(document.getElementById('icao')?.value||'').trim().toUpperCase();if(ic)navigator.clipboard?.writeText(ic);window.open('https://notams.aim.faa.gov/notamSearch/nsapp.html#/','_blank','noopener');if(ic){const t=event.currentTarget;const orig=t.textContent;t.textContent='📋 '+ic+' copied!';setTimeout(()=>t.textContent=orig,2000);}})()"
-               style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;">
-                🔍 FAA NOTAM Search ↗
-            </button>
-        </div>
-        <div id="notamList" class="raw-text"
-             style="max-height:300px; overflow-y:auto; font-size:11px; background:transparent; padding:0;">Loading...</div>
-
-        <div style="margin-top:20px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-            <div style="display:flex;align-items:center;gap:7px;">
-                <span style="font-weight:700; color:var(--sub-text);">SIGMET / AIRMET</span>
-                <span class="region-badge" title="Data source (aviationweather.gov) covers US airspace only">🇺🇸 US only</span>
+        <div style="margin-top:20px;">
+            <div style="font-weight:700;color:var(--sub-text);margin-bottom:8px;">NOTAMs &amp; SIGMET / AIRMET</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button onclick="(function(){const ic=(document.getElementById('icao')?.value||'').trim().toUpperCase();if(ic)navigator.clipboard?.writeText(ic);window.open('https://notams.aim.faa.gov/notamSearch/nsapp.html#/','_blank','noopener');if(ic){const t=event.currentTarget;const orig=t.textContent;t.textContent='📋 '+ic+' copied!';setTimeout(()=>t.textContent=orig,2000);}})()"
+                   style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">
+                    🔍 FAA NOTAM Search ↗
+                </button>
+                <a href="https://aviationweather.gov/sigmet/" target="_blank" rel="noopener" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">🌩️ AWC SIGMET / AIRMET ↗</a>
+                <a href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">🗺️ AWC Graphical Forecasts (G-AIRMET) ↗</a>
+                <a id="localWxAuthorityBtn" href="#" target="_blank" rel="noopener" onclick="return openLocalWxAuthority(event)" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;display:none;">🌏 Local authority (non-US) ↗</a>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-                <span id="sigairmetCheckedAt" style="font-size:9px;color:#444;font-weight:600;letter-spacing:0.4px;">--</span>
-                <button onclick="refreshSigairmet()" style="font-size:10px;color:var(--accent);background:transparent;border:none;cursor:pointer;padding:2px 6px;font-weight:700;">↻</button>
-            </div>
-        </div>
-        <div id="sigairmetList"
-             style="max-height:300px; overflow-y:auto; font-size:11px; background:transparent; padding:0;">
-            <div style="color:#555;font-style:italic;padding:8px 0;">Loading...</div>
         </div>
             <div id="tafSourceFooter" class="hidden"
          style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
@@ -480,7 +468,7 @@
            style="color:#555;text-decoration:none;font-weight:700;">AVWX</a>
         <span style="color:#222;">·</span>
         <a href="https://aviationweather.gov" target="_blank"
-           style="color:#555;text-decoration:none;font-weight:700;">aviationweather.gov (NOTAMs)</a>
+           style="color:#555;text-decoration:none;font-weight:700;">aviationweather.gov</a>
         <span style="color:#222;">·</span>
         <a href="https://open-meteo.com" target="_blank"
            style="color:#555;text-decoration:none;font-weight:700;">Open-Meteo</a>
@@ -729,29 +717,17 @@
                 </div>
             </div>
             <div class="raw-text" id="rawTaf2">--</div>
-            <div style="margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div style="font-weight:700;color:var(--sub-text);">NOTAMs</div>
-                <button onclick="(function(){const ic=(document.getElementById('icao')?.value||'').trim().toUpperCase();if(ic)navigator.clipboard?.writeText(ic);window.open('https://notams.aim.faa.gov/notamSearch/nsapp.html#/','_blank','noopener');if(ic){const t=event.currentTarget;const orig=t.textContent;t.textContent='📋 '+ic+' copied!';setTimeout(()=>t.textContent=orig,2000);}})()"
-                   style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;">
-                    🔍 FAA NOTAM Search ↗
-                </button>
-            </div>
-            <div id="notamList2" class="raw-text"
-                 style="max-height:300px; overflow-y:auto; font-size:11px; background:transparent; padding:0;">Loading...</div>
-
-            <div style="margin-top:20px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <div style="display:flex;align-items:center;gap:7px;">
-                    <span style="font-weight:700; color:var(--sub-text);">SIGMET / AIRMET</span>
-                    <span class="region-badge" title="Data source (aviationweather.gov) covers US airspace only">🇺🇸 US only</span>
+            <div style="margin-top:20px;">
+                <div style="font-weight:700;color:var(--sub-text);margin-bottom:8px;">NOTAMs &amp; SIGMET / AIRMET</div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    <button onclick="(function(){const ic=(document.getElementById('icao')?.value||'').trim().toUpperCase();if(ic)navigator.clipboard?.writeText(ic);window.open('https://notams.aim.faa.gov/notamSearch/nsapp.html#/','_blank','noopener');if(ic){const t=event.currentTarget;const orig=t.textContent;t.textContent='📋 '+ic+' copied!';setTimeout(()=>t.textContent=orig,2000);}})()"
+                       style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">
+                        🔍 FAA NOTAM Search ↗
+                    </button>
+                    <a href="https://aviationweather.gov/sigmet/" target="_blank" rel="noopener" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">🌩️ AWC SIGMET / AIRMET ↗</a>
+                    <a href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;">🗺️ AWC Graphical Forecasts (G-AIRMET) ↗</a>
+                    <a id="localWxAuthorityBtn2" href="#" target="_blank" rel="noopener" onclick="return openLocalWxAuthority(event)" style="font-size:10px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;display:none;">🌏 Local authority (non-US) ↗</a>
                 </div>
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <span id="sigairmetCheckedAt2" style="font-size:9px;color:#444;font-weight:600;letter-spacing:0.4px;">--</span>
-                    <button onclick="refreshSigairmet()" style="font-size:10px;color:var(--accent);background:transparent;border:none;cursor:pointer;padding:2px 6px;font-weight:700;">↻</button>
-                </div>
-            </div>
-            <div id="sigairmetList2"
-                 style="max-height:300px; overflow-y:auto; font-size:11px; background:transparent; padding:0;">
-                <div style="color:#555;font-style:italic;padding:8px 0;">Loading...</div>
             </div>
 
             <!-- Source footer — inside TAF pane so it hides with it -->
@@ -765,7 +741,7 @@
                    style="color:#555;text-decoration:none;font-weight:700;">AVWX</a>
                 <span style="color:#222;">·</span>
                 <a href="https://aviationweather.gov" target="_blank"
-                   style="color:#555;text-decoration:none;font-weight:700;">aviationweather.gov (NOTAMs)</a>
+                   style="color:#555;text-decoration:none;font-weight:700;">aviationweather.gov</a>
                 <span style="color:#222;">·</span>
                 <a href="https://open-meteo.com" target="_blank"
                    style="color:#555;text-decoration:none;font-weight:700;">Open-Meteo</a>
@@ -910,11 +886,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">NOTAMs</div>
-                        <div class="help-a">Colour-coded notices: <span style="color:#ff453a;font-weight:800;">⛔ Critical</span> (closures, unserviceable navaids), <span style="color:#ff9f0a;font-weight:800;">⚠️ Caution</span> (obstacles, work in progress), <span style="color:#8e8e93;">ℹ️ Info</span> (general). Data from FAA aviationweather.gov — updated every 10 minutes.</div>
+                        <div class="help-a">METAR GO no longer shows NOTAM data in-app. The <b>🔍 FAA NOTAM Search ↗</b> button copies the current ICAO to your clipboard and opens the official FAA NOTAM Search — paste it in to look up NOTAMs.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌩️ SIGMET / AIRMET</div>
-                        <div class="help-a">Displays active SIGMETs (severe weather — turbulence, icing, volcanic ash, thunderstorms) and AIRMETs (moderate-level hazards) for the loaded airport's region. US coverage via aviationweather.gov. For non-US airports, a link to the relevant national authority is shown. Tap <b>↻</b> to manually refresh. Timestamps show when data was last checked.</div>
+                        <div class="help-a">SIGMET / AIRMET is no longer shown in-app. Use the link buttons: <b>AWC SIGMET / AIRMET</b> and <b>AWC Graphical Forecasts (G-AIRMET)</b> on aviationweather.gov, or <b>Local authority (non-US)</b>, which opens the national weather authority for the loaded airport's ICAO prefix.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">📋 Copy Button</div>
@@ -1246,7 +1222,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">↻ Force Refresh</div>
-                        <div class="help-a">Clears the 10-minute data cache and fetches the latest METAR, TAF, and NOTAM data immediately from all sources.</div>
+                        <div class="help-a">Clears the 10-minute data cache and fetches the latest METAR and TAF data immediately from all sources.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Swipe Navigation</div>
@@ -1272,8 +1248,8 @@
                         <div class="help-a">All METAR, TAF, and station data is fetched from <b><a href="https://avwx.rest" target="_blank" style="color:var(--accent);text-decoration:none;">avwx.rest</a></b>. Requests are load-balanced across multiple API keys and cached for 10 minutes to conserve quota. AVWX aggregates data from official national meteorological services worldwide.</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">aviationweather.gov — NOTAMs &amp; Airport Data</div>
-                        <div class="help-a">NOTAMs and supplementary airport frequencies/phones are sourced from <b><a href="https://aviationweather.gov" target="_blank" style="color:var(--accent);text-decoration:none;">aviationweather.gov</a></b>, the FAA/NOAA public API. NOTAM data is cached for 10 minutes. This is an official U.S. government source.</div>
+                        <div class="help-q">aviationweather.gov — Airport Data &amp; Link-outs</div>
+                        <div class="help-a">Supplementary airport frequencies/phones are sourced from <b><a href="https://aviationweather.gov" target="_blank" style="color:var(--accent);text-decoration:none;">aviationweather.gov</a></b>, the FAA/NOAA public API. The SIGMET/AIRMET and G-AIRMET link buttons also open pages on this site. This is an official U.S. government source.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Open-Meteo — 24h Meteogram &amp; Upper-Level Winds</div>
@@ -4056,9 +4032,6 @@ body.fullscreen-mode {
     border-radius: 5px;
     font-family: 'SF Mono', 'Courier New', monospace;
 }
-#printPreviewContent .pp-notam-critical { color: #b00000; font-size: 11px; margin: 3px 0; line-height: 1.4; }
-#printPreviewContent .pp-notam-warn     { color: #8a4500; font-size: 11px; margin: 3px 0; line-height: 1.4; }
-#printPreviewContent .pp-notam-info     { color: #333;    font-size: 11px; margin: 3px 0; line-height: 1.4; }
 #printPreviewContent .pp-footer {
     margin-top: 24px;
     padding-top: 10px;

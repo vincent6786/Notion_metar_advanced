@@ -1,11 +1,74 @@
 
         // ================================================================
+        // MAP TILES — the CARTO API key lives ONLY in the Vercel env var CARTO_TILE_KEY
+        // and is served by /api/map-config (repo is public; never hardcode it here).
+        // Falls back to keyless Esri dark tiles if the key/config is unavailable.
+        // Shared by the dashboard map (app.js) and great-circle map (tools-extension.js)
+        // ================================================================
+        const FALLBACK_TILE_CFG = {
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            opts: { maxZoom: 16, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors' }
+        };
+        const CARTO_TILE_OPTS = { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' };
+        let _tileCfgPromise = null;
+
+        function _tileCfgFromUrl(url) {
+            return (typeof url === 'string' && url.startsWith('https://basemaps.cartocdn.com/'))
+                ? { url, opts: CARTO_TILE_OPTS } : null;
+        }
+
+        // Resolves to {url, opts}. Cached in localStorage for 24 h so maps open instantly/offline.
+        function getMapTileConfig() {
+            if (_tileCfgPromise) return _tileCfgPromise;
+            _tileCfgPromise = (async () => {
+                try {
+                    const c = JSON.parse(localStorage.getItem('efb_tile_cfg') || 'null');
+                    const cfg = c && _tileCfgFromUrl(c.url);
+                    if (cfg && Date.now() - c.ts < 86400000) return cfg;
+                } catch (e) {}
+                try {
+                    const headers = {};
+                    const code = localStorage.getItem('efb_access_code');
+                    if (code) headers['x-access-code'] = code;
+                    const res = await fetch('/api/map-config', { headers, cache: 'no-store' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const cfg = _tileCfgFromUrl(data && data.tileUrl);
+                        if (cfg) {
+                            try { localStorage.setItem('efb_tile_cfg', JSON.stringify({ url: cfg.url, ts: Date.now() })); } catch (e) {}
+                            return cfg;
+                        }
+                    }
+                } catch (e) {}
+                return FALLBACK_TILE_CFG;
+            })();
+            return _tileCfgPromise;
+        }
+
+        // Adds the base tile layer to a Leaflet map once the config resolves.
+        function addBaseTiles(map) {
+            getMapTileConfig().then(cfg => {
+                try { L.tileLayer(cfg.url, cfg.opts).addTo(map); } catch (e) { console.warn('[Map] tile layer failed', e); }
+            });
+        }
+
+        // ================================================================
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.3',  // ← set once in index.html
-            title: 'METAR GO — v5.7.3',
+            version: window.APP_VERSION || '5.7.4',  // ← set once in index.html
+            title: 'METAR GO — v5.7.4',
             changes: [
+                {
+                    icon: '🗺️',
+                    title: 'New Map Tiles',
+                    desc: 'The dashboard map and the great-circle map now use CARTO dark tiles (with an API key). Airports that aren’t in the built-in database now also get a map pin — their coordinates are looked up once and remembered.'
+                },
+                {
+                    icon: '🔗',
+                    title: 'NOTAM & SIGMET Link-Outs',
+                    desc: 'The upstream NOTAM and SIGMET feeds are no longer reliable, so the in-app lists were replaced by quick buttons to the FAA NOTAM Search, AWC SIGMET/AIRMET, AWC Graphical Forecasts, and (for non-US airports) your local weather authority.'
+                },
                 {
                     icon: '🩹',
                     title: 'Stability Fixes',
@@ -40,11 +103,6 @@
                     icon: '🇺🇸',
                     title: 'Region Labels',
                     desc: 'Features whose data source only covers a specific region — like SIGMET/AIRMET and the FAA Weather Cams — now carry a clear “US only” badge so it’s obvious at a glance.'
-                },
-                {
-                    icon: '🌩️',
-                    title: 'Sturdier SIGMET / AIRMET',
-                    desc: 'US SIGMET/AIRMET now loads through our own server instead of calling aviationweather.gov straight from the browser — more reliable, no cross-origin surprises. And a failed load now shows a clear “couldn’t load” message instead of silently implying clear skies.'
                 },
                 {
                     icon: '🌍',
@@ -2198,21 +2256,6 @@
                     <div class="skeleton" style="height:40px;flex:1;"></div>`;
             });
         
-            // NOTAM skeleton
-            ['notamList', 'notamList2'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.innerHTML = `
-                    <div class="skeleton-card">
-                        <div class="skeleton-text" style="width:90%;"></div>
-                        <div class="skeleton-text" style="width:75%;"></div>
-                    </div>`;
-            });
-
-            // SIGMET/AIRMET skeleton
-            ['sigairmetList', 'sigairmetList2'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.innerHTML = `<div class="skeleton-text" style="width:70%;"></div>`;
-            });
         }
     
 // ================================================================
@@ -2322,15 +2365,11 @@
                 // ── PHASE 3: Weather data in parallel - render each as it completes ──
                 const weatherPromises = Promise.allSettled([
                     secureFetch(`/api/weather?type=metar&station=${icao}`),
-                    secureFetch(`/api/weather?type=taf&station=${icao}`),
-                    fetchNotamsFAA(icao),
-                    stationData?.latitude && stationData?.longitude && isUSAirspace(icao)
-                        ? fetchSigairmet(stationData.latitude, stationData.longitude)
-                        : Promise.resolve(null)
+                    secureFetch(`/api/weather?type=taf&station=${icao}`)
                 ]);
                 
                 // Process results as they arrive
-                weatherPromises.then(([metarRes, tafRes, notamRes, sigairmetRes]) => {
+                weatherPromises.then(([metarRes, tafRes]) => {
                     try {
                     // METAR
                     if (metarRes.status === 'fulfilled' && !metarRes.value.error) {
@@ -2396,40 +2435,9 @@
                         document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
                     }
                     
-                    // NOTAMs
-                    if (notamRes.status === 'fulfilled') {
-                        renderNotams(notamRes.value);
-                    } else {
-                        document.getElementById('notamList').innerHTML = 
-                            '<div style="color:#555;font-style:italic;padding:8px;">No NOTAMs available.</div>';
-                    }
-
-                    // SIGMET / AIRMET
-                    const usAirspace = isUSAirspace(icao);
-                    // A rejected fetch must NOT be treated as "no active SIGMETs" —
-                    // that silently implies clear skies. Surface a real error state.
-                    const sigFailed = !!(sigairmetRes && sigairmetRes.status === 'rejected');
-                    const sigData   = sigairmetRes?.status === 'fulfilled' ? sigairmetRes.value : null;
-                    ['sigairmetList', 'sigairmetList2'].forEach(id => {
-                        const el = document.getElementById(id);
-                        if (!el) return;
-                        const section = el.closest('.sigairmet-section') || el.parentElement;
-                        if (!usAirspace) {
-                            const authority = getSigairmetAuthority(icao);
-                            el.innerHTML = `<div style="color:#555;font-size:11px;padding:4px 0;line-height:1.6;">
-                                SIGMET/AIRMET via AWC covers US airspace only.<br>
-                                For this airport, check <a href="${authority.url}" target="_blank"
-                                    style="color:var(--accent);text-decoration:none;font-weight:700;">${authority.name} ↗</a>.
-                            </div>`;
-                        } else if (sigFailed) {
-                            renderSigairmetError(id);
-                        } else {
-                            renderSigairmet(sigData, id);
-                        }
-                    });
-
                     showSourceFooters();   
                     updateUSAirportLinks(icao);
+                    updateLocalWxAuthorityButtons(icao);
                     mirrorToWeatherTab();
                     try { localStorage.setItem('efb_last_load_ts', Date.now()); } catch(e) {} // only after a successful load
                     } catch(renderErr) {
@@ -2483,133 +2491,17 @@
         }
 
         // ================================================================
-        // 13. NOTAMs
+        // LOCAL WEATHER AUTHORITY LINKS (non-US SIGMET/AIRMET + NOTAM sources)
         // ================================================================
-        function renderNotams(rawData) {
-            const container = document.getElementById('notamList');
-            const icao = document.getElementById('icao')?.value.trim().toUpperCase() || '';
-
-            if (!Array.isArray(rawData) || rawData.length === 0) {
-                // For non-US airports: AWC doesn't carry international NOTAMs — show authority link
-                if (icao && !isUSAirspace(icao)) {
-                    const auth = getSigairmetAuthority(icao);
-                    container.innerHTML = `<div style="color:#555;font-size:11px;padding:6px 0;line-height:1.7;">
-                        NOTAMs via AWC cover US airspace only.<br>
-                        For this airport, check <a href="${auth.url}" target="_blank"
-                            style="color:var(--accent);text-decoration:none;font-weight:700;">${auth.name} ↗</a><br>
-                        <span style="font-size:10px;color:#444;">Or use the 🔍 FAA NOTAM Search button above to search manually.</span>
-                    </div>`;
-                } else {
-                    container.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">No active NOTAMs.</div>';
-                }
-                const c2 = document.getElementById('notamList2');
-                if (c2) c2.innerHTML = container.innerHTML;
-                return;
-            }
-
-            // /api/notam proxy normalises all sources to { traditional, notamNumber, startDate, endDate, icaoLocation }
-            // Legacy AVWX direct calls used { raw, start_time }  — keep fallback for cached data
-            const notams = rawData.map(n => ({
-                raw:      n.traditional || n.text || n.raw || '',
-                number:   n.notamNumber || '',
-                start:    n.startDate   || n.start_time?.dt || '',
-                end:      n.endDate     || '',
-                location: n.icaoLocation || ''
-            })).filter(n => n.raw.length > 0);
-
-            // Classify
-            const critical = [], warning = [], info = [];
-            notams.forEach(n => {
-                const raw = n.raw.toUpperCase();
-                if (/(CLSD|CLOSED|U\/S|UNSERVICEABLE|FAIL|OTS|OUT OF SERVICE)/.test(raw))
-                    critical.push(n);
-                else if (/(OBST|OBSTACLE|WORK|WIP|TRIGGER|SNOW|ICE|DANGER|HAZARD|RESTRICTED|CRANE|LASER)/.test(raw))
-                    warning.push(n);
-                else
-                    info.push(n);
-            });
-
-            const formatDate = (iso) => {
-                if (!iso) return '';
-                try {
-                    const d = new Date(iso);
-                    return `${d.getUTCDate().toString().padStart(2,'0')}/${(d.getUTCMonth()+1).toString().padStart(2,'0')} ${d.getUTCHours().toString().padStart(2,'0')}:${d.getUTCMinutes().toString().padStart(2,'0')}Z`;
-                } catch(e) { return iso; }
-            };
-
-            const renderGroup = (list, title, color) => {
-                if (list.length === 0) return '';
-                return `
-                    <div style="color:${color};font-weight:800;margin:14px 0 4px 0;font-size:11px;text-transform:uppercase;">
-                        ${title} (${list.length})
-                    </div>
-                    ${list.map(n => `
-                        <div style="margin-bottom:8px;border-left:3px solid ${color};background:rgba(255,255,255,0.03);border-radius:4px;padding:7px 8px;">
-                            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-                                <span style="color:${color};font-size:10px;font-weight:800;">${n.number || ''}</span>
-                                <span style="color:#555;font-size:9px;">${formatDate(n.start)}${n.end ? ' → ' + formatDate(n.end) : ''}</span>
-                            </div>
-                            <div style="font-size:11px;font-family:'SF Mono',monospace;line-height:1.5;color:#ccc;white-space:pre-wrap;word-break:break-word;">
-                                ${formatNotamText(n.raw)}
-                            </div>
-                        </div>`).join('')}`;
-            };
-
-            const html = renderGroup(critical, '⛔ CRITICAL', '#ff453a')
-                       + renderGroup(warning,  '⚠️ CAUTION',  '#ff9f0a')
-                       + renderGroup(info,     'ℹ️ INFO',      '#8e8e93');
-
-            container.innerHTML = html ||
-                '<div style="color:#555;font-style:italic;padding:8px;">No active NOTAMs.</div>';
-            const c2 = document.getElementById('notamList2');
-            if (c2) c2.innerHTML = container.innerHTML;
-        }
-
-        // ================================================================
-        // 13b. FAA NOTAM FETCH (via /api/notam proxy)
-        // ================================================================
-        async function fetchNotamsFAA(icao) {
-            // /api/notam proxy — routes US airports (K/P) to notams.aim.faa.gov
-            // (official FAA AIM database) and falls back to aviationweather.gov
-            // for international airports. No API key required.
-            const cacheKey = `cache_notam_${icao}`;
-
-            // Check cache first (5 min)
-            const cached = localStorage.getItem(cacheKey);
-            if (cached) {
-                try {
-                    const c = JSON.parse(cached);
-                    if (Date.now() - c.ts < 300000) return c.data;
-                } catch(e) {}
-            }
-
-            const url  = `/api/notam?station=${icao}`;
-            const res  = await fetch(url);
-            if (!res.ok) throw new Error(`NOTAM proxy ${res.status}`);
-            const data = await res.json();
-
-            const notams = Array.isArray(data) ? data : [];
-            localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: notams }));
-            return notams;
-        }
-    
-        // ================================================================
-        // 13c. SIGMET / AIRMET FETCH & RENDER (aviationweather.gov — free, no key)
-        // ================================================================
-        /**
-         * Returns true for US domestic airspace ICAO prefixes:
-         * K = contiguous US, P = Pacific (PHXX Hawaii, PAXX Alaska, PGXX Guam), C = Canada border airports
-         */
+        /** Returns true for US domestic airspace ICAO prefixes (K = CONUS, P = Pacific/Alaska). */
         function isUSAirspace(icao) {
             if (!icao) return false;
             const prefix = icao.charAt(0).toUpperCase();
             return prefix === 'K' || prefix === 'P';
         }
 
-        /**
-         * Returns the relevant national SIGMET/AIRMET authority for a given ICAO.
-         * Used to surface the right link for non-US airports.
-         */
+        /** Returns the national authority {name,url} for an ICAO (always returns something). */
+
         function getSigairmetAuthority(icao) {
             if (!icao) return { name: 'your national MET authority', url: 'https://www.icao.int/safety/meteorology/Pages/default.aspx' };
             const prefix = icao.substring(0, 2).toUpperCase();
@@ -2656,143 +2548,34 @@
             return map[prefix] || regionFallback[first] || { name: 'your national MET authority', url: 'https://www.icao.int/safety/meteorology/Pages/default.aspx' };
         }
 
-        async function fetchSigairmet(lat, lon) {
-            // Build a bounding box ~4° around the airport (roughly 240nm)
-            const bbox = [
-                (lon - 4).toFixed(2),
-                (lat - 4).toFixed(2),
-                (lon + 4).toFixed(2),
-                (lat + 4).toFixed(2)
-            ].join(',');
-            // Go through our serverless proxy (no CORS surface, real HTTP status
-            // on failure) instead of hitting aviationweather.gov from the browser.
-            const url      = `/api/sigmet?bbox=${bbox}`;
-            const cacheKey = `cache_sigairmet_${lat.toFixed(1)}_${lon.toFixed(1)}`;
-
-            const cached = localStorage.getItem(cacheKey);
-            if (cached) {
-                const c = JSON.parse(cached);
-                if (Date.now() - c.ts < 600000) return c.data; // 10 min cache
-            }
-
-            const res = await fetch(url);
-            if (!res.ok) throw new Error(`SIGMET proxy ${res.status}`);
-            const data = await res.json();
-            localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
-            return data;
-        }
-
-        function renderSigairmet(items, containerId) {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-
-            // Update "checked at" timestamp on both tabs
-            const nowStr = new Date().toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false }) + 'Z';
-            ['sigairmetCheckedAt', 'sigairmetCheckedAt2'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.innerText = `checked ${nowStr} · ~240nm`;
-            });
-
-            if (!items || items.length === 0) {
-                container.innerHTML = `<div style="color:#555;font-style:italic;padding:6px 0;font-size:11px;">
-                    ✅ No active SIGMETs or AIRMETs in the area.<br>
-                    <span style="font-size:10px;color:#444;">AIRMETs are issued at 03, 09, 15, 21Z. SIGMETs only when hazardous conditions exist.</span>
-                </div>`;
-                return;
-            }
-
-            // Categorise
-            const sigmets  = items.filter(i => (i.airSigmetType || '').toUpperCase() === 'SIGMET');
-            const sierras  = items.filter(i => (i.airSigmetType || '').toUpperCase() === 'AIRMET' && /SIERRA|MTN|IFR|MOUNTAIN/.test((i.hazard || i.rawAirSigmet || '').toUpperCase()));
-            const tangos   = items.filter(i => (i.airSigmetType || '').toUpperCase() === 'AIRMET' && /TANGO|TURB|TURBULENCE/.test((i.hazard || i.rawAirSigmet || '').toUpperCase()));
-            const zulus    = items.filter(i => (i.airSigmetType || '').toUpperCase() === 'AIRMET' && /ZULU|ICE|ICING|FREEZ/.test((i.hazard || i.rawAirSigmet || '').toUpperCase()));
-            const other    = items.filter(i => !sigmets.includes(i) && !sierras.includes(i) && !tangos.includes(i) && !zulus.includes(i));
-
-            const fmtTime = iso => {
-                if (!iso) return '';
-                try {
-                    const d = new Date(iso);
-                    return `${d.getUTCDate().toString().padStart(2,'0')}/${(d.getUTCMonth()+1).toString().padStart(2,'0')} ${d.getUTCHours().toString().padStart(2,'0')}:${d.getUTCMinutes().toString().padStart(2,'0')}Z`;
-                } catch(e) { return iso; }
-            };
-
-            const renderGroup = (list, label, color, bg) => {
-                if (!list.length) return '';
-                return `
-                    <div style="color:${color};font-weight:800;font-size:11px;text-transform:uppercase;margin:12px 0 5px;">${label} (${list.length})</div>
-                    ${list.map(item => {
-                        const raw   = item.rawAirSigmet || item.rawMessage || '';
-                        const from  = fmtTime(item.validTimeFrom);
-                        const to    = fmtTime(item.validTimeTo);
-                        const alt   = item.altitudeLow1 != null
-                            ? `${item.altitudeLow1}–${item.altitudeHi1 ?? '?'} ft`
-                            : '';
-                        const hazard = item.hazard || item.phenomenon || '';
-                        return `
-                        <div style="margin-bottom:8px;border-left:3px solid ${color};background:${bg};border-radius:4px;padding:7px 10px;">
-                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
-                                <span style="color:${color};font-size:10px;font-weight:800;">${item.airSigmetType || ''}${hazard ? ' · ' + hazard : ''}</span>
-                                <span style="color:#555;font-size:9px;white-space:nowrap;">${from}${to ? ' → ' + to : ''}</span>
-                            </div>
-                            ${alt ? `<div style="color:#888;font-size:10px;margin-bottom:4px;">✈ ${alt}</div>` : ''}
-                            <div style="font-size:11px;font-family:'SF Mono',monospace;line-height:1.5;color:#ccc;white-space:pre-wrap;word-break:break-word;">${raw}</div>
-                        </div>`;
-                    }).join('')}`;
-            };
-
-            container.innerHTML =
-                renderGroup(sigmets, '🔴 SIGMET',        '#ff453a', 'rgba(255,69,58,0.06)')  +
-                renderGroup(sierras, '🟡 AIRMET SIERRA', '#ff9f0a', 'rgba(255,159,10,0.06)') +
-                renderGroup(tangos,  '🟢 AIRMET TANGO',  '#30d158', 'rgba(48,209,88,0.06)')  +
-                renderGroup(zulus,   '🔵 AIRMET ZULU',   '#0a84ff', 'rgba(10,132,255,0.06)') +
-                renderGroup(other,   'ℹ️ OTHER',          '#8e8e93', 'rgba(255,255,255,0.03)');
-        }
-
-        /** Distinct error state — so a failed fetch is never mistaken for "no SIGMETs". */
-        function renderSigairmetError(containerId) {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            ['sigairmetCheckedAt', 'sigairmetCheckedAt2'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.innerText = 'unavailable';
-            });
-            container.innerHTML = `<div style="color:var(--warn);font-size:11px;padding:6px 0;line-height:1.6;">
-                ⚠️ Couldn't load SIGMET/AIRMET right now.<br>
-                <span style="color:#666;">Source may be temporarily unreachable — tap ↻ to retry.</span>
-            </div>`;
+        /** Returns {label,url} for non-US airports, or null for US airspace / unknown input. */
+        function getLocalWxAuthorityLink(icao) {
+            icao = (icao || '').trim().toUpperCase();
+            if (icao.length < 3 || isUSAirspace(icao)) return null;
+            const a = getSigairmetAuthority(icao);
+            return { label: a.name, url: a.url };
         }
 
 
-        /** Force re-fetch SIGMET/AIRMET — busts 10-min cache */
-        async function refreshSigairmet() {
-            if (!stationData?.latitude || !stationData?.longitude) {
-                showToast('Load an airport first');
-                return;
-            }
-            const icao = document.getElementById('icao').value.toUpperCase();
-            if (!isUSAirspace(icao)) return; // non-US: link-only, nothing to refresh
-
-            // Bust cache
-            const cacheKey = `cache_sigairmet_${stationData.latitude.toFixed(1)}_${stationData.longitude.toFixed(1)}`;
-            localStorage.removeItem(cacheKey);
-
-            ['sigairmetList', 'sigairmetList2'].forEach(id => {
+        /** Show/hide the "Local authority (non-US)" buttons for the given ICAO. */
+        function updateLocalWxAuthorityButtons(icao) {
+            const link = getLocalWxAuthorityLink(icao);
+            ['localWxAuthorityBtn', 'localWxAuthorityBtn2'].forEach(id => {
                 const el = document.getElementById(id);
-                if (el) el.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">Refreshing...</div>';
+                if (!el) return;
+                el.style.display = link ? 'inline-block' : 'none';
+                if (link) { el.title = link.label; el.href = link.url; }
             });
-            ['sigairmetCheckedAt', 'sigairmetCheckedAt2'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.innerText = 'checking...';
-            });
+        }
 
-            try {
-                const data = await fetchSigairmet(stationData.latitude, stationData.longitude);
-                renderSigairmet(data, 'sigairmetList');
-                renderSigairmet(data, 'sigairmetList2');
-            } catch(e) {
-                renderSigairmetError('sigairmetList');
-                renderSigairmetError('sigairmetList2');
-            }
+        /** Click handler: resolve the authority from the current ICAO at click time. */
+        function openLocalWxAuthority(ev) {
+            const icao = (document.getElementById('icao')?.value || '').trim().toUpperCase();
+            const link = getLocalWxAuthorityLink(icao);
+            if (!link) { if (ev) ev.preventDefault(); return false; }
+            if (ev) ev.preventDefault();
+            window.open(link.url, '_blank', 'noopener');
+            return false;
         }
 
 

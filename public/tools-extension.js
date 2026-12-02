@@ -748,9 +748,7 @@ function gcInitMap() {
     const el = document.getElementById('gc-map');
     if (!el || typeof L === 'undefined') return;
     gcMapInstance = L.map('gc-map', { center:[20,100], zoom:2, zoomControl:true, attributionControl:true, worldCopyJump:true });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution:'&copy; <a href="https://carto.com/">CARTO</a>', subdomains:'abcd', maxZoom:18
-    }).addTo(gcMapInstance);
+    addBaseTiles(gcMapInstance);
 }
 
 function gcComputeArcPoints(lat1,lon1,lat2,lon2,angDist,n) {

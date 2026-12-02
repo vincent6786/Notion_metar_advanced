@@ -3,11 +3,11 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.3
+  ### Training Edition · v5.7.4
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
-  A Progressive Web App for pilots — real-time METAR/TAF, runway wind analysis, SIGMET/AIRMET, live ATC audio, interactive weather map, and a full suite of 12 aviation tools (11 tool cards plus My Resources). Built for student pilots and flight training.
+  A Progressive Web App for pilots — real-time METAR/TAF, runway wind analysis, NOTAM/SIGMET link-outs, live ATC audio, interactive weather map, and a full suite of 12 aviation tools (11 tool cards plus My Resources). Built for student pilots and flight training.
 </div>
 
 ---
@@ -27,8 +27,8 @@ Primary coverage airports: **RCTP, RCSS** (Taiwan), plus airports in Japan, Kore
 - **24-hour meteogram** from Open-Meteo — temperature, dewpoint, wind arrows, weather icons
 - **Open-Meteo Location Detail panel** — tap **+ MORE** next to the Advisory badge for visibility, cloud cover, humidity, CAPE (convective risk), precipitation, and FL340 jet-stream winds
 - **Winds Aloft** table — 925 / 850 / 700 / 500 hPa pressure-level data from Open-Meteo with ISA deviation
-- **NOTAMs** — colour-coded Critical / Caution / Info from aviationweather.gov
-- **SIGMET / AIRMET** — US data from AWC; non-US airports link to the relevant national authority with checked-at timestamps and manual refresh
+- **NOTAMs** — link-out button to the FAA NOTAM Search (copies the current ICAO to the clipboard); no in-app NOTAM data
+- **SIGMET / AIRMET** — link-out buttons to AWC SIGMET/AIRMET and AWC Graphical Forecasts (G-AIRMET), plus a "Local authority (non-US)" button resolved from the airport's ICAO prefix; no in-app SIGMET data
 - **Flight category badges** — VFR / MVFR / IFR / LIFR with tap-to-open legend
 - **Trend indicators** — ↗ ↘ → comparing current reading against ~1 hour ago for wind, visibility, and ceiling
 - **Ceiling card** — correctly identifies the actual ceiling layer (BKN/OVC/VV), not just the lowest cloud entry
@@ -146,7 +146,7 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 ### Frontend
 - **Vanilla JS / HTML5 / CSS3** — zero framework dependencies
 - **Canvas API** — wind rose, crosswind compass, meteogram, wind triangle visualisation
-- **Leaflet.js** — Great Circle distance map
+- **Leaflet.js** — Great Circle distance map and dashboard map (CARTO dark basemap tiles via API key, 5M requests/month free; the key is stored only in the Vercel env var `CARTO_TILE_KEY` and served by `/api/map-config`; falls back to keyless Esri dark tiles; tiles are cached by the service worker)
 - **Web Audio API** — Morse code trainer tones
 - **CSS custom properties** — theme engine (`:root` variables overridden per theme class)
 - **IndexedDB + localStorage** — dual-layer client persistence
@@ -161,7 +161,8 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 |--------|------|
 | **AVWX API** (9 free-tier keys, round-robin) | METAR, TAF, station info, frequencies, nearby stations |
 | **Open-Meteo** | 24h meteogram, pressure-level winds aloft |
-| **aviationweather.gov** | NOTAMs, SIGMET/AIRMET, frequency fallback |
+| **aviationweather.gov** | Frequency fallback, SIGMET/G-AIRMET link-outs |
+| **CARTO basemaps** | Dark map tiles (API key in Vercel env var `CARTO_TILE_KEY`, 5M requests/month free; Esri dark tiles as fallback) |
 | **OurAirports CSV** | Built-in frequency database (8,341 airports, ~24,913 entries) |
 | **TWATC.net** | Live ATC audio streams (Taiwan) |
 
@@ -193,8 +194,6 @@ metar-go/
 │
 ├── api/
 │   ├── weather.js            # Weather proxy + AVWX key rotation
-│   ├── notam.js              # NOTAM proxy
-│   ├── sigmet.js             # SIGMET/AIRMET proxy
 │   ├── atis.js               # D-ATIS proxy
 │   ├── settings.js           # Cloud settings CRUD + registry
 │   ├── access.js             # Access code validation + admin actions
@@ -274,14 +273,13 @@ When releasing, keep `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/weather?station=RCTP&type=metar` | GET | METAR / TAF / station / nearby / search via AVWX with key rotation |
-| `/api/notam?station=KMHR` | GET | NOTAMs: FAA (notams.aim.faa.gov) for K/P airports, aviationweather.gov otherwise |
-| `/api/sigmet?bbox=lon0,lat0,lon1,lat1` | GET | SIGMET/AIRMET proxy to aviationweather.gov (US airspace) |
 | `/api/atis` | GET | D-ATIS proxy (datis.clowd.io, US airports), access-code gated |
 | `/api/settings` | GET / POST / DELETE | Restore (`?pin=`), save `{pin, key, value}`, or delete cloud settings for a PIN |
 | `/api/access` | POST | Validate / create / list / update / revoke / delete access codes |
 | `/api/api-stats` | POST | Daily AVWX key usage stats (admin password required) |
 | `/api/my-usage` | GET | The caller's own daily/hourly usage and configured limits |
 | `/api/status` | GET / POST | GET returns `{maintenance, env}`; POST verifies the maintenance passcode |
+| `/api/map-config` | GET | Returns the CARTO map tile URL built from the `CARTO_TILE_KEY` env var (access-code gated when the gate is on) |
 | `/api/check-frame` | GET | Probes a URL for iframe embeddability (X-Frame-Options / CSP frame-ancestors) |
 
 ---
@@ -349,7 +347,7 @@ This project is private and proprietary. All rights reserved.
 
 - **[AVWX](https://avwx.rest)** — Aviation weather data API
 - **[Open-Meteo](https://open-meteo.com)** — Open-source NWP model data
-- **[aviationweather.gov](https://aviationweather.gov)** — FAA/NOAA NOTAMs, SIGMET/AIRMET, frequencies
+- **[aviationweather.gov](https://aviationweather.gov)** — FAA/NOAA airport frequencies; SIGMET/AIRMET link-outs
 - **[TWATC.net](https://twatc.net)** — Taiwan ATC live audio streams
 - **[LiveATC.net](https://www.liveatc.net)** — Global ATC audio
 - **[OurAirports](https://ourairports.com)** — Airport frequency CSV data
@@ -358,6 +356,7 @@ This project is private and proprietary. All rights reserved.
 - **[Windy](https://windy.com)** — Interactive weather map embed
 - **[ADS-B Exchange](https://adsbexchange.com)** — Real-time aircraft traffic data
 - **[Leaflet](https://leafletjs.com)** — Interactive maps
+- **[CARTO](https://carto.com/basemaps/)** / © OpenStreetMap contributors — Map tiles
 - **[UND](https://www.und.edu)** — E6B Trainer simulator
 - **[e6bx.com](https://e6bx.com)** — METAR Decoder
 

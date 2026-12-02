@@ -3,9 +3,14 @@
 // Offline-first for static assets, network-first for API calls
 // ================================================================
 
-const CACHE_VERSION = 'metar-go-v5.7.3';
+const CACHE_VERSION = 'metar-go-v5.7.4';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
+// Map tiles: fixed name so they survive version bumps (CARTO quota protection)
+const TILE_CACHE    = 'metar-go-tiles-v1';
+const TILE_HOSTS    = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
+const TILE_MAX      = 3000;
+const TILE_TRIM     = 300;
 
 // Static assets to pre-cache on install
 const STATIC_ASSETS = [
@@ -37,8 +42,6 @@ const STATIC_ASSETS = [
 // network-only (never read from / written to any cache).
 const API_ROUTES = [
     '/api/weather',
-    '/api/notam',
-    '/api/sigmet',
 ];
 
 // ── Install: pre-cache all static assets ──────────────────────
@@ -68,7 +71,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys =>
             Promise.all(
                 keys
-                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE)
+                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE)
                     .map(k => caches.delete(k))
             )
         ).then(() => self.clients.claim())
@@ -94,6 +97,12 @@ self.addEventListener('fetch', event => {
     if (request.method !== 'GET') return;
     if (!url.protocol.startsWith('http')) return;
 
+    // ── Map tiles: cache-first in their own long-lived cache ──
+    if (TILE_HOSTS.includes(url.hostname)) {
+        event.respondWith(cacheFirstTile(request));
+        return;
+    }
+
     // ── API calls ──
     if (url.pathname.startsWith('/api/')) {
         if (API_ROUTES.some(r => url.pathname.startsWith(r))) {
@@ -107,6 +116,24 @@ self.addEventListener('fetch', event => {
     // ── Static assets: cache-first ──
     event.respondWith(cacheFirstStatic(request));
 });
+
+// ── Strategy: Cache-first for map tiles (saves CARTO quota) ──
+async function cacheFirstTile(request) {
+    const cache = await caches.open(TILE_CACHE);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    const res = await fetch(request);
+    if (res && (res.ok || res.type === 'opaque')) {
+        try {
+            await cache.put(request, res.clone());
+            const keys = await cache.keys();
+            if (keys.length > TILE_MAX) {
+                await Promise.all(keys.slice(0, TILE_TRIM).map(k => cache.delete(k)));
+            }
+        } catch (e) { /* quota / put failure is non-fatal */ }
+    }
+    return res;
+}
 
 // ── Strategy: Network-only (ATIS, access, admin, etc. — never stale) ──
 async function networkOnlyApi(request) {

@@ -1454,15 +1454,6 @@
             return html;
         }
 
-        function formatNotamText(raw) {
-            if (!raw) return "";
-            let h = escHtml(raw);
-            h = h.replace(/\b(CLSD|CLOSED|U\/S|UNSERVICEABLE)\b/g, '<span class="n-crit">$1</span>');
-            h = h.replace(/\b(OBST|OBSTACLE|WORK|WIP|DANGER|CAUTION|FUGRO)\b/g, '<span class="n-warn">$1</span>');
-            h = h.replace(/\b(RWY|TWY|RUNWAY|TAXIWAY|APRON|TWR)\b/g, '<span class="n-bold">$1</span>');
-            return h;
-        }
-
         // ================================================================
         // 24. UI HELPERS
         // ================================================================
@@ -2019,8 +2010,7 @@
                 ['mWx','mWx2'], ['mSpeciBadge','mSpeciBadge2'],
                 ['rawMetar','rawMetar2'], ['rawTaf','rawTaf2'],
                 ['frMessage','frMessage2'], ['labelCeilVal','labelCeilVal2'],
-                ['labelVisVal','labelVisVal2'], ['tafIssued','tafIssued2'],
-                ['notamList','notamList2'], ['sigairmetList','sigairmetList2']
+                ['labelVisVal','labelVisVal2'], ['tafIssued','tafIssued2']
             ];
             mirrors.forEach(([orig, copy]) => {
                 const o = document.getElementById(orig);
@@ -2673,32 +2663,11 @@
                 tafSection = lines.join('\n');
             }
 
-            // ── NOTAMs section ──
-            let notamSection = '';
-            try {
-                const cacheKey = `cache_notam_${icao}`;
-                const cached = localStorage.getItem(cacheKey);
-                if (cached) {
-                    const c = JSON.parse(cached);
-                    const notams = Array.isArray(c.data) ? c.data : [];
-                    if (notams.length > 0) {
-                        const critical = notams.filter(n => /(CLSD|CLOSED|U\/S|UNSERVICEABLE|FAIL|OTS|OUT OF SERVICE)/i.test(n.traditional || n.text || ''));
-                        const warn     = notams.filter(n => /(OBST|OBSTACLE|WORK|WIP|SNOW|ICE|DANGER|HAZARD|CRANE)/i.test(n.traditional || n.text || '') && !critical.includes(n));
-                        const summary  = `⚠️ NOTAMs: ${notams.length} active${critical.length ? ` (${critical.length} critical)` : ''}`;
-                        const topLines = [...critical, ...warn].slice(0, 3).map(n => {
-                            const txt = (n.traditional || n.text || '').slice(0, 120);
-                            return `  • ${txt}`;
-                        });
-                        notamSection = '\n' + [summary, ...topLines].join('\n');
-                    }
-                }
-            } catch(e) { /* NOTAM cache read failure is non-fatal */ }
-
             // ── Footer ──
             const footer = `\n${'─'.repeat(25)}\nShared via METAR GO · Advisory only — not for operational use`;
 
             // ── Assemble ──
-            const briefing = [header, catLine, metarSection, tafSection, notamSection, footer]
+            const briefing = [header, catLine, metarSection, tafSection, footer]
                 .filter(s => s && s.trim())
                 .join('\n');
 
@@ -2836,43 +2805,6 @@
             // ── Winds Aloft ──
             const windsAloftHTML = _buildWindsAloftPrint();
 
-            // ── SIGMET / AIRMET ──
-            let sigHTML = '';
-            const sigEl = document.getElementById('sigairmetList') || document.getElementById('sigairmetList2');
-            if (sigEl) {
-                const txt = sigEl.textContent.trim();
-                if (txt && !txt.toLowerCase().includes('none') && txt.length > 4) {
-                    sigHTML = `<h2>SIGMET / AIRMET</h2><div style="font-size:11px;color:#333;line-height:1.5;">${sigEl.innerHTML}</div>`;
-                }
-            }
-
-            // ── NOTAMs ──
-            let notamHTML = '<p style="color:#888;font-style:italic;font-size:12px;">No NOTAMs cached.</p>';
-            try {
-                const cached = localStorage.getItem(`cache_notam_${icao}`);
-                if (cached) {
-                    const c      = JSON.parse(cached);
-                    const notams = Array.isArray(c.data) ? c.data : [];
-                    if (notams.length > 0) {
-                        const isCrit = n => /(CLSD|CLOSED|U\/S|UNSERVICEABLE|FAIL|OTS|OUT OF SERVICE)/i.test(n.traditional || n.text || '');
-                        const isWarn = n => /(OBST|OBSTACLE|WORK|WIP|SNOW|ICE|DANGER|HAZARD|CRANE|LASER|RESTRICTED|TRIGGER)/i.test(n.traditional || n.text || '') && !isCrit(n);
-                        const crit   = notams.filter(isCrit);
-                        const warn   = notams.filter(isWarn);
-                        const info   = notams.filter(n => !isCrit(n) && !isWarn(n));
-                        const grp = (arr, cls, label) => {
-                            if (!arr.length) return '';
-                            const col = cls === 'pp-notam-critical' ? '#b00000' : cls === 'pp-notam-warn' ? '#8a4500' : '#555';
-                            return `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin:10px 0 4px;color:${col};">${label} (${arr.length})</div>` +
-                                arr.map(n => `<div class="${cls}">• ${(n.traditional || n.text || '').replace(/\n/g,' ').trim()}</div>`).join('');
-                        };
-                        notamHTML = `<div style="font-size:11px;color:#666;margin-bottom:8px;">${notams.length} active NOTAM${notams.length !== 1 ? 's' : ''}</div>` +
-                            grp(crit, 'pp-notam-critical', '🔴 Critical') +
-                            grp(warn, 'pp-notam-warn',     '⚠️ Caution') +
-                            grp(info, 'pp-notam-info',     'ℹ️ Info');
-                    }
-                }
-            } catch(e) {}
-
             // ── Assemble HTML ──
             const html = `
                 <div style="margin-bottom:18px;padding-bottom:16px;border-bottom:2px solid #eee;">
@@ -2904,11 +2836,6 @@
                 <h2>Winds Aloft</h2>
                 ${windsAloftHTML}
 
-                ${sigHTML}
-
-                <h2>NOTAMs</h2>
-                ${notamHTML}
-
                 <div class="pp-footer">
                     METAR GO · ${utcStr} · Advisory only — not for operational use · Always verify with official sources before flight
                 </div>`;
@@ -2929,9 +2856,6 @@
                 .pp-label { font-weight: 700; color: #555; font-size: 11px; }
                 .pp-cat { display: inline-block; padding: 4px 14px; border-radius: 6px; font-weight: 900; font-size: 14px; letter-spacing: 1.5px; }
                 .pp-taf-period { font-size: 11px; margin: 3px 0; padding: 5px 10px; background: #f4f4f6; border-radius: 5px; font-family: 'SF Mono','Courier New',monospace; }
-                .pp-notam-critical { color: #b00000; font-size: 11px; margin: 3px 0; line-height: 1.4; }
-                .pp-notam-warn     { color: #8a4500; font-size: 11px; margin: 3px 0; line-height: 1.4; }
-                .pp-notam-info     { color: #333;    font-size: 11px; margin: 3px 0; line-height: 1.4; }
                 .pp-footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 9px; color: #999; text-align: center; }
                 @media print { body { padding: 8px; } }
             `;
@@ -3371,6 +3295,8 @@
                         stationIata:      (station && station.iata) || '',
                         stationCountry:   (station && station.country) || '',
                         stationElevation: (station && station.elevation_ft != null) ? station.elevation_ft : null,
+                        stationLat:       (station && station.latitude  != null) ? station.latitude  : null,
+                        stationLon:       (station && station.longitude != null) ? station.longitude : null,
                         fetchTime:        (mObj && mObj.ts) || Date.now(),
                     };
                 } catch(e) { /* skip this airport, it'll fill in on refresh */ }
@@ -3532,6 +3458,8 @@
                         stationIata:      station?.iata || '',
                         stationCountry:   station?.country || '',
                         stationElevation: station?.elevation_ft ?? null,
+                        stationLat:       station?.latitude  ?? null,
+                        stationLon:       station?.longitude ?? null,
                         fetchTime:        Date.now()
                     };
                     renderMultiCard(icao);
@@ -3939,6 +3867,104 @@
             }
         }
 
+        // ── Coordinate fallback for airports missing from the built-in DB ──
+        const COORDS_CACHE_KEY = 'efb_coords_v1';
+        const COORDS_FAIL_TTL  = 24 * 3600 * 1000;
+        let _coordsResolving = false;
+
+        function _readCoordsCache() {
+            try {
+                const o = JSON.parse(localStorage.getItem(COORDS_CACHE_KEY) || '{}');
+                return (o && typeof o === 'object') ? o : {};
+            } catch (e) { return {}; }
+        }
+        function _writeCoordsCache(o) {
+            try { localStorage.setItem(COORDS_CACHE_KEY, JSON.stringify(o)); } catch (e) {}
+        }
+        function _storeCoords(icao, lat, lon) {
+            const c = _readCoordsCache();
+            c[icao] = { lat, lon, t: Date.now() };
+            _writeCoordsCache(c);
+        }
+        function _validCoord(lat, lon) {
+            return typeof lat === 'number' && typeof lon === 'number' && isFinite(lat) && isFinite(lon)
+                && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+        }
+
+        // Sync. Returns {lat, lon} or null.
+        function getAirportCoords(icao) {
+            if (!icao) return null;
+            icao = String(icao).toUpperCase();
+            try {
+                const info = (typeof lookupAirport === 'function') ? lookupAirport(icao) : null;
+                if (info && info.lat != null && info.lon != null) return { lat: info.lat, lon: info.lon };
+            } catch (e) {}
+            const c = _readCoordsCache()[icao];
+            if (c && !c.fail && _validCoord(c.lat, c.lon)) return { lat: c.lat, lon: c.lon };
+            // Currently loaded main-app station
+            try {
+                if (typeof stationData !== 'undefined' && stationData
+                    && String(stationData.icao || '').toUpperCase() === icao) {
+                    const lat = Number(stationData.latitude), lon = Number(stationData.longitude);
+                    if (stationData.latitude != null && stationData.longitude != null && _validCoord(lat, lon)) {
+                        _storeCoords(icao, lat, lon);
+                        return { lat, lon };
+                    }
+                }
+            } catch (e) {}
+            // Dashboard data cache (filled from the station endpoint)
+            const d = multiDataCache[icao];
+            if (d && d.stationLat != null && d.stationLon != null) {
+                const lat = Number(d.stationLat), lon = Number(d.stationLon);
+                if (_validCoord(lat, lon)) { _storeCoords(icao, lat, lon); return { lat, lon }; }
+            }
+            return null;
+        }
+
+        function _mapPinName(icao) {
+            try {
+                const i = (typeof lookupAirport === 'function') ? lookupAirport(icao) : null;
+                if (i && i.name) return i.name;
+            } catch (e) {}
+            const d = multiDataCache[icao];
+            return (d && d.stationName && d.stationName !== icao) ? d.stationName : '';
+        }
+
+        // Async. Looks up missing coords (sequential, max 10 per call) and re-renders the map once.
+        async function resolveMissingCoords(icaoList) {
+            if (_coordsResolving) return;
+            _coordsResolving = true;
+            let gotAny = false;
+            try {
+                const cache = _readCoordsCache();
+                const todo = [];
+                for (const raw of (icaoList || [])) {
+                    const icao = String(raw).toUpperCase();
+                    const e = cache[icao];
+                    if (e && !e.fail) continue;
+                    if (e && e.fail && Date.now() - e.t < COORDS_FAIL_TTL) continue;
+                    if (!todo.includes(icao)) todo.push(icao);
+                    if (todo.length >= 10) break;
+                }
+                for (const icao of todo) {
+                    let lat = null, lon = null;
+                    try {
+                        const st = await secureFetch('/api/weather?type=station&station=' + encodeURIComponent(icao));
+                        if (st && !st.error && st.latitude != null && st.longitude != null) {
+                            lat = Number(st.latitude); lon = Number(st.longitude);
+                        }
+                    } catch (e) { /* fall through to negative entry */ }
+                    const c = _readCoordsCache();
+                    if (_validCoord(lat, lon)) { c[icao] = { lat, lon, t: Date.now() }; gotAny = true; }
+                    else c[icao] = { fail: true, t: Date.now() };
+                    _writeCoordsCache(c);
+                }
+            } finally {
+                _coordsResolving = false;
+            }
+            if (gotAny) renderMultiMap();
+        }
+
         // opts.recenter — snap the view back to the home airport / all pins.
         // We only recenter on the first open or when explicitly asked (entering the
         // map view), so a background data refresh never yanks the map out from under
@@ -3961,11 +3987,7 @@
                     maxBounds: [[-85, -180], [85, 180]],
                     maxBoundsViscosity: 1.0,
                 });
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-                    maxZoom: 18,
-                    subdomains: 'abcd',
-                    attribution: '© OpenStreetMap, © CARTO',
-                }).addTo(_multiMapInstance);
+                addBaseTiles(_multiMapInstance);
                 _addMultiMapLocateControl();
             }
 
@@ -3985,9 +4007,10 @@
             }
 
             const bounds = [];
+            const missingCoords = [];
             for (const icao of multiAirports) {
-                const info = (typeof lookupAirport === 'function') ? lookupAirport(icao) : null;
-                if (!info || info.lat == null || info.lon == null) continue;
+                const info = getAirportCoords(icao);
+                if (!info) { missingCoords.push(icao); continue; }
 
                 const cached = multiDataCache[icao];
                 const m      = cached && cached.metar;
@@ -4022,7 +4045,7 @@
                             <span class="map-popup-rules" style="background:${color};
                                 color:${rules === 'VFR' ? '#000' : '#fff'};">${rules}</span>
                         </div>
-                        <div class="map-popup-name">${info.name || ''}</div>
+                        <div class="map-popup-name">${_mapPinName(icao)}</div>
                         ${rawLine}
                         ${ageStr}
                         <button class="map-popup-open" onclick="loadMultiAirport('${icao}')">Open ${icao} ▶</button>
@@ -4037,6 +4060,8 @@
                 _centerMultiMap(bounds);
                 _multiMapCentered = true;
             }
+            // Airports with no known coordinates: look them up in the background (once at a time)
+            if (missingCoords.length && !_coordsResolving) resolveMissingCoords(missingCoords);
             // Leaflet needs a size recalc after the parent becomes visible
             setTimeout(() => _multiMapInstance.invalidateSize(), 50);
         }
