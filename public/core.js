@@ -3,9 +3,10 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.2-preview.4',  // ← set once in index.html
-            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.4'}`,
+            version: window.APP_VERSION || '5.7.2',  // ← set once in index.html
+            title: `METAR GO — v${window.APP_VERSION || '5.7.2'}`,
             changes: [
+                { icon: '📊', title: 'Shared weather cache and API diagnostics', desc: 'Repeated requests reuse recent provider data across sessions. Admin statistics distinguish attempted requests, cache hits, successful upstream retrievals, rate limits and failures by environment. Existing quotas are retained.' },
                 { icon: '🔄', title: 'Rate-limit handling', desc: 'Weather requests now share a cooldown after HTTP 429 and respect the server reset time. Duplicate requests share the same fetch; last-known data is labeled and cannot trigger GO.' },
                 { icon: '🚦', title: 'METAR beside Personal Minimums', desc: 'See the raw METAR directly below the GO/NO-GO status. Only weather groups linked to exceeded configured limits are highlighted, and the compact card explains the reason without expanding it.' },
                 { icon: '🧭', title: 'True Runway Bearings', desc: 'Wind rose, runway selection and minimums use AVWX true runway bearings. Missing crosswind data no longer hides known weather limits. Estimated runway headings are identified separately.' },
@@ -1144,7 +1145,7 @@
                                        : pct >= 60 ? 'var(--warn)'
                                        : 'var(--success)';
                 text.innerText = `${used} / ${limit} this hr`;
-                chip.title = `Per-user hourly limit. Daily total today: ${data.daily?.used ?? 0}. Resets at the top of the next UTC hour.`;
+                chip.title = `User hourly admissions: ${used}/${limit}. Shared-network hourly usage: ${data.network_hourly?.used ?? '—'}/${data.network_hourly?.limit ?? '—'}. Daily attempts: ${data.daily?.used ?? 0}. Hourly counters reset at the top of the next UTC hour.`;
                 chip.style.display = '';
             } catch(e) {
                 console.warn('[my-usage] fetch failed:', e.message);
@@ -1655,6 +1656,7 @@
             // Auto-refresh METAR every 10 minutes if an airport is loaded
             // Force refresh if data has gone stale (> 1 hour, e.g. device was sleeping)
             setInterval(() => {
+                if (document.visibilityState !== 'visible' || rateLimitUntil() > Date.now()) return;
                 const icao = document.getElementById('icao').value.trim();
                 if (!icao) return;
                 const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
@@ -1757,7 +1759,9 @@
                     }
                     throw new Error('Network unavailable');
                 }
-                try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch(e) { console.warn('[Cache] Storage unavailable', e); }
+                if (data && !data.error) {
+                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) { console.warn('[Cache] Storage unavailable', e); }
+                }
                 hideOfflineBanner();
                 return data;
             } catch (err) {
@@ -2311,7 +2315,7 @@
                     // Null out stationData so downstream guards don't crash
                     stationData = null;
                 } else {
-                    if (stationData._meta) console.log(`%c[AVWX] Station - Key #${stationData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                    if (stationData._meta?.key_used) console.log(`%c[AVWX] Station - Key #${stationData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                     renderInfo(stationData);
                     updateAudioSection(icao);
                     // Populate frequencies directly — not via renderInfo to avoid timing issues
@@ -2346,7 +2350,7 @@
                     if (metarRes.status === 'fulfilled' && !metarRes.value.error) {
                         const m = metarRes.value;
                         if (!m.raw || !m.time?.dt || (m.station && String(m.station).toUpperCase() !== icao)) throw new Error('Invalid or mismatched METAR');
-                        if (m._meta) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                        if (m._meta?.key_used) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         
                         lastMetarObj = m;
                         activeMetarStation = icao;
@@ -2408,7 +2412,7 @@
                     // TAF
                     if (tafRes.status === 'fulfilled') {
                         const tafData = tafRes.value;
-                        if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                        if (tafData._meta?.key_used) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
                     } else {
                         document.getElementById('rawTaf').innerText = tafRes.reason?.status === 429 ? tafRes.reason.message + '. TAF unavailable.' : 'TAF unavailable.';
