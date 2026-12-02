@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.16',  // ← set once in index.html
-            title: 'METAR GO — v5.7.16',
+            version: window.APP_VERSION || '5.7.17',  // ← set once in index.html
+            title: 'METAR GO — v5.7.17',
             changes: [
+                {
+                    icon: '📐',
+                    title: 'Clearer Hour Detail & More Units',
+                    desc: 'The hour detail sheet is reorganised: a SURFACE summary and a compact winds & temps aloft table with one row per level. Settings now also lets you choose altitude (ft/m) and wind speed (kt, km/h, m/s), applied across the 24H trend.'
+                },
                 {
                     icon: '🔄',
                     title: 'One-Tap Updates & Go/No-Go in Tools',
@@ -1547,7 +1552,7 @@
             localStorage.setItem('efb_vis_unit', unit);
             document.getElementById('unitVisSm')?.classList.toggle('active-unit', unit === 'sm');
             document.getElementById('unitVisKm')?.classList.toggle('active-unit', unit === 'km');
-            if (multiAirports.length > 0) renderMultiDashboard();
+            refreshUnitDependentViews();
         }
         
         /** Set temperature unit and refresh dashboard */
@@ -1555,7 +1560,7 @@
             localStorage.setItem('efb_temp_unit', unit);
             document.getElementById('unitTempC')?.classList.toggle('active-unit', unit === 'c');
             document.getElementById('unitTempF')?.classList.toggle('active-unit', unit === 'f');
-            if (multiAirports.length > 0) renderMultiDashboard();
+            refreshUnitDependentViews();
         }
 
         function getPressUnit() { return localStorage.getItem('efb_press_unit') || 'hpa'; }
@@ -1579,7 +1584,79 @@
             localStorage.setItem('efb_press_unit', unit);
             document.getElementById('unitPressHpa')?.classList.toggle('active-unit',  unit === 'hpa');
             document.getElementById('unitPressInhg')?.classList.toggle('active-unit', unit === 'inhg');
-            if (multiAirports.length > 0) renderMultiDashboard();
+            refreshUnitDependentViews();
+        }
+
+        // ── Altitude (ft | m) and wind speed (kt | km/h | m/s) — display only; internals stay ft / kt ──
+        function getAltUnit()  { return localStorage.getItem('efb_alt_unit')  || 'ft'; }
+        function getWindUnit() { return localStorage.getItem('efb_wind_unit') || 'kt'; }
+
+        /** Altitude in feet → "14,300 ft" / "4,360 m" (metres rounded to 10). opts.approx prefixes "~". */
+        function formatAltDisplay(ft, opts) {
+            if (ft == null || !isFinite(ft)) return '--';
+            const pre = opts && opts.approx ? '~' : '';
+            if (getAltUnit() === 'm') return `${pre}${(Math.round(ft * 0.3048 / 10) * 10).toLocaleString('en-US')} m`;
+            return `${pre}${Math.round(ft).toLocaleString('en-US')} ft`;
+        }
+        /** Compact altitude in thousands for strip cells: "14.3k" in ft or m. */
+        function altThousands(ft) {
+            if (ft == null || !isFinite(ft)) return '';
+            return ((getAltUnit() === 'm' ? ft * 0.3048 : ft) / 1000).toFixed(1) + 'k';
+        }
+        function altUnitLabel() { return getAltUnit() === 'm' ? 'm' : 'ft'; }
+        function windUnitLabel() { const u = getWindUnit(); return u === 'kmh' ? 'km/h' : u === 'ms' ? 'm/s' : 'kt'; }
+        /** Wind speed in knots → number in the chosen unit. */
+        function windSpeedNum(kt) {
+            if (kt == null || !isFinite(kt)) return null;
+            const u = getWindUnit();
+            return Math.round(u === 'kmh' ? kt * 1.852 : u === 'ms' ? kt * 0.514444 : kt);
+        }
+        function formatWindSpeed(kt) {
+            const n = windSpeedNum(kt);
+            return n == null ? '--' : `${n} ${windUnitLabel()}`;
+        }
+        /** Celsius → rounded number in chosen unit (display only). */
+        function tempNum(c) { return c == null || !isFinite(c) ? null : Math.round(getTempUnit() === 'f' ? c * 1.8 + 32 : c); }
+        function tempStr(c) { const n = tempNum(c); return n == null ? '--' : `${n}°${getTempUnit() === 'f' ? 'F' : 'C'}`; }
+        /** Temperature DIFFERENCE (°C) → chosen unit, 1 dp trimmed. */
+        function tempDeltaNum(dc) { return +(getTempUnit() === 'f' ? dc * 1.8 : dc).toFixed(1); }
+        /** QNH hPa → "1013" / "29.91" (number only) and with unit. */
+        function pressNum(hpa) { return hpa == null ? '' : (getPressUnit() === 'inhg' ? (hpa * 0.02953).toFixed(2) : String(Math.round(hpa))); }
+        function pressStr(hpa) { return hpa == null ? '--' : pressNum(hpa) + (getPressUnit() === 'inhg' ? ' inHg' : ' hPa'); }
+
+        function setAltUnit(unit) {
+            localStorage.setItem('efb_alt_unit', unit);
+            document.getElementById('unitAltFt')?.classList.toggle('active-unit', unit === 'ft');
+            document.getElementById('unitAltM')?.classList.toggle('active-unit', unit === 'm');
+            refreshUnitDependentViews();
+        }
+        function setWindUnit(unit) {
+            localStorage.setItem('efb_wind_unit', unit);
+            document.getElementById('unitWindKt')?.classList.toggle('active-unit', unit === 'kt');
+            document.getElementById('unitWindKmh')?.classList.toggle('active-unit', unit === 'kmh');
+            document.getElementById('unitWindMs')?.classList.toggle('active-unit', unit === 'ms');
+            refreshUnitDependentViews();
+        }
+
+        /** Re-render everything that shows a unit-dependent value (dashboard + 24H trend + hour sheet). */
+        function refreshUnitDependentViews() {
+            try { if (multiAirports.length > 0) renderMultiDashboard(); } catch (e) { console.warn('[units] dashboard', e); }
+            try {
+                if (meteoDataCache) {
+                    drawMeteogram(meteoDataCache, 'meteoCanvas');
+                    drawMeteogram(meteoDataCache, 'meteoCanvas2');
+                }
+                renderTrendStrips();
+                renderWindsAloftTable();
+                const m = document.getElementById('windsAloftModal');
+                if (m && m.style.display === 'flex' && meteoDataCache) showWindsAloftModal(_windsAloftHour);
+            } catch (e) { console.warn('[units] trend', e); }
+        }
+
+        /** "Units ⚙" button in the 24H trend header: jump to Settings → Unit Preferences. */
+        function openUnitSettings() {
+            setTab('settings');
+            setTimeout(() => { document.getElementById('unitPrefsTitle')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
         }
     
         /** Set dashboard card style and refresh */
@@ -1801,6 +1878,13 @@
             const temp  = getTempUnit();
             const press = getPressUnit();
             const card  = getDashCardStyle();
+            const alt   = getAltUnit();
+            const wind  = getWindUnit();
+            document.getElementById('unitAltFt')?.classList.toggle('active-unit',    alt   === 'ft');
+            document.getElementById('unitAltM')?.classList.toggle('active-unit',     alt   === 'm');
+            document.getElementById('unitWindKt')?.classList.toggle('active-unit',   wind  === 'kt');
+            document.getElementById('unitWindKmh')?.classList.toggle('active-unit',  wind  === 'kmh');
+            document.getElementById('unitWindMs')?.classList.toggle('active-unit',   wind  === 'ms');
             document.getElementById('unitVisSm')?.classList.toggle('active-unit',    vis   === 'sm');
             document.getElementById('unitVisKm')?.classList.toggle('active-unit',    vis   === 'km');
             document.getElementById('unitTempC')?.classList.toggle('active-unit',    temp  === 'c');
@@ -3023,44 +3107,48 @@
                     }, 50);
                     try { renderTrendStrips(); } catch (e) { console.warn('[trend]', e); }
                     fetchObsHistory(icao);
-                    const windNote  = (t, s) => { if (t <= 0 && t > -20) return '❄ Icing possible'; if (t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
-                    const noteColor = (t, s) => { if (t <= 0 && t > -20) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
-
-                    const idx = meteoIndexAt(data.hourly, Date.now());
-
-                    const isaAt    = ft  => 15 - (2 * ft / 1000);
-                    const isaDev   = (temp, ft) => temp != null ? +(temp - isaAt(ft)).toFixed(1) : null;
-                    const isaColor = dev => dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#0a84ff' : '#32d74b';
-
-                    const arrowSvgSm = (dir, spd) => {
-                        if (dir == null) return '';
-                        const col = spd >= 50 ? '#ff453a' : spd >= 30 ? '#ff9f0a' : '#0a84ff';
-                        return `<svg width="12" height="12" viewBox="0 0 14 14" style="display:inline-block;vertical-align:middle;margin-right:2px;flex-shrink:0"><g transform="translate(7,7) rotate(${dir})"><line x1="0" y1="5" x2="0" y2="-5" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/><polygon points="0,-6.5 -2,-3 2,-3" fill="${col}"/></g></svg>`;
-                    };
-
-                    const renderAloftRow = (level, dir, spd, temp, ft) => {
-                        const isa  = isaDev(temp, ft);
-                        const isaS = isa != null ? `ISA${isa >= 0 ? '+' : ''}${isa}°` : '--';
-                        ['', '2'].forEach(sfx => {
-                            const wEl = document.getElementById(`wind${level}${sfx}`);
-                            const tEl = document.getElementById(`temp${level}${sfx}`);
-                            const nEl = document.getElementById(`note${level}${sfx}`);
-                            const iEl = document.getElementById(`isa${level}${sfx}`);
-                            if (wEl) wEl.innerHTML = arrowSvgSm(dir, spd) + (dir != null ? `${String(Math.round(dir)).padStart(3,'0')}°/${Math.round(spd)}kt` : '--');
-                            if (tEl) { tEl.textContent = temp != null ? `${Math.round(temp)}°C` : '--'; tEl.style.color = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc'; }
-                            if (nEl) { nEl.textContent = windNote(temp, spd);  nEl.style.color = noteColor(temp, spd); }
-                            if (iEl) { iEl.textContent = isaS; iEl.style.color = isaColor(isa); }
-                        });
-                    };
-
-                    omDetailsIdx = idx;
-                    const h = data.hourly;
-                    renderAloftRow('3k',  h.winddirection_925hPa[idx], h.windspeed_925hPa[idx], h.temperature_925hPa[idx], 2500);
-                    renderAloftRow('5k',  h.winddirection_850hPa[idx], h.windspeed_850hPa[idx], h.temperature_850hPa[idx], 5000);
-                    renderAloftRow('10k', h.winddirection_700hPa[idx], h.windspeed_700hPa[idx], h.temperature_700hPa[idx], 10000);
-                    if (h.winddirection_500hPa) renderAloftRow('18k', h.winddirection_500hPa[idx], h.windspeed_500hPa[idx], h.temperature_500hPa[idx], 18000);
+                    omDetailsIdx = meteoIndexAt(data.hourly, Date.now());
+                    renderWindsAloftTable();
                 }
             } catch(e) { console.error("Meteo Error:", e); loader.style.display = 'block'; loader.innerText = "⚠️ Model Data Unavailable"; }
+        }
+
+        // Winds-aloft table (#windsAloftTable / #windsAloftTable2) for the current hour. Display units follow the Settings prefs.
+        function renderWindsAloftTable() {
+            const h = meteoDataCache;
+            if (!h) return;
+            const idx = omDetailsIdx;
+            const windNote  = (t, s) => { if (t != null && t <= 0 && t > -20) return '❄ Icing possible'; if (t != null && t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
+            const noteColor = (t, s) => { if (t != null && t <= 0 && t > -20) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
+            const isaAt    = ft  => 15 - (2 * ft / 1000);
+            const isaDev   = (temp, ft) => temp != null ? +(temp - isaAt(ft)).toFixed(1) : null;
+            const isaColor = dev => dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#0a84ff' : '#32d74b';
+            const arrowSvgSm = (dir, spd) => {
+                if (dir == null) return '';
+                const col = spd >= 50 ? '#ff453a' : spd >= 30 ? '#ff9f0a' : '#0a84ff';
+                return `<svg width="12" height="12" viewBox="0 0 14 14" style="display:inline-block;vertical-align:middle;margin-right:2px;flex-shrink:0"><g transform="translate(7,7) rotate(${dir})"><line x1="0" y1="5" x2="0" y2="-5" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/><polygon points="0,-6.5 -2,-3 2,-3" fill="${col}"/></g></svg>`;
+            };
+            const renderAloftRow = (level, dir, spd, temp, ft) => {
+                const isa  = isaDev(temp, ft);
+                const isaS = isa != null ? `ISA${isa >= 0 ? '+' : ''}${tempDeltaNum(isa)}°${getTempUnit() === 'f' ? 'F' : ''}` : '--';
+                const lvlTxt = getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : `~${Math.round(ft / 1000)}k ft`;
+                ['', '2'].forEach(sfx => {
+                    const wEl = document.getElementById(`wind${level}${sfx}`);
+                    const tEl = document.getElementById(`temp${level}${sfx}`);
+                    const nEl = document.getElementById(`note${level}${sfx}`);
+                    const iEl = document.getElementById(`isa${level}${sfx}`);
+                    if (wEl && wEl.previousElementSibling) wEl.previousElementSibling.textContent = lvlTxt;
+                    if (wEl) wEl.innerHTML = arrowSvgSm(dir, spd) + (dir != null ? `${String(Math.round(dir)).padStart(3,'0')}°/${escHtml(formatWindSpeed(spd))}` : '--');
+                    if (tEl) { tEl.textContent = temp != null ? tempStr(temp) : '--'; tEl.style.color = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc'; }
+                    if (nEl) { nEl.textContent = windNote(temp, spd);  nEl.style.color = noteColor(temp, spd); }
+                    if (iEl) { iEl.textContent = isaS; iEl.style.color = isaColor(isa); }
+                });
+            };
+            const at = (k) => h[k] ? h[k][idx] : null;
+            renderAloftRow('3k',  at('winddirection_925hPa'), at('windspeed_925hPa'), at('temperature_925hPa'), 2500);
+            renderAloftRow('5k',  at('winddirection_850hPa'), at('windspeed_850hPa'), at('temperature_850hPa'), 5000);
+            renderAloftRow('10k', at('winddirection_700hPa'), at('windspeed_700hPa'), at('temperature_700hPa'), 10000);
+            if (h.winddirection_500hPa) renderAloftRow('18k', at('winddirection_500hPa'), at('windspeed_500hPa'), at('temperature_500hPa'), 18000);
         }
 
         function showOMDetails() {
@@ -3202,8 +3290,8 @@
                 ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-5, 5); ctx.lineTo(0, 2); ctx.lineTo(5, 5); ctx.closePath();
                 ctx.fillStyle = '#0a84ff'; ctx.fill(); ctx.restore();
                 ctx.font = '700 11px "SF Mono",monospace';
-                let spdText = `${windSpd}`;
-                if (windGust > windSpd + 5) { spdText += `G${windGust}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
+                let spdText = `${windSpeedNum(windSpd)}`;
+                if (windGust > windSpd + 5) { spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
                 ctx.fillText(spdText, x, H - 10);
                 ctx.fillStyle = '#666'; ctx.font = '10px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
@@ -3358,6 +3446,13 @@
             return hit;
         }
 
+        // QNH change in the chosen pressure unit, e.g. "+1.2 hPa" / "-0.04 inHg".
+        function _dQnhStr(dHpa) {
+            const inhg = getPressUnit() === 'inhg';
+            const v = inhg ? (dHpa * 0.02953).toFixed(2) : dHpa.toFixed(1);
+            return (dHpa >= 0 ? '+' : '') + v + (inhg ? ' inHg' : ' hPa');
+        }
+
         function renderTrendStrips() {
             const h = meteoDataCache;
             const targets = ['trendStrips', 'trendStrips2'].map(id => document.getElementById(id)).filter(Boolean);
@@ -3406,7 +3501,7 @@
                     else if (near) { bg = '#ff9f0a'; fg = '#000'; }
                     else { bg = '#32d74b'; fg = '#000'; }
                 }
-                const wt = Math.round(w.gust > 0 ? w.gust : w.steady);
+                const wt = windSpeedNum(w.gust > 0 ? w.gust : w.steady);
                 winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:8px;line-height:16px;text-align:center;">${wt}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
                 clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
@@ -3424,7 +3519,7 @@
                 const fl = freezingLevelFt(h, i);
                 const fbg = fl == null ? '#3a3a3c' : fl < elev + 3000 ? '#ff453a' : fl < elev + 8000 ? '#ff9f0a' : '#2c2c2e';
                 const ffg = fl != null && fl < elev + 8000 ? (fl < elev + 3000 ? '#fff' : '#000') : '#ddd';
-                frz += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${fbg};${pastImg(i)}${sel(i)}">${i % lblStep === 0 && fl != null ? spill((fl / 1000).toFixed(1) + 'k', ffg) : ''}</div>`;
+                frz += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${fbg};${pastImg(i)}${sel(i)}">${i % lblStep === 0 && fl != null ? spill(altThousands(fl), ffg) : ''}</div>`;
 
                 // QNH / density altitude
                 const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null;
@@ -3435,7 +3530,7 @@
                 const dbg = da == null ? '#3a3a3c' : da > elev + 4000 ? '#ff453a' : da > elev + 2000 ? '#ff9f0a' : '#2c2c2e';
                 const arrowHtml = arrow ? `<span style="color:${dq > 0 ? '#32d74b' : '#ff9f0a'};">${arrow}</span>` : '';
                 qnh += `<div ${cellTxt(i)}position:relative;overflow:visible;${sel(i)}"><div style="height:16px;background:#2c2c2e;${pastImg(i)}"></div><div style="height:3px;background:${dbg};${pastImg(i)}"></div>` +
-                    (i % lblStep === 0 && q != null ? spill(Math.round(q) + arrowHtml, '#ddd') : '') + '</div>';   // trend for other hours: tap detail
+                    (i % lblStep === 0 && q != null ? spill(pressNum(q) + arrowHtml, '#ddd') : '') + '</div>';   // trend for other hours: tap detail
             }
             let detail = '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour for details.</div>';
             if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
@@ -3451,10 +3546,10 @@
                 if (o) {
                     const oz = new Date(o.ms), p2 = n => String(n).padStart(2, '0');
                     obsPart = `OBS ${p2(oz.getUTCHours())}:${p2(oz.getUTCMinutes())}z ${o.cat || '–'}` +
-                        ` ${o.temp != null ? Math.round(o.temp) : '–'}/${o.dewp != null ? Math.round(o.dewp) : '–'}°C` +
-                        ` wind ${o.wdir != null && o.wdir !== 'VRB' ? String(Math.round(o.wdir)).padStart(3, '0') + '°' : 'VRB'} ${o.wspd != null ? Math.round(o.wspd) : '–'}${o.wgst ? 'G' + Math.round(o.wgst) : ''} kt` +
+                        ` ${o.temp != null ? tempNum(o.temp) : '–'}/${o.dewp != null ? tempNum(o.dewp) : '–'}°${getTempUnit() === 'f' ? 'F' : 'C'}` +
+                        ` wind ${o.wdir != null && o.wdir !== 'VRB' ? String(Math.round(o.wdir)).padStart(3, '0') + '°' : 'VRB'} ${o.wspd != null ? windSpeedNum(o.wspd) : '–'}${o.wgst ? 'G' + windSpeedNum(o.wgst) : ''} ${windUnitLabel()}` +
                         ` vis ${o.visSM != null ? o.visSM : '–'} SM` +
-                        ` ${o.ceilFt != null ? 'ceiling ' + Number(o.ceilFt).toLocaleString('en-US') + ' ft' : 'no ceiling'}`;
+                        ` ${o.ceilFt != null ? 'ceiling ' + formatAltDisplay(Number(o.ceilFt)) : 'no ceiling'}`;
                 }
                 const risk = stormRiskAt(h, i), fl = freezingLevelFt(h, i);
                 const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null, tt = _mnum(h, 'temperature_2m', i);
@@ -3462,18 +3557,18 @@
                 const da = (q != null && tt != null) ? Math.round(densityAltitudeFt(tt, q, elev)) : null;
                 const parts = [
                     _meteoZLabel(h.time[i], i), i < nowIdx ? 'past' : null, obsPart, 'Model ' + (cat || '–'),
-                    ce != null ? `ceiling ~${ce.toLocaleString('en-US')} ft est.` : 'no ceiling',
+                    ce != null ? `ceiling ${formatAltDisplay(ce, { approx: true })} est.` : 'no ceiling',
                     'vis ' + (v != null ? (v >= 10 ? '10+' : v.toFixed(1)) + ' SM' : '–'),
                     'TAF ' + (tc || '–'),
-                    `wind ${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°T' : 'VRB'} ${Math.round(w.steady)}${w.gust > 0 ? 'G' + Math.round(w.gust) : ''} kt`,
-                    rwy ? `XW ${Math.round(w.xw)} kt (RWY ${rwy})` : null,
+                    `wind ${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°T' : 'VRB'} ${windSpeedNum(w.steady)}${w.gust > 0 ? 'G' + windSpeedNum(w.gust) : ''} ${windUnitLabel()}`,
+                    rwy ? `XW ${formatWindSpeed(w.xw)} (RWY ${rwy})` : null,
                     `cloud L/M/H ${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`,
                     `rain ${pp != null ? Math.round(pp) + '%' : '–'}`,
                     `storm ${risk || 'low'} (CAPE ${cape != null ? Math.round(cape) : '–'} J/kg, LI ${li != null ? li.toFixed(1) : '–'})`,
-                    `freezing level ${fl != null ? fl.toLocaleString('en-US') + ' ft AMSL' : '–'}`,
-                    q != null ? `QNH ${Math.round(q)} hPa / ${(q * 0.02953).toFixed(2)} inHg` : null,
-                    (q != null && q3 != null) ? `3-h ${(q - q3 >= 0 ? '+' : '') + (q - q3).toFixed(1)} hPa` : null,
-                    da != null ? `DA ${da.toLocaleString('en-US')} ft` : null
+                    `freezing level ${fl != null ? formatAltDisplay(fl) + ' AMSL' : '–'}`,
+                    q != null ? (getPressUnit() === 'inhg' ? `QNH ${pressStr(q)} / ${Math.round(q)} hPa` : `QNH ${Math.round(q)} hPa / ${(q * 0.02953).toFixed(2)} inHg`) : null,
+                    (q != null && q3 != null) ? `3-h ${_dQnhStr(q - q3)}` : null,
+                    da != null ? `DA ${formatAltDisplay(da)}` : null
                 ].filter(Boolean).map(escHtml);
                 detail = `<div style="font-size:11px;color:#ddd;margin-top:6px;line-height:1.5;">${parts.join(' · ')}` +
                     (w.violations.length ? `<div style="color:#ff453a;">${w.violations.map(escHtml).join(' · ')}</div>` : '') + '</div>';
@@ -3485,15 +3580,15 @@
                 <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
                 <div style="${lbl}margin-top:2px;">TAF</div>
                 <div style="${rowCss}">${tafs}</div>
-                <div style="${lbl}">Wind kt${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
+                <div style="${lbl}">Wind ${windUnitLabel()}${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
                 <div style="${rowCss}">${winds}</div>
                 <div style="${lbl}">Cloud L / M / H</div>
                 <div style="${rowCss}">${clouds}</div>
                 <div style="${lbl}">Rain % / Storm <span style="color:#636366;">· ⚡ high risk, amber moderate</span></div>
                 <div style="${rowCss}">${rain}</div>
-                <div style="${lbl}">Freezing lvl <span style="color:#636366;">· kft AMSL</span></div>
+                <div style="${lbl}">Freezing lvl <span style="color:#636366;">· k${altUnitLabel()} AMSL</span></div>
                 <div style="${rowCss}">${frz}</div>
-                <div style="${lbl}">QNH / DA <span style="color:#636366;">· hPa, ↑↓ 3-h change, bar = density alt.</span></div>
+                <div style="${lbl}">QNH / DA <span style="color:#636366;">· ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
                 <div style="${rowCss}">${qnh}</div>
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
                     <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
@@ -3549,43 +3644,109 @@
             if (!h) return;
 
             _windsAloftHour = hour;
-
-            // ── NOW index — nearest entry by absolute time ──
             const nowIndex = meteoIndexAt(h, Date.now());
+            const p2 = n => String(n).padStart(2, '0');
 
-            // ── Time label (local airport time straight from data string) ──
-            let timeLabel = `${String(hour).padStart(2,'0')}:00 LCL`;
-            if (h.time?.[hour]) {
-                const tPart = h.time[hour].split('T')[1];
-                if (tPart) timeLabel = tPart.slice(0, 5) + ' LCL';
+            // ── Header: local time · Zulu · relative, plus date when not today ──
+            let lclTxt = `${p2(hour)}:00`;
+            let dateTxt = '';
+            const tStr = (h.time && h.time[hour]) || '';
+            const tm = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(tStr);
+            if (tm) {
+                lclTxt = `${tm[4]}:${tm[5]}`;
+                const nowStr = (h.time && h.time[nowIndex]) || '';
+                if (tStr.slice(0, 10) !== nowStr.slice(0, 10)) {
+                    const dd = new Date(Date.UTC(+tm[1], +tm[2] - 1, +tm[3]));
+                    dateTxt = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dd.getUTCDay()] + ' ' + dd.getUTCDate() + ' ' +
+                        ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getUTCMonth()];
+                }
             }
-
-            // ── Update header controls ──
+            const zms = meteoUtcMs(h, hour);
+            const zTxt = isFinite(zms) ? `${p2(new Date(zms).getUTCHours())}:${p2(new Date(zms).getUTCMinutes())}Z` : '--:--Z';
+            const rel = hour - nowIndex;
+            const relTxt = rel === 0 ? 'NOW' : (rel > 0 ? `+${rel} h` : `−${-rel} h`);
             const hourLabel = document.getElementById('windsAloftHourLabel');
             const nowBadge  = document.getElementById('windsAloftNowBadge');
             const slider    = document.getElementById('windsAloftSlider');
-            if (hourLabel) hourLabel.textContent = timeLabel;
-            if (nowBadge)  nowBadge.textContent  = hour === nowIndex ? '● NOW' : '';
+            if (hourLabel) hourLabel.innerHTML = `<span>${escHtml(lclTxt)} LCL</span><span style="font-size:12px;font-weight:700;color:#aaa;"> · ${escHtml(zTxt)} · ${escHtml(relTxt)}</span>`;
+            if (nowBadge)  nowBadge.textContent  = dateTxt;
             if (slider)    { slider.max = Math.max(0, meteoLen(h) - 1); slider.value = hour; }
 
-            // ── Altitude levels ──
+            // ── SURFACE summary card ──
+            const num = k => (h[k] && typeof h[k][hour] === 'number' && isFinite(h[k][hour])) ? h[k][hour] : null;
+            const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
+            const rwy = document.getElementById('rwySelect')?.value || '';
+            const elev = _stationElevFt();
+            const cat = modelFlightCategory(h, hour);
+            const ce = modelCeilingFt(h, hour);
+            const w = trendWindAt(h, hour, mins, rwy);
+            const vis = num('visibility') != null ? num('visibility') / 1609.34 : null;
+            const tt = num('temperature_2m'), td = num('dewpoint_2m');
+            const q = num('pressure_msl');
+            const q3 = hour >= 3 && h.pressure_msl && typeof h.pressure_msl[hour - 3] === 'number' ? h.pressure_msl[hour - 3] : null;
+            const da = (q != null && tt != null) ? densityAltitudeFt(tt, q, elev) : null;
+            const pp = num('precipitation_probability');
+            const risk = stormRiskAt(h, hour);
+            const fl = freezingLevelFt(h, hour);
+            const viol = (w.violations || []).join('|');
+            const RED = '#ff453a';
+            const chip = (label, c) => `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;background:${c ? _CAT_COLOR[c] : '#3a3a3c'};color:${c ? '#000' : '#ddd'};">${escHtml(label)} ${escHtml(c || '–')}</span>`;
+            let chips = chip('MODEL', cat);
+            if (hour < nowIndex) {
+                const o = obsForHour(h, hour);
+                if (o) chips += ' ' + chip('OBS', _CAT_RANK[o.cat] != null ? o.cat : null);
+            }
+            try {
+                const when = _trendHourDate(h, hour);
+                const taf = (typeof tafDataCache !== 'undefined') ? tafDataCache : null;
+                const units = (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null;
+                const tc = (when && taf) ? tafCategoryAt(taf, units, new Date(when.getTime() + 1800000)) : null;
+                if (tc) chips += ' ' + chip('TAF', tc);
+            } catch (e) { /* TAF chip is optional */ }
+
+            const cell = (label, value, color) => `<div style="min-width:0;"><div style="font-size:9px;font-weight:700;letter-spacing:0.5px;color:#8e8e93;text-transform:uppercase;">${escHtml(label)}</div><div style="font-size:13px;font-weight:700;font-family:'SF Mono',monospace;color:${color || '#fff'};margin-top:1px;overflow-wrap:anywhere;">${value}</div></div>`;
+            const windTxt = (num('wind_speed_10m') == null) ? '–'
+                : `${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°' : 'VRB'} ${windSpeedNum(w.steady)}${w.gust > 0 ? 'G' + windSpeedNum(w.gust) : ''} ${windUnitLabel()}`;
+            const windBad = /Steady|Peak|Gust/.test(viol);
+            const xwTxt = rwy && num('wind_speed_10m') != null ? `${formatWindSpeed(w.xw)} · RWY ${rwy}` : '–';
+            const ceBad = mins && ce != null && ce < mins.minCeil;
+            const visBad = mins && vis != null && vis < mins.minVis;
+            const spread = (tt != null && td != null) ? tt - td : null;
+            const dq = (q != null && q3 != null) ? q - q3 : null;
+            const pc = k => num(k) != null ? Math.round(num(k)) : '–';
+            const surface = `<div style="margin:6px 16px 0;padding:12px;background:#141416;border:1px solid #2a2a2a;border-radius:12px;">
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:8px;">SURFACE</div>
+                <div style="margin-bottom:10px;">${chips}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;">
+                    ${cell('Wind', escHtml(windTxt), windBad ? RED : '')}
+                    ${cell('Crosswind', escHtml(xwTxt), /Crosswind/.test(viol) ? RED : '')}
+                    ${cell('Visibility', vis != null ? escHtml(formatVisDisplay(vis)) : '–', visBad ? RED : '')}
+                    ${cell('Ceiling (est.)', ce != null ? escHtml(formatAltDisplay(ce, { approx: true })) : (cat ? 'none' : '–'), ceBad ? RED : '')}
+                    ${cell('Cloud L/M/H', `${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`)}
+                    ${cell('Temp / Dew', tt != null && td != null ? `${escHtml(String(tempNum(tt)))} / ${escHtml(tempStr(td))}` : '–')}
+                    ${cell('Spread', spread != null ? `${tempDeltaNum(spread)}°${getTempUnit() === 'f' ? 'F' : 'C'}` : '–', spread != null && spread < 2 ? RED : '')}
+                    ${cell('QNH', q != null ? escHtml(pressStr(q)) + (dq != null ? ` <span style="font-size:11px;color:${dq >= 0 ? '#32d74b' : '#ff9f0a'};">${escHtml(_dQnhStr(dq).replace(/ (hPa|inHg)$/, ''))}</span>` : '') : '–')}
+                    ${cell('Density alt.', da != null ? escHtml(formatAltDisplay(da)) : '–')}
+                    ${cell('Rain', pp != null ? Math.round(pp) + '%' : '–')}
+                    ${cell('Storm risk', risk ? escHtml(risk) : (num('cape') != null || num('lifted_index') != null ? 'low' : '–'), risk === 'HIGH' ? RED : risk === 'MOD' ? '#ff9f0a' : '')}
+                    ${cell('Freezing lvl', fl != null ? escHtml(formatAltDisplay(fl)) : '–')}
+                </div>
+            </div>`;
+
+            // ── WINDS & TEMPS ALOFT: one row per level ──
             const LEVELS = [
-                { label:'Surface',    ft:0,     hPa:'SFC', dir:'wind_direction_10m',   spd:'wind_speed_10m',   tmp:'temperature_2m'      },
-                { label:'~2,500 ft',  ft:2500,  hPa:'925', dir:'winddirection_925hPa', spd:'windspeed_925hPa', tmp:'temperature_925hPa'  },
-                { label:'~5,000 ft',  ft:5000,  hPa:'850', dir:'winddirection_850hPa', spd:'windspeed_850hPa', tmp:'temperature_850hPa'  },
-                { label:'~10,000 ft', ft:10000, hPa:'700', dir:'winddirection_700hPa', spd:'windspeed_700hPa', tmp:'temperature_700hPa'  },
-                { label:'~18,000 ft', ft:18000, hPa:'500', dir:'winddirection_500hPa', spd:'windspeed_500hPa', tmp:'temperature_500hPa'  },
+                { ft:0,     hPa:'SFC', dir:'wind_direction_10m',   spd:'wind_speed_10m',   tmp:'temperature_2m'      },
+                { ft:2500,  hPa:'925', dir:'winddirection_925hPa', spd:'windspeed_925hPa', tmp:'temperature_925hPa'  },
+                { ft:5000,  hPa:'850', dir:'winddirection_850hPa', spd:'windspeed_850hPa', tmp:'temperature_850hPa'  },
+                { ft:10000, hPa:'700', dir:'winddirection_700hPa', spd:'windspeed_700hPa', tmp:'temperature_700hPa'  },
+                { ft:18000, hPa:'500', dir:'winddirection_500hPa', spd:'windspeed_500hPa', tmp:'temperature_500hPa'  },
             ];
-
             const isaStd = ft => 15 - (2 * ft / 1000);
-
             const arrowSvg = (dir, spd) => {
                 if (dir == null) return '';
                 const col = spd >= 50 ? '#ff453a' : spd >= 30 ? '#ff9f0a' : '#0a84ff';
-                return `<svg width="18" height="18" viewBox="0 0 18 18" style="flex-shrink:0"><g transform="translate(9,9) rotate(${dir})"><line x1="0" y1="6" x2="0" y2="-6" stroke="${col}" stroke-width="2" stroke-linecap="round"/><polygon points="0,-8 -3,-3 3,-3" fill="${col}"/></g></svg>`;
+                return `<svg width="16" height="16" viewBox="0 0 18 18" style="flex-shrink:0"><g transform="translate(9,9) rotate(${dir})"><line x1="0" y1="6" x2="0" y2="-6" stroke="${col}" stroke-width="2" stroke-linecap="round"/><polygon points="0,-8 -3,-3 3,-3" fill="${col}"/></g></svg>`;
             };
-
-            // Collect rendered level data first so we can compute inter-level wind shear
             const levelData = [];
             LEVELS.forEach(lv => {
                 const dir  = h[lv.dir]?.[hour];
@@ -3594,94 +3755,50 @@
                 if (dir == null && lv.hPa !== 'SFC') return;
                 levelData.push({ lv, dir, spd, temp });
             });
-
-            let rows = '';
+            const th = 'font-size:9px;font-weight:800;color:#666;text-transform:uppercase;letter-spacing:0.5px;padding:6px 8px;';
+            let rows = `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;background:#111;border-bottom:1px solid #222;">
+                <div style="${th}">Level</div><div style="${th}">Wind</div><div style="${th}">Temp</div><div style="${th}">ISA dev</div></div>`;
             levelData.forEach((entry, idx) => {
                 const { lv, dir, spd, temp } = entry;
-
-                const isa    = lv.ft > 0 ? isaStd(lv.ft) : null;
-                const dev    = (temp != null && isa != null) ? +(temp - isa).toFixed(1) : null;
-                const devStr = dev != null ? `ISA${dev >= 0 ? '+' : ''}${dev}°C` : '';
+                const isSfc = lv.hPa === 'SFC';
+                const dev = (temp != null && !isSfc) ? +(temp - isaStd(lv.ft)).toFixed(1) : null;
+                const devStr = dev != null ? `${dev >= 0 ? '+' : ''}${tempDeltaNum(dev)}°` : '–';
                 const devCol = dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#64b5f6' : '#32d74b';
                 const tmpCol = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc';
-
                 let hazard = '';
                 if (temp != null && temp <= 0 && temp > -20 && spd > 0) hazard = '❄️ Icing possible';
                 else if (temp != null && temp <= -20)  hazard = '🧊 Ice crystals';
                 else if (spd  != null && spd  >= 50)   hazard = '⚠️ Strong winds';
                 else if (spd  != null && spd  >= 30)   hazard = '💨 Mod winds';
-
-                const isSfc  = lv.hPa === 'SFC';
-                const windStr = dir != null ? `${String(Math.round(dir)).padStart(3,'0')}° / ${Math.round(spd)} kt` : '—';
-                const tempStr = temp != null ? `${Math.round(temp)}°C` : '—';
-
-                rows += `<div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:0;border-top:${isSfc ? 'none' : '1px solid #1e1e1e'};background:${isSfc ? '#1a1a1a' : '#141414'};">
-                    <div style="padding:10px;border-right:1px solid #1e1e1e;">
-                        <div style="font-size:11px;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">${lv.label}</div>
-                        <div style="font-size:9px;color:#444;margin-top:2px;">${lv.hPa === 'SFC' ? 'SFC' : lv.hPa + ' hPa'}</div>
-                    </div>
-                    <div style="padding:10px;border-right:1px solid #1e1e1e;">
-                        <div style="display:flex;align-items:center;gap:5px;">${arrowSvg(dir,spd)}<span style="font-size:12px;font-weight:700;color:#fff;font-family:'SF Mono',monospace;">${windStr}</span></div>
-                        ${hazard ? `<div style="font-size:10px;color:var(--warn);margin-top:3px;">${hazard}</div>` : ''}
-                    </div>
-                    <div style="padding:10px;">
-                        <div style="font-size:12px;font-weight:700;color:${tmpCol};font-family:'SF Mono',monospace;">${tempStr}</div>
-                        ${devStr ? `<div style="font-size:10px;color:${devCol};margin-top:3px;font-weight:700;">${devStr}</div>` : ''}
-                    </div>
-                </div>`;
-
-                // ── Wind shear separator between this level and the next ──
-                if (idx < levelData.length - 1) {
-                    const next = levelData[idx + 1];
-                    if (spd != null && next.spd != null) {
-                        const altDiff = (next.lv.ft - lv.ft) / 1000;
-                        if (altDiff <= 0) return;                         // guard: skip if levels share altitude
-                        const shear   = Math.abs(next.spd - spd) / altDiff;
-                        const shearCol   = shear >= 10 ? '#ff453a' : shear >= 6 ? '#ff9f0a' : '#444';
-                        const shearLabel = shear >= 10 ? '⚡ Sev shear' : shear >= 6 ? '〜 Mod shear' : '〜 Light shear';
-                        rows += `<div style="display:flex;align-items:center;gap:6px;padding:3px 10px;background:#0d0d0d;">
-                            <div style="height:1px;flex:1;background:${shearCol};opacity:0.4;"></div>
-                            <span style="font-size:9px;font-weight:700;color:${shearCol};letter-spacing:0.3px;white-space:nowrap;">${shearLabel} ${shear.toFixed(1)} kt/1000ft</span>
-                            <div style="height:1px;flex:1;background:${shearCol};opacity:0.4;"></div>
-                        </div>`;
+                let shearTag = '';
+                if (idx > 0) {
+                    const prev = levelData[idx - 1];
+                    const altDiff = (lv.ft - prev.lv.ft) / 1000;
+                    if (altDiff > 0 && spd != null && prev.spd != null) {
+                        const shear = Math.abs(spd - prev.spd) / altDiff;
+                        if (shear >= 3) shearTag = `<span style="font-size:10px;font-weight:700;color:${shear >= 10 ? '#ff453a' : '#ff9f0a'};white-space:nowrap;">shear ${Math.round(shear)} kt/1000ft</span>`;
                     }
                 }
+                const tags = [hazard ? `<span style="font-size:10px;color:var(--warn);white-space:nowrap;">${hazard}</span>` : '', shearTag].filter(Boolean).join(' ');
+                const lvlTxt = isSfc ? 'Surface' : formatAltDisplay(lv.ft, { approx: true });
+                rows += `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;border-top:1px solid #1e1e1e;background:${isSfc ? '#1a1a1a' : '#141414'};align-items:start;">
+                    <div style="padding:8px;"><div style="font-size:12px;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(lvlTxt)}</div>
+                        <div style="font-size:9px;color:#777;margin-top:1px;">${isSfc ? 'SFC' : lv.hPa + ' hPa'}</div></div>
+                    <div style="padding:8px;min-width:0;">
+                        <div style="display:flex;align-items:center;gap:4px;">${arrowSvg(dir, spd)}<span style="font-size:12px;font-weight:700;color:#fff;font-family:'SF Mono',monospace;white-space:nowrap;">${dir != null ? escHtml(`${String(Math.round(dir)).padStart(3,'0')}°/${windSpeedNum(spd)} ${windUnitLabel()}`) : '–'}</span></div>
+                        ${tags ? `<div style="display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:2px;">${tags}</div>` : ''}
+                    </div>
+                    <div style="padding:8px 4px;font-size:12px;font-weight:700;color:${tmpCol};font-family:'SF Mono',monospace;white-space:nowrap;">${temp != null ? escHtml(String(tempNum(temp))) + '°' : '–'}</div>
+                    <div style="padding:8px 4px;font-size:11px;font-weight:700;color:${devCol};font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(devStr)}</div>
+                </div>`;
             });
+            const aloft = `<div style="margin:12px 16px 0;">
+                <div style="font-size:10px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:6px;">WINDS &amp; TEMPS ALOFT <span style="color:#777;font-weight:600;">· ${getTempUnit() === 'f' ? '°F' : '°C'}</span></div>
+                <div style="border:1px solid #222;border-radius:10px;overflow:hidden;">${rows}</div></div>`;
 
-            // ── Freezing level estimate ──
-            let freezeHtml = '';
-            const tArr = [
-                { t: h.temperature_2m?.[hour],        ft: 0     },
-                { t: h.temperature_925hPa?.[hour],     ft: 2500  },
-                { t: h.temperature_850hPa?.[hour],     ft: 5000  },
-                { t: h.temperature_700hPa?.[hour],     ft: 10000 },
-                { t: h.temperature_500hPa?.[hour],     ft: 18000 },
-            ].filter(x => x.t != null);
-            for (let i = 0; i < tArr.length - 1; i++) {
-                if (tArr[i].t > 0 && tArr[i+1].t <= 0) {
-                    const denom = tArr[i].t - tArr[i+1].t;
-                    if (denom === 0) break;                               // guard: both 0 °C, surface is freezing level
-                    const frac = tArr[i].t / denom;
-                    const ft   = Math.round((tArr[i].ft + frac * (tArr[i+1].ft - tArr[i].ft)) / 100) * 100;
-                    freezeHtml = `<div style="padding:10px 14px;background:rgba(100,181,246,0.08);border-top:1px solid #1e1e1e;display:flex;justify-content:space-between;align-items:center;">
-                        <span style="font-size:11px;color:#888;">❄️ Freezing Level (est.)</span>
-                        <span style="font-size:13px;font-weight:700;color:#64b5f6;font-family:'SF Mono',monospace;">~${ft.toLocaleString()} ft</span>
-                    </div>`;
-                    break;
-                }
-            }
-
-            // ── Column headers ──
-            const colHeaders = `<div style="display:grid;grid-template-columns:80px 1fr 1fr;background:#111;border-bottom:1px solid #222;">
-                <div style="padding:6px 10px;font-size:9px;font-weight:800;color:#555;text-transform:uppercase;">Level</div>
-                <div style="padding:6px 10px;font-size:9px;font-weight:800;color:#555;text-transform:uppercase;">Wind</div>
-                <div style="padding:6px 10px;font-size:9px;font-weight:800;color:#555;text-transform:uppercase;">Temp / ISA</div>
-            </div>`;
-
-            // ── Write body (not the header labels — those are already live) ──
             const body = document.getElementById('windsAloftModalBody');
             if (!body) return;
-            body.innerHTML = `<div style="font-size:11px;color:#333;text-align:center;padding:4px 0 2px;">NWP Model · Advisory Only</div>${colHeaders}${rows}${freezeHtml}`;
+            body.innerHTML = `${surface}${aloft}<div style="font-size:11px;color:#666;text-align:center;padding:12px 0 14px;">NWP model · advisory only</div>`;
 
             // ── Show modal (first time only — already visible when navigating) ──
             const modal = document.getElementById('windsAloftModal');

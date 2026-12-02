@@ -502,3 +502,93 @@ test('30-hour trend window: nearest-hour index, storm/freezing/DA helpers, strip
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
+
+test('unit preferences: altitude/wind converters, pills, and the hour-detail sheet follows the chosen units', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2000);
+
+        const r = await page.evaluate(() => {
+            const out = {};
+            localStorage.removeItem('efb_alt_unit'); localStorage.removeItem('efb_wind_unit');
+            out.defaults = [formatAltDisplay(14300, { approx: true }), formatWindSpeed(12)];
+            // Pills: click each new one and read localStorage + active state
+            out.pills = [];
+            [['unitAltM', 'efb_alt_unit', 'm'], ['unitAltFt', 'efb_alt_unit', 'ft'], ['unitWindKmh', 'efb_wind_unit', 'kmh'],
+             ['unitWindMs', 'efb_wind_unit', 'ms'], ['unitWindKt', 'efb_wind_unit', 'kt']].forEach(([id, key, val]) => {
+                document.getElementById(id).click();
+                const active = [...document.querySelectorAll('.unit-pill.active-unit')].map(e => e.id);
+                out.pills.push([localStorage.getItem(key), val, active.includes(id)]);
+            });
+            document.getElementById('unitAltM').click(); document.getElementById('unitWindKmh').click();
+            out.conv = [formatAltDisplay(14300, { approx: true }), formatWindSpeed(12)];
+            document.getElementById('unitWindMs').click();
+            out.convMs = formatWindSpeed(12);
+            document.getElementById('unitWindKt').click(); document.getElementById('unitAltFt').click();
+
+            localStorage.setItem('efb_temp_unit', 'f'); localStorage.setItem('efb_press_unit', 'inhg');
+            localStorage.setItem('efb_alt_unit', 'm'); localStorage.setItem('efb_wind_unit', 'kmh');
+            const pad = n => String(n).padStart(2, '0');
+            const keep = stationOffsetSec; stationOffsetSec = 0;
+            const base0 = Math.floor(Date.now() / 3600000) * 3600000 - 6 * 3600000;
+            const h = { time: [] };
+            const keys = ['temperature_2m', 'dewpoint_2m', 'visibility', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'wind_speed_10m', 'wind_gusts_10m',
+                'wind_direction_10m', 'weather_code', 'precipitation_probability', 'cape', 'lifted_index', 'freezing_level_height', 'pressure_msl',
+                'windspeed_925hPa', 'winddirection_925hPa', 'temperature_925hPa', 'windspeed_850hPa', 'winddirection_850hPa', 'temperature_850hPa',
+                'windspeed_700hPa', 'winddirection_700hPa', 'temperature_700hPa', 'windspeed_500hPa', 'winddirection_500hPa', 'temperature_500hPa'];
+            keys.forEach(k => { h[k] = []; });
+            for (let i = 0; i < 30; i++) {
+                const d = new Date(base0 + i * 3600000);
+                h.time.push(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:00`);
+                const v = { temperature_2m: 25, dewpoint_2m: 20, visibility: 20000, cloud_cover_low: 10, cloud_cover_mid: 20, cloud_cover_high: 30, wind_speed_10m: 10, wind_gusts_10m: 12,
+                    wind_direction_10m: 90, weather_code: 1, precipitation_probability: 20, cape: 0, lifted_index: 3, freezing_level_height: 4358, pressure_msl: 1021,
+                    windspeed_925hPa: 15, winddirection_925hPa: 100, temperature_925hPa: 20, windspeed_850hPa: 25, winddirection_850hPa: 110, temperature_850hPa: 14,
+                    windspeed_700hPa: 30, winddirection_700hPa: 120, temperature_700hPa: 2, windspeed_500hPa: 40, winddirection_500hPa: 130, temperature_500hPa: -12 };
+                keys.forEach(k => h[k].push(v[k]));
+            }
+            meteoDataCache = h;
+            showWindsAloftModal(12);
+            const sheet = document.getElementById('windsAloftModalSheet');
+            out.sheet = sheet.innerText;
+            out.header = document.getElementById('windsAloftHourLabel').textContent;
+            out.sheetHtml = sheet.innerHTML;
+            out.table = [document.getElementById('windsAloftTable'), document.getElementById('windsAloftTable2')].map(t => t.innerText);
+            renderTrendStrips();
+            out.strips = document.getElementById('trendStrips2').innerText;
+            closeWindsAloftModal();
+            stationOffsetSec = keep; meteoDataCache = null;
+            ['efb_temp_unit', 'efb_press_unit', 'efb_alt_unit', 'efb_wind_unit'].forEach(k => localStorage.removeItem(k));
+            return out;
+        });
+        assert.deepEqual(r.defaults, ['~14,300 ft', '12 kt']);
+        assert.deepEqual(r.conv, ['~4,360 m', '22 km/h']);
+        assert.equal(r.convMs, '6 m/s');
+        r.pills.forEach(p => { assert.equal(p[0], p[1]); assert.equal(p[2], true); });
+        assert.match(r.sheet, /SURFACE/);
+        assert.match(r.sheet, /WINDS & TEMPS ALOFT/);
+        assert.match(r.sheet, /°F/);
+        assert.match(r.sheet, /inHg/);
+        assert.match(r.sheet, / m\b/);
+        assert.match(r.sheet, /km\/h/);
+        assert.doesNotMatch(r.sheet, /Light shear/);
+        assert.doesNotMatch(r.sheet, /\bkt\b(?!\/1000)/);
+        assert.match(r.header, /Z/);
+        assert.match(r.header, /LCL/);
+        assert.match(r.sheet, /shear \d+ kt\/1000ft/);
+        assert.match(r.strips, /km\/h|inHg|k m/i);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
