@@ -303,6 +303,20 @@ export default async function handler(req, res) {
         }
     }
 
+    // ── 2a. Shared cache: a hit costs no AVWX call, so it is served before the
+    //        hourly limit and does not use up anyone's budget. ────────────────
+    {
+        const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
+        try {
+            const hit = await kv.get(cacheKey);
+            if (hit && typeof hit === 'object') {
+                res.setHeader('Cache-Control', 'no-store');
+                res.setHeader('X-Wx-Cache', 'HIT');
+                return res.status(200).json(hit);
+            }
+        } catch (e) { console.error('[WxCache] read failed:', e.message); }
+    }
+
     // ── 2. Hourly Rate Limit (per access code, with per-IP backstop) ──────
     const clientIp = getClientIp(req);
     const rl       = await checkRateLimit(accessCode, clientIp);
@@ -326,15 +340,6 @@ export default async function handler(req, res) {
         else return res.status(400).json({ error: 'Invalid type parameter' });
 
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
-        try {
-            const hit = await kv.get(cacheKey);
-            if (hit && typeof hit === 'object') {
-                res.setHeader('Cache-Control', 'no-store');
-                res.setHeader('X-Wx-Cache', 'HIT');
-                return res.status(200).json(hit);
-            }
-        } catch (e) { console.error('[WxCache] read failed:', e.message); }
-
         const data = await fetchWithRotation(endpoint, station);
         if (data && typeof data === 'object') {
             try { await kv.set(cacheKey, data, { ex: WX_CACHE_TTL[type] || 120 }); }

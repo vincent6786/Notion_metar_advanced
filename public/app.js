@@ -2570,28 +2570,27 @@
         });
         window.addEventListener('offline', () => { showOfflineBanner(Date.now()); });
 
-        // ── AUTO-REFRESH ON APP REOPEN ──────────────────────────────────────────
+        // ── REFRESH ON APP REOPEN (the only automatic refresh) ──────────────────
+        // Coming back after >= 15 min away refreshes the current airport and the
+        // dashboard, reusing anything still fresh in the on-device cache. If the
+        // data is over an hour old, only the current airport's METAR/TAF is forced.
+        let _appHiddenAt = 0;
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState !== 'visible') return;
+            if (document.visibilityState === 'hidden') { _appHiddenAt = Date.now(); return; }
+            const awayMs = _appHiddenAt ? Date.now() - _appHiddenAt : 0;
+            _appHiddenAt = 0;
+            if (awayMs < 15 * 60000) return;
             const icao = document.getElementById('icao').value.trim();
-            if (!icao) return;
-            const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
-            const elapsed  = Date.now() - lastLoad;
-            const ONE_HOUR = 60 * 60 * 1000;
-            const FIVE_MIN = 5 * 60 * 1000;
-            if (elapsed > ONE_HOUR) {
-                // Data is stale — force refresh (clear all caches)
-                console.log(`[Reopen] ${Math.round(elapsed/60000)}m elapsed — FORCE refreshing ${icao} (data > 1hr)`);
-                showToast(`⚠️ Data expired — refreshing ${icao}…`);
-                loadData(true);
-                // Also force-refresh dashboard airports if enabled
-                if (typeof multiAirports !== 'undefined' && multiAirports.length > 0) {
-                    forceRefreshDashboard();
-                }
-            } else if (elapsed > FIVE_MIN) {
-                console.log(`[Reopen] ${Math.round(elapsed/60000)}m elapsed — auto-refreshing ${icao}`);
+            if (icao) {
+                const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
+                const stale = Date.now() - lastLoad > 60 * 60000;
+                console.log(`[Reopen] ${Math.round(awayMs/60000)}m away — refreshing ${icao}${stale ? ' (forced)' : ''}`);
                 showToast(`↻ Refreshing ${icao}…`);
-                loadData();
+                loadData(stale);
+            }
+            if (typeof multiAirports !== 'undefined' && multiAirports.length > 0
+                && document.getElementById('toggleMultiDashboard')?.checked) {
+                refreshMultiData();
             }
         });
     

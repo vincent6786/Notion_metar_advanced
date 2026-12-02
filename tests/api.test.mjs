@@ -78,7 +78,7 @@ test('weather: second request within the cache window skips AVWX', async () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
     try {
-        const q = { query: { station: 'RCTP', type: 'metar' }, headers: ip(40) };
+        const q = { query: { station: 'RCTP', type: 'metar' }, headers: { 'x-forwarded-for': '203.0.113.40' } };
         let r = await call('weather', q);
         assert.equal(r.code, 200);
         assert.equal(r.headers['x-wx-cache'], 'MISS');
@@ -87,6 +87,9 @@ test('weather: second request within the cache window skips AVWX', async () => {
         assert.equal(r.headers['x-wx-cache'], 'HIT');
         assert.equal(r.body.flight_rules, 'VFR');
         assert.equal(avwx, 1, 'AVWX should be called once');
+        const hourKeys = [...redis.store.keys()].filter(k => k.startsWith('efb:ratelimit:ip:203.0.113.40'));
+        assert.equal(hourKeys.length, 1);
+        assert.equal(Number(redis.store.get(hourKeys[0]).v), 1, 'cache hit must not count against the hourly limit');
         const ttl = redis.store.get('efb:wxcache:metar:RCTP');
         assert.ok(ttl && ttl.exp - Date.now() <= 120000, 'METAR cached for at most 2 minutes');
     } finally {

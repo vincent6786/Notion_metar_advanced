@@ -31,7 +31,7 @@ jobs:
 
       - name: Install browser for smoke test
         run: |
-          npm install --no-save --no-audit --no-fund playwright@1.49.1
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Browser smoke test (${{ matrix.browser }})

@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.9',  // ← set once in index.html
-            title: 'METAR GO — v5.7.9',
+            version: window.APP_VERSION || '5.7.10',  // ← set once in index.html
+            title: 'METAR GO — v5.7.10',
             changes: [
+                {
+                    icon: '♻️',
+                    title: 'Dashboard & Weather Share Data',
+                    desc: 'Opening an airport from the dashboard reuses the weather it already downloaded (METAR 10 min, TAF 30 min). Coming back to the app refreshes gently instead of re-downloading everything, and duplicate requests are merged.'
+                },
                 {
                     icon: '🔋',
                     title: 'No More Background Data Use',
@@ -1862,24 +1867,7 @@
             setInterval(updateClock, 1000);
             setTimeout(() => { checkWhatsNew(); renderHelpWhatsNew(); }, 500);
 
-            // No background polling (it burned the shared hourly API budget).
-            // Data refreshes only when the app is opened, when it's brought back
-            // to the foreground after >= 15 min away ("reopen"), or on manual refresh.
-            let _hiddenAt = 0;
-            document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); return; }
-                if (!_hiddenAt || Date.now() - _hiddenAt < 15 * 60000) return;
-                _hiddenAt = 0;
-                const icao = document.getElementById('icao').value.trim();
-                if (icao) {
-                    const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
-                    loadData(Date.now() - lastLoad > 3600000);
-                }
-                if (typeof refreshMultiData === 'function' && typeof multiAirports !== 'undefined'
-                    && multiAirports.length && localStorage.getItem('efb_multi_dashboard_enabled') !== 'false') {
-                    refreshMultiData();
-                }
-            });
+            // No background polling: the single reopen handler lives in app.js.
             initHelpAccordion();
             initVersionLabels();
         }
@@ -1896,15 +1884,30 @@
             finally { clearTimeout(timer); }
         }
 
-        async function secureFetch(endpoint) {
+        // One network request per endpoint at a time: when the weather page and
+        // the dashboard ask for the same thing at once, they share the answer.
+        const _sfInflight = new Map();
+        function secureFetch(endpoint) {
+            if (_sfInflight.has(endpoint)) return _sfInflight.get(endpoint);
+            const p = _secureFetchOnce(endpoint).finally(() => _sfInflight.delete(endpoint));
+            _sfInflight.set(endpoint, p);
+            return p;
+        }
+
+        async function _secureFetchOnce(endpoint) {
             const cacheKey = `cache_${endpoint}`;
             const cached   = localStorage.getItem(cacheKey);
             const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
 
             // Fresh cache → return immediately. Station info (name, runways,
             // coordinates) practically never changes, so keep it 7 days.
-            const freshMs = endpoint.includes('type=station&') || endpoint.endsWith('type=station')
-                ? 7 * 86400000 : 300000;
+            // METARs are issued hourly (SPECIs in between), TAFs every 6 h, so these
+            // windows let the dashboard and weather page share one download.
+            const freshMs = /type=station(&|$)/.test(endpoint) ? 7 * 86400000
+                          : /type=taf(&|$)/.test(endpoint)     ? 30 * 60000
+                          : /type=metar(&|$)/.test(endpoint)   ? 10 * 60000
+                          : /type=(near|search)(&|$)/.test(endpoint) ? 86400000
+                          : 300000;
             if (cachedObj && Date.now() - cachedObj.ts < freshMs) {
                 return cachedObj.data;
             }
@@ -2440,10 +2443,13 @@
             ['btnFetchLive', 'btnFetchLive2'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 
             if (force) {
+                // Only this airport's live data. Station info and other airports'
+                // caches stay, so a forced refresh costs 2-3 calls, not dozens.
+                const ic = icaoVal.trim().toUpperCase();
                 Object.keys(localStorage).forEach(key => {
-                    if (key.startsWith('cache_')) localStorage.removeItem(key);
+                    if (key.startsWith('cache_') && key.includes(ic) && !key.includes('type=station')) localStorage.removeItem(key);
                 });
-                console.log('[Force Refresh] All caches cleared');
+                console.log(`[Force Refresh] Cleared live data for ${ic}`);
             }
             // Reset the D-ATIS "already loaded for this airport" guard so
             // the new airport gets a fresh fetch, then kick off the fetch in
