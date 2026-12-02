@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.7',  // ← set once in index.html
-            title: 'METAR GO — v5.7.7',
+            version: window.APP_VERSION || '5.7.8',  // ← set once in index.html
+            title: 'METAR GO — v5.7.8',
             changes: [
+                {
+                    icon: '🚦',
+                    title: 'Go / No-Go Timeline',
+                    desc: 'A new card under the TAF bar checks every forecast hour against your personal minimums and shows GO, MARGINAL (only a TEMPO/PROB group fails) or NO-GO. Pick your departure time and flight length to see the verdict for your planned window.'
+                },
                 {
                     icon: '⚡',
                     title: 'Faster, More Reliable Loading',
@@ -1328,6 +1333,140 @@
                 case 'km': return value / 1.60934;
                 default:   return value;             // already sm
             }
+        }
+
+        /**
+         * Evaluate one set of conditions against a personal-minimums profile.
+         * cond = {ceilFt, visSM, steady, gust, dirTrue (number | 'VRB' | null)}
+         * Returns {violations: [string], xw}. Strings match what checkMins always showed.
+         * opts.vrbConservative: for forecasts, treat VRB wind as full crosswind (= peak wind).
+         */
+        function evaluateAgainstMins(cond, mins, rwyIdent, opts) {
+            const c = cond || {};
+            const ceil = c.ceilFt != null ? c.ceilFt : 9999;
+            const vis = c.visSM != null ? c.visSM : 10;
+            const steady = c.steady || 0;
+            const gust = c.gust || 0;
+            const gustFactor = gust > 0 ? (gust - steady) : 0;
+            const peak = Math.max(steady, gust);
+            let xw = 0;
+            let xwKnown = true;
+            if (rwyIdent) {
+                if (typeof c.dirTrue === 'number' && isFinite(c.dirTrue)) {
+                    const mv = getMagVar().value;
+                    const rwyHdg = parseInt(String(rwyIdent).replace(/\D/g, '')) * 10;
+                    const diff = (c.dirTrue - mv - rwyHdg) * (Math.PI / 180);
+                    xw = Math.abs(Math.sin(diff) * (gust > 0 ? gust : steady));
+                } else if (c.dirTrue === 'VRB' && peak > 0 && opts && opts.vrbConservative) {
+                    xw = peak;
+                } else {
+                    xwKnown = false;
+                }
+            }
+            const violations = [];
+            if (ceil < mins.minCeil) violations.push(`Ceiling ${ceil}ft < ${mins.minCeil}ft`);
+            if (vis < mins.minVis) violations.push(`Visibility ${vis}SM < ${mins.minVis}SM`);
+            if (steady > mins.maxSteady) violations.push(`Steady wind ${Math.round(steady)}kt > ${mins.maxSteady}kt`);
+            if (peak > mins.maxPeak) violations.push(`Peak wind ${Math.round(peak)}kt > ${mins.maxPeak}kt`);
+            if (gustFactor > mins.maxGust) violations.push(`Gust factor ${Math.round(gustFactor)}kt > ${mins.maxGust}kt`);
+            if (rwyIdent && xwKnown && xw > mins.maxXW) violations.push(`Crosswind ${Math.round(xw)}kt > ${mins.maxXW}kt`);
+            return { violations, xw };
+        }
+
+        /**
+         * Build an hourly Go/No-Go timeline from AVWX TAF forecast periods.
+         * tafData: array of periods {type, start_time.dt, end_time.dt, wind_direction.value,
+         *   wind_speed.value, wind_gust.value, visibility.value, clouds[{type, altitude}]}.
+         * opts: {from: Date, hours: number (cap 30), rwyIdent, visUnits ('sm'|'m'|'km')}
+         * Returns [{start, end, status: GO|MARGINAL|NOGO|NODATA, reasons[], temp[]}]
+         */
+        function buildGoNoGoTimeline(tafData, mins, opts) {
+            const o = opts || {};
+            const periods = (Array.isArray(tafData) ? tafData : []).filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
+                .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), t: String(p.type || 'FROM').toUpperCase() }))
+                .filter(x => isFinite(x.s) && isFinite(x.e))
+                .sort((a, b) => a.s - b.s);
+            if (!periods.length || !mins) return [];
+            const HOUR = 3600000;
+            const validStart = Math.min(...periods.map(x => x.s));
+            const validEnd = Math.max(...periods.map(x => x.e));
+            const isTemp = t => /^(TEMPO|INTER|PROB)/.test(t);
+            const unit = o.visUnits;
+
+            // Convert one period into the fields it explicitly states (null = not stated).
+            const own = (p, strictFrom) => {
+                const r = { wind: null, vis: null, ceil: null };
+                if (p.wind_speed && p.wind_speed.value != null) {
+                    const d = p.wind_direction ? p.wind_direction.value : null;
+                    r.wind = { dir: d, spd: p.wind_speed.value || 0, gust: (p.wind_gust && p.wind_gust.value) || 0 };
+                }
+                if (p.visibility && p.visibility.value != null) r.vis = visToSM(p.visibility.value, unit);
+                const cl = Array.isArray(p.clouds) ? p.clouds : [];
+                if (cl.length) {
+                    const lay = cl.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null);
+                    r.ceil = lay ? lay.altitude * 100 : 9999;
+                } else if (strictFrom && r.vis != null) {
+                    r.ceil = 9999;   // a complete FROM group with no cloud = clear sky, not "unchanged"
+                }
+                return r;
+            };
+            // Missing elements inherit from the base state (explicit inheritance).
+            const merge = (base, ow) => ({
+                wind: ow.wind || base.wind,
+                vis: ow.vis != null ? ow.vis : base.vis,
+                ceil: ow.ceil != null ? ow.ceil : base.ceil
+            });
+            const toCond = st => {
+                const w = st.wind || { dir: null, spd: 0, gust: 0 };
+                const dirTrue = typeof w.dir === 'number' ? w.dir : (w.spd > 0 ? 'VRB' : null);
+                return { ceilFt: st.ceil != null ? st.ceil : 9999, visSM: st.vis != null ? st.vis : 10, steady: w.spd, gust: w.gust, dirTrue };
+            };
+            const evalState = st => evaluateAgainstMins(toCond(st), mins, o.rwyIdent, { vrbConservative: true }).violations;
+
+            // Resolve the chain of base states (initial/FROM/BECMG). BECMG counts from its start (conservative).
+            const empty = { wind: null, vis: null, ceil: null };
+            const bases = [];
+            let cur = empty;
+            periods.forEach(x => {
+                if (isTemp(x.t)) return;
+                cur = merge(cur, own(x.p, x.t === 'FROM' || x.t === ''));
+                bases.push({ s: x.s, e: x.e, st: cur });
+            });
+            const temps = periods.filter(x => isTemp(x.t));
+
+            let from = o.from instanceof Date ? o.from.getTime() : Math.floor(validStart / HOUR) * HOUR;
+            from = Math.floor(from / HOUR) * HOUR;
+            let hours = o.hours != null ? o.hours : Math.ceil((validEnd - from) / HOUR);
+            hours = Math.max(0, Math.min(30, hours));
+
+            const slots = [];
+            for (let i = 0; i < hours; i++) {
+                const s = from + i * HOUR, e = s + HOUR;
+                const slot = { start: new Date(s), end: new Date(e), status: 'NODATA', reasons: [], temp: [] };
+                if (e <= validStart || s >= validEnd) { slots.push(slot); continue; }
+                // Base states in effect at any point in the hour: the latest one at slot start plus any starting within it.
+                let atStart = null;
+                bases.forEach(b => { if (b.s <= s) atStart = b; });
+                const active = [];
+                if (atStart) active.push(atStart);
+                bases.forEach(b => { if (b.s > s && b.s < e) active.push(b); });
+                if (!active.length && bases.length) active.push(bases[0]);
+                active.forEach(b => {
+                    evalState(b.st).forEach(v => { if (!slot.reasons.includes(v)) slot.reasons.push(v); });
+                    temps.forEach(t => {
+                        if (t.s < e && t.e > s) {
+                            const label = (t.t || 'TEMPO');
+                            evalState(merge(b.st, own(t.p, false))).forEach(v => {
+                                const msg = `${label}: ${v}`;
+                                if (!slot.reasons.includes(v) && !slot.temp.includes(msg)) slot.temp.push(msg);
+                            });
+                        }
+                    });
+                });
+                slot.status = slot.reasons.length ? 'NOGO' : (slot.temp.length ? 'MARGINAL' : 'GO');
+                slots.push(slot);
+            }
+            return slots;
         }
 
         /** Format visibility value (in SM) according to user's unit preference */

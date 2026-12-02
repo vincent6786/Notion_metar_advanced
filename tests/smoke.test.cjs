@@ -60,6 +60,70 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
             version: window.APP_VERSION,
         }));
 
+        // Go / No-Go timeline: synthetic TAF in AVWX shape
+        const g = await page.evaluate(() => {
+            const T = h => ({ dt: `2030-01-01T${String(h).padStart(2, '0')}:00:00Z` });
+            const per = (type, s, e, o) => Object.assign({ type, start_time: T(s), end_time: T(e) }, o);
+            const clear = { wind_direction: { value: 360 }, wind_speed: { value: 5 }, wind_gust: null, visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 40 }] };
+            const taf = [
+                per('FROM', 0, 4, clear),
+                per('FROM', 4, 8, { wind_direction: { value: 360 }, wind_speed: { value: 5 }, visibility: { value: 10 }, clouds: [{ type: 'BKN', altitude: 8 }] }),
+                per('FROM', 8, 12, clear),
+                per('TEMPO', 9, 11, { visibility: { value: 2 }, clouds: [] }),
+                per('FROM', 12, 16, Object.assign({}, clear, { clouds: [{ type: 'BKN', altitude: 25 }] })),
+                per('TEMPO', 13, 15, { visibility: { value: 6 }, clouds: [] })
+            ];
+            const mins = { name: 'SOLO', minCeil: 2000, minVis: 3, maxSteady: 12, maxPeak: 18, maxGust: 8, maxXW: 8 };
+            const from = new Date('2030-01-01T00:00:00Z');
+            const tl = buildGoNoGoTimeline(taf, mins, { from, hours: 18, visUnits: 'sm' });
+            const at = h => tl[h];
+            const cond = { ceilFt: 800, visSM: 2, steady: 15, gust: 30, dirTrue: 'VRB' };
+            const ev = evaluateAgainstMins(cond, mins, '09');
+            return {
+                n: tl.length, clear: at(1).status, nogo: at(5).status, nogoReason: at(5).reasons.join('|'),
+                marg: at(9).status, margTemp: at(9).temp.join('|'), margReasons: at(9).reasons.length,
+                inherit: at(13).status, inheritTemp: at(13).temp.join('|'), inheritReasons: at(13).reasons.join('|'),
+                after: at(17).status, empty: buildGoNoGoTimeline(null, mins, {}).length,
+                evViol: ev.violations,
+                evXwVrb: ev.xw,
+                evVrbCons: evaluateAgainstMins({ steady: 10, gust: 0, dirTrue: 'VRB' }, mins, '09', { vrbConservative: true }).xw
+            };
+        });
+        assert.equal(g.clear, 'GO');
+        assert.equal(g.nogo, 'NOGO');
+        assert.match(g.nogoReason, /Ceiling 800ft < 2000ft/);
+        assert.equal(g.marg, 'MARGINAL');
+        assert.match(g.margTemp, /^TEMPO: Visibility 2SM < 3SM$/);
+        assert.equal(g.margReasons, 0);
+        assert.equal(g.inherit, 'GO', 'TEMPO omitting clouds inherits base ceiling (2500ft) without a false violation');
+        assert.equal(g.after, 'NODATA');
+
+        // Sharper inheritance case: wind-only TEMPO must not invent vis/ceiling
+        // problems; BECMG persists after its window; PROB groups are temporary.
+        const g2 = await page.evaluate(() => {
+            const T = h => ({ dt: `2030-01-01T${String(h).padStart(2, '0')}:00:00Z` });
+            const per = (type, s, e, o) => Object.assign({ type, start_time: T(s), end_time: T(e) }, o);
+            const mins = { name: 'SOLO', minCeil: 2000, minVis: 5, maxSteady: 15, maxPeak: 15, maxGust: 5, maxXW: 10 };
+            const taf = [
+                per('FROM', 0, 6, { wind_direction: { value: 90 }, wind_speed: { value: 5 }, visibility: { value: 10 }, clouds: [{ type: 'SCT', altitude: 30 }] }),
+                per('TEMPO', 1, 3, { wind_direction: { value: 90 }, wind_speed: { value: 12 }, wind_gust: { value: 25 } }),
+                per('BECMG', 3, 4, { clouds: [{ type: 'OVC', altitude: 12 }] }),
+                per('PROB30', 4, 5, { visibility: { value: 1 } }),
+            ];
+            return buildGoNoGoTimeline(taf, mins, { from: new Date('2030-01-01T00:00:00Z'), hours: 7, visUnits: 'sm' })
+                .map(s => ({ st: s.status, r: s.reasons.join('|'), t: s.temp.join('|') }));
+        });
+        assert.equal(g2[1].st, 'MARGINAL');
+        assert.doesNotMatch(g2[1].t, /Visibility|Ceiling/, 'wind-only TEMPO inherits vis/ceiling');
+        assert.equal(g2[5].st, 'NOGO', 'BECMG ceiling persists after its window');
+        assert.match(g2[4].t, /^PROB30: Visibility 1SM < 5SM$/);
+        assert.equal(g2[6].st, 'NODATA');
+        assert.equal(g.empty, 0);
+        assert.deepEqual(g.evViol, ['Ceiling 800ft < 2000ft', 'Visibility 2SM < 3SM', 'Steady wind 15kt > 12kt',
+                                    'Peak wind 30kt > 18kt', 'Gust factor 15kt > 8kt']);
+        assert.equal(g.evXwVrb, 0, 'VRB crosswind skipped for current conditions');
+        assert.equal(g.evVrbCons, 10, 'VRB crosswind = peak when conservative');
+
         assert.deepEqual(errors, [], 'page errors');
         assert.deepEqual(missing, [], 'missing same-origin files');
         assert.deepEqual(r.fns, [], 'missing functions');

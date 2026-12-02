@@ -526,7 +526,7 @@
             const axis = document.getElementById('tafAxis');
             bar.innerHTML = ''; axis.innerHTML = '';
             document.getElementById('tafDetail').classList.add('hidden');
-            if (!d.forecast || d.forecast.length === 0) return;
+            if (!d.forecast || d.forecast.length === 0) { try { renderGoNoGo(); } catch (e) {} return; }
             const startT = new Date(d.forecast[0].start_time.dt);
             const endT   = new Date(d.forecast[d.forecast.length - 1].end_time.dt);
             const totalDur = endT - startT;
@@ -588,6 +588,7 @@
             }
             if (stationSunTimes) updateTafSkyGradient(startT, endT);
             renderCrosscheck();
+            try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); }
         }
 
         function toggleTafNeedleTooltip() {
@@ -1088,6 +1089,10 @@
         }
 
         function checkMins() {
+            try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } }
+        }
+
+        function checkMinsImpl() {
             const card = document.getElementById('minsCard');
             const compactStatus = document.getElementById('minsStatusCompact');
             const detailsDiv = document.getElementById('minsStatusDetails');
@@ -1124,15 +1129,6 @@
 
             // Calculate actual conditions
             const rwyIdent = document.getElementById('rwySelect').value;
-            let actualXW = 0;
-            if (rwyIdent && currentWind.dir !== 'VRB') {
-                const mv = getMagVar().value;
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
-                const diff = (currentWind.dir - mv - rwyHdg) * (Math.PI / 180);
-                const speedForXW = currentWind.gust > 0 ? currentWind.gust : currentWind.spd;
-                actualXW = Math.abs(Math.sin(diff) * speedForXW);
-            }
-
             let actualCeil = 9999;
             if (lastMetarObj?.clouds) {
                 const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
@@ -1145,14 +1141,13 @@
             const actualGustFactor = actualGust > 0 ? (actualGust - actualSteady) : 0;
             const actualPeak = Math.max(actualSteady, actualGust);
 
-            // Check each limit
-            const violations = [];
-            if (actualCeil < activeMinsProfile.minCeil) violations.push(`Ceiling ${actualCeil}ft < ${activeMinsProfile.minCeil}ft`);
-            if (actualVis < activeMinsProfile.minVis) violations.push(`Visibility ${actualVis}SM < ${activeMinsProfile.minVis}SM`);
-            if (actualSteady > activeMinsProfile.maxSteady) violations.push(`Steady wind ${Math.round(actualSteady)}kt > ${activeMinsProfile.maxSteady}kt`);
-            if (actualPeak > activeMinsProfile.maxPeak) violations.push(`Peak wind ${Math.round(actualPeak)}kt > ${activeMinsProfile.maxPeak}kt`);
-            if (actualGustFactor > activeMinsProfile.maxGust) violations.push(`Gust factor ${Math.round(actualGustFactor)}kt > ${activeMinsProfile.maxGust}kt`);
-            if (rwyIdent && actualXW > activeMinsProfile.maxXW) violations.push(`Crosswind ${Math.round(actualXW)}kt > ${activeMinsProfile.maxXW}kt`);
+            // Check each limit (shared with the Go/No-Go timeline)
+            const ev = evaluateAgainstMins({
+                ceilFt: actualCeil, visSM: actualVis, steady: actualSteady, gust: actualGust,
+                dirTrue: currentWind.dir
+            }, activeMinsProfile, rwyIdent);
+            const violations = ev.violations;
+            const actualXW = ev.xw;
 
             // KMHR-specific note about AWOS
             const kmhrAwosNote = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') 
@@ -1197,6 +1192,133 @@
                     ${rwyIdent ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : ''}
                 ` + kmhrAwosNote;
             }
+        }
+
+        // ================================================================
+        // GO / NO-GO TIMELINE (TAF checked hour by hour against personal minimums)
+        // ================================================================
+        let gngDepTime = null;      // 'HH:MM' local; null = next full hour
+        let gngDuration = 2;
+        let gngSelected = null;     // selected slot start (ms)
+        try {
+            const sd = parseInt(localStorage.getItem('efb_gng_duration'), 10);
+            if (sd >= 1 && sd <= 6) gngDuration = sd;
+        } catch (e) { /* storage unavailable */ }
+
+        function gngPad(n) { return String(n).padStart(2, '0'); }
+        function gngHM(d) { return `${gngPad(d.getHours())}:${gngPad(d.getMinutes())}`; }
+        function gngNextHour() {
+            const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1);
+            return `${gngPad(d.getHours())}:00`;
+        }
+        function gngSetDep(v) { if (/^\d{2}:\d{2}$/.test(v || '')) { gngDepTime = v; gngSelected = null; renderGoNoGo(); } }
+        function gngSetDur(v) {
+            const n = parseInt(v, 10);
+            if (!(n >= 1 && n <= 6)) return;
+            gngDuration = n;
+            try { localStorage.setItem('efb_gng_duration', String(n)); } catch (e) { /* ignore */ }
+            renderGoNoGo();
+        }
+        function gngSelect(ms) { gngSelected = (gngSelected === ms) ? null : ms; renderGoNoGo(); }
+        function gngOpenMins() {
+            try { togglePersonalMins(); document.getElementById('minsCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
+        }
+
+        function renderGoNoGo() {
+            const targets = ['gngCard', 'gngCard2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!targets.length) return;
+            const colors = { GO: 'var(--success)', MARGINAL: 'var(--warn, #ff9f0a)', NOGO: 'var(--danger)', NODATA: '#333' };
+            const fg = { GO: '#000', MARGINAL: '#000', NOGO: '#fff', NODATA: '#777' };
+            const head = '<div style="font-size:11px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:8px;">GO / NO-GO TIMELINE</div>';
+            const foot = '<div style="font-size:10px;color:#8e8e93;margin-top:8px;line-height:1.4;">Planning aid only — forecasts change. Get an official briefing before flight.</div>';
+            const wrap = inner => `<div class="info-card" style="margin:10px 0;padding:10px;border-left:4px solid #555;">${head}${inner}${foot}</div>`;
+            const put = html => targets.forEach(t => { t.innerHTML = html; });
+
+            if (!activeMinsProfile) {
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);"><a href="#" onclick="gngOpenMins();return false;" style="color:var(--accent);">Set personal minimums to use the timeline</a></div>'));
+            }
+            if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'));
+            }
+
+            const HOUR = 3600000;
+            const starts = tafDataCache.map(f => new Date(f?.start_time?.dt).getTime()).filter(isFinite);
+            const ends = tafDataCache.map(f => new Date(f?.end_time?.dt).getTime()).filter(isFinite);
+            if (!starts.length || !ends.length) return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'));
+            const validStart = Math.min(...starts), validEnd = Math.max(...ends);
+            const from = Math.max(Math.floor(Date.now() / HOUR) * HOUR, Math.floor(validStart / HOUR) * HOUR);
+            const rwy = document.getElementById('rwySelect')?.value || '';
+            const slots = buildGoNoGoTimeline(tafDataCache, activeMinsProfile, {
+                from, hours: Math.ceil((validEnd - from) / HOUR), rwyIdent: rwy, visUnits: tafUnitsCache?.visibility
+            });
+            if (!slots.length) {
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">TAF validity has already ended — reload for a current forecast.</div>'));
+            }
+
+            // Planned window
+            const dep = gngDepTime || gngNextHour();
+            const [dh, dm] = dep.split(':').map(Number);
+            const depD = new Date(); depD.setHours(dh, dm, 0, 0);
+            if (depD.getTime() < from - 12 * HOUR) depD.setDate(depD.getDate() + 1);
+            const wS = depD.getTime(), wE = wS + gngDuration * HOUR;
+            const inWin = slots.filter(s => s.end.getTime() > wS && s.start.getTime() < wE && s.status !== 'NODATA');
+            const label = escHtml(activeMinsProfile.name || '');
+            const range = `${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
+            let summary, sumColor;
+            const nogo = inWin.find(s => s.status === 'NOGO');
+            const marg = inWin.filter(s => s.status === 'MARGINAL');
+            if (!inWin.length) {
+                summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)';
+            } else if (nogo) {
+                const at = gngHM(new Date(Math.max(nogo.start.getTime(), wS)));
+                summary = `NO-GO ⛔ at ${at} — ${escHtml(nogo.reasons[0])}`; sumColor = 'var(--danger)';
+            } else if (marg.length) {
+                const t0 = marg[0].temp[0] || '';
+                const ix = t0.indexOf(': ');
+                const grp = ix > 0 ? t0.slice(0, ix) : 'TEMPO';
+                const why = ix > 0 ? t0.slice(ix + 2) : t0;
+                const mS = new Date(Math.max(marg[0].start.getTime(), wS)), mE = new Date(Math.min(marg[marg.length - 1].end.getTime(), wE));
+                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)';
+            } else {
+                summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)';
+            }
+            if (inWin.length && wE > validEnd) {
+                summary += `<div style="font-size:11px;color:var(--sub-text);font-weight:400;margin-top:2px;">Window extends beyond the TAF (ends ${gngHM(new Date(validEnd))}).</div>`;
+            }
+
+            const controls = `
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Depart
+                        <input type="time" value="${escHtml(dep)}" onchange="gngSetDep(this.value)" style="background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:6px;padding:4px 6px;font-size:13px;">
+                    </label>
+                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Duration
+                        <select onchange="gngSetDur(this.value)" style="background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:6px;padding:4px 6px;font-size:13px;">
+                            ${[1,2,3,4,5,6].map(n => `<option value="${n}"${n === gngDuration ? ' selected' : ''}>${n} h</option>`).join('')}
+                        </select>
+                    </label>
+                </div>`;
+
+            const cells = slots.map(s => {
+                const ms = s.start.getTime();
+                const inW = s.end.getTime() > wS && s.start.getTime() < wE;
+                const sel = gngSelected === ms;
+                const outline = sel ? '2px solid #fff' : (inW ? '2px solid var(--accent, #0a84ff)' : '2px solid transparent');
+                return `<div onclick="gngSelect(${ms})" title="${escHtml(s.status)}" style="flex:0 0 34px;height:38px;border-radius:6px;background:${colors[s.status]};color:${fg[s.status]};font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;outline:${outline};outline-offset:${inW || sel ? '1px' : '0'};">${gngPad(s.start.getHours())}</div>`;
+            }).join('');
+            const strip = `<div style="display:flex;gap:3px;overflow-x:auto;padding:3px 2px 6px;max-width:100%;-webkit-overflow-scrolling:touch;">${cells}</div>`;
+
+            let detail = '';
+            const selSlot = slots.find(s => s.start.getTime() === gngSelected);
+            if (selSlot) {
+                const lines = [
+                    ...selSlot.reasons.map(r => `<div style="color:var(--danger);">• ${escHtml(r)}</div>`),
+                    ...selSlot.temp.map(r => `<div style="color:var(--warn, #ff9f0a);">• ${escHtml(r)}</div>`)
+                ];
+                if (!lines.length) lines.push(selSlot.status === 'NODATA' ? '<div style="color:var(--sub-text);">Outside TAF validity</div>' : '<div style="color:var(--success);">All limits met</div>');
+                detail = `<div style="font-size:12px;margin-top:6px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;"><div style="font-weight:700;margin-bottom:4px;">${gngHM(selSlot.start)}–${gngHM(selSlot.end)} · ${escHtml(selSlot.status === 'NOGO' ? 'NO-GO' : selSlot.status)}</div>${lines.join('')}</div>`;
+            }
+
+            put(wrap(`${controls}<div style="font-size:14px;font-weight:800;color:${sumColor};margin-bottom:8px;">${summary}</div>${strip}${detail}`));
         }
 
         // Initialize on load

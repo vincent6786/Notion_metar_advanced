@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.7';</script>
+    <script>window.APP_VERSION = '5.7.8';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.7</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.8</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -431,6 +431,7 @@
                 </div>
             </div>
         </div>
+        <div id="gngCard"></div>
         <div id="tafCrosscheck" class="crosscheck-panel" style="display:none;"></div>
         <div class="section-header-row">
             <div class="section-title" style="margin:0;">RAW TAF</div>
@@ -702,6 +703,7 @@
                     </div>
                 </div>
             </div>
+            <div id="gngCard2"></div>
             <div id="tafCrosscheck2" class="crosscheck-panel" style="display:none;"></div>
             <div class="section-header-row">
                 <div class="section-title" style="margin:0;">RAW TAF</div>
