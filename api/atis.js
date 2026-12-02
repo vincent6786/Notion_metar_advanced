@@ -71,19 +71,18 @@ export default async function handler(req,res) {
     if(req.method!=='GET') return res.status(405).json({error:'Method not allowed'});
     const station=typeof req.query.station==='string'?req.query.station.trim().toUpperCase():'';
     if(!/^[A-Z0-9]{3,4}$/.test(station)) return res.status(400).json({error:'Invalid station'});
-    let outcome='failed';
+    const finish=async(status,body,outcome)=>{await recordOutcome(kv,'atis',outcome);return res.status(status).json(body);};
+    const limited=async(rl)=>{await recordOutcome(kv,'atis','limited_'+rl.by);return rejectLimit(res,rl);};
     try {
         const code=await identify(kv,req);
         if(process.env.ACCESS_GATE_ENABLED==='true'&&!code) {
-            outcome='unauthorized';
-            return res.status(403).json({error:'Invalid or missing access code'});
+            return finish(403,{error:'Invalid or missing access code'},'unauthorized');
         }
         await countAttempt(kv,code);
         const ip=clientIp(req);
         const admission=await admit(kv,code,ip);
         if(!admission.allowed) {
-            outcome='limited_'+admission.by;
-            return rejectLimit(res,admission);
+            return limited(admission);
         }
         const result=await sharedWeather(kv,'atis',station,30,async()=>{
             const upstreamAdmission=await admitUpstream(kv,code,ip);
@@ -95,16 +94,13 @@ export default async function handler(req,res) {
             if(clowdResult) return {...clowdResult,_diag:diag};
             return {error:'D-ATIS unavailable',station,detail:diag.tried.map(t=>t.source+': '+(t.detail||'no data')).join(' · '),status:diag.tried.find(t=>typeof t.status==='number')?.status||null,source:null,fetched:Date.now(),_diag:diag};
         });
-        outcome=result.data.error?'failed':result.hit?'cache_hit':'upstream_success';
         res.setHeader('X-Weather-Cache',result.hit?'HIT':'MISS');
-        return res.status(200).json(result.data);
+        return finish(200,result.data,result.data.error?'failed':result.hit?'cache_hit':'upstream_success');
     } catch(error) {
-        if(error.rl){outcome='limited_'+error.rl.by;return rejectLimit(res,error.rl);}
-        outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
+        if(error.rl)return limited(error.rl);
+        const outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
         console.error('[ATIS API]',error.code||'SERVICE_UNAVAILABLE',error.message);
-        return res.status(503).json({error:'D-ATIS temporarily unavailable',code:error.code||'SERVICE_UNAVAILABLE'});
-    } finally {
-        await recordOutcome(kv,'atis',outcome);
+        return finish(503,{error:'D-ATIS temporarily unavailable',code:error.code||'SERVICE_UNAVAILABLE'},outcome);
     }
 }
 
