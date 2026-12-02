@@ -1,25 +1,71 @@
         // ================================================================
         // 17. RUNWAY SETUP & WIND ROSE
         // ================================================================
+        // AVWX bearings use true north, as does METAR wind.
+        function windNumber(value) {
+            if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+            const n = Number(value);
+            return Number.isFinite(n) ? n : null;
+        }
+        function runwayTrueBearing(station, ident) {
+            const id = String(ident || '').trim().toUpperCase();
+            if (!id) return null;
+            for (const r of station?.runways || []) {
+                const end = [1, 2].find(i => String(r['ident' + i] || '').toUpperCase() === id);
+                if (!end) continue;
+                const bearing = windNumber(r['bearing' + end]);
+                if (bearing !== null && bearing >= 0 && bearing <= 360) return { degrees: bearing % 360, source: 'AVWX true bearing', estimated: false };
+                const variation = windNumber(station?.magnetic_variation);
+                const number = /^(\d{2})[LRCW]?$/.exec(id);
+                if (number && +number[1] >= 1 && +number[1] <= 36 && variation !== null && Math.abs(variation) <= 180) {
+                    return { degrees: ((+number[1] * 10 + variation) % 360 + 360) % 360, source: 'Runway designation + magnetic variation (estimate)', estimated: true };
+                }
+            }
+            return null;
+        }
+        function observedWind(m) {
+            const unit = m?.units?.wind_speed;
+            const raw = String(m?.raw || '');
+            const speedValue = windNumber(m?.wind_speed?.value);
+            const gustValue = windNumber(m?.wind_gust?.value);
+            const speed = speedValue === null ? null : windToKt(speedValue, unit);
+            const gust = gustValue === null ? (/\b(?:\d{3}|VRB)\d{2,3}G/.test(raw) ? null : 0) : windToKt(gustValue, unit);
+            const directionValue = windNumber(m?.wind_direction?.value);
+            const rawDir = /\b(\d{3}|VRB)\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KMH)\b/.exec(raw);
+            const dir = directionValue !== null ? directionValue : rawDir && rawDir[1] !== 'VRB' ? Number(rawDir[1]) : null;
+            const variable = m?.wind_direction?.repr === 'VRB' || rawDir?.[1] === 'VRB' || /\b\d{3}V\d{3}\b/.test(raw) || (Array.isArray(m?.wind_variable_direction) && m.wind_variable_direction.length > 0);
+            return { speed: Number.isFinite(speed) && speed >= 0 ? speed : null,
+                gust: Number.isFinite(gust) && gust >= 0 ? gust : null,
+                direction: dir !== null && dir >= 0 && dir <= 360 ? dir % 360 : null, variable };
+        }
+        function runwayWind(station, ident, metar) {
+            const w = observedWind(metar);
+            const bearing = runwayTrueBearing(station, ident);
+            const peak = w.speed !== null && w.gust !== null ? Math.max(w.speed, w.gust) : null;
+            if (peak === 0) return { bearing, wind: w, head: 0, cross: 0, peakCross: 0, bound: false };
+            if (peak !== null && w.variable) return { bearing, wind: w, head: null, cross: null, peakCross: peak, bound: true };
+            if (!bearing || w.direction === null || w.speed === null) return { bearing, wind: w, head: null, cross: null, peakCross: null, bound: false };
+            const rad = (w.direction - bearing.degrees) * Math.PI / 180;
+            return { bearing, wind: w, head: Math.cos(rad) * w.speed, cross: Math.sin(rad) * w.speed,
+                peakCross: peak === null ? null : Math.abs(Math.sin(rad) * peak), bound: false };
+        }
+        function bestWindRunway(station, metar) {
+            let best = null, head = -Infinity;
+            for (const r of station?.runways || []) for (const ident of [r.ident1, r.ident2]) {
+                const w = runwayWind(station, ident, metar);
+                if (w.head !== null && w.bearing && !w.bearing.estimated && w.head > head) { best = ident; head = w.head; }
+            }
+            return best;
+        }
+
         function setupRunwaySelect() {
             const sel = document.getElementById('rwySelect');
             sel.innerHTML = '';
-            const mv      = stationData.magnetic_variation || 0;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMag = safeDir - mv;
-            let bestRwy = null, maxHW = -999;
-        
+            const bestRwy = bestWindRunway(stationData, lastMetarObj);
             (stationData.runways || []).forEach(r => {
-                sel.add(new Option(`RWY ${r.ident1}`, r.ident1));
-                sel.add(new Option(`RWY ${r.ident2}`, r.ident2));
-                const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
-                const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
-                if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
-                const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
-                const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
-                if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
+                for (const ident of [r.ident1, r.ident2]) if (ident) sel.add(new Option('RWY ' + ident, ident));
             });
-        
+
             // Check for saved preferred runway for this airport
             const icao    = document.getElementById('icao').value.toUpperCase();
             const rawPref = localStorage.getItem(`efb_pref_rwy_${icao}`);
@@ -79,19 +125,20 @@
 
             // Compass labels
             ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillStyle = northRed; ctx.fillText('N', cx, cy - r + 14);
+            ctx.fillStyle = northRed; ctx.fillText('Nᴛ', cx, cy - r + 14);
             ctx.fillStyle = cyanBlue;
             ctx.fillText('E', cx + r - 14, cy);
             ctx.fillText('S', cx, cy + r - 14);
             ctx.fillText('W', cx - r + 14, cy);
 
-            const mv      = stationData?.magnetic_variation || 0;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMag = safeDir - mv;
+            const components = runwayWind(stationData, rwyIdent, lastMetarObj);
+            const wind = components.wind;
+            const validBearing = components.bearing;
+            canvas.title = validBearing ? 'True north · ' + validBearing.source : 'True north · runway bearing unavailable';
 
             // Runway strip
-            if (rwyIdent) {
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
+            if (rwyIdent && validBearing) {
+                const rwyHdg = validBearing.degrees;
                 const rwyRad = (rwyHdg - 90) * (Math.PI / 180);
                 ctx.save(); ctx.translate(cx, cy); ctx.rotate(rwyRad);
                 const rwyLen = r * 1.7, rwyW = 22;
@@ -107,10 +154,11 @@
                 for (let i = 0; i < dashCount; i++) { ctx.fillRect(currentX, -dashH / 2, dashW, dashH); currentX += dashW + gap; }
                 ctx.restore();
 
-                // Wind components
-                const diff  = (windMag - rwyHdg) * (Math.PI / 180);
-                const hw    = Math.round(Math.cos(diff) * currentWind.spd);
-                const xw    = Math.round(Math.sin(diff) * currentWind.spd);
+            }
+            {
+                const hw = components.head === null ? null : Math.round(components.head);
+                const xw = components.cross === null ? null : Math.round(components.cross);
+                const prefix = validBearing?.estimated ? '≈' : '';
     
                 // Update BOTH tab's wind component displays
                 const hwEls = [
@@ -124,26 +172,28 @@
     
                 hwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
+                    if (wind.speed === 0 && wind.gust === 0) {
                         el.innerText = "Calm";
                         el.style.color = textCalm;
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    } else if (wind.variable || hw === null) {
+                        el.innerText = wind.variable ? 'VRB' : 'Unknown';
                         el.style.color = textVrb;
                     } else {
-                        el.innerText = hw >= 0 ? `${hw}kt Head` : `${Math.abs(hw)}kt Tail`;
+                        el.innerText = hw >= 0 ? `${prefix}${hw}kt Head` : `${prefix}${Math.abs(hw)}kt Tail`;
                         el.style.color = hw < 0 ? 'var(--danger)' : 'var(--success)';
                     }
                 });
     
                 xwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
-                        el.innerText = "Calm";
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    if (wind.speed === 0 && wind.gust === 0) {
+                        el.innerText = 'Calm';
+                    } else if (components.bound) {
+                        el.innerText = '≤' + Math.ceil(components.peakCross) + 'kt (VRB)';
+                    } else if (xw === null) {
+                        el.innerText = 'Unknown';
                     } else {
-                        el.innerText = `${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`;
+                        el.innerText = `${prefix}${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`;
                     }
                 });
     
@@ -152,14 +202,14 @@
 
             // Wind status / arrow
             ctx.font = '800 16px "SF Mono",monospace'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 4;
-            if (currentWind.spd === 0) {
+            if (wind.speed === 0 && wind.gust === 0) {
                 ctx.fillStyle = textCalm; ctx.fillText("CALM", cx, cy);
-            } else if (currentWind.dir === 'VRB') {
+            } else if (wind.variable) {
                 ctx.fillStyle = textVrb; ctx.fillText("VRB", cx, cy);
                 ctx.beginPath(); ctx.arc(cx, cy, 25, 0, 2 * Math.PI);
                 ctx.strokeStyle = textVrb; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-            } else {
-                const windRad = (windMag + 90) * (Math.PI / 180);
+            } else if (wind.direction !== null && wind.speed !== null) {
+                const windRad = (wind.direction + 90) * (Math.PI / 180);
                 ctx.save(); ctx.translate(cx, cy); ctx.rotate(windRad);
                 const halfLen = 30;
                 // Source triangle on ring
@@ -186,23 +236,20 @@
             const container = document.getElementById('runwayListComplex');
             container.innerHTML = '';
             const d = stationData; if (!d || !d.runways) return;
-            const magVar         = d.magnetic_variation || 0;
-            const safeWindDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMagDir = safeWindDir - magVar;
             const userLimitXW    = parseFloat(localStorage.getItem('efb_min_xw')) || 999;
 
             d.runways.forEach((r) => {
                 const dimStr   = useMetric ? `${Math.round(r.length_ft * 0.3048)}m` : `${r.length_ft}'`;
-                const rwy1Hdg  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
-                const diffRad  = (windMagDir - rwy1Hdg) * (Math.PI / 180);
-                const hw       = Math.round(Math.cos(diffRad) * currentWind.spd);
-                const xw       = Math.round(Math.sin(diffRad) * currentWind.spd);
-                const absXW    = Math.abs(xw);
-                const isExceeded = absXW > userLimitXW;
+                const c = runwayWind(d, r.ident1, lastMetarObj);
+                const hw = c.head === null ? null : Math.round(c.head);
+                const xw = c.cross === null ? null : Math.round(c.cross);
+                const absXW = xw === null ? null : Math.abs(xw);
+                const approximate = c.bearing?.estimated ? '≈' : '';
+                const isExceeded = c.peakCross !== null && !c.bearing?.estimated && c.peakCross > userLimitXW;
                 const rowOpacity = isExceeded ? '0.7' : '1';
                 const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
-                const color1 = hw >= 0 ? 'var(--success)' : 'var(--danger)';
-                const color2 = hw < 0  ? 'var(--success)' : 'var(--danger)';
+                const color1 = hw === null ? 'var(--sub-text)' : hw >= 0 ? 'var(--success)' : 'var(--danger)';
+                const color2 = hw === null ? 'var(--sub-text)' : hw < 0 ? 'var(--success)' : 'var(--danger)';
                 const div = document.createElement('div'); div.className = 'rwy-complex';
                 if (isExceeded) div.style.border = '1px solid var(--danger)';
                 div.innerHTML = `
@@ -213,8 +260,8 @@
                     <div class="rc-strip" style="opacity:${rowOpacity}">
                         <div class="rc-id-v">${r.ident1}</div>
                         <div class="rc-data">
-                            <div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${Math.abs(hw)}kt</span><span>${hw >= 0 ? '⬆' : '⬇'}</span></div>
-                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${absXW}kt</span><span>${xw >= 0 ? '➡' : '⬅'}</span></div>
+                            <div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${hw === null ? '—' : approximate + Math.abs(hw) + 'kt'}</span><span>${hw === null ? '' : hw >= 0 ? '⬆' : '⬇'}</span></div>
+                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${c.bound ? '≤' + Math.ceil(c.peakCross) + 'kt' : absXW === null ? '—' : approximate + absXW + 'kt'}</span><span>${xw === null ? '' : xw >= 0 ? '➡' : '⬅'}</span></div>
                         </div>
                         <div class="rc-id-v" style="transform:rotate(0deg);">${r.ident2}</div>
                     </div>`;
@@ -457,6 +504,7 @@
             // Raw TAF text — formatted with line-breaks before TEMPO/BECMG/FM######/PROB##
             // and each change-group keyword coloured by the corresponding period's flight rules.
             document.getElementById('rawTaf').innerHTML = formatRawTaf(d.raw, d.forecast);
+            if (d._efbRateLimited) document.getElementById('rawTaf').insertAdjacentHTML('afterbegin', '<div style="color:var(--warn);font-weight:700;padding:6px 0">RATE LIMITED — last-known TAF. Verify current official forecast.</div>');
             
             // Issued + Expiry times
             const issuedEl = document.getElementById('tafIssued');
@@ -1055,6 +1103,72 @@
             document.getElementById('displayMaxXW').innerText = activeMinsProfile.maxXW;
         }
 
+        // Highlight only observation groups tied to the evaluated profile.
+        // Remarks, RVR and unrelated weather groups retain their original text.
+        function minsMetarGroups(raw, failed, minCeil) {
+            const pieces = String(raw || '').split(/(\s+)/);
+            let remarks = false, windSeen = false, visibilitySeen = false;
+            return pieces.map((token, i) => {
+                const word = token.toUpperCase().replace(/=$/, '');
+                if (word === 'RMK') remarks = true;
+                if (remarks || !word || /^\s+$/.test(token)) return { text: token, failed: false };
+                let highlight = false;
+                if (/^(?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KMH|KPH)$/.test(word)) {
+                    windSeen = true;
+                    highlight = failed.has('wind') || failed.has('crosswind');
+                } else if (/^\d{3}V\d{3}$/.test(word)) {
+                    highlight = failed.has('crosswind');
+                } else if (windSeen && !visibilitySeen && (/^(?:[MP]?(?:\d+(?:\.\d+)?|\d+\/\d+)SM|\d{4}(?:NDV)?|CAVOK)$/.test(word))) {
+                    visibilitySeen = true;
+                    highlight = failed.has('visibility');
+                } else if (windSeen && !visibilitySeen && /^\d+$/.test(word) && /^\d+\/\d+SM$/.test((pieces[i+2] || '').toUpperCase())) {
+                    highlight = failed.has('visibility');
+                } else {
+                    const ceiling = /^(?:BKN|OVC|VV)(\d{3})(?:CB|TCU)?$/.exec(word);
+                    highlight = failed.has('ceiling') && ceiling !== null && Number(ceiling[1]) * 100 < minCeil;
+                }
+                return { text: token, failed: highlight };
+            });
+        }
+
+        function renderMinsMetar(metar, failed = new Set(), reasons = [], missing = [], notice = '') {
+            const rawEl = document.getElementById('minsRawMetar');
+            const reasonEl = document.getElementById('minsCompactReasons');
+            const metaEl = document.getElementById('minsMetarMeta');
+            if (!rawEl || !reasonEl || !metaEl) return;
+            rawEl.textContent = '';
+            reasonEl.textContent = '';
+            metaEl.textContent = 'METAR · selected airport';
+            if (!metar?.raw) {
+                rawEl.textContent = 'No METAR loaded';
+                if (notice) reasonEl.textContent = notice;
+                return;
+            }
+            const rwy = document.getElementById('rwySelect')?.value;
+            const stamp = Date.parse(metar.time?.dt);
+            const age = Number.isFinite(stamp) ? Math.max(0, Math.floor((Date.now() - stamp) / 60000)) : null;
+            metaEl.textContent = 'METAR' + (rwy ? ' · RWY ' + rwy : '') + (age === null ? '' : ' · ' + age + ' min old');
+            for (const part of minsMetarGroups(metar.raw, failed, activeMinsProfile?.minCeil)) {
+                if (part.failed) {
+                    const mark = document.createElement('mark');
+                    mark.className = 'mins-metar-violation';
+                    mark.textContent = part.text;
+                    rawEl.appendChild(mark);
+                } else {
+                    rawEl.appendChild(document.createTextNode(part.text));
+                }
+            }
+            const add = (text, kind) => {
+                const row = document.createElement('div');
+                row.className = 'mins-compact-reason ' + kind;
+                row.textContent = text;
+                reasonEl.appendChild(row);
+            };
+            reasons.forEach(reason => add('Exceeded: ' + reason, 'is-exceeded'));
+            if (missing.length) add('Unable to evaluate: ' + missing.join(', '), 'is-unknown');
+            if (notice) add(notice, 'is-unknown');
+        }
+
         function checkMins() {
             const card = document.getElementById('minsCard');
             const compactStatus = document.getElementById('minsStatusCompact');
@@ -1063,7 +1177,9 @@
             const kmhrNotice = document.getElementById('kmhrAwosNotice');
 
             // Update KMHR AWOS notice visibility
-            const currentIcao = document.getElementById('icao')?.value?.toUpperCase();
+            const currentIcao = document.getElementById('icao')?.value?.trim().toUpperCase();
+            const matchingMetar = activeMetarStation === currentIcao ? lastMetarObj : null;
+            renderMinsMetar(matchingMetar);
             if (kmhrNotice && activeMinsProfile) {
                 kmhrNotice.style.display = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') ? 'block' : 'none';
             }
@@ -1079,48 +1195,67 @@
                 return;
             }
 
-            // If no data loaded
-            if (!currentMetar || !stationData) {
-                compactStatus.innerText = 'LOAD AIRPORT DATA';
-                compactStatus.style.backgroundColor = '#333';
-                compactStatus.style.color = '#aaa';
-                card.style.borderLeftColor = '#555';
+            // Do not infer favorable weather from absent values or a previous airport.
+            const unknown = (status, reason) => {
+                compactStatus.innerText = status;
+                compactStatus.style.backgroundColor = 'var(--warn)';
+                compactStatus.style.color = '#000';
+                card.style.borderLeftColor = 'var(--warn)';
                 banner.className = 'hidden';
-                detailsDiv.innerHTML = 'Select an airport to check against your minimums';
+                detailsDiv.textContent = reason;
+            };
+            if (!lastMetarObj || !stationData || activeMetarStation !== currentIcao) {
+                unknown('WEATHER UNKNOWN', 'Load a valid METAR for the selected airport.');
                 return;
             }
-
-            // Calculate actual conditions
+            const observation = Date.parse(lastMetarObj.time?.dt);
+            if (lastMetarObj._efbOffline || lastMetarObj._offline || lastMetarObj._stale ||
+                !Number.isFinite(observation) || Date.now() - observation > 3600000 || observation - Date.now() > 300000) {
+                unknown('STALE / UNKNOWN', 'METAR freshness cannot be confirmed. Obtain current official weather.');
+                renderMinsMetar(matchingMetar, new Set(), [], [], lastMetarObj._efbRateLimited ? 'Rate limited · cached METAR only. ' + rateLimitError(lastMetarObj._efbRetryAt).message : 'Stale or offline METAR · verify current official weather.');
+                return;
+            }
+            const m = lastMetarObj;
             const rwyIdent = document.getElementById('rwySelect').value;
-            let actualXW = 0;
-            if (rwyIdent && currentWind.dir !== 'VRB') {
-                const mv = stationData.magnetic_variation || 0;
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
-                const diff = (currentWind.dir - mv - rwyHdg) * (Math.PI / 180);
-                const speedForXW = currentWind.gust > 0 ? currentWind.gust : currentWind.spd;
-                actualXW = Math.abs(Math.sin(diff) * speedForXW);
-            }
-
-            let actualCeil = 9999;
-            if (lastMetarObj?.clouds) {
-                const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-                if (cl) actualCeil = cl.altitude * 100;
-            }
-
-            const actualVis = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
-            const actualSteady = currentWind.spd || 0;
-            const actualGust = currentWind.gust || 0;
-            const actualGustFactor = actualGust > 0 ? (actualGust - actualSteady) : 0;
-            const actualPeak = Math.max(actualSteady, actualGust);
-
-            // Check each limit
-            const violations = [];
-            if (actualCeil < activeMinsProfile.minCeil) violations.push(`Ceiling ${actualCeil}ft < ${activeMinsProfile.minCeil}ft`);
-            if (actualVis < activeMinsProfile.minVis) violations.push(`Visibility ${actualVis}SM < ${activeMinsProfile.minVis}SM`);
-            if (actualSteady > activeMinsProfile.maxSteady) violations.push(`Steady wind ${Math.round(actualSteady)}kt > ${activeMinsProfile.maxSteady}kt`);
-            if (actualPeak > activeMinsProfile.maxPeak) violations.push(`Peak wind ${Math.round(actualPeak)}kt > ${activeMinsProfile.maxPeak}kt`);
-            if (actualGustFactor > activeMinsProfile.maxGust) violations.push(`Gust factor ${Math.round(actualGustFactor)}kt > ${activeMinsProfile.maxGust}kt`);
-            if (rwyIdent && actualXW > activeMinsProfile.maxXW) violations.push(`Crosswind ${Math.round(actualXW)}kt > ${activeMinsProfile.maxXW}kt`);
+            const c = runwayWind(stationData, rwyIdent, m);
+            const { speed: actualSteady, gust: actualGust } = c.wind;
+            const visValue = windNumber(m.visibility?.value);
+            const actualVis = visValue === null ? null : visToSM(visValue, m.units?.visibility);
+            const clouds = m.clouds;
+            const ceilings = Array.isArray(clouds) ? clouds.filter(c => ['BKN','OVC','VV'].includes(c.type)) : [];
+            const explicitSky = Array.isArray(clouds) && clouds.length > 0 || /\b(?:CLR|SKC|NSC|NCD|CAVOK)\b/.test(m.raw || '');
+            const missingCeiling = !explicitSky || ceilings.some(c => windNumber(c.altitude) === null || windNumber(c.altitude) < 0);
+            const actualCeil = missingCeiling ? null : ceilings.length ? Math.min(...ceilings.map(c => Number(c.altitude) * 100)) : Infinity;
+            const actualPeak = actualSteady === null || actualGust === null ? null : Math.max(actualSteady, actualGust);
+            const actualGustFactor = actualPeak === null ? null : Math.max(0, actualPeak - actualSteady);
+            // An estimated heading does not establish a precise crosswind.
+            const actualXW = !rwyIdent || (c.bearing?.estimated && !c.bound && actualPeak !== 0) ? null : c.peakCross;
+            const violations = [], missing = [], failedGroups = new Set();
+            const evaluate = (label, value, limit, minimum = false) => {
+                if (value === null || Number.isNaN(value) || !Number.isFinite(limit)) { missing.push(label); return; }
+                if (minimum ? value < limit : value > limit) {
+                    violations.push(label + ' ' + (Math.round(value * 10) / 10) + (label === 'Ceiling' ? 'ft' : label === 'Visibility' ? 'SM' : 'kt') + (minimum ? ' < ' : ' > ') + limit);
+                    failedGroups.add(label === 'Ceiling' ? 'ceiling' : label === 'Visibility' ? 'visibility' : label.startsWith('Crosswind') ? 'crosswind' : 'wind');
+                }
+            };
+            evaluate('Ceiling', actualCeil, activeMinsProfile.minCeil, true);
+            evaluate('Visibility', Number.isFinite(actualVis) && actualVis >= 0 ? actualVis : null, activeMinsProfile.minVis, true);
+            evaluate('Steady wind', actualSteady, activeMinsProfile.maxSteady);
+            evaluate('Peak wind', actualPeak, activeMinsProfile.maxPeak);
+            evaluate('Gust factor', actualGustFactor, activeMinsProfile.maxGust);
+            evaluate(c.bound ? 'Crosswind upper bound (variable wind)' : 'Crosswind', actualXW, activeMinsProfile.maxXW);
+            renderMinsMetar(m, failedGroups, violations, missing);
+            const fmtWind = v => v === null ? 'Unknown' : (Math.round(v * 10) / 10) + 'kt';
+            const crossText = actualXW === null ? (c.bearing?.estimated && c.peakCross !== null ? '≈' + fmtWind(c.peakCross) + ' (estimate only)' : 'Unknown') : (c.bound ? '≤' + Math.ceil(actualXW) + 'kt (variable)' : fmtWind(actualXW));
+            const row = (name, value, limit) => '<div>• ' + name + ': ' + value + ' (' + limit + ')</div>';
+            const detailRows = row('Ceiling', actualCeil === null ? 'Unknown' : Number.isFinite(actualCeil) ? actualCeil + 'ft' : 'No reported ceiling', 'min ' + activeMinsProfile.minCeil + 'ft')
+                + row('Visibility', actualVis === null ? 'Unknown' : actualVis + 'SM', 'min ' + activeMinsProfile.minVis + 'SM')
+                + row('Steady', fmtWind(actualSteady), 'max ' + activeMinsProfile.maxSteady + 'kt')
+                + row('Peak', fmtWind(actualPeak), 'max ' + activeMinsProfile.maxPeak + 'kt')
+                + row('Gust Factor', fmtWind(actualGustFactor), 'max ' + activeMinsProfile.maxGust + 'kt')
+                + row('Crosswind', crossText, 'max ' + activeMinsProfile.maxXW + 'kt')
+                + '<div style="color:var(--sub-text);font-size:10px;margin-top:4px;">' + (c.bearing ? 'Runway bearing: ' + c.bearing.degrees.toFixed(1) + '°T · ' + c.bearing.source : 'Runway true bearing unavailable') + '</div>'
+                + '<div style="color:var(--sub-text);font-size:10px;margin-top:4px;">Configured weather limits only; not flight authorization.</div>';
 
             // KMHR-specific note about AWOS
             const kmhrAwosNote = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') 
@@ -1146,8 +1281,10 @@
                 }
                 
                 detailsDiv.innerHTML = '<div style="color:var(--danger); font-weight:700; margin-bottom:6px;">❌ VIOLATIONS:</div>' +
-                    violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') +
-                    kmhrAwosNote;
+                    violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') + (missing.length ? '<div style="color:var(--warn)">Unknown: ' + missing.join(', ') + '</div>' : '') + detailRows + kmhrAwosNote;
+            } else if (missing.length) {
+                unknown('LIMITS INCOMPLETE', 'Unable to evaluate: ' + missing.join(', '));
+                detailsDiv.innerHTML = '<div style="color:var(--warn);font-weight:700;">Unable to evaluate: ' + missing.join(', ') + '</div>' + detailRows + kmhrAwosNote;
             } else {
                 compactStatus.innerText = `GO ✅ (${activeMinsProfile.name})`;
                 compactStatus.style.backgroundColor = 'var(--success)';
@@ -1155,15 +1292,7 @@
                 card.style.borderLeftColor = 'var(--success)';
                 banner.className = 'hidden';
                 
-                detailsDiv.innerHTML = `
-                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ALL LIMITS MET</div>
-                    <div>• Ceiling: ${actualCeil}ft (min ${activeMinsProfile.minCeil}ft)</div>
-                    <div>• Visibility: ${actualVis}SM (min ${activeMinsProfile.minVis}SM)</div>
-                    <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
-                    <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
-                    <div>• Gust Factor: ${Math.round(actualGustFactor)}kt (max ${activeMinsProfile.maxGust}kt)</div>
-                    ${rwyIdent ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : ''}
-                ` + kmhrAwosNote;
+                detailsDiv.innerHTML = '<div style="color:var(--success);font-weight:700;margin-bottom:6px;">✅ CONFIGURED WEATHER LIMITS MET</div>' + detailRows + kmhrAwosNote;
             }
         }
 
@@ -1769,11 +1898,13 @@
         // already burns enough rate-limit budget; only fetch when the user
         // actually opens the D-ATIS pane.
         let _atisLoadedFor = null;
+        let _atisRequestGeneration = 0;
         async function loadAtisFor(icao, force) {
             const code = (icao || '').toUpperCase();
             if (!code) return;
             if (!force && _atisLoadedFor === code) return;
             _atisLoadedFor = code;
+            const requestGeneration = ++_atisRequestGeneration;
             const issuedEl = document.getElementById('atisIssued');
             const letterEl = document.getElementById('atisLetter');
             const rawEl    = document.getElementById('rawAtis');
@@ -1781,9 +1912,13 @@
             if (letterEl) letterEl.innerText = '…';
             if (issuedEl) issuedEl.innerText = '';
             try {
-                const data = await secureFetch(`/api/atis?station=${code}`);
+                const data = await secureFetch(`/api/atis?station=${code}`, !!force);
+                if (requestGeneration !== _atisRequestGeneration || document.getElementById('icao')?.value.trim().toUpperCase() !== code) return;
+                if (data._efbOffline || data._offline || data._stale) throw new Error('ATIS data unavailable offline');
                 renderAtis(code, data);
             } catch(e) {
+                if (requestGeneration !== _atisRequestGeneration || document.getElementById('icao')?.value.trim().toUpperCase() !== code) return;
+                _atisLoadedFor = null;
                 renderAtis(code, { error: e.message || 'Fetch failed' });
             }
         }
@@ -2423,7 +2558,8 @@
             const icao = document.getElementById('icao').value.trim();
             if (!icao) return;
             const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
-            const elapsed  = Date.now() - lastLoad;
+            const elapsed  = localStorage.getItem('efb_last_success_icao') === icao.toUpperCase() ? Date.now() - lastLoad : Infinity;
+            if (typeof checkMins === 'function') checkMins();
             const ONE_HOUR = 60 * 60 * 1000;
             const FIVE_MIN = 5 * 60 * 1000;
             if (elapsed > ONE_HOUR) {
@@ -3463,7 +3599,7 @@
             }
         }
 
-        async function fetchMultiAirportData(icao) {
+        async function fetchMultiAirportData(icao, force = false) {
             if (_fetchingIcaos.has(icao)) return;   // already in-flight for this airport
             _fetchingIcaos.add(icao);
             try {
@@ -3478,7 +3614,7 @@
 
                 // Fetch METAR + Station in parallel
                 const [metarRes, stationRes] = await Promise.allSettled([
-                    secureFetch(`/api/weather?type=metar&station=${icao}`),
+                    secureFetch(`/api/weather?type=metar&station=${icao}`, force),
                     secureFetch(`/api/weather?type=station&station=${icao}`)
                 ]);
 
@@ -3520,15 +3656,12 @@
         }
 
         async function forceRefreshDashboard() {
+            if (rateLimitUntil() > Date.now()) { showToast(rateLimitError(rateLimitUntil()).message); return; }
             const btn = document.getElementById('multiRefreshBtn');
             if (btn) { btn.innerText = '⏳ Refreshing...'; btn.disabled = true; }
             
-            // Clear cached METAR data for all tracked airports
-            multiAirports.forEach(icao => {
-                localStorage.removeItem(`cache_/api/weather?type=metar&station=${icao}`);
-            });
-            
-            await refreshMultiData();
+            // Force the network request without deleting the last-known observation.
+            await refreshMultiData(true);
             
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
@@ -3536,7 +3669,7 @@
             if (el) el.innerText = `Last refreshed: ${timeStr}`;
             
             if (btn) { btn.innerHTML = '↻ Refresh'; btn.disabled = false; }
-            showToast('✅ Dashboard refreshed');
+            showToast(rateLimitUntil() > Date.now() ? rateLimitError(rateLimitUntil()).message : 'Dashboard refresh complete');
         }
     
         // Pool runner: process `items` with at most `limit` in flight. Returns when
@@ -3553,9 +3686,19 @@
             await Promise.all(workers);
         }
 
-        async function refreshMultiData() {
+        let multiRefreshInFlight = null;
+        async function refreshMultiData(force = false) {
+            if (multiRefreshInFlight) return multiRefreshInFlight;
+            if (!force && (document.visibilityState !== 'visible' || rateLimitUntil() > Date.now())) return;
+            const task = refreshMultiDataOnce(force);
+            multiRefreshInFlight = task;
+            try { return await task; }
+            finally { if (multiRefreshInFlight === task) multiRefreshInFlight = null; }
+        }
+
+        async function refreshMultiDataOnce(force = false) {
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
-            await _runPooled(multiAirports, 2, fetchMultiAirportData);
+            await _runPooled(multiAirports, 2, icao => fetchMultiAirportData(icao, force));
             // Update last-refreshed stamp
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
@@ -3872,10 +4015,10 @@
                 }
                 if (taf && taf.raw) {
                     const forecast = taf.forecast || (taf.data && taf.data.forecast) || [];
-                    content.innerHTML = `<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
+                    content.innerHTML = `${taf._efbRateLimited || rateLimitUntil() > Date.now() ? '<div style="color:var(--warn);font-weight:700">RATE LIMITED · cached forecast</div>' : ''}<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
                     content.dataset.loaded = '1';
                 } else {
-                    content.innerHTML = '<div class="dash-taf-empty">No forecast (TAF) issued for this station.</div>';
+                    content.innerHTML = '<div class="dash-taf-empty">Forecast unavailable; verify official TAF.</div>';
                 }
             } catch(e) {
                 content.innerHTML = '<div class="dash-taf-empty">Forecast unavailable — tap again to retry.</div>';
@@ -4210,7 +4353,7 @@
             const rulesBg  = { VFR:'var(--success)', MVFR:'var(--mvfr)', IFR:'var(--danger)', LIFR:'var(--lifr)' }[rules] || '#555';
             const rulesColor = rules === 'VFR' ? '#000' : '#fff';
             const ageMin   = Math.floor((Date.now() - new Date(m.time.dt)) / 60000);
-            const ageColor = ageMin > 60 ? 'var(--danger)' : 'var(--sub-text)';
+            const ageColor = m._efbRateLimited || m._efbOffline ? 'var(--warn)' : ageMin > 60 ? 'var(--danger)' : 'var(--sub-text)';
             const rawMetar = m.raw || 'No raw data';
         
             return `
@@ -4233,7 +4376,7 @@
                         </div>
                     </div>
                     <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:break-all;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
-                    <div class="multi-age" style="color:${ageColor};margin-top:6px;">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
+                    <div class="multi-age" style="color:${ageColor};margin-top:6px;">${m._efbRateLimited ? 'RATE LIMITED · cached · ' : m._efbOffline ? 'OFFLINE · cached · ' : ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
                     <div class="dash-taf-row" style="margin-top:8px;">
@@ -4284,8 +4427,8 @@
             const rulesBg    = { VFR:'var(--success)', MVFR:'var(--mvfr)', IFR:'var(--danger)', LIFR:'var(--lifr)' }[rules] || '#555';
             const rulesColor = rules === 'VFR' ? '#000' : '#fff';
             const ageMin     = Math.floor((Date.now() - new Date(m.time.dt)) / 60000);
-            const ageColor   = ageMin > 60 ? 'var(--danger)' : 'var(--success)';
-            const ageLabel   = ageMin > 60 ? 'expired' : `${ageMin} min`;
+            const ageColor   = m._efbRateLimited || m._efbOffline ? 'var(--warn)' : ageMin > 60 ? 'var(--danger)' : 'var(--success)';
+            const ageLabel   = m._efbRateLimited ? '429 · cached' : m._efbOffline ? 'offline · cached' : ageMin > 60 ? 'expired' : `${ageMin} min`;
         
             // ── Wind ──
             const isVrb      = m.wind_direction?.repr === 'VRB';
