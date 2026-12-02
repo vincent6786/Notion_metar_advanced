@@ -3,9 +3,11 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.1',  // ← set once in index.html
-            title: 'METAR GO — v5.7.1',
+            version: window.APP_VERSION || '5.7.2-preview',  // ← set once in index.html
+            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview'}`,
             changes: [
+                { icon: '🛡️', title: 'Aviation Data Integrity Preview', desc: 'Weather minimums now require current and complete METAR data. Missing observations and stale data are explicitly marked. Variable wind uses a conservative crosswind bound; zero-degree temperatures are preserved.' },
+                { icon: '🌦️', title: 'AWC Advisory API Preview', desc: 'Updated SIGMET and G-AIRMET integration, improved NOTAM error handling, and guarded airport switching. Live API compatibility and iPhone behavior still require review. Preview build only; not for operational use.' },
                 {
                     icon: '🩹',
                     title: 'Stability Fixes',
