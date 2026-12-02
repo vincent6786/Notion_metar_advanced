@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.18
+  ### Training Edition · v5.7.19
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -344,7 +344,7 @@ When releasing, keep `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in
 
 ## 🚀 Releasing
 
-1. Bump `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in `public/sw.js` (plus both `package.json` files).
+1. Bump `APP_VERSION` and every `?v=` query string on the script/link tags in `public/index.html`, and `CACHE_VERSION` and the `APP_VER` constant in `public/sw.js` (plus both `package.json` files). The `?v=` strings and `APP_VER` must match `APP_VERSION`, otherwise the precache misses and stale files can be served.
 2. Add an entry at the top of `public/releases.js`: `items` are what users see in the update popup and Version History; `notes` hold the technical details.
 3. Leave `sha: null` on the new entry; the next release fills it in with the last commit of the previous version (`prev` is the previous release's `sha`).
 

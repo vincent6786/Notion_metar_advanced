@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.18',  // ← set once in index.html
-            title: 'METAR GO — v5.7.18'
+            version: window.APP_VERSION || '5.7.19',  // ← set once in index.html
+            title: 'METAR GO — v5.7.19'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -2353,6 +2353,23 @@
         
             showToast('🗑️ App reset — returning to setup...');
             setTimeout(() => location.reload(), 800);
+        }
+
+        // Escape hatch for a stuck PWA: drop service workers + app caches (not the
+        // map tile cache), keep localStorage/IndexedDB, and reload fresh.
+        async function forceAppUpdate() {
+            if (!confirm('Force update?\n\nThis reloads the newest version of the app. Your settings and saved data are kept.')) return;
+            try {
+                if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map(r => r.unregister()));
+                }
+                if (window.caches) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.filter(k => k !== 'metar-go-tiles-v1').map(k => caches.delete(k)));
+                }
+            } catch (e) { console.warn('[ForceUpdate]', e); }
+            location.replace('/?u=' + Date.now());
         }
 
         function renderHistory() {

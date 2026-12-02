@@ -636,13 +636,13 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         let p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, "What's new since v5.7.12");
-        assert.deepEqual(p.vers, ['5.7.18', '5.7.17', '5.7.16', '5.7.15', '5.7.14']);
+        assert.deepEqual(p.vers, ['5.7.19', '5.7.18', '5.7.17', '5.7.16', '5.7.15']);
         assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
         assert.match(p.modal, /See full version history/);
         await page.$eval('.whatsnew-link', e => e.click());
         const after = await page.evaluate(() => [document.getElementById('whatsNewModal').classList.contains('active'),
             localStorage.getItem('efb_seen_version'), document.getElementById('tab-help').offsetParent !== null]);
-        assert.deepEqual(after, [false, '5.7.18', true]);
+        assert.deepEqual(after, [false, '5.7.19', true]);
         assert.deepEqual(errors, []);
         await ctx.close();
 
@@ -650,18 +650,18 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         ({ ctx, page } = await open(null));
         p = await popup(page);
         assert.equal(p.active, true);
-        assert.equal(p.sub, "What's new in v5.7.18");
+        assert.equal(p.sub, "What's new in v5.7.19");
         assert.equal(p.items, 1);
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         await ctx.close();
 
         // (c) current version already seen: no popup
-        ({ ctx, page } = await open('5.7.18'));
+        ({ ctx, page } = await open('5.7.19'));
         assert.equal((await popup(page)).active, false);
         await ctx.close();
 
         // (d) Version History view at phone width
-        ({ ctx, page, errors } = await open('5.7.18', { width: 390, height: 844 }));
+        ({ ctx, page, errors } = await open('5.7.19', { width: 390, height: 844 }));
         await page.evaluate(() => setTab('help'));
         await page.waitForTimeout(400);
         const h = await page.evaluate(() => {
@@ -685,7 +685,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.equal(h.firstOpen, true);
         assert.equal(h.secondOpen, false);
         assert.ok(h.links.includes('https://github.com/vincent6786/Notion_metar_advanced/compare/d4f4721...a1c4185'));
-        assert.ok(h.links[0].endsWith('/compare/a1c4185...main'));
+        assert.ok(h.links[0].endsWith('/compare/f575ca6...main'));
         assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
         await page.$eval('.vh-more', e => e.click());
         const h2 = await page.evaluate(() => {
@@ -697,4 +697,124 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally { await browser.close(); server.close(); }
+});
+
+test('index.html versions its code files with ?v= and exposes Force update', { timeout: 90000 }, async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const ver = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(html)[1];
+    const files = ['init.js', 'core.js', 'app.js', 'tools-extension.js', 'releases.js', 'airport-db.js',
+                   'airportfrequencies.js', 'metar-db.js', 'styles.css'];
+    for (const f of files) {
+        const re = new RegExp(`<(?:script src|link rel="stylesheet" href)="/?${f.replace('.', '\\.')}\\?v=([^"]+)"`);
+        const m = re.exec(html);
+        assert.ok(m, f + ' has no ?v= query');
+        assert.equal(m[1], ver, f + ' ?v= must equal APP_VERSION');
+    }
+    assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), new RegExp(`APP_VER\\s*=\\s*'${ver.replace(/\./g, '\\.')}'`));
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        const r = await page.evaluate(() => ({
+            fn: typeof forceAppUpdate,
+            btn: !!document.querySelector('#tab-settings button[onclick="forceAppUpdate()"], button#forceUpdateBtn')
+        }));
+        assert.equal(r.fn, 'function');
+        assert.equal(r.btn, true);
+        await ctx.close();
+    } finally { await browser.close(); server.close(); }
+});
+
+// ── Real service-worker update test ───────────────────────────
+const os = require('node:os');
+function copyDir(src, dst) {
+    fs.mkdirSync(dst, { recursive: true });
+    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, e.name), d = path.join(dst, e.name);
+        if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
+    }
+}
+function makeVariant(dir, { version, dropSkipWaiting }) {
+    copyDir(ROOT, dir);
+    const idx = path.join(dir, 'index.html'), sw = path.join(dir, 'sw.js');
+    let h = fs.readFileSync(idx, 'utf8');
+    const cur = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(h)[1];
+    if (version) h = h.split(cur).join(version);
+    h = h.replace("'metar-advanced.vercel.app'", "'127.0.0.1'");
+    fs.writeFileSync(idx, h);
+    let w = fs.readFileSync(sw, 'utf8');
+    if (version) w = w.split(cur).join(version);
+    if (dropSkipWaiting) w = w.replace('self.skipWaiting();', '');
+    fs.writeFileSync(sw, w);
+}
+function serveDir(dir) {
+    const server = http.createServer((req, res) => {
+        let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        if (p === '/') p = '/index.html';
+        const file = path.join(dir, p);
+        if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+            res.statusCode = 404; return res.end('not found');
+        }
+        res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        fs.createReadStream(file).pipe(res);
+    });
+    return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+test('service worker update: banner flow and broken-lifecycle fallback', { timeout: 180000, skip: ENGINE !== 'chromium' }, async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'metar-sw-'));
+    const dirA = path.join(tmp, 'A'), dirB = path.join(tmp, 'B'), dirB2 = path.join(tmp, 'B2');
+    makeVariant(dirA, {});
+    makeVariant(dirB, { version: '9.9.9' });
+    makeVariant(dirB2, { version: '9.9.9', dropSkipWaiting: true });
+    const browser = await playwright.chromium.launch();
+    const servers = [];
+    const scenario = async (deployDir, run) => {
+        const live = path.join(tmp, 'live' + servers.length);
+        copyDir(dirA, live);
+        const server = await serveDir(live); servers.push(server);
+        const base = `http://127.0.0.1:${server.address().port}`;
+        const ctx = await browser.newContext();
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.evaluate(() => navigator.serviceWorker.ready);
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
+        const v0 = await page.evaluate(() => window.APP_VERSION);
+        assert.notEqual(v0, '9.9.9');
+        copyDir(deployDir, live);   // "deploy" in place
+        await run(page);
+        await ctx.close();
+    };
+    try {
+        // Scenario 1: normal update through the banner
+        await scenario(dirB, async page => {
+            await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+            await page.waitForSelector('#update-banner.visible', { timeout: 20000 });
+            await page.click('#update-banner');
+            await page.waitForFunction(() => window.APP_VERSION === '9.9.9', null, { timeout: 8000 });
+        });
+        // Scenario 2: new worker never activates (SKIP_WAITING ignored) — reload still gets the new version
+        await scenario(dirB2, async page => {
+            await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+            await page.waitForTimeout(1500);
+            await page.reload({ waitUntil: 'load' });
+            assert.equal(await page.evaluate(() => window.APP_VERSION), '9.9.9');
+        });
+    } finally {
+        await browser.close();
+        servers.forEach(s => s.close());
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
 });

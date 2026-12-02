@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="/styles.css?v=5.7.19">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.18';</script>
+    <script>window.APP_VERSION = '5.7.19';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -100,7 +100,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="init.js"></script>
+<script src="/init.js?v=5.7.19"></script>
 
     
 
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.18</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.19</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -2087,6 +2087,9 @@
             <button class="tool-btn"
                     style="background:var(--card-bg); border:1px solid var(--danger); color:var(--danger);"
                     onclick="resetApp()">Factory Reset App</button>
+            <button class="tool-btn" id="forceUpdateBtn" style="margin-top:10px;"
+                    onclick="forceAppUpdate()">⟳ Force update (keeps your settings)</button>
+            <div style="font-size:11px; color:var(--sub-text); margin-top:6px;">Use if the app seems stuck on an old version.</div>
         </div>
     </div>
 
@@ -3831,19 +3834,45 @@
             document.body.style.paddingTop = b.offsetHeight + 'px';
         }
 
+        // Ask a worker which app version it carries (null if it does not answer).
+        function askWorkerVersion(worker) {
+            return new Promise(resolve => {
+                let done = false;
+                const finish = v => { if (!done) { done = true; resolve(v); } };
+                try {
+                    const ch = new MessageChannel();
+                    ch.port1.onmessage = e => finish((e.data && e.data.version) || null);
+                    worker.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+                } catch (e) { finish(null); }
+                setTimeout(() => finish(null), 2000);
+            });
+        }
+
+        // A worker is waiting/installed: if it carries the version this page already
+        // runs (network-first navigation fetched it), just activate it silently.
+        async function _handleReadyWorker(worker) {
+            if (!worker) return;
+            const v = await askWorkerVersion(worker);
+            if (v && v === window.APP_VERSION) {
+                try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+            } else {
+                _showUpdateBanner();
+            }
+        }
+
         function _watchWorker(worker) {
             if (!worker) return;
             worker.addEventListener('statechange', () => {
                 // 'installed' while a controller already exists = an update (not first install)
                 if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-                    _showUpdateBanner();
+                    _handleReadyWorker(worker);
                 }
             });
         }
 
         function _wireUpdates(reg) {
             _swReg = reg;
-            if (reg.waiting && navigator.serviceWorker.controller) _showUpdateBanner();
+            if (reg.waiting && navigator.serviceWorker.controller) _handleReadyWorker(reg.waiting);
             _watchWorker(reg.installing);
             reg.addEventListener('updatefound', () => _watchWorker(reg.installing));
             // Check for a fresh deploy now, whenever the app regains focus, and hourly.
@@ -3853,10 +3882,20 @@
             setInterval(check, 60 * 60 * 1000);
         }
 
-        // Tapping the banner applies the update and reloads into it.
-        // The reload must happen only AFTER the new worker controls the page —
-        // reloading earlier (the old 1.5 s timer) landed on the old version on iOS,
-        // so the banner came back and needed a second tap or a reopen.
+        // Independent of the service worker: fetch index.html fresh and compare versions.
+        function _checkServerVersion() {
+            fetch('/index.html', { cache: 'no-store' })
+                .then(r => r.ok ? r.text() : '')
+                .then(t => {
+                    const m = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(t);
+                    if (m && m[1] !== window.APP_VERSION) _showUpdateBanner();
+                })
+                .catch(() => {});
+        }
+
+        // Tapping the banner applies the update and reloads into it. Navigations are
+        // network-first, so the reload loads the new version even if the old worker
+        // still controls the page; reload on controllerchange or after 3 s, whichever first.
         window.applyAppUpdate = function () {
             if (_reloadingForUpdate) return;   // ignore double taps
             _reloadingForUpdate = true;
@@ -3866,21 +3905,10 @@
             if (_swReg && _swReg.waiting) {
                 activate(_swReg.waiting);
             } else if (_swReg && _swReg.installing) {
-                // Still downloading: activate it as soon as it's installed.
                 const w = _swReg.installing;
                 w.addEventListener('statechange', () => { if (w.state === 'installed') activate(w); });
-            } else if (_swReg) {
-                _swReg.update().then(() => {
-                    if (_swReg.waiting) activate(_swReg.waiting);
-                    else if (_swReg.installing) {
-                        const w = _swReg.installing;
-                        w.addEventListener('statechange', () => { if (w.state === 'installed') activate(w); });
-                    }
-                }).catch(() => {});
             }
-            // controllerchange (above) reloads once the new worker has taken over.
-            // Safety net only: if that never fires, reload after 10 s anyway.
-            setTimeout(() => window.location.reload(), 10000);
+            setTimeout(() => window.location.reload(), 3000);
         };
 
         window.addEventListener('load', () => {
@@ -3893,6 +3921,7 @@
                 navigator.serviceWorker.register('/sw.js')
                     .then(reg => { console.log('[SW] Registered:', reg.scope); _wireUpdates(reg); })
                     .catch(err => console.warn('[SW] Registration failed:', err));
+                _checkServerVersion();
             }
         });
     }
@@ -3934,14 +3963,14 @@
 })();
 </script>
 
-<script src="/releases.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script src="/releases.js?v=5.7.19"></script>
+<script src="/core.js?v=5.7.19"></script>
+<script src="/app.js?v=5.7.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="airport-db.js"></script>
-<script src="airportfrequencies.js"></script>
-<script src="metar-db.js"></script>
-<script src="tools-extension.js"></script>
+<script src="/airport-db.js?v=5.7.19"></script>
+<script src="/airportfrequencies.js?v=5.7.19"></script>
+<script src="/metar-db.js?v=5.7.19"></script>
+<script src="/tools-extension.js?v=5.7.19"></script>
 
 <!-- Tool card hover effects -->
 <style>

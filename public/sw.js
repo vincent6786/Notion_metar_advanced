@@ -3,7 +3,9 @@
 // Offline-first for static assets, network-first for API calls
 // ================================================================
 
-const CACHE_VERSION = 'metar-go-v5.7.18';
+// APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
+const APP_VER       = '5.7.19';
+const CACHE_VERSION = 'metar-go-v5.7.19';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
@@ -13,18 +15,19 @@ const TILE_MAX      = 3000;
 const TILE_TRIM     = 300;
 
 // Static assets to pre-cache on install
+const V = '?v=' + APP_VER;
 const STATIC_ASSETS = [
     '/',
     '/index.html',
-    '/styles.css',
-    '/init.js',
-    '/releases.js',
-    '/core.js',
-    '/app.js',
-    '/airport-db.js',
-    '/airportfrequencies.js',
-    '/metar-db.js',
-    '/tools-extension.js',
+    '/styles.css' + V,
+    '/init.js' + V,
+    '/releases.js' + V,
+    '/core.js' + V,
+    '/app.js' + V,
+    '/airport-db.js' + V,
+    '/airportfrequencies.js' + V,
+    '/metar-db.js' + V,
+    '/tools-extension.js' + V,
     '/manifest.json',
     '/airspace-chart.jpg',
     '/METAR_TAF%20Abbreviations.pdf',
@@ -86,6 +89,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('message', event => {
     if (event.data && event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
+    } else if (event.data && event.data.type === 'GET_VERSION') {
+        if (event.ports && event.ports[0]) event.ports[0].postMessage({ version: APP_VER });
     }
 });
 
@@ -114,7 +119,13 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // ── Static assets: cache-first ──
+    // ── Navigations: network-first so a new deploy is never hidden by the cache ──
+    if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+        event.respondWith(networkFirstNavigation(request));
+        return;
+    }
+
+    // ── Static assets: cache-first (versioned URLs make this safe) ──
     event.respondWith(cacheFirstStatic(request));
 });
 
@@ -188,9 +199,31 @@ async function networkFirstApi(request) {
     }
 }
 
+// ── Strategy: Network-first for navigations (4 s timeout, offline fallback) ──
+async function networkFirstNavigation(request) {
+    const cache = await caches.open(STATIC_CACHE);
+    try {
+        const response = await fetchWithTimeout(new Request(request.url, { cache: 'no-store', credentials: 'same-origin' }), 4000);
+        // Only the app shell is stored as the offline '/index.html'; other pages
+        // (admin, maintenance) are cached under their own path so they can never
+        // replace the main app when offline.
+        const path = new URL(request.url).pathname;
+        const isShell = path === '/' || path === '/index.html';
+        if (response.ok && response.type === 'basic') {
+            try { await cache.put(isShell ? '/index.html' : path, response.clone()); } catch (e) { /* non-fatal */ }
+        }
+        return response;
+    } catch (err) {
+        const path = new URL(request.url).pathname;
+        const isShell = path === '/' || path === '/index.html';
+        return (!isShell && await cache.match(path)) || (await cache.match('/index.html')) || (await cache.match('/')) ||
+               new Response('Offline', { status: 503 });
+    }
+}
+
 // ── Strategy: Cache-first for static assets ───────────────────
 async function cacheFirstStatic(request) {
-    const cached = await caches.match(request);
+    const cached = await caches.open(STATIC_CACHE).then(c => c.match(request));
     if (cached) return cached;
 
     try {
@@ -203,12 +236,7 @@ async function cacheFirstStatic(request) {
         }
         return response;
     } catch (err) {
-        // For navigation requests, return the cached index.html
-        if (request.mode === 'navigate') {
-            const fallback = await caches.match('/index.html');
-            if (fallback) return fallback;
-        }
-        return new Response('Offline', { status: 503 });
+                return new Response('Offline', { status: 503 });
     }
 }
 

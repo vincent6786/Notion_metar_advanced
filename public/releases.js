@@ -4,9 +4,31 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.18",
+  "v": "5.7.19",
   "date": "2026-12-02",
   "sha": null,
+  "prev": "f575ca6",
+  "summary": "v5.7.19: reliable updates",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛟",
+    "title": "Reliable Updates",
+    "desc": "The app now always loads the newest version when you are online, the update banner only appears when there really is a newer version, and Settings has a Force update button if a device ever gets stuck."
+   }
+  ],
+  "notes": [
+   "sw.js: navigations are network-first (4 s timeout, cache:'no-store', fallback to cached /index.html); the old cache-first navigation kept stale pages until a new worker activated",
+   "App code/data files are referenced as /file.js?v=APP_VERSION and stay cache-first; cacheFirstStatic only reads STATIC_CACHE; APP_VER in sw.js builds the precache list",
+   "Update banner: waiting worker is asked GET_VERSION and only shown if it differs from window.APP_VERSION; background no-store fetch of /index.html also detects a newer version; applyAppUpdate reloads on controllerchange or after 3 s",
+   "Settings > Data & Storage: Force update (forceAppUpdate in core.js) unregisters workers and clears caches except map tiles, keeping settings"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.18",
+  "date": "2026-12-02",
+  "sha": "f575ca6",
   "prev": "a1c4185",
   "summary": "v5.7.18: version history and smarter update popup",
   "commits": 1,
