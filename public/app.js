@@ -1,25 +1,71 @@
         // ================================================================
         // 17. RUNWAY SETUP & WIND ROSE
         // ================================================================
+        // AVWX bearings use true north, as does METAR wind.
+        function windNumber(value) {
+            if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
+            const n = Number(value);
+            return Number.isFinite(n) ? n : null;
+        }
+        function runwayTrueBearing(station, ident) {
+            const id = String(ident || '').trim().toUpperCase();
+            if (!id) return null;
+            for (const r of station?.runways || []) {
+                const end = [1, 2].find(i => String(r['ident' + i] || '').toUpperCase() === id);
+                if (!end) continue;
+                const bearing = windNumber(r['bearing' + end]);
+                if (bearing !== null && bearing >= 0 && bearing <= 360) return { degrees: bearing % 360, source: 'AVWX true bearing', estimated: false };
+                const variation = windNumber(station?.magnetic_variation);
+                const number = /^(\d{2})[LRCW]?$/.exec(id);
+                if (number && +number[1] >= 1 && +number[1] <= 36 && variation !== null && Math.abs(variation) <= 180) {
+                    return { degrees: ((+number[1] * 10 + variation) % 360 + 360) % 360, source: 'Runway designation + magnetic variation (estimate)', estimated: true };
+                }
+            }
+            return null;
+        }
+        function observedWind(m) {
+            const unit = m?.units?.wind_speed;
+            const raw = String(m?.raw || '');
+            const speedValue = windNumber(m?.wind_speed?.value);
+            const gustValue = windNumber(m?.wind_gust?.value);
+            const speed = speedValue === null ? null : windToKt(speedValue, unit);
+            const gust = gustValue === null ? (/\b(?:\d{3}|VRB)\d{2,3}G/.test(raw) ? null : 0) : windToKt(gustValue, unit);
+            const directionValue = windNumber(m?.wind_direction?.value);
+            const rawDir = /\b(\d{3}|VRB)\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KMH)\b/.exec(raw);
+            const dir = directionValue !== null ? directionValue : rawDir && rawDir[1] !== 'VRB' ? Number(rawDir[1]) : null;
+            const variable = m?.wind_direction?.repr === 'VRB' || rawDir?.[1] === 'VRB' || /\b\d{3}V\d{3}\b/.test(raw) || (Array.isArray(m?.wind_variable_direction) && m.wind_variable_direction.length > 0);
+            return { speed: Number.isFinite(speed) && speed >= 0 ? speed : null,
+                gust: Number.isFinite(gust) && gust >= 0 ? gust : null,
+                direction: dir !== null && dir >= 0 && dir <= 360 ? dir % 360 : null, variable };
+        }
+        function runwayWind(station, ident, metar) {
+            const w = observedWind(metar);
+            const bearing = runwayTrueBearing(station, ident);
+            const peak = w.speed !== null && w.gust !== null ? Math.max(w.speed, w.gust) : null;
+            if (peak === 0) return { bearing, wind: w, head: 0, cross: 0, peakCross: 0, bound: false };
+            if (peak !== null && w.variable) return { bearing, wind: w, head: null, cross: null, peakCross: peak, bound: true };
+            if (!bearing || w.direction === null || w.speed === null) return { bearing, wind: w, head: null, cross: null, peakCross: null, bound: false };
+            const rad = (w.direction - bearing.degrees) * Math.PI / 180;
+            return { bearing, wind: w, head: Math.cos(rad) * w.speed, cross: Math.sin(rad) * w.speed,
+                peakCross: peak === null ? null : Math.abs(Math.sin(rad) * peak), bound: false };
+        }
+        function bestWindRunway(station, metar) {
+            let best = null, head = -Infinity;
+            for (const r of station?.runways || []) for (const ident of [r.ident1, r.ident2]) {
+                const w = runwayWind(station, ident, metar);
+                if (w.head !== null && w.bearing && !w.bearing.estimated && w.head > head) { best = ident; head = w.head; }
+            }
+            return best;
+        }
+
         function setupRunwaySelect() {
             const sel = document.getElementById('rwySelect');
             sel.innerHTML = '';
-            const mv      = stationData.magnetic_variation || 0;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMag = safeDir - mv;
-            let bestRwy = null, maxHW = -999;
-        
+            const bestRwy = bestWindRunway(stationData, lastMetarObj);
             (stationData.runways || []).forEach(r => {
-                sel.add(new Option(`RWY ${r.ident1}`, r.ident1));
-                sel.add(new Option(`RWY ${r.ident2}`, r.ident2));
-                const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
-                const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
-                if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
-                const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
-                const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
-                if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
+                for (const ident of [r.ident1, r.ident2]) if (ident) sel.add(new Option('RWY ' + ident, ident));
             });
-        
+
             // Check for saved preferred runway for this airport
             const icao    = document.getElementById('icao').value.toUpperCase();
             const rawPref = localStorage.getItem(`efb_pref_rwy_${icao}`);
@@ -79,19 +125,20 @@
 
             // Compass labels
             ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillStyle = northRed; ctx.fillText('N', cx, cy - r + 14);
+            ctx.fillStyle = northRed; ctx.fillText('Nᴛ', cx, cy - r + 14);
             ctx.fillStyle = cyanBlue;
             ctx.fillText('E', cx + r - 14, cy);
             ctx.fillText('S', cx, cy + r - 14);
             ctx.fillText('W', cx - r + 14, cy);
 
-            const mv      = stationData?.magnetic_variation || 0;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMag = safeDir - mv;
+            const components = runwayWind(stationData, rwyIdent, lastMetarObj);
+            const wind = components.wind;
+            const validBearing = components.bearing;
+            canvas.title = validBearing ? 'True north · ' + validBearing.source : 'True north · runway bearing unavailable';
 
             // Runway strip
-            if (rwyIdent) {
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
+            if (rwyIdent && validBearing) {
+                const rwyHdg = validBearing.degrees;
                 const rwyRad = (rwyHdg - 90) * (Math.PI / 180);
                 ctx.save(); ctx.translate(cx, cy); ctx.rotate(rwyRad);
                 const rwyLen = r * 1.7, rwyW = 22;
@@ -107,10 +154,11 @@
                 for (let i = 0; i < dashCount; i++) { ctx.fillRect(currentX, -dashH / 2, dashW, dashH); currentX += dashW + gap; }
                 ctx.restore();
 
-                // Wind components
-                const diff  = (windMag - rwyHdg) * (Math.PI / 180);
-                const hw    = Math.round(Math.cos(diff) * currentWind.spd);
-                const xw    = Math.round(Math.sin(diff) * currentWind.spd);
+            }
+            {
+                const hw = components.head === null ? null : Math.round(components.head);
+                const xw = components.cross === null ? null : Math.round(components.cross);
+                const prefix = validBearing?.estimated ? '≈' : '';
     
                 // Update BOTH tab's wind component displays
                 const hwEls = [
@@ -124,26 +172,28 @@
     
                 hwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
+                    if (wind.speed === 0 && wind.gust === 0) {
                         el.innerText = "Calm";
                         el.style.color = textCalm;
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    } else if (wind.variable || hw === null) {
+                        el.innerText = wind.variable ? 'VRB' : 'Unknown';
                         el.style.color = textVrb;
                     } else {
-                        el.innerText = hw >= 0 ? `${hw}kt Head` : `${Math.abs(hw)}kt Tail`;
+                        el.innerText = hw >= 0 ? `${prefix}${hw}kt Head` : `${prefix}${Math.abs(hw)}kt Tail`;
                         el.style.color = hw < 0 ? 'var(--danger)' : 'var(--success)';
                     }
                 });
     
                 xwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
-                        el.innerText = "Calm";
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    if (wind.speed === 0 && wind.gust === 0) {
+                        el.innerText = 'Calm';
+                    } else if (components.bound) {
+                        el.innerText = '≤' + Math.ceil(components.peakCross) + 'kt (VRB)';
+                    } else if (xw === null) {
+                        el.innerText = 'Unknown';
                     } else {
-                        el.innerText = `${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`;
+                        el.innerText = `${prefix}${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`;
                     }
                 });
     
@@ -152,14 +202,14 @@
 
             // Wind status / arrow
             ctx.font = '800 16px "SF Mono",monospace'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 4;
-            if (currentWind.spd === 0) {
+            if (wind.speed === 0 && wind.gust === 0) {
                 ctx.fillStyle = textCalm; ctx.fillText("CALM", cx, cy);
-            } else if (currentWind.dir === 'VRB') {
+            } else if (wind.variable) {
                 ctx.fillStyle = textVrb; ctx.fillText("VRB", cx, cy);
                 ctx.beginPath(); ctx.arc(cx, cy, 25, 0, 2 * Math.PI);
                 ctx.strokeStyle = textVrb; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-            } else {
-                const windRad = (windMag + 90) * (Math.PI / 180);
+            } else if (wind.direction !== null && wind.speed !== null) {
+                const windRad = (wind.direction + 90) * (Math.PI / 180);
                 ctx.save(); ctx.translate(cx, cy); ctx.rotate(windRad);
                 const halfLen = 30;
                 // Source triangle on ring
@@ -186,23 +236,20 @@
             const container = document.getElementById('runwayListComplex');
             container.innerHTML = '';
             const d = stationData; if (!d || !d.runways) return;
-            const magVar         = d.magnetic_variation || 0;
-            const safeWindDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-            const windMagDir = safeWindDir - magVar;
             const userLimitXW    = parseFloat(localStorage.getItem('efb_min_xw')) || 999;
 
             d.runways.forEach((r) => {
                 const dimStr   = useMetric ? `${Math.round(r.length_ft * 0.3048)}m` : `${r.length_ft}'`;
-                const rwy1Hdg  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
-                const diffRad  = (windMagDir - rwy1Hdg) * (Math.PI / 180);
-                const hw       = Math.round(Math.cos(diffRad) * currentWind.spd);
-                const xw       = Math.round(Math.sin(diffRad) * currentWind.spd);
-                const absXW    = Math.abs(xw);
-                const isExceeded = absXW > userLimitXW;
+                const c = runwayWind(d, r.ident1, lastMetarObj);
+                const hw = c.head === null ? null : Math.round(c.head);
+                const xw = c.cross === null ? null : Math.round(c.cross);
+                const absXW = xw === null ? null : Math.abs(xw);
+                const approximate = c.bearing?.estimated ? '≈' : '';
+                const isExceeded = c.peakCross !== null && !c.bearing?.estimated && c.peakCross > userLimitXW;
                 const rowOpacity = isExceeded ? '0.7' : '1';
                 const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
-                const color1 = hw >= 0 ? 'var(--success)' : 'var(--danger)';
-                const color2 = hw < 0  ? 'var(--success)' : 'var(--danger)';
+                const color1 = hw === null ? 'var(--sub-text)' : hw >= 0 ? 'var(--success)' : 'var(--danger)';
+                const color2 = hw === null ? 'var(--sub-text)' : hw < 0 ? 'var(--success)' : 'var(--danger)';
                 const div = document.createElement('div'); div.className = 'rwy-complex';
                 if (isExceeded) div.style.border = '1px solid var(--danger)';
                 div.innerHTML = `
@@ -213,8 +260,8 @@
                     <div class="rc-strip" style="opacity:${rowOpacity}">
                         <div class="rc-id-v">${r.ident1}</div>
                         <div class="rc-data">
-                            <div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${Math.abs(hw)}kt</span><span>${hw >= 0 ? '⬆' : '⬇'}</span></div>
-                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${absXW}kt</span><span>${xw >= 0 ? '➡' : '⬅'}</span></div>
+                            <div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${hw === null ? '—' : approximate + Math.abs(hw) + 'kt'}</span><span>${hw === null ? '' : hw >= 0 ? '⬆' : '⬇'}</span></div>
+                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${c.bound ? '≤' + Math.ceil(c.peakCross) + 'kt' : absXW === null ? '—' : approximate + absXW + 'kt'}</span><span>${xw === null ? '' : xw >= 0 ? '➡' : '⬅'}</span></div>
                         </div>
                         <div class="rc-id-v" style="transform:rotate(0deg);">${r.ident2}</div>
                     </div>`;
@@ -1100,49 +1147,41 @@
             }
             const m = lastMetarObj;
             const rwyIdent = document.getElementById('rwySelect').value;
-            const rwyNumber = parseInt(rwyIdent.replace(/\D/g, ''), 10);
-            const speed = windToKt(m.wind_speed?.value, m.units?.wind_speed);
-            const gust = m.wind_gust?.value == null ? 0 : windToKt(m.wind_gust.value, m.units?.wind_speed);
-            const vis = visToSM(m.visibility?.value, m.units?.visibility);
+            const c = runwayWind(stationData, rwyIdent, m);
+            const { speed: actualSteady, gust: actualGust } = c.wind;
+            const visValue = windNumber(m.visibility?.value);
+            const actualVis = visValue === null ? null : visToSM(visValue, m.units?.visibility);
             const clouds = m.clouds;
             const ceilings = Array.isArray(clouds) ? clouds.filter(c => ['BKN','OVC','VV'].includes(c.type)) : [];
             const explicitSky = Array.isArray(clouds) && clouds.length > 0 || /\b(?:CLR|SKC|NSC|NCD|CAVOK)\b/.test(m.raw || '');
-            const missingCeiling = !explicitSky || ceilings.some(c => !Number.isFinite(c.altitude));
-            const actualCeil = ceilings.length ? Math.min(...ceilings.map(c => c.altitude * 100)) : Infinity;
-            if (![speed, gust, vis].every(v => Number.isFinite(v) && v >= 0) || missingCeiling ||
-                !Number.isFinite(rwyNumber) || rwyNumber < 1 || rwyNumber > 36) {
-                unknown('WEATHER UNKNOWN', 'Wind, visibility, ceiling or runway data is incomplete. Check official weather.');
-                return;
-            }
-            const actualVis = vis;
-            const actualSteady = speed;
-            const actualGust = gust;
-            const actualGustFactor = actualGust > 0 ? Math.max(0, actualGust - actualSteady) : 0;
-            const actualPeak = Math.max(actualSteady, actualGust);
-            const direction = m.wind_direction?.value;
-            const variable = m.wind_direction?.repr === 'VRB' || currentWind.dir === 'VRB' ||
-                /\b\d{3}V\d{3}\b/.test(m.raw || '');
-            // Use the peak wind as a conservative upper bound for variable direction.
-            let actualXW = 0;
-            if (actualPeak > 0) {
-                if (variable) actualXW = actualPeak;
-                else if (Number.isFinite(direction) && Number.isFinite(stationData.magnetic_variation)) {
-                    const diff = (direction - stationData.magnetic_variation - rwyNumber * 10) * Math.PI / 180;
-                    actualXW = Math.abs(Math.sin(diff) * actualPeak);
-                } else {
-                    unknown('WIND UNKNOWN', 'Wind direction or magnetic variation is unavailable.');
-                    return;
-                }
-            }
-
-            // Check each limit
-            const violations = [];
-            if (actualCeil < activeMinsProfile.minCeil) violations.push(`Ceiling ${actualCeil}ft < ${activeMinsProfile.minCeil}ft`);
-            if (actualVis < activeMinsProfile.minVis) violations.push(`Visibility ${actualVis}SM < ${activeMinsProfile.minVis}SM`);
-            if (actualSteady > activeMinsProfile.maxSteady) violations.push(`Steady wind ${Math.round(actualSteady)}kt > ${activeMinsProfile.maxSteady}kt`);
-            if (actualPeak > activeMinsProfile.maxPeak) violations.push(`Peak wind ${Math.round(actualPeak)}kt > ${activeMinsProfile.maxPeak}kt`);
-            if (actualGustFactor > activeMinsProfile.maxGust) violations.push(`Gust factor ${Math.round(actualGustFactor)}kt > ${activeMinsProfile.maxGust}kt`);
-            if (rwyIdent && actualXW > activeMinsProfile.maxXW) violations.push(`Crosswind ${Math.round(actualXW)}kt > ${activeMinsProfile.maxXW}kt`);
+            const missingCeiling = !explicitSky || ceilings.some(c => windNumber(c.altitude) === null || windNumber(c.altitude) < 0);
+            const actualCeil = missingCeiling ? null : ceilings.length ? Math.min(...ceilings.map(c => Number(c.altitude) * 100)) : Infinity;
+            const actualPeak = actualSteady === null || actualGust === null ? null : Math.max(actualSteady, actualGust);
+            const actualGustFactor = actualPeak === null ? null : Math.max(0, actualPeak - actualSteady);
+            // An estimated heading does not establish a precise crosswind.
+            const actualXW = !rwyIdent || (c.bearing?.estimated && !c.bound && actualPeak !== 0) ? null : c.peakCross;
+            const violations = [], missing = [];
+            const evaluate = (label, value, limit, minimum = false) => {
+                if (value === null || Number.isNaN(value) || !Number.isFinite(limit)) { missing.push(label); return; }
+                if (minimum ? value < limit : value > limit) violations.push(label + ' ' + (Math.round(value * 10) / 10) + (label === 'Ceiling' ? 'ft' : label === 'Visibility' ? 'SM' : 'kt') + (minimum ? ' < ' : ' > ') + limit);
+            };
+            evaluate('Ceiling', actualCeil, activeMinsProfile.minCeil, true);
+            evaluate('Visibility', Number.isFinite(actualVis) && actualVis >= 0 ? actualVis : null, activeMinsProfile.minVis, true);
+            evaluate('Steady wind', actualSteady, activeMinsProfile.maxSteady);
+            evaluate('Peak wind', actualPeak, activeMinsProfile.maxPeak);
+            evaluate('Gust factor', actualGustFactor, activeMinsProfile.maxGust);
+            evaluate(c.bound ? 'Crosswind upper bound (variable wind)' : 'Crosswind', actualXW, activeMinsProfile.maxXW);
+            const fmtWind = v => v === null ? 'Unknown' : (Math.round(v * 10) / 10) + 'kt';
+            const crossText = actualXW === null ? (c.bearing?.estimated && c.peakCross !== null ? '≈' + fmtWind(c.peakCross) + ' (estimate only)' : 'Unknown') : (c.bound ? '≤' + Math.ceil(actualXW) + 'kt (variable)' : fmtWind(actualXW));
+            const row = (name, value, limit) => '<div>• ' + name + ': ' + value + ' (' + limit + ')</div>';
+            const detailRows = row('Ceiling', actualCeil === null ? 'Unknown' : Number.isFinite(actualCeil) ? actualCeil + 'ft' : 'No reported ceiling', 'min ' + activeMinsProfile.minCeil + 'ft')
+                + row('Visibility', actualVis === null ? 'Unknown' : actualVis + 'SM', 'min ' + activeMinsProfile.minVis + 'SM')
+                + row('Steady', fmtWind(actualSteady), 'max ' + activeMinsProfile.maxSteady + 'kt')
+                + row('Peak', fmtWind(actualPeak), 'max ' + activeMinsProfile.maxPeak + 'kt')
+                + row('Gust Factor', fmtWind(actualGustFactor), 'max ' + activeMinsProfile.maxGust + 'kt')
+                + row('Crosswind', crossText, 'max ' + activeMinsProfile.maxXW + 'kt')
+                + '<div style="color:var(--sub-text);font-size:10px;margin-top:4px;">' + (c.bearing ? 'Runway bearing: ' + c.bearing.degrees.toFixed(1) + '°T · ' + c.bearing.source : 'Runway true bearing unavailable') + '</div>'
+                + '<div style="color:var(--sub-text);font-size:10px;margin-top:4px;">Configured weather limits only; not flight authorization.</div>';
 
             // KMHR-specific note about AWOS
             const kmhrAwosNote = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') 
@@ -1168,8 +1207,10 @@
                 }
                 
                 detailsDiv.innerHTML = '<div style="color:var(--danger); font-weight:700; margin-bottom:6px;">❌ VIOLATIONS:</div>' +
-                    violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') +
-                    kmhrAwosNote;
+                    violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') + (missing.length ? '<div style="color:var(--warn)">Unknown: ' + missing.join(', ') + '</div>' : '') + detailRows + kmhrAwosNote;
+            } else if (missing.length) {
+                unknown('LIMITS INCOMPLETE', 'Unable to evaluate: ' + missing.join(', '));
+                detailsDiv.innerHTML = '<div style="color:var(--warn);font-weight:700;">Unable to evaluate: ' + missing.join(', ') + '</div>' + detailRows + kmhrAwosNote;
             } else {
                 compactStatus.innerText = `GO ✅ (${activeMinsProfile.name})`;
                 compactStatus.style.backgroundColor = 'var(--success)';
@@ -1177,15 +1218,7 @@
                 card.style.borderLeftColor = 'var(--success)';
                 banner.className = 'hidden';
                 
-                detailsDiv.innerHTML = `
-                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ CONFIGURED WEATHER LIMITS MET</div>
-                    <div>• Ceiling: ${Number.isFinite(actualCeil) ? actualCeil + 'ft' : 'No reported ceiling'} (min ${activeMinsProfile.minCeil}ft)</div>
-                    <div>• Visibility: ${actualVis}SM (min ${activeMinsProfile.minVis}SM)</div>
-                    <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
-                    <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
-                    <div>• Gust Factor: ${Math.round(actualGustFactor)}kt (max ${activeMinsProfile.maxGust}kt)</div>
-                    ${rwyIdent ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : ''}
-                ` + kmhrAwosNote;
+                detailsDiv.innerHTML = '<div style="color:var(--success);font-weight:700;margin-bottom:6px;">✅ CONFIGURED WEATHER LIMITS MET</div>' + detailRows + kmhrAwosNote;
             }
         }
 
