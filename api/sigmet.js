@@ -40,6 +40,26 @@ export async function fetchProduct(product, bbox, fetcher = fetch) {
     if (data.length >= 400) throw new Error('AWC result limit reached; completeness unknown');
     return data.map(item => normalizeAdvisory(item, product));
 }
+// Same-origin proxy: AWC does not support browser CORS.
+async function airportHandler(req,res) {
+    res.setHeader('Cache-Control','no-store');
+    if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed'});
+    const ids = String(req.query.ids ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,4}$/.test(ids)) return res.status(400).json({error:'Invalid airport'});
+    try {
+        const response = await fetch('https://aviationweather.gov/api/data/airport?' + new URLSearchParams({ids,format:'json'}), {
+            headers:{'User-Agent':'METAR-GO/5.7.2-preview','Accept':'application/json'},
+            signal:AbortSignal.timeout(8000)
+        });
+        if (response.status === 204) return res.status(200).json([]);
+        if (!response.ok) throw new Error('AWC HTTP ' + response.status);
+        const items = await response.json();
+        if (!Array.isArray(items)) throw new Error('Invalid AWC airport response');
+        res.setHeader('Cache-Control','s-maxage=3600, must-revalidate');
+        return res.status(200).json(items);
+    } catch(e) { return res.status(502).json({error:'AWC airport data unavailable'}); }
+}
+
 export default async function handler(req, res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -49,6 +69,7 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed'});
+    if (req.query.ids !== undefined) return airportHandler(req,res);
     let bbox;
     try { bbox = awcBbox(req.query.bbox); }
     catch(e) { return res.status(400).json({error:e.message}); }
