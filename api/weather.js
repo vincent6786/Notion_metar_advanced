@@ -195,20 +195,18 @@ export default async function handler(req, res) {
         station=station.toUpperCase();
         if (!/^[A-Z0-9]{3,4}$/.test(station)) return res.status(400).json({error:'Invalid station'});
     }
-    const done=async(outcome)=>recordOutcome(kv,'weather',outcome);
-    let outcome='failed';
+    const finish=async(status,body,outcome)=>{await recordOutcome(kv,'weather',outcome);return res.status(status).json(body);};
+    const limited=async(rl)=>{await recordOutcome(kv,'weather','limited_'+rl.by);return rejectLimit(res,rl);};
     try {
         const code=await identify(kv,req);
         if (process.env.ACCESS_GATE_ENABLED==='true' && !code) {
-            outcome='unauthorized';
-            return res.status(403).json({error:'Invalid or missing access code'});
+            return finish(403,{error:'Invalid or missing access code'},'unauthorized');
         }
         await countAttempt(kv,code);
         const ip=clientIp(req);
         const admission=await admit(kv,code,ip);
         if (!admission.allowed) {
-            outcome='limited_'+admission.by;
-            return rejectLimit(res,admission);
+            return limited(admission);
         }
         const encoded=encodeURIComponent(station);
         const endpoint=type==='search' ? 'https://avwx.rest/api/search/station?text='+encoded :
@@ -219,19 +217,15 @@ export default async function handler(req, res) {
             if (!upstreamAdmission.allowed) throw Object.assign(trafficError(429,'WEATHER_RATE_LIMIT','Upstream admission limited'),{rl:upstreamAdmission});
             return fetchWithRotation(endpoint,station);
         });
-        outcome=result.hit?'cache_hit':'upstream_success';
         res.setHeader('X-Weather-Cache',result.hit?'HIT':'MISS');
-        return res.status(200).json(result.data);
+        return finish(200,result.data,result.hit?'cache_hit':'upstream_success');
     } catch (error) {
         if (error.rl) {
-            outcome='limited_'+error.rl.by;
-            return rejectLimit(res,error.rl);
+            return limited(error.rl);
         }
-        outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
+        const outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
         const status=[400,404,422].includes(error.status)?error.status:503;
         console.error('[Weather API]',error.code||'SERVICE_UNAVAILABLE',error.message);
-        return res.status(status).json({error:error.code==='WEATHER_BUSY'?error.message:status===404?'Station or report unavailable':'Weather service unavailable',code:error.code||'SERVICE_UNAVAILABLE'});
-    } finally {
-        await done(outcome);
+        return finish(status,{error:error.code==='WEATHER_BUSY'?error.message:status===404?'Station or report unavailable':'Weather service unavailable',code:error.code||'SERVICE_UNAVAILABLE'},outcome);
     }
 }
