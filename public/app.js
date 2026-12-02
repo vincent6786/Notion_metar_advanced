@@ -3686,7 +3686,17 @@
             await Promise.all(workers);
         }
 
+        let multiRefreshInFlight = null;
         async function refreshMultiData(force = false) {
+            if (multiRefreshInFlight) return multiRefreshInFlight;
+            if (!force && (document.visibilityState !== 'visible' || rateLimitUntil() > Date.now())) return;
+            const task = refreshMultiDataOnce(force);
+            multiRefreshInFlight = task;
+            try { return await task; }
+            finally { if (multiRefreshInFlight === task) multiRefreshInFlight = null; }
+        }
+
+        async function refreshMultiDataOnce(force = false) {
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
             await _runPooled(multiAirports, 2, icao => fetchMultiAirportData(icao, force));
             // Update last-refreshed stamp
