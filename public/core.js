@@ -2338,6 +2338,7 @@
                     // METAR
                     if (metarRes.status === 'fulfilled' && !metarRes.value.error) {
                         const m = metarRes.value;
+                        if (!m.raw || !m.time?.dt || (m.station && String(m.station).toUpperCase() !== icao)) throw new Error('Invalid or mismatched METAR');
                         if (m._meta) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         
                         lastMetarObj = m;
@@ -2350,7 +2351,7 @@
                         if (m.wind_direction?.repr === 'VRB' || (dirVal === null && m.wind_speed?.value > 0)) dirVal = 'VRB';
                         const windUnit = m.units?.wind_speed;
                         currentWind = {
-                            dir:  dirVal === null ? 0 : dirVal,
+                            dir:  dirVal ?? 'VRB',
                             spd:  windToKt(m.wind_speed?.value, windUnit) || 0,
                             gust: windToKt(m.wind_gust?.value,  windUnit) || 0
                         };
@@ -2408,7 +2409,7 @@
                     if (notamRes.status === 'fulfilled') {
                         renderNotams(notamRes.value);
                     } else {
-                        const message = '<div style="color:var(--warn);padding:8px;">NOTAM data unavailable — verify with official NOTAM briefing.</div>';
+                        const message = '<div style="color:var(--warn);padding:8px;">NOTAM data unavailable — consult the national AIS or <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a>.</div>';
                         for (const id of ['notamList','notamList2']) { const el = document.getElementById(id); if (el) el.innerHTML = message; }
                     }
 
@@ -2498,18 +2499,19 @@
             const container = document.getElementById('notamList');
             const icao = document.getElementById('icao')?.value.trim().toUpperCase() || '';
 
-            if (!Array.isArray(rawData) || rawData.length === 0) {
+            if (!Array.isArray(rawData)) { container.textContent = 'NOTAM data unavailable — verify with the official source.'; const c2 = document.getElementById('notamList2'); if (c2) c2.textContent = container.textContent; return; }
+            if (rawData.length === 0) {
                 // For non-US airports: AWC doesn't carry international NOTAMs — show authority link
                 if (icao && !isUSAirspace(icao)) {
                     const auth = getSigairmetAuthority(icao);
                     container.innerHTML = `<div style="color:#555;font-size:11px;padding:6px 0;line-height:1.7;">
-                        NOTAMs via AWC cover US airspace only.<br>
+                        International NOTAM data is not available in this app.<br>
                         For this airport, check <a href="${auth.url}" target="_blank"
                             style="color:var(--accent);text-decoration:none;font-weight:700;">${auth.name} ↗</a><br>
                         <span style="font-size:10px;color:#444;">Or use the 🔍 FAA NOTAM Search button above to search manually.</span>
                     </div>`;
                 } else {
-                    container.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">No active NOTAMs.</div>';
+                    container.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">No NOTAMs returned by the airport query. Check official briefing for full coverage.</div>';
                 }
                 const c2 = document.getElementById('notamList2');
                 if (c2) c2.innerHTML = container.innerHTML;
@@ -2707,7 +2709,7 @@
             if (!Array.isArray(items)) { renderSigairmetError(containerId); return; }
             if (items.length === 0) {
                 container.innerHTML = `<div style="color:#555;font-style:italic;padding:6px 0;font-size:11px;">
-                    ✅ No active SIGMETs or AIRMETs in the area.<br>
+                    ✅ No SIGMETs or G-AIRMETs/AIRMETs returned for the requested area.<br>
                     <span style="font-size:10px;color:#444;">Check official AWC graphics and forecast valid times; this is not a complete briefing.</span>
                 </div>`;
                 return;
@@ -2743,7 +2745,7 @@
                         return `
                         <div style="margin-bottom:8px;border-left:3px solid ${color};background:${bg};border-radius:4px;padding:7px 10px;">
                             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
-                                <span style="color:${color};font-size:10px;font-weight:800;">${item.airSigmetType || ''}${hazard ? ' · ' + hazard : ''}</span>
+                                <span style="color:${color};font-size:10px;font-weight:800;">${item.product || item.airSigmetType || ''}${hazard ? ' · ' + hazard : ''}</span>
                                 <span style="color:#555;font-size:9px;white-space:nowrap;">${from}${to ? ' → ' + to : ''}</span>
                             </div>
                             ${alt ? `<div style="color:#888;font-size:10px;margin-bottom:4px;">✈ ${alt}</div>` : ''}
@@ -2754,9 +2756,9 @@
 
             container.innerHTML =
                 renderGroup(sigmets, '🔴 SIGMET',        '#ff453a', 'rgba(255,69,58,0.06)')  +
-                renderGroup(sierras, '🟡 AIRMET SIERRA', '#ff9f0a', 'rgba(255,159,10,0.06)') +
-                renderGroup(tangos,  '🟢 AIRMET TANGO',  '#30d158', 'rgba(48,209,88,0.06)')  +
-                renderGroup(zulus,   '🔵 AIRMET ZULU',   '#0a84ff', 'rgba(10,132,255,0.06)') +
+                renderGroup(sierras, '🟡 G-AIRMET / AIRMET · IFR/MTN', '#ff9f0a', 'rgba(255,159,10,0.06)') +
+                renderGroup(tangos,  '🟢 G-AIRMET / AIRMET · TURB',  '#30d158', 'rgba(48,209,88,0.06)')  +
+                renderGroup(zulus,   '🔵 G-AIRMET / AIRMET · ICE',   '#0a84ff', 'rgba(10,132,255,0.06)') +
                 renderGroup(other,   'ℹ️ OTHER',          '#8e8e93', 'rgba(255,255,255,0.03)');
         }
 
@@ -2798,7 +2800,9 @@
             });
 
             try {
+                const generation = weatherLoadGeneration;
                 const data = await fetchSigairmet(stationData.latitude, stationData.longitude);
+                if (generation !== weatherLoadGeneration) return;
                 renderSigairmet(data, 'sigairmetList');
                 renderSigairmet(data, 'sigairmetList2');
             } catch(e) {
@@ -3478,6 +3482,7 @@
             const now = new Date(), metarTime = new Date(d.time.dt);
             const minAgo = Math.floor((now - metarTime) / 60000);
             rawContainer.innerHTML = formatRawMetar(d.raw);
+            if (d._efbOffline || d._offline || d._stale) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">OFFLINE CACHE — verify current official weather.</div>');
             if (minAgo > 60) rawContainer.insertAdjacentHTML('beforeend', `<div style="margin-top:12px;padding:10px;background:rgba(255,69,58,0.1);border:1px solid var(--danger);border-radius:6px;text-align:center;"><div style="color:var(--danger);font-weight:800;font-size:12px;">⚠️ DATA OUTDATED (${minAgo}m old)</div></div>`);
             const rules = d.flight_rules;
             let css = 'cat-vfr';
@@ -3796,6 +3801,7 @@
                 console.log('[Nearby] ✅ Rendered successfully in both lists');
         
             } catch(e) {
+                if (generation !== weatherLoadGeneration) return;
                 console.error('[Nearby] ❌ Error:', e);
                 const errHTML = '<span style="color:#555;font-size:12px;">Failed to load nearby stations.</span>';
                 list.innerHTML  = errHTML;
@@ -3918,7 +3924,7 @@
                 };
         
                 // Some stations have a freqs field as a pipe-separated string
-                if (data.freqs) {
+                if (typeof data.freqs === 'string') {
                     const parts = data.freqs.split('|').filter(Boolean);
                     parts.forEach(p => {
                         const m = p.match(/([A-Z\/\s]+)\s+([\d.]+)/);
@@ -3981,6 +3987,7 @@
                     // ── Layer 3: aviationweather.gov ──
                     fContainer.innerHTML = '<div style="color:#555;font-size:11px;padding:6px;">Checking online…</div>';
                     fetchAirportSupplementary(icao).then(awData => {
+                        if (document.getElementById('icao')?.value.trim().toUpperCase() !== icao) return;
                         const awFreqs = awData?.comms || [];
                         if (awFreqs.length > 0) {
                             fContainer.innerHTML = '';
