@@ -1030,9 +1030,7 @@
 
             // Show/hide KMHR AWOS notice
             const kmhrNotice = document.getElementById('kmhrAwosNotice');
-            const currentIcao = document.getElementById('icao')?.value?.trim().toUpperCase();
-            const matchingMetar = activeMetarStation === currentIcao ? lastMetarObj : null;
-            renderMinsMetar(matchingMetar);
+            const currentIcao = document.getElementById('icao')?.value?.toUpperCase();
             if (kmhrNotice) {
                 kmhrNotice.style.display = (profile === 'kmhr' && currentIcao === 'KMHR') ? 'block' : 'none';
             }
@@ -1178,7 +1176,9 @@
             const kmhrNotice = document.getElementById('kmhrAwosNotice');
 
             // Update KMHR AWOS notice visibility
-            const currentIcao = document.getElementById('icao')?.value?.toUpperCase();
+            const currentIcao = document.getElementById('icao')?.value?.trim().toUpperCase();
+            const matchingMetar = activeMetarStation === currentIcao ? lastMetarObj : null;
+            renderMinsMetar(matchingMetar);
             if (kmhrNotice && activeMinsProfile) {
                 kmhrNotice.style.display = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') ? 'block' : 'none';
             }
