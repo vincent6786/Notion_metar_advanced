@@ -148,6 +148,20 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         assert.equal(hl.imgs, 0, 'injected markup must be escaped');
         assert.ok(hl.html.includes('&lt;img'), 'raw text escaped before wrapping');
 
+        // Meteogram axis: Open-Meteo local times must be labelled in Zulu
+        const zl = await page.evaluate(() => {
+            const keep = stationOffsetSec;
+            stationOffsetSec = 8 * 3600;  const tpe = [_meteoZLabel('2026-12-03T00:00', 0), _meteoZLabel('2026-12-03T09:00', 9)];
+            stationOffsetSec = -8 * 3600; const kmhr = _meteoZLabel('2026-12-03T17:00', 0);
+            stationOffsetSec = 5.5 * 3600; const ind = _meteoZLabel('2026-12-03T06:00', 0);
+            stationOffsetSec = keep;
+            return { tpe, kmhr, ind, panes: [...document.querySelectorAll('.weather-pill-row .pill-btn')].map(b => b.textContent.trim()) };
+        });
+        assert.deepEqual(zl.tpe, ['16z', '01z']);
+        assert.equal(zl.kmhr, '01z');
+        assert.equal(zl.ind, '00:30z');
+        assert.deepEqual(zl.panes, ['METAR', 'TAF', '24H TREND']);
+
         // Departing now: a NO-GO METAR must outrank a GO forecast in the summary
         const soon = await page.evaluate(() => {
             const h = 3600000, t0 = Math.floor(Date.now() / h) * h;

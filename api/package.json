@@ -1,6 +1,6 @@
 {
   "name": "metar-plus",
-  "version": "5.7.12",
+  "version": "5.7.13",
   "private": true,
   "dependencies": {
     "@upstash/redis": "^1.28.0"

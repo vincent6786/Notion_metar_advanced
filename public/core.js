@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.12',  // ← set once in index.html
-            title: 'METAR GO — v5.7.12',
+            version: window.APP_VERSION || '5.7.13',  // ← set once in index.html
+            title: 'METAR GO — v5.7.13',
             changes: [
+                {
+                    icon: '📈',
+                    title: '24H Trend Gets Its Own Tab',
+                    desc: 'In the Weather tab, D-ATIS is replaced by 24H TREND (meteogram and winds aloft). The trend now always shows the next 24 hours instead of the local calendar day, and the time axis shows correct Zulu times.'
+                },
                 {
                     icon: '🧭',
                     title: 'Go / No-Go Shows Current Weather',
@@ -2456,19 +2461,6 @@
                 });
                 console.log(`[Force Refresh] Cleared live data for ${ic}`);
             }
-            // Reset the D-ATIS "already loaded for this airport" guard so
-            // the new airport gets a fresh fetch, then kick off the fetch in
-            // the background. We don't await it — METAR/TAF rendering should
-            // never block on a flaky third-party source, and the D-ATIS pane
-            // shows its own "Loading…" placeholder until the response arrives.
-            if (typeof _atisLoadedFor !== 'undefined') {
-                try { _atisLoadedFor = null; } catch(e) {}
-            }
-            if (typeof loadAtisFor === 'function') {
-                const icaoStr = (icaoVal || '').toString().trim().toUpperCase();
-                if (icaoStr) loadAtisFor(icaoStr);
-            }
-
             // Reset meteogram interval so new airport gets a fresh timer
             if (window._meteoNowInterval) {
                 clearInterval(window._meteoNowInterval);
@@ -2962,7 +2954,7 @@
             loader.style.display = 'block'; loader.innerText = 'Loading...';
             meteoDataCache = null;
             try {
-                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&forecast_days=1&timezone=auto`;
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=1&forecast_hours=23&timezone=auto`;
                 const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
                 stationOffsetSec = data.utc_offset_seconds || 0;
@@ -3165,7 +3157,7 @@
                 let spdText = `${windSpd}`;
                 if (windGust > windSpd + 5) { spdText += `G${windGust}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
                 ctx.fillText(spdText, x, H - 10);
-                ctx.fillStyle = '#666'; ctx.font = '10px sans-serif'; ctx.fillText(`${i}z`, x, H);
+                ctx.fillStyle = '#666'; ctx.font = '10px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
         }
 
@@ -3179,6 +3171,17 @@
         // ================================================================
         // METEOGRAM TAP → WINDS ALOFT DETAIL MODAL
         // ================================================================
+        // Axis label in Zulu. Open-Meteo (timezone=auto) returns local airport time,
+        // so subtract the station's UTC offset. (Previously the index was printed as
+        // "Nz", which was wrong at every airport not on UTC and after the window moved.)
+        function _meteoZLabel(localIso, i) {
+            const m = /T(\d{2}):(\d{2})/.exec(localIso || '');
+            if (!m) return `+${i}h`;
+            const mins = ((parseInt(m[1], 10) * 60 + parseInt(m[2], 10) - Math.round(stationOffsetSec / 60)) % 1440 + 1440) % 1440;
+            const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+            return mins % 60 ? `${hh}:${String(mins % 60).padStart(2, '0')}z` : `${hh}z`;
+        }
+
         let _windsAloftHour = 0; // currently displayed hour index
 
         function _meteoXtoHour(canvas, clientX) {
