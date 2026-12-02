@@ -389,8 +389,109 @@ test('24H trend strips: model category, TAF category, wind vs minimums, renderin
         assert.equal(mv.ok.offBy, 0);
         assert.ok(mv.warned, 'warning shown when model is 2+ categories off the METAR');
         assert.equal(r.taf[1], null);
-        assert.deepEqual(r.rows, [24, 24, 24, 24]);
+        assert.deepEqual(r.rows, [24, 24, 24, 24, 24, 24, 24], 'cat, TAF, wind, cloud, rain/storm, freezing, QNH rows (no OBS row without obs data)');
         assert.match(r.detail, /Model VFR/);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
+test('30-hour trend window: nearest-hour index, storm/freezing/DA helpers, strips, winds-aloft modal', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2000);
+
+        const r = await page.evaluate(() => {
+            const out = {};
+            const pad = n => String(n).padStart(2, '0');
+            const keep = stationOffsetSec; stationOffsetSec = 8 * 3600;           // station at UTC+8
+            const base0 = Math.floor(Date.now() / 3600000) * 3600000 - 6 * 3600000; // entry 0 = 6 h ago
+            const mk = () => {
+                const h = { time: [], temperature_2m: [], dewpoint_2m: [], visibility: [], cloud_cover_low: [], cloud_cover_mid: [], cloud_cover_high: [],
+                            wind_speed_10m: [], wind_gusts_10m: [], wind_direction_10m: [], weather_code: [], precipitation_probability: [], cape: [],
+                            lifted_index: [], freezing_level_height: [], pressure_msl: [] };
+                for (let i = 0; i < 30; i++) {
+                    const d = new Date(base0 + i * 3600000 + 8 * 3600000);        // local clock as UTC fields
+                    h.time.push(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:00`);
+                    h.temperature_2m.push(25); h.dewpoint_2m.push(20); h.visibility.push(20000);
+                    h.cloud_cover_low.push(0); h.cloud_cover_mid.push(0); h.cloud_cover_high.push(0);
+                    h.wind_speed_10m.push(6); h.wind_gusts_10m.push(8); h.wind_direction_10m.push(90); h.weather_code.push(1);
+                    h.precipitation_probability.push(i * 3); h.cape.push(0); h.lifted_index.push(3);
+                    h.freezing_level_height.push(3000); h.pressure_msl.push(1010 + i * 0.5);
+                }
+                return h;
+            };
+            const h = mk();
+            out.hourOfDayRepeats = h.time[0].slice(11) === h.time[24].slice(11);
+            out.idx = [meteoIndexAt(h, base0 + 6 * 3600000 + 600000), meteoIndexAt(h, base0 + 24 * 3600000 + 600000),
+                       meteoIndexAt(h, base0 + 29 * 3600000), meteoIndexAt(h, base0 - 5 * 3600000), meteoIndexAt(h, base0 + 12 * 3600000 + 29 * 60000)];
+            out.utc = meteoUtcMs(h, 3) - (base0 + 3 * 3600000);
+            out.nowIdx = meteoIndexAt(h, Date.now());
+
+            h.cape[1] = 1500; h.lifted_index[1] = -3;
+            h.cape[2] = 600;
+            h.cape[3] = 100; h.lifted_index[3] = -0.5;
+            h.cape[4] = 1500; h.lifted_index[4] = -1;
+            out.storm = [0, 1, 2, 3, 4].map(i => stormRiskAt(h, i));
+            out.stormMissing = stormRiskAt({}, 0);
+            h.freezing_level_height[5] = 0;
+            out.frz = [freezingLevelFt(h, 0), freezingLevelFt(h, 5), freezingLevelFt({}, 0)];
+            out.da = [densityAltitudeFt(30, 1013.25, 0), densityAltitudeFt(15, 1013.25, 0), densityAltitudeFt(20, 1003.25, 1000)];
+            // E6B convention: PA = alt + (1013.25 - QNH)*30 ; DA = PA + 120*(T - (15 - 2*PA/1000))
+            const pa = 1000 + 10 * 30; out.daExpected = pa + 120 * (20 - (15 - 2 * pa / 1000));
+
+            meteoDataCache = h;
+            obsHistory = [{ ms: base0 + 3 * 3600000 + 600000, t: new Date(base0 + 3 * 3600000 + 600000).toISOString(), cat: 'IFR', temp: 24, dewp: 23, wdir: 90, wspd: 5, wgst: null, visSM: 2, ceilFt: 700 }];
+            renderTrendStrips();
+            const el = document.getElementById('trendStrips2');
+            const rows = [...el.querySelectorAll('div[style*="grid-template-columns"]')];
+            out.rows = rows.map(x => x.children.length);
+            out.margin = rows[0].getAttribute('style');
+            trendStripTap(3);
+            out.detail = document.getElementById('trendStrips2').innerText;
+            out.obsCell = rows[0].children[3].style.background;
+            drawMeteogram(h, 'meteoCanvas2');
+            showWindsAloftModal(29);
+            out.modal = { label: document.getElementById('windsAloftHourLabel').textContent, max: document.getElementById('windsAloftSlider').max, disp: document.getElementById('windsAloftModal').style.display };
+            meteoNavHour(1);
+            out.afterNav = _windsAloftHour;
+            meteoNavHour(-40);
+            out.afterNavLow = _windsAloftHour;
+            stationOffsetSec = keep; obsHistory = null;
+            return out;
+        });
+        assert.equal(r.hourOfDayRepeats, true);
+        assert.deepEqual(r.idx, [6, 24, 29, 0, 12]);
+        assert.equal(r.utc, 0);
+        assert.ok(r.nowIdx === 6 || r.nowIdx === 7, 'now is ~6 h into the window, got ' + r.nowIdx);
+        assert.deepEqual(r.storm, [null, 'HIGH', 'MOD', 'MOD', 'MOD']);
+        assert.equal(r.stormMissing, null);
+        assert.deepEqual(r.frz, [9843, 0, null]);
+        assert.ok(Math.abs(r.da[0] - 1800) <= 50, 'DA at ISA+15 sea level ~1800 ft, got ' + r.da[0]);
+        assert.ok(Math.abs(r.da[1]) < 1e-6);
+        assert.ok(Math.abs(r.da[2] - r.daExpected) < 1e-6, 'matches the E6B convention');
+        assert.deepEqual(r.rows, Array(8).fill(30), 'OBS + 7 rows, 30 cells each');
+        assert.match(r.margin, /\/58\)/);
+        assert.match(r.detail, /OBS \d\d:\d\dz IFR/);
+        assert.match(r.detail, /freezing level 9,843 ft AMSL/);
+        assert.match(r.detail, /inHg/);
+        assert.match(r.detail, /DA [\d,-]+ ft/);
+        assert.equal(r.modal.max, '29');
+        assert.equal(r.modal.disp, 'flex');
+        assert.equal(r.afterNav, 29, 'next-hour nav clamps at the last entry');
+        assert.equal(r.afterNavLow, 0);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });

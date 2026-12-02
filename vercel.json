@@ -6,6 +6,7 @@
     { "source": "/api/status",    "destination": "/api/status.js"    },
     { "source": "/api/map-config", "destination": "/api/map-config.js" },
     { "source": "/api/awos-live", "destination": "/api/awos-live.js" },
+    { "source": "/api/obs-history", "destination": "/api/obs-history.js" },
     { "source": "/api/access",    "destination": "/api/access.js"    },
     { "source": "/api/check-frame",  "destination": "/api/check-frame.js"  }
   ]

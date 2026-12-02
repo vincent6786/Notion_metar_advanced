@@ -216,6 +216,81 @@ test('awos-live: reports availability from the probe and caches it', async () =>
     } finally { globalThis.fetch = origFetch; }
 });
 
+// ── obs-history ───────────────────────────────────────────────────────────
+const obsUpstream = [
+    { icaoId: 'RCTP', obsTime: 1800003600, temp: 19, dewp: 18, wdir: 170, wspd: 3, visib: '6+', altim: 1021, fltCat: 'MVFR',
+      clouds: [{ cover: 'FEW', base: 1500 }, { cover: 'BKN', base: 2500 }, { cover: 'OVC', base: 4000 }] },
+    { icaoId: 'RCTP', obsTime: 1800000000, temp: 20, dewp: 18, wdir: 180, wspd: 8, wgst: 15, visib: 2.5, altim: 1020, fltCat: 'IFR', clouds: [{ cover: 'CLR' }] },
+];
+
+test('obs-history: rejects bad ICAO', async () => {
+    for (const icao of ['', 'RC', 'RCTPX', '../x', 'RC-P']) {
+        const r = await call('obs-history', { query: { icao } });
+        assert.equal(r.code, 400, icao);
+    }
+});
+
+test('obs-history: maps, sorts oldest first, and serves the second call from cache', async () => {
+    const origFetch = globalThis.fetch;
+    let upstream = 0;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        upstream++;
+        assert.match(String(url), /^https:\/\/aviationweather\.gov\/api\/data\/metar\?ids=OBSA&format=json&hours=7/);
+        return new Response(JSON.stringify(obsUpstream), { status: 200 });
+    };
+    try {
+        let r = await call('obs-history', { query: { icao: 'obsa' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.headers['cache-control'], 'public, s-maxage=300');
+        const o = r.body.obs;
+        assert.equal(o.length, 2);
+        assert.equal(o[0].t, new Date(1800000000 * 1000).toISOString());
+        assert.equal(o[0].visSM, 2.5);
+        assert.equal(o[0].ceilFt, null);
+        assert.equal(o[0].wgst, 15);
+        assert.equal(o[1].visSM, 6);
+        assert.equal(o[1].ceilFt, 2500);
+        assert.equal(o[1].cat, 'MVFR');
+        assert.equal(o[1].altim, 1021);
+        const before = upstream;
+        r = await call('obs-history', { query: { icao: 'OBSA' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.obs.length, 2);
+        assert.equal(upstream, before, 'second lookup should come from cache');
+        assert.ok(redis.store.has('efb:obs:OBSA'), 'cached under efb:obs:{ICAO}');
+    } finally { globalThis.fetch = origFetch; }
+});
+
+test('obs-history: 502 when upstream fails', async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        return new Response('nope', { status: 503 });
+    };
+    try {
+        const r = await call('obs-history', { query: { icao: 'OBSB' } });
+        assert.equal(r.code, 502);
+        assert.ok(r.body.error);
+    } finally { globalThis.fetch = origFetch; }
+});
+
+test('obs-history: 403 without a valid access code when the gate is on', async () => {
+    process.env.ACCESS_GATE_ENABLED = 'true';
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        return new Response(JSON.stringify(obsUpstream), { status: 200 });
+    };
+    try {
+        let r = await call('obs-history', { query: { icao: 'OBSC' } });
+        assert.equal(r.code, 403);
+        addUser('OBSTEST1');
+        r = await call('obs-history', { query: { icao: 'OBSC' }, headers: { 'x-access-code': 'OBSTEST1' } });
+        assert.equal(r.code, 200);
+    } finally { globalThis.fetch = origFetch; delete process.env.ACCESS_GATE_ENABLED; }
+});
+
 // ── check-frame ───────────────────────────────────────────────────────────
 test('check-frame: follows redirects safely and judges the final page', async () => {
     const routes = {

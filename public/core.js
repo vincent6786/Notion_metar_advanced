@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.14',  // ← set once in index.html
-            title: 'METAR GO — v5.7.14',
+            version: window.APP_VERSION || '5.7.15',  // ← set once in index.html
+            title: 'METAR GO — v5.7.15',
             changes: [
+                {
+                    icon: '⛈️',
+                    title: 'Rain, Storms, Icing & Pressure in the Trend',
+                    desc: 'The trend now covers the past 6 hours with real METAR observations (flight category row, plus observed temperature and dew point on the chart) and the next 24 hours. New strips show rain chance and storm risk, freezing level, and QNH with density altitude.'
+                },
                 {
                     icon: '🛩️',
                     title: 'Smarter 24H Trend',
@@ -2538,7 +2543,7 @@
                 // ── PHASE 2: Start slow tasks in background (don't block) ──
                 if (stationData?.latitude != null && stationData?.longitude != null) {
                     findNearbyStations(stationData.latitude, stationData.longitude);
-                    fetchMeteogram(stationData.latitude, stationData.longitude);
+                    fetchMeteogram(stationData.latitude, stationData.longitude, icao);
                 } else {
                     document.getElementById('nearList').innerHTML =
                         '<span style="color:#555;font-size:12px;">No station data — coordinates unavailable.</span>';
@@ -2954,12 +2959,50 @@
         // ================================================================
         // 15. METEOGRAM
         // ================================================================
-        async function fetchMeteogram(lat, lon) {
+        // Meteogram window: past 6 h + next 24 h (30 hourly entries, local-time strings).
+        // Hour-of-day repeats inside the window, so "now" is found by absolute time, never by hour-of-day.
+        function meteoUtcMs(h, i) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec((h && h.time && h.time[i]) || '');
+            if (!m) return NaN;
+            return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - Math.round(stationOffsetSec) * 1000;
+        }
+        function meteoIndexAt(h, ms) {
+            if (!h || !h.time || !h.time.length || !isFinite(ms)) return 0;
+            let idx = 0, best = Infinity;
+            for (let i = 0; i < h.time.length; i++) {
+                const t = meteoUtcMs(h, i);
+                if (!isFinite(t)) continue;
+                const d = Math.abs(t - ms);
+                if (d < best) { best = d; idx = i; }
+            }
+            return idx;
+        }
+        function meteoLen(h) { return (h && h.time && h.time.length) || (h && h.temperature_2m && h.temperature_2m.length) || 0; }
+
+        // Real METAR history for the past region (from /api/obs-history); null = not available.
+        let obsHistory = null;
+        async function fetchObsHistory(icao) {
+            obsHistory = null;
+            if (!icao) return;
+            try {
+                const d = await secureFetch('/api/obs-history?icao=' + encodeURIComponent(icao));
+                const arr = Array.isArray(d) ? d : (d && Array.isArray(d.obs) ? d.obs : null);
+                if (!arr || (typeof stationData !== 'undefined' && stationData && stationData.icao && String(stationData.icao).toUpperCase() !== String(icao).toUpperCase())) return;
+                obsHistory = arr.filter(o => o && o.t && isFinite(Date.parse(o.t))).map(o => Object.assign({ ms: Date.parse(o.t) }, o)).sort((a, b) => a.ms - b.ms);
+                if (meteoDataCache) {
+                    drawMeteogram(meteoDataCache, 'meteoCanvas');
+                    drawMeteogram(meteoDataCache, 'meteoCanvas2');
+                    try { renderTrendStrips(); } catch (e) {}
+                }
+            } catch (e) { obsHistory = null; }
+        }
+
+        async function fetchMeteogram(lat, lon, icao) {
             const loader = document.getElementById('meteoLoading');
             loader.style.display = 'block'; loader.innerText = 'Loading...';
             meteoDataCache = null;
             try {
-                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=1&forecast_hours=23&timezone=auto`;
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,precipitation_probability,lifted_index,freezing_level_height,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=6&forecast_hours=24&timezone=auto`;
                 const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
                 stationOffsetSec = data.utc_offset_seconds || 0;
@@ -2974,22 +3017,11 @@
                         drawMeteogram2(meteoDataCache);
                     }, 50);
                     try { renderTrendStrips(); } catch (e) { console.warn('[trend]', e); }
+                    fetchObsHistory(icao);
                     const windNote  = (t, s) => { if (t <= 0 && t > -20) return '❄ Icing possible'; if (t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
                     const noteColor = (t, s) => { if (t <= 0 && t > -20) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
 
-                    // Open-Meteo timezone=auto returns local-time strings; compare against local airport time.
-                    const now = new Date();
-                    const nowLocalFrac = (((now.getTime() / 1000) + stationOffsetSec) % 86400 + 86400) % 86400 / 3600;
-                    let idx = 0;
-                    if (data.hourly.time) {
-                        let smallest = 999;
-                        data.hourly.time.slice(0, 24).forEach((t, i) => {
-                            const parts = t.split('T')[1].split(':');
-                            const tFrac = parseInt(parts[0], 10) + parseInt(parts[1] || '0', 10) / 60;
-                            const diff = Math.abs(tFrac - nowLocalFrac);
-                            if (diff < smallest) { smallest = diff; idx = i; }
-                        });
-                    }
+                    const idx = meteoIndexAt(data.hourly, Date.now());
 
                     const isaAt    = ft  => 15 - (2 * ft / 1000);
                     const isaDev   = (temp, ft) => temp != null ? +(temp - isaAt(ft)).toFixed(1) : null;
@@ -3085,9 +3117,13 @@
             ctx.scale(dpr, dpr);
             const padding = { top: 40, bottom: 35, left: 15, right: 15 };
             ctx.clearRect(0, 0, W, H);
-            const len = 24; const now = new Date();
+            const len = meteoLen(h) || 24; const now = new Date();
+            const nowIndex = meteoIndexAt(h, now.getTime());
             let minT = 100, maxT = -100;
             for (let i = 0; i < len; i++) { minT = Math.min(minT, h.temperature_2m[i], h.dewpoint_2m[i]); maxT = Math.max(maxT, h.temperature_2m[i], h.dewpoint_2m[i]); }
+            const t0ms = meteoUtcMs(h, 0);
+            const obsPts = (obsHistory || []).filter(o => isFinite(t0ms) && o.ms >= t0ms && o.ms <= now.getTime() && (o.temp != null || o.dewp != null));
+            obsPts.forEach(o => { [o.temp, o.dewp].forEach(v => { if (typeof v === 'number') { minT = Math.min(minT, v); maxT = Math.max(maxT, v); } }); });
             minT -= 2; maxT += 2; const rangeT = maxT - minT;
             const getX = (i) => padding.left + (i / (len - 1)) * (W - padding.left - padding.right);
             const getY = (v) => H - padding.bottom - ((v - minT) / rangeT) * (H - padding.top - padding.bottom);
@@ -3098,7 +3134,8 @@
             };
             // Vertical grid
             ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.beginPath();
-            for (let i = 0; i < len; i += 3) { const x = getX(i); ctx.moveTo(x, padding.top); ctx.lineTo(x, H - padding.bottom); }
+            const lblStep = len > 26 ? 4 : 3;
+            for (let i = 0; i < len; i += lblStep) { const x = getX(i); ctx.moveTo(x, padding.top); ctx.lineTo(x, H - padding.bottom); }
             ctx.stroke();
             // Fog shading
             const stepX = (W - padding.left - padding.right) / (len - 1);
@@ -3110,19 +3147,10 @@
                 ctx.lineTo(x + stepX, getY(h.dewpoint_2m[i+1])); ctx.lineTo(x, getY(h.dewpoint_2m[i]));
                 ctx.closePath(); ctx.fillStyle = spread < 2.0 ? 'rgba(255,69,58,0.25)' : 'rgba(255,204,0,0.05)'; ctx.fill();
             }
-            // NOW line — compare against local airport time (Open-Meteo timezone=auto returns local timestamps)
-            const nowLocalHour = (((now.getTime() / 1000) + stationOffsetSec) % 86400 + 86400) % 86400 / 3600;
-            let nowIndex = 0;
-            if (h.time) {
-                let smallest = 999;
-                h.time.slice(0, len).forEach((t, i) => {
-                    const parts = t.split('T')[1].split(':');
-                    const tFrac = parseInt(parts[0], 10) + parseInt(parts[1] || '0', 10) / 60;
-                    const diff = Math.abs(tFrac - nowLocalHour);
-                    if (diff < smallest) { smallest = diff; nowIndex = i; }
-                });
-            }
+            // NOW line — nearest entry by absolute time
             const nowX = getX(nowIndex);
+            // Past hours (before NOW) slightly darker
+            if (nowIndex > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(padding.left, padding.top, nowX - padding.left, H - padding.top - padding.bottom); }
             ctx.save();
             const gradient = ctx.createLinearGradient(nowX - 12, 0, nowX + 12, 0);
             gradient.addColorStop(0, 'rgba(10,132,255,0)'); gradient.addColorStop(0.5, 'rgba(10,132,255,0.20)'); gradient.addColorStop(1, 'rgba(10,132,255,0)');
@@ -3147,9 +3175,18 @@
                 ctx.stroke();
             };
             drawLine(h.dewpoint_2m, '#0a84ff', 2); drawLine(h.temperature_2m, '#ff453a', 2);
+            // Observed temp (red) / dew point (blue) from real METARs, at their actual times
+            obsPts.forEach(o => {
+                const x = padding.left + ((o.ms - t0ms) / 3600000 / (len - 1)) * (W - padding.left - padding.right);
+                [[o.temp, '#ff453a'], [o.dewp, '#0a84ff']].forEach(([v, col]) => {
+                    if (typeof v !== 'number') return;
+                    ctx.beginPath(); ctx.arc(x, getY(v), 3, 0, Math.PI * 2);
+                    ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+                });
+            });
             // Data Points
             ctx.textAlign = 'center';
-            for (let i = 0; i < len; i += 3) {
+            for (let i = 0; i < len; i += lblStep) {
                 const x = getX(i);
                 ctx.font = '14px sans-serif'; ctx.fillStyle = '#fff';
                 ctx.fillText(getWxIcon(h.weather_code ? h.weather_code[i] : 3), x, padding.top - 15);
@@ -3276,24 +3313,79 @@
             return { model: cat, metar: mc, offBy: Math.abs(_CAT_RANK[cat] - _CAT_RANK[mc]) };
         }
 
+        // ── New model fields ──────────────────────────────────────────────
+        function _mnum(h, k, i) { return (h && h[k] && typeof h[k][i] === 'number' && isFinite(h[k][i])) ? h[k][i] : null; }
+
+        // Thunderstorm risk from CAPE (J/kg) + lifted index.
+        function stormRiskAt(h, i) {
+            const cape = _mnum(h, 'cape', i), li = _mnum(h, 'lifted_index', i);
+            if (cape != null && li != null && cape >= 1000 && li <= -2) return 'HIGH';
+            if ((cape != null && cape >= 500) || (li != null && li <= 0)) return 'MOD';
+            return null;
+        }
+
+        // Freezing level in ft AMSL (Open-Meteo gives metres AMSL).
+        function freezingLevelFt(h, i) {
+            const m = _mnum(h, 'freezing_level_height', i);
+            return m == null ? null : Math.round(m * 3.28084);
+        }
+
+        // Density altitude, same convention as the E6B (calcE6B): PA = elev + (1013.25 - QNH) * 30.
+        function densityAltitudeFt(tempC, qnhHpa, elevFt) {
+            const pa = (elevFt || 0) + (1013.25 - qnhHpa) * 30;
+            return pa + 120 * (tempC - (15 - 2 * pa / 1000));
+        }
+
+        function _stationElevFt() {
+            const e = (typeof stationData !== 'undefined' && stationData) ? Number(stationData.elevation_ft) : NaN;
+            return isFinite(e) ? e : 0;
+        }
+
+        // Latest real observation inside the hour centred on entry i (null for future hours).
+        function obsForHour(h, i) {
+            if (!obsHistory || !obsHistory.length) return null;
+            const t = meteoUtcMs(h, i);
+            if (!isFinite(t)) return null;
+            let hit = null;
+            for (const o of obsHistory) {
+                if (o.ms >= t - 1800000 && o.ms < t + 1800000 && o.ms <= Date.now()) hit = o;
+            }
+            return hit;
+        }
+
         function renderTrendStrips() {
             const h = meteoDataCache;
             const targets = ['trendStrips', 'trendStrips2'].map(id => document.getElementById(id)).filter(Boolean);
             if (!targets.length) return;
             if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); return; }
-            const N = 24;
+            const N = h.time.length;
+            const nowIdx = meteoIndexAt(h, Date.now());
+            const elev = _stationElevFt();
             const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
             const rwy = document.getElementById('rwySelect')?.value || '';
             const units = (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null;
             const taf = (typeof tafDataCache !== 'undefined') ? tafDataCache : null;
             const lbl = 'font-size:8px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:6px 0 2px;';
-            // Same x-geometry as drawMeteogram (points at 15px + i*(W-30)/23): cell i is centred on point i.
-            const rowCss = 'display:grid;grid-template-columns:repeat(24,minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/46);';
-            const cellBase = i => `onclick="trendStripTap(${i})" style="cursor:pointer;min-width:0;overflow:hidden;box-shadow:inset -1px 0 0 rgba(0,0,0,0.35);`;
+            // Same x-geometry as drawMeteogram (points at 15px + i*(W-30)/(N-1)): cell i is centred on point i.
+            const rowCss = `display:grid;grid-template-columns:repeat(${N},minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/${2 * (N - 1)});`;
+            const past = i => i < nowIdx ? 'filter:brightness(0.62);' : '';
+            const cellBase = i => `onclick="trendStripTap(${i})" style="cursor:pointer;min-width:0;overflow:hidden;box-shadow:inset -1px 0 0 rgba(0,0,0,0.35);${past(i)}`;
+            // Text rows use a gradient overlay instead of filter (a filter would clip the sideways-spilling values).
+            const cellTxt = i => cellBase(i).replace(past(i), '');
+            const pastImg = i => i < nowIdx ? 'background-image:linear-gradient(rgba(0,0,0,0.38),rgba(0,0,0,0.38));' : '';
             const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
-            let cats = '', tafs = '', winds = '', clouds = '';
+            // Values wider than a cell are printed on every Nth cell only (same step as the chart labels) and may spill sideways.
+            const lblStep = N > 26 ? 4 : 3;
+            const spill = (txt, color) => txt ? `<span style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:8px;font-weight:700;line-height:16px;color:${color};">${txt}</span>` : '';
+            let obsR = '', cats = '', tafs = '', winds = '', clouds = '', rain = '', frz = '', qnh = '';
+            const hasObs = !!(obsHistory && obsHistory.length);
             const check = modelVsMetarCheck(h, (typeof lastMetarObj !== 'undefined') ? lastMetarObj : null);
             for (let i = 0; i < N; i++) {
+                if (hasObs) {
+                    const o = obsForHour(h, i);
+                    const oc = o && _CAT_RANK[o.cat] != null ? o.cat : null;
+                    obsR += `<div ${cellBase(i)}height:10px;background:${oc ? _CAT_COLOR[oc] : (o ? '#636366' : 'transparent')};${sel(i)}"></div>`;
+                }
                 const cat = modelFlightCategory(h, i);
                 const when = _trendHourDate(h, i);
                 const tc = when ? tafCategoryAt(taf, units, new Date(when.getTime() + 1800000)) : null;
@@ -3313,6 +3405,32 @@
                 winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:8px;line-height:16px;text-align:center;">${wt}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
                 clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
+
+                // Rain probability + storm risk
+                const pp = _mnum(h, 'precipitation_probability', i);
+                const risk = stormRiskAt(h, i);
+                const rbg = risk === 'HIGH' ? '#ff453a' : risk === 'MOD' ? '#ff9f0a' : '#2c2c2e';
+                const ph = pp != null ? Math.max(0, Math.min(100, pp)) : 0;
+                rain += `<div ${cellBase(i)}height:16px;position:relative;background:${rbg};${sel(i)}">` +
+                    `<div style="position:absolute;left:1px;right:1px;bottom:0;height:${(ph / 100 * 16).toFixed(1)}px;background:#5ac8fa;opacity:${pp != null ? (0.3 + 0.7 * ph / 100).toFixed(2) : 0};"></div>` +
+                    (risk === 'HIGH' ? '<div style="position:absolute;inset:0;font-size:9px;line-height:16px;text-align:center;">⚡</div>' : '') + '</div>';
+
+                // Freezing level
+                const fl = freezingLevelFt(h, i);
+                const fbg = fl == null ? '#3a3a3c' : fl < elev + 3000 ? '#ff453a' : fl < elev + 8000 ? '#ff9f0a' : '#2c2c2e';
+                const ffg = fl != null && fl < elev + 8000 ? (fl < elev + 3000 ? '#fff' : '#000') : '#ddd';
+                frz += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${fbg};${pastImg(i)}${sel(i)}">${i % lblStep === 0 && fl != null ? spill((fl / 1000).toFixed(1) + 'k', ffg) : ''}</div>`;
+
+                // QNH / density altitude
+                const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null;
+                const dq = (q != null && q3 != null) ? q - q3 : null;
+                const arrow = dq != null && Math.abs(dq) >= 1 ? (dq > 0 ? '↑' : '↓') : '';
+                const tt = _mnum(h, 'temperature_2m', i);
+                const da = (q != null && tt != null) ? densityAltitudeFt(tt, q, elev) : null;
+                const dbg = da == null ? '#3a3a3c' : da > elev + 4000 ? '#ff453a' : da > elev + 2000 ? '#ff9f0a' : '#2c2c2e';
+                const arrowHtml = arrow ? `<span style="color:${dq > 0 ? '#32d74b' : '#ff9f0a'};">${arrow}</span>` : '';
+                qnh += `<div ${cellTxt(i)}position:relative;overflow:visible;${sel(i)}"><div style="height:16px;background:#2c2c2e;${pastImg(i)}"></div><div style="height:3px;background:${dbg};${pastImg(i)}"></div>` +
+                    (i % lblStep === 0 && q != null ? spill(Math.round(q) + arrowHtml, '#ddd') : '') + '</div>';   // trend for other hours: tap detail
             }
             let detail = '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour for details.</div>';
             if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
@@ -3323,19 +3441,40 @@
                 const w = trendWindAt(h, i, mins, rwy);
                 const v = h.visibility && typeof h.visibility[i] === 'number' ? (h.visibility[i] / 1609.34) : null;
                 const pc = k => h[k] && typeof h[k][i] === 'number' ? Math.round(h[k][i]) : '–';
+                const o = obsForHour(h, i);
+                let obsPart = null;
+                if (o) {
+                    const oz = new Date(o.ms), p2 = n => String(n).padStart(2, '0');
+                    obsPart = `OBS ${p2(oz.getUTCHours())}:${p2(oz.getUTCMinutes())}z ${o.cat || '–'}` +
+                        ` ${o.temp != null ? Math.round(o.temp) : '–'}/${o.dewp != null ? Math.round(o.dewp) : '–'}°C` +
+                        ` wind ${o.wdir != null && o.wdir !== 'VRB' ? String(Math.round(o.wdir)).padStart(3, '0') + '°' : 'VRB'} ${o.wspd != null ? Math.round(o.wspd) : '–'}${o.wgst ? 'G' + Math.round(o.wgst) : ''} kt` +
+                        ` vis ${o.visSM != null ? o.visSM : '–'} SM` +
+                        ` ${o.ceilFt != null ? 'ceiling ' + Number(o.ceilFt).toLocaleString('en-US') + ' ft' : 'no ceiling'}`;
+                }
+                const risk = stormRiskAt(h, i), fl = freezingLevelFt(h, i);
+                const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null, tt = _mnum(h, 'temperature_2m', i);
+                const pp = _mnum(h, 'precipitation_probability', i), cape = _mnum(h, 'cape', i), li = _mnum(h, 'lifted_index', i);
+                const da = (q != null && tt != null) ? Math.round(densityAltitudeFt(tt, q, elev)) : null;
                 const parts = [
-                    _meteoZLabel(h.time[i], i), 'Model ' + (cat || '–'),
+                    _meteoZLabel(h.time[i], i), i < nowIdx ? 'past' : null, obsPart, 'Model ' + (cat || '–'),
                     ce != null ? `ceiling ~${ce.toLocaleString('en-US')} ft est.` : 'no ceiling',
                     'vis ' + (v != null ? (v >= 10 ? '10+' : v.toFixed(1)) + ' SM' : '–'),
                     'TAF ' + (tc || '–'),
                     `wind ${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°T' : 'VRB'} ${Math.round(w.steady)}${w.gust > 0 ? 'G' + Math.round(w.gust) : ''} kt`,
                     rwy ? `XW ${Math.round(w.xw)} kt (RWY ${rwy})` : null,
-                    `cloud L/M/H ${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`
+                    `cloud L/M/H ${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`,
+                    `rain ${pp != null ? Math.round(pp) + '%' : '–'}`,
+                    `storm ${risk || 'low'} (CAPE ${cape != null ? Math.round(cape) : '–'} J/kg, LI ${li != null ? li.toFixed(1) : '–'})`,
+                    `freezing level ${fl != null ? fl.toLocaleString('en-US') + ' ft AMSL' : '–'}`,
+                    q != null ? `QNH ${Math.round(q)} hPa / ${(q * 0.02953).toFixed(2)} inHg` : null,
+                    (q != null && q3 != null) ? `3-h ${(q - q3 >= 0 ? '+' : '') + (q - q3).toFixed(1)} hPa` : null,
+                    da != null ? `DA ${da.toLocaleString('en-US')} ft` : null
                 ].filter(Boolean).map(escHtml);
                 detail = `<div style="font-size:11px;color:#ddd;margin-top:6px;line-height:1.5;">${parts.join(' · ')}` +
                     (w.violations.length ? `<div style="color:#ff453a;">${w.violations.map(escHtml).join(' · ')}</div>` : '') + '</div>';
             }
             const html = `<div style="margin-top:8px;">
+                ${hasObs ? `<div style="${lbl}margin-top:0;">OBS <span style="color:#636366;">· real METAR category (past hours)</span></div><div style="${rowCss}">${obsR}</div>` : ''}
                 <div style="${lbl}">Model cat <span style="color:#636366;">· ⚠ model worse than TAF</span></div>
                 ${check.offBy >= 2 ? `<div style="font-size:10px;color:#ff9f0a;margin:2px 0 3px;line-height:1.35;">⚠ Model disagrees with the current METAR (model ${escHtml(check.model)}, METAR ${escHtml(check.metar)}) — treat model visibility/cloud as unreliable right now.</div>` : ''}
                 <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
@@ -3345,10 +3484,16 @@
                 <div style="${rowCss}">${winds}</div>
                 <div style="${lbl}">Cloud L / M / H</div>
                 <div style="${rowCss}">${clouds}</div>
+                <div style="${lbl}">Rain % / Storm <span style="color:#636366;">· ⚡ high risk, amber moderate</span></div>
+                <div style="${rowCss}">${rain}</div>
+                <div style="${lbl}">Freezing lvl <span style="color:#636366;">· kft AMSL</span></div>
+                <div style="${rowCss}">${frz}</div>
+                <div style="${lbl}">QNH / DA <span style="color:#636366;">· hPa, ↑↓ 3-h change, bar = density alt.</span></div>
+                <div style="${rowCss}">${qnh}</div>
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
-                    <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit</div>
+                    <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
                 ${detail}
-                <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. Advisory only.</div>
+                <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. OBS row = real METARs. Advisory only.</div>
             </div>`;
             targets.forEach(t => { t.innerHTML = html; });
         }
@@ -3374,8 +3519,9 @@
             const cssW  = rect.width || 340;
             const x     = clientX - rect.left;
             const padL  = 15, padR = 15;
-            const raw   = ((x - padL) / (cssW - padL - padR)) * 23;
-            return Math.max(0, Math.min(23, Math.round(raw)));
+            const last  = Math.max(0, meteoLen(meteoDataCache) - 1);
+            const raw   = ((x - padL) / (cssW - padL - padR)) * last;
+            return Math.max(0, Math.min(last, Math.round(raw)));
         }
 
         function meteoTap(event, canvas) {
@@ -3386,7 +3532,7 @@
         }
 
         function meteoNavHour(delta) {
-            showWindsAloftModal(Math.max(0, Math.min(23, _windsAloftHour + delta)));
+            showWindsAloftModal(Math.max(0, Math.min(Math.max(0, meteoLen(meteoDataCache) - 1), _windsAloftHour + delta)));
         }
 
         function meteoSliderChange(val) {
@@ -3399,19 +3545,8 @@
 
             _windsAloftHour = hour;
 
-            // ── NOW index — compare against local airport time (Open-Meteo timezone=auto returns local timestamps) ──
-            const now          = new Date();
-            const nowLocalFrac = (((now.getTime() / 1000) + stationOffsetSec) % 86400 + 86400) % 86400 / 3600;
-            let nowIndex       = 0;
-            if (h.time) {
-                let smallest = 999;
-                h.time.slice(0, 24).forEach((t, i) => {
-                    const parts = t.split('T')[1].split(':');
-                    const tFrac = parseInt(parts[0], 10) + parseInt(parts[1] || '0', 10) / 60;
-                    const diff  = Math.abs(tFrac - nowLocalFrac);
-                    if (diff < smallest) { smallest = diff; nowIndex = i; }
-                });
-            }
+            // ── NOW index — nearest entry by absolute time ──
+            const nowIndex = meteoIndexAt(h, Date.now());
 
             // ── Time label (local airport time straight from data string) ──
             let timeLabel = `${String(hour).padStart(2,'0')}:00 LCL`;
@@ -3426,7 +3561,7 @@
             const slider    = document.getElementById('windsAloftSlider');
             if (hourLabel) hourLabel.textContent = timeLabel;
             if (nowBadge)  nowBadge.textContent  = hour === nowIndex ? '● NOW' : '';
-            if (slider)    slider.value           = hour;
+            if (slider)    { slider.max = Math.max(0, meteoLen(h) - 1); slider.value = hour; }
 
             // ── Altitude levels ──
             const LEVELS = [
