@@ -3,9 +3,10 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.2-preview.3',  // ← set once in index.html
-            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.3'}`,
+            version: window.APP_VERSION || '5.7.2-preview.4',  // ← set once in index.html
+            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.4'}`,
             changes: [
+                { icon: '🔄', title: 'Rate-limit handling', desc: 'Weather requests now share a cooldown after HTTP 429 and respect the server reset time. Duplicate requests share the same fetch; last-known data is labeled and cannot trigger GO.' },
                 { icon: '🚦', title: 'METAR beside Personal Minimums', desc: 'See the raw METAR directly below the GO/NO-GO status. Only weather groups linked to exceeded configured limits are highlighted, and the compact card explains the reason without expanding it.' },
                 { icon: '🧭', title: 'True Runway Bearings', desc: 'Wind rose, runway selection and minimums use AVWX true runway bearings. Missing crosswind data no longer hides known weather limits. Estimated runway headings are identified separately.' },
                 { icon: '🛡️', title: 'Aviation Data Integrity Preview', desc: 'Weather minimums now require current and complete METAR data. Missing observations and stale data are explicitly marked. Variable wind uses a conservative crosswind bound; zero-degree temperatures are preserved.' },
@@ -1673,83 +1674,96 @@
         // ================================================================
         // 8. BACKEND FETCH LAYER
         // ================================================================
+        // One in-flight request per URL; weather requests share a cooldown.
+        // Never retry an hourly 429 in a tight loop or bypass a server limit.
+        const weatherRequestsInFlight = new Map();
+        const rateLimitMemory = new Map();
+        function rateLimitGroup(endpoint) {
+            return endpoint.split('?')[0];
+        }
+        function rateLimitUntil(endpoint = '/api/weather') {
+            const group = rateLimitGroup(endpoint);
+            let stored = 0;
+            try { stored = Number(localStorage.getItem('efb_rate_limit_until:' + group)) || 0; } catch(e) {}
+            return Math.max(stored, rateLimitMemory.get(group) || 0);
+        }
+        function rememberRateLimit(endpoint, res, body) {
+            const header = res.headers.get('Retry-After');
+            const seconds = header && /^\d+(?:\.\d+)?$/.test(header) ? Number(header) : null;
+            const date = header && seconds === null ? Date.parse(header) : NaN;
+            const bodyDate = Date.parse(body?.retryAt);
+            const now = Date.now();
+            const until = Math.max(now + 1000, Number.isFinite(bodyDate) ? bodyDate : 0,
+                seconds !== null ? now + seconds * 1000 : Number.isFinite(date) ? date : 0,
+                !header && !Number.isFinite(bodyDate) ? (body?.code === 'WEATHER_RATE_LIMIT' || /rate limit exceeded \((?:user|ip)\)/i.test(body?.error || '') ? (Math.floor(now / 3600000) + 1) * 3600000 : now + 60000) : 0,
+                rateLimitUntil(endpoint));
+            const group = rateLimitGroup(endpoint);
+            rateLimitMemory.set(group, until);
+            try { localStorage.setItem('efb_rate_limit_until:' + group, String(until)); } catch(e) {}
+            return until;
+        }
+        function rateLimitError(until) {
+            const utc = new Date(until).toISOString().slice(11,16) + 'Z';
+            const err = new Error('API Error: 429 — rate limited. Retry after ' + utc);
+            err.status = 429;
+            err.retryAt = until;
+            return err;
+        }
+        function rateLimitCachedWeather(endpoint, cached, until) {
+            if (!/^\/api\/weather\?type=(?:station|metar|taf)&station=/.test(endpoint) ||
+                !cached?.data || typeof cached.data !== 'object' || Array.isArray(cached.data) || cached.data.error) throw rateLimitError(until);
+            return { ...cached.data, _efbOffline: true, _efbRateLimited: true, _efbRetryAt: until };
+        }
         async function secureFetch(endpoint, force = false) {
-            const cacheKey = `cache_${endpoint}`;
-            const cached   = localStorage.getItem(cacheKey);
-            const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
-
-            // Fresh cache (< 10 min) → return immediately
-            if (!force && cachedObj && Date.now() - cachedObj.ts < 300000) {
-                return cachedObj.data;
-            }
-
-            // Build request headers — always send access code if stored
+            if (weatherRequestsInFlight.has(endpoint)) return weatherRequestsInFlight.get(endpoint);
+            const task = secureFetchOnce(endpoint, force);
+            weatherRequestsInFlight.set(endpoint, task);
+            try { return await task; }
+            finally { if (weatherRequestsInFlight.get(endpoint) === task) weatherRequestsInFlight.delete(endpoint); }
+        }
+        async function secureFetchOnce(endpoint, force = false) {
+            const cacheKey = 'cache_' + endpoint;
+            let cachedObj = null;
+            try { cachedObj = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch(e) {}
+            const until = rateLimitUntil(endpoint);
+            if (until > Date.now()) return rateLimitCachedWeather(endpoint, cachedObj, until);
+            // Station metadata is relatively static; weather observations keep the existing 5-minute TTL.
+            const ttl = endpoint.startsWith('/api/weather?type=station&') ? 3600000 : 300000;
+            if (!force && cachedObj && Date.now() - cachedObj.ts < ttl) return cachedObj.data;
             const headers = {};
             const accessCode = localStorage.getItem('efb_access_code');
             if (accessCode) headers['x-access-code'] = accessCode;
-
             try {
                 const res = await fetch(endpoint, { headers, cache: 'no-store' });
-
-                // Access revoked — clear code and show gate
                 if (res.status === 403) {
                     localStorage.removeItem('efb_access_code');
                     showAccessGate('🔒 Access revoked. Enter a new access code.');
-                    throw new Error('Access revoked');
+                    const err = new Error('Access revoked'); err.status = 403; throw err;
                 }
-
-                // 429 = rate limit. Honour Retry-After (or use exponential
-                // backoff) and retry the same fetch up to twice before giving
-                // up. Caller doesn't see the 429 unless all retries exhaust.
                 if (res.status === 429) {
-                    const attempt = (window.__sf429Attempts ||= new Map()).get(endpoint) || 0;
-                    if (attempt < 2) {
-                        window.__sf429Attempts.set(endpoint, attempt + 1);
-                        const retryAfter = parseFloat(res.headers.get('Retry-After'));
-                        const delay = Number.isFinite(retryAfter)
-                            ? Math.min(retryAfter * 1000, 8000)
-                            : (1500 * Math.pow(2, attempt));   // 1.5s, then 3s
-                        console.warn(`[Rate-limit] ${endpoint} → 429, retrying in ${delay}ms (attempt ${attempt + 1}/2)`);
-                        await new Promise(r => setTimeout(r, delay));
-                        return secureFetch(endpoint, force);
-                    }
-                    window.__sf429Attempts.delete(endpoint);
+                    let body = null;
+                    try { body = await res.json(); } catch(e) {}
+                    const retryAt = rememberRateLimit(endpoint, res, body);
+                    return rateLimitCachedWeather(endpoint, cachedObj, retryAt);
                 }
-                // Reset the retry counter on any non-429 response so the next
-                // request for this endpoint starts fresh.
-                window.__sf429Attempts?.delete(endpoint);
-
-                if (!res.ok) throw new Error(`API Error: ${res.status}`);
+                if (!res.ok) {
+                    const err = new Error('API Error: ' + res.status); err.status = res.status; throw err;
+                }
                 const data = await res.json();
-
-                // Service worker may return status 200 with stale offline data when
-                // its own fetch timeout fires — detect via the _stale/_offline flags
-                // it injects and treat it the same as a genuine network failure.
-                if (data._stale || data._offline) {
-                    console.warn(`[SW] Stale offline cache served for ${endpoint}`);
+                if (data?._stale || data?._offline) {
                     if (cachedObj) {
                         showOfflineBanner(cachedObj.ts);
-                        if (typeof showSourceFooters === 'function') showSourceFooters();
                         return Array.isArray(cachedObj.data) ? cachedObj.data : { ...cachedObj.data, _efbOffline: true };
                     }
                     throw new Error('Network unavailable');
                 }
-
-                try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) { console.warn('[Cache] Storage unavailable', e); }
+                try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch(e) { console.warn('[Cache] Storage unavailable', e); }
                 hideOfflineBanner();
                 return data;
             } catch (err) {
-                if (err.message === 'Access revoked') throw err;
-                // Server-side errors (4xx/5xx) mean the provider is reachable but
-                // returning an error — propagate so loadData can show the
-                // provider-down card. Only serve stale cache for genuine network
-                // failures (device offline / can't reach the server at all).
-                const isServerError = /^API Error: [45]\d\d$/.test(err.message || '');
-                if (!isServerError && cachedObj) {
-                    const ageMin = Math.round((Date.now() - cachedObj.ts) / 60000);
-                    console.warn(`[Offline] Serving stale cache for ${endpoint} (${ageMin}m old)`);
+                if (err.status || err.message === 'Access revoked') throw err;
+                if (cachedObj) {
                     showOfflineBanner(cachedObj.ts);
-                    if (typeof showSourceFooters === 'function') showSourceFooters();
                     return Array.isArray(cachedObj.data) ? cachedObj.data : { ...cachedObj.data, _efbOffline: true };
                 }
                 throw err;
@@ -2259,7 +2273,7 @@
 
             try {
                 // ── PHASE 1: Station data (fastest, ~100ms) ──
-                const loadedStation = await secureFetch(`/api/weather?type=station&station=${icao}`, force);
+                const loadedStation = await secureFetch(`/api/weather?type=station&station=${icao}`);
                 if (!isCurrent()) return;
                 stationData = loadedStation;
 
@@ -2380,7 +2394,9 @@
                         else liveBtn.classList.add('hidden');
                     } else {
                         updateHeaderCat('N/A', 'cat-ifr');
-                        document.getElementById('rawMetar').innerHTML = `
+                        if (metarRes.reason?.status === 429) {
+                            document.getElementById('rawMetar').textContent = metarRes.reason.message + '. Obtain current official weather.';
+                        } else document.getElementById('rawMetar').innerHTML = `
                             <div style="text-align:center;padding:24px 16px;">
                                 <div style="font-size:28px;margin-bottom:10px;">🛰</div>
                                 <div style="color:var(--warn);font-weight:800;font-size:14px;margin-bottom:6px;">Weather Service Unavailable</div>
@@ -2395,7 +2411,7 @@
                         if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
                     } else {
-                        document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
+                        document.getElementById('rawTaf').innerText = tafRes.reason?.status === 429 ? tafRes.reason.message + '. TAF unavailable.' : 'TAF unavailable.';
                     }
                     
                     // NOTAMs
@@ -2445,6 +2461,16 @@
                 console.error('[loadData] Error:', e);
                 updateHeaderCat('N/A', 'cat-ifr');
                 const ic = document.getElementById('icao').value.toUpperCase();
+                if (e.status === 429) {
+                    document.getElementById('rawMetar').textContent = e.message + '. Obtain current official weather.';
+                    document.getElementById('rawTaf').textContent = e.message + '. TAF unavailable.';
+                    for (const id of ['notamList','notamList2','sigairmetList','sigairmetList2']) {
+                        const el = document.getElementById(id); if (el) el.textContent = 'Not checked. Obtain an official briefing.';
+                    }
+                    if (typeof checkMins === 'function') checkMins();
+                    showToast(e.message);
+                    return;
+                }
                 const msg = e?.message?.toLowerCase() || '';
                 const isOffline    = !navigator.onLine || msg.includes('fetch') || msg.includes('network');
                 const isApiDown    = !isOffline && (msg.includes('500') || msg.includes('504') || msg.includes('timed out') || msg.includes('exhausted') || msg.includes('failed to fetch weather') || msg.includes('unavailable'));
@@ -3475,7 +3501,8 @@
             const now = new Date(), metarTime = new Date(d.time.dt);
             const minAgo = Math.floor((now - metarTime) / 60000);
             rawContainer.innerHTML = formatRawMetar(d.raw);
-            if (d._efbOffline || d._offline || d._stale) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">OFFLINE CACHE — verify current official weather.</div>');
+            if (d._efbRateLimited) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">RATE LIMITED — last-known METAR only. ' + rateLimitError(d._efbRetryAt).message + '. Verify current official weather.</div>');
+            else if (d._efbOffline || d._offline || d._stale) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">OFFLINE CACHE — verify current official weather.</div>');
             if (minAgo > 60) rawContainer.insertAdjacentHTML('beforeend', `<div style="margin-top:12px;padding:10px;background:rgba(255,69,58,0.1);border:1px solid var(--danger);border-radius:6px;text-align:center;"><div style="color:var(--danger);font-weight:800;font-size:12px;">⚠️ DATA OUTDATED (${minAgo}m old)</div></div>`);
             const rules = d.flight_rules;
             let css = 'cat-vfr';
