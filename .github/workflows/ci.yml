@@ -8,6 +8,10 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]   # webkit = Safari engine, iPad viewport
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +29,12 @@ jobs:
       - name: API handler tests
         run: npm test
 
-      - name: Install Chromium for smoke test
+      - name: Install browser for smoke test
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.49.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Browser smoke test
+      - name: Browser smoke test (${{ matrix.browser }})
         run: npm run test:smoke
+        env:
+          SMOKE_BROWSER: ${{ matrix.browser }}

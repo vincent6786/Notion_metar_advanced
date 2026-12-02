@@ -6,7 +6,11 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+// SMOKE_BROWSER=webkit runs the same checks in WebKit (Safari's engine) with an
+// iPad viewport; default is Chromium.
+const ENGINE = process.env.SMOKE_BROWSER || 'chromium';
+const DEVICE = ENGINE === 'webkit' ? playwright.devices['iPad (gen 7)'] : {};
 
 const ROOT = path.join(__dirname, '..', 'public');
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -29,9 +33,9 @@ function serve() {
 test('app loads with no JavaScript errors and core functions work', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await chromium.launch();
+    const browser = await playwright[ENGINE].launch();
     try {
-        const ctx = await browser.newContext();
+        const ctx = await browser.newContext({ ...DEVICE });
         const page = await ctx.newPage();
         const errors = [];
         const missing = [];
@@ -141,9 +145,9 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
 test('no background polling: periodic timers make zero weather calls', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await chromium.launch();
+    const browser = await playwright[ENGINE].launch();
     try {
-        const ctx = await browser.newContext();
+        const ctx = await browser.newContext({ ...DEVICE });
         const page = await ctx.newPage();
         let weatherCalls = 0;
         await ctx.route(`${base}/api/**`, route => {
