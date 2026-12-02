@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.13
+  ### Training Edition · v5.7.14
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -25,6 +25,7 @@ Primary coverage airports: **RCTP, RCSS** (Taiwan), plus airports in Japan, Kore
 ### 🌤️ Weather Data
 - **METAR & TAF** from AVWX with 9-key round-robin rotation and 10-minute client-side caching
 - **24-hour meteogram** from Open-Meteo — temperature, dewpoint, wind arrows, weather icons
+- **Smarter 24H Trend strips** — hour-aligned rows under the meteogram: model flight category vs TAF (with disagreement flag), wind vs your personal minimums and selected runway, and low/mid/high cloud cover; tap an hour for details (model estimates, advisory only)
 - **Open-Meteo Location Detail panel** — tap **+ MORE** next to the Advisory badge for visibility, cloud cover, humidity, CAPE (convective risk), precipitation, and FL340 jet-stream winds
 - **Winds Aloft** table — 925 / 850 / 700 / 500 hPa pressure-level data from Open-Meteo with ISA deviation
 - **NOTAMs** — link-out button to the FAA NOTAM Search (copies the current ICAO to the clipboard); no in-app NOTAM data

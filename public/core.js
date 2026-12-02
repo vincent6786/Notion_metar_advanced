@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.13',  // ← set once in index.html
-            title: 'METAR GO — v5.7.13',
+            version: window.APP_VERSION || '5.7.14',  // ← set once in index.html
+            title: 'METAR GO — v5.7.14',
             changes: [
+                {
+                    icon: '🛩️',
+                    title: 'Smarter 24H Trend',
+                    desc: 'The 24H trend now shows hour-by-hour strips under the chart: model flight category versus the TAF, wind against your personal minimums and runway, and low/mid/high cloud cover. Tap any hour for details. Model estimates only.'
+                },
                 {
                     icon: '📈',
                     title: '24H Trend Gets Its Own Tab',
@@ -2954,7 +2959,7 @@
             loader.style.display = 'block'; loader.innerText = 'Loading...';
             meteoDataCache = null;
             try {
-                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=1&forecast_hours=23&timezone=auto`;
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=1&forecast_hours=23&timezone=auto`;
                 const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
                 stationOffsetSec = data.utc_offset_seconds || 0;
@@ -2968,6 +2973,7 @@
                         drawMeteogram(meteoDataCache);
                         drawMeteogram2(meteoDataCache);
                     }, 50);
+                    try { renderTrendStrips(); } catch (e) { console.warn('[trend]', e); }
                     const windNote  = (t, s) => { if (t <= 0 && t > -20) return '❄ Icing possible'; if (t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
                     const noteColor = (t, s) => { if (t <= 0 && t > -20) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
 
@@ -3166,6 +3172,185 @@
         // ================================================================
         function drawMeteogram2(h) {
             drawMeteogram(h, 'meteoCanvas2');
+        }
+
+        // ================================================================
+        // 16b. TREND STRIPS (model flight category vs TAF, wind vs minimums, cloud layers)
+        // ================================================================
+        const _CAT_RANK = { VFR: 0, MVFR: 1, IFR: 2, LIFR: 3 };
+        const _CAT_COLOR = { VFR: '#32d74b', MVFR: '#0a84ff', IFR: '#ff453a', LIFR: '#bf5af2' };
+
+        function _catFrom(ceilFt, visSM) {
+            let r = 0;
+            if (ceilFt != null) r = Math.max(r, ceilFt < 500 ? 3 : ceilFt < 1000 ? 2 : ceilFt <= 3000 ? 1 : 0);
+            if (visSM != null) r = Math.max(r, visSM < 1 ? 3 : visSM < 3 ? 2 : visSM <= 5 ? 1 : 0);
+            return ['VFR', 'MVFR', 'IFR', 'LIFR'][r];
+        }
+
+        // Estimated ceiling AGL (ft) from Open-Meteo cloud cover; null = no ceiling / no data.
+        function modelCeilingFt(h, i) {
+            if (!h) return null;
+            const num = k => (h[k] && typeof h[k][i] === 'number' && isFinite(h[k][i])) ? h[k][i] : null;
+            const low = num('cloud_cover_low'), mid = num('cloud_cover_mid');
+            if (low != null && low >= 50) {
+                const t = num('temperature_2m'), td = num('dewpoint_2m');
+                if (t == null || td == null) return null;
+                return Math.min(6500, Math.max(100, Math.round(Math.max(0, t - td) * 400)));
+            }
+            if (mid != null && mid >= 50) return 6500;
+            return null;
+        }
+
+        function modelFlightCategory(h, i) {
+            if (!h || !h.visibility || typeof h.visibility[i] !== 'number' || !isFinite(h.visibility[i])) return null;
+            return _catFrom(modelCeilingFt(h, i), h.visibility[i] / 1609.34);
+        }
+
+        // Flight category of the TAF base state (initial/FROM/BECMG) in effect at `date`; TEMPO/PROB ignored.
+        function tafCategoryAt(tafData, units, date) {
+            const t = date instanceof Date ? date.getTime() : new Date(date).getTime();
+            if (!Array.isArray(tafData) || !isFinite(t)) return null;
+            const unit = units && units.visibility ? units.visibility : units;
+            const periods = tafData.filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
+                .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), ty: String(p.type || 'FROM').toUpperCase() }))
+                .filter(x => isFinite(x.s) && isFinite(x.e) && !/^(TEMPO|INTER|PROB)/.test(x.ty))
+                .sort((a, b) => a.s - b.s);
+            let st = { vis: null, ceil: null }, hit = null;
+            periods.forEach(x => {
+                const p = x.p;
+                const vis = (p.visibility && p.visibility.value != null) ? visToSM(p.visibility.value, typeof unit === 'string' ? unit : undefined) : null;
+                const cl = Array.isArray(p.clouds) ? p.clouds : [];
+                let ceil = null;
+                if (cl.length) {
+                    const lay = cl.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null);
+                    ceil = lay ? lay.altitude * 100 : 9999;
+                } else if ((x.ty === 'FROM' || x.ty === '') && vis != null) ceil = 9999;
+                st = { vis: vis != null ? vis : st.vis, ceil: ceil != null ? ceil : st.ceil };
+                if (x.s <= t && t < x.e) hit = st;
+            });
+            if (!hit) return null;
+            return _catFrom(hit.ceil, hit.vis);
+        }
+
+        // Wind-only evaluation of hour i against personal minimums.
+        function trendWindAt(h, i, mins, rwyIdent) {
+            const num = k => (h && h[k] && typeof h[k][i] === 'number' && isFinite(h[k][i])) ? h[k][i] : null;
+            const steady = num('wind_speed_10m') || 0;
+            const g = num('wind_gusts_10m');
+            // Models always output a gust value, even in light wind. Count it only the
+            // way a METAR would report it (peaks >= 10 kt above the mean wind), so the
+            // gust-factor limit isn't tripped by model noise every hour.
+            const gust = g != null && g - steady >= 10 ? g : 0;
+            const dirTrue = num('wind_direction_10m');
+            const cond = { ceilFt: 99999, visSM: 99, steady, gust, dirTrue };
+            const dummy = { minCeil: 0, minVis: 0, maxSteady: 9999, maxPeak: 9999, maxGust: 9999, maxXW: 9999 };
+            const ev = evaluateAgainstMins(cond, mins || dummy, rwyIdent);
+            return { steady, gust, dirTrue, xw: ev.xw, violations: mins ? ev.violations : [] };
+        }
+
+        let _trendSel = null;
+
+        function trendStripTap(i) { _trendSel = (_trendSel === i) ? null : i; try { renderTrendStrips(); } catch (e) {} }
+
+        function _trendHourDate(h, i) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec((h.time && h.time[i]) || '');
+            if (!m) return null;
+            return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - Math.round(stationOffsetSec) * 1000);
+        }
+
+        // Compare the model's category for the current hour with the real METAR.
+        // Returns {model, metar, offBy} (offBy = category levels apart, 0 if unknown).
+        function modelVsMetarCheck(h, metar) {
+            const out = { model: null, metar: null, offBy: 0 };
+            const mc = metar && metar.flight_rules;
+            if (!h || !h.time || !_CAT_RANK[mc]) return out;
+            let idx = -1, best = Infinity;
+            for (let i = 0; i < h.time.length; i++) {
+                const d = _trendHourDate(h, i);
+                if (!d) continue;
+                const diff = Math.abs(d.getTime() + 1800000 - Date.now());
+                if (diff < best) { best = diff; idx = i; }
+            }
+            const cat = idx >= 0 ? modelFlightCategory(h, idx) : null;
+            if (!cat || best > 5400000) return out;
+            return { model: cat, metar: mc, offBy: Math.abs(_CAT_RANK[cat] - _CAT_RANK[mc]) };
+        }
+
+        function renderTrendStrips() {
+            const h = meteoDataCache;
+            const targets = ['trendStrips', 'trendStrips2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!targets.length) return;
+            if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); return; }
+            const N = 24;
+            const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
+            const rwy = document.getElementById('rwySelect')?.value || '';
+            const units = (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null;
+            const taf = (typeof tafDataCache !== 'undefined') ? tafDataCache : null;
+            const lbl = 'font-size:8px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:6px 0 2px;';
+            // Same x-geometry as drawMeteogram (points at 15px + i*(W-30)/23): cell i is centred on point i.
+            const rowCss = 'display:grid;grid-template-columns:repeat(24,minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/46);';
+            const cellBase = i => `onclick="trendStripTap(${i})" style="cursor:pointer;min-width:0;overflow:hidden;box-shadow:inset -1px 0 0 rgba(0,0,0,0.35);`;
+            const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
+            let cats = '', tafs = '', winds = '', clouds = '';
+            const check = modelVsMetarCheck(h, (typeof lastMetarObj !== 'undefined') ? lastMetarObj : null);
+            for (let i = 0; i < N; i++) {
+                const cat = modelFlightCategory(h, i);
+                const when = _trendHourDate(h, i);
+                const tc = when ? tafCategoryAt(taf, units, new Date(when.getTime() + 1800000)) : null;
+                const worse = cat && tc && _CAT_RANK[cat] > _CAT_RANK[tc];
+                cats += `<div ${cellBase(i)}height:16px;background:${cat ? _CAT_COLOR[cat] : '#3a3a3c'};${sel(i)}font-size:9px;line-height:16px;text-align:center;color:#000;">${worse ? '⚠' : ''}</div>`;
+                tafs += `<div ${cellBase(i)}height:6px;background:${tc ? _CAT_COLOR[tc] : '#3a3a3c'};opacity:${tc ? 0.85 : 0.5};"></div>`;
+                const w = trendWindAt(h, i, mins, rwy);
+                let bg = '#3a3a3c', fg = '#ddd';
+                if (mins) {
+                    const peak = Math.max(w.steady, w.gust);
+                    const near = w.steady > mins.maxSteady - 3 || peak > mins.maxPeak - 3 || (w.gust > 0 && w.gust - w.steady > mins.maxGust - 3) || (rwy && w.xw > mins.maxXW - 3);
+                    if (w.violations.length) { bg = '#ff453a'; fg = '#fff'; }
+                    else if (near) { bg = '#ff9f0a'; fg = '#000'; }
+                    else { bg = '#32d74b'; fg = '#000'; }
+                }
+                const wt = Math.round(w.gust > 0 ? w.gust : w.steady);
+                winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:8px;line-height:16px;text-align:center;">${wt}</div>`;
+                const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
+                clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
+            }
+            let detail = '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour for details.</div>';
+            if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
+                const i = _trendSel;
+                const cat = modelFlightCategory(h, i), ce = modelCeilingFt(h, i);
+                const when = _trendHourDate(h, i);
+                const tc = when ? tafCategoryAt(taf, units, new Date(when.getTime() + 1800000)) : null;
+                const w = trendWindAt(h, i, mins, rwy);
+                const v = h.visibility && typeof h.visibility[i] === 'number' ? (h.visibility[i] / 1609.34) : null;
+                const pc = k => h[k] && typeof h[k][i] === 'number' ? Math.round(h[k][i]) : '–';
+                const parts = [
+                    _meteoZLabel(h.time[i], i), 'Model ' + (cat || '–'),
+                    ce != null ? `ceiling ~${ce.toLocaleString('en-US')} ft est.` : 'no ceiling',
+                    'vis ' + (v != null ? (v >= 10 ? '10+' : v.toFixed(1)) + ' SM' : '–'),
+                    'TAF ' + (tc || '–'),
+                    `wind ${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°T' : 'VRB'} ${Math.round(w.steady)}${w.gust > 0 ? 'G' + Math.round(w.gust) : ''} kt`,
+                    rwy ? `XW ${Math.round(w.xw)} kt (RWY ${rwy})` : null,
+                    `cloud L/M/H ${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`
+                ].filter(Boolean).map(escHtml);
+                detail = `<div style="font-size:11px;color:#ddd;margin-top:6px;line-height:1.5;">${parts.join(' · ')}` +
+                    (w.violations.length ? `<div style="color:#ff453a;">${w.violations.map(escHtml).join(' · ')}</div>` : '') + '</div>';
+            }
+            const html = `<div style="margin-top:8px;">
+                <div style="${lbl}">Model cat <span style="color:#636366;">· ⚠ model worse than TAF</span></div>
+                ${check.offBy >= 2 ? `<div style="font-size:10px;color:#ff9f0a;margin:2px 0 3px;line-height:1.35;">⚠ Model disagrees with the current METAR (model ${escHtml(check.model)}, METAR ${escHtml(check.metar)}) — treat model visibility/cloud as unreliable right now.</div>` : ''}
+                <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
+                <div style="${lbl}margin-top:2px;">TAF</div>
+                <div style="${rowCss}">${tafs}</div>
+                <div style="${lbl}">Wind kt${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
+                <div style="${rowCss}">${winds}</div>
+                <div style="${lbl}">Cloud L / M / H</div>
+                <div style="${rowCss}">${clouds}</div>
+                <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
+                    <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit</div>
+                ${detail}
+                <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. Advisory only.</div>
+            </div>`;
+            targets.forEach(t => { t.innerHTML = html; });
         }
 
         // ================================================================

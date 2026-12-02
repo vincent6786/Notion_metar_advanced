@@ -278,3 +278,119 @@ test('dashboard refetches a TAF whose cache entry is older than 30 minutes', { t
         server.close();
     }
 });
+
+test('24H trend strips: model category, TAF category, wind vs minimums, rendering', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2000);
+
+        const r = await page.evaluate(() => {
+            const mk = o => {
+                const h = { time: [] };
+                const base = { temperature_2m: 20, dewpoint_2m: 10, visibility: 10000, cloud_cover_low: 0, cloud_cover_mid: 0, cloud_cover_high: 0,
+                               wind_speed_10m: 5, wind_gusts_10m: 8, wind_direction_10m: 90 };
+                Object.keys(base).forEach(k => { h[k] = Array(24).fill(Object.assign({}, base, o)[k]); });
+                for (let i = 0; i < 24; i++) h.time.push(`2030-01-01T${String(i).padStart(2, '0')}:00`);
+                return h;
+            };
+            const out = {};
+            const a = mk({ cloud_cover_low: 80, temperature_2m: 12, dewpoint_2m: 10 });
+            out.lowIfr = [modelCeilingFt(a, 0), modelFlightCategory(a, 0)];
+            const b = mk({ visibility: 2000 });
+            out.visIfr = [modelFlightCategory(b, 0), b.visibility[0] / 1609.34];
+            const c = mk({ visibility: 30000 });
+            out.clear = [modelCeilingFt(c, 0), modelFlightCategory(c, 0)];
+            const d = mk({ cloud_cover_mid: 80 });
+            out.mid = [modelCeilingFt(d, 0), modelFlightCategory(d, 0)];
+            const e = mk({ cloud_cover_low: 90, temperature_2m: 10, dewpoint_2m: 10 });
+            out.fog = [modelCeilingFt(e, 0), modelFlightCategory(e, 0)];
+            out.missing = [modelCeilingFt(null, 0), modelFlightCategory({}, 0)];
+
+            stationData = {};
+            const mins = { name: 'T', minCeil: 1000, minVis: 3, maxSteady: 30, maxPeak: 40, maxGust: 20, maxXW: 10 };
+            const wh = mk({ wind_speed_10m: 25, wind_gusts_10m: 0, wind_direction_10m: 120 });
+            const w = trendWindAt(wh, 0, mins, '09');
+            out.wind = { xw: Math.round(w.xw * 10) / 10, v: w.violations };
+            out.windNoMins = trendWindAt(wh, 0, null, '09').violations.length;
+            // Model gusts count only when >= 10 kt above the mean (METAR rule)
+            const gm = { name: 'G', minCeil: 0, minVis: 0, maxSteady: 30, maxPeak: 40, maxGust: 8, maxXW: 99 };
+            out.gustNoise = trendWindAt(mk({ wind_speed_10m: 6, wind_gusts_10m: 14, wind_direction_10m: 90 }), 0, gm, '09');
+            out.gustReal  = trendWindAt(mk({ wind_speed_10m: 8, wind_gusts_10m: 20, wind_direction_10m: 90 }), 0, gm, '09');
+
+            const T = hh => ({ dt: `2030-01-01T${String(hh).padStart(2, '0')}:00:00Z` });
+            const per = (type, s, e, o) => Object.assign({ type, start_time: T(s), end_time: T(e) }, o);
+            const taf = [
+                per('FROM', 0, 12, { visibility: { value: 10 }, clouds: [{ type: 'BKN', altitude: 20 }] }),
+                per('TEMPO', 3, 6, { visibility: { value: 1 }, clouds: [{ type: 'OVC', altitude: 2 }] })
+            ];
+            out.taf = [tafCategoryAt(taf, { visibility: 'sm' }, new Date('2030-01-01T04:30:00Z')),
+                       tafCategoryAt(taf, { visibility: 'sm' }, new Date('2030-01-02T04:30:00Z'))];
+
+            meteoDataCache = mk({});
+            renderTrendStrips();
+            const el = document.getElementById('trendStrips2');
+            const rows = [...el.querySelectorAll('div[style*="grid-template-columns"]')];
+            out.rows = rows.map(x => x.children.length);
+            trendStripTap(3);
+            out.detail = document.getElementById('trendStrips2').innerText;
+            return out;
+        });
+        assert.deepEqual(r.lowIfr, [800, 'IFR']);
+        assert.equal(r.visIfr[0], 'IFR');
+        assert.ok(Math.abs(r.visIfr[1] - 1.24) < 0.01);
+        assert.deepEqual(r.clear, [null, 'VFR']);
+        assert.deepEqual(r.mid, [6500, 'VFR']);
+        assert.deepEqual(r.fog, [100, 'LIFR']);
+        assert.deepEqual(r.missing, [null, null]);
+        assert.equal(r.wind.xw, 12.5);
+        assert.match(r.wind.v.join('|'), /Crosswind 13kt > 10kt|Crosswind 12kt > 10kt/);
+        assert.equal(r.windNoMins, 0);
+        assert.equal(r.gustNoise.gust, 0, 'model gust 8 kt above mean is noise, not a reported gust');
+        assert.deepEqual(r.gustNoise.violations, []);
+        assert.equal(r.gustReal.gust, 20);
+        assert.match(r.gustReal.violations.join('|'), /Gust factor 12kt > 8kt/);
+        assert.equal(r.taf[0], 'MVFR', 'TAF base period category, TEMPO ignored');
+
+        // Model vs current METAR sanity check (real case 2026-12-02 17Z RCTP:
+        // model 240 m fog = LIFR, METAR 7000 FEW015 = MVFR)
+        const mv = await page.evaluate(() => {
+            const pad = n => String(n).padStart(2, '0');
+            const keep = stationOffsetSec; stationOffsetSec = 0;
+            const now = new Date(); now.setUTCMinutes(0, 0, 0);
+            const time = [], vis = [], low = [], mid = [], t = [], td = [];
+            for (let i = -1; i < 23; i++) {
+                const d = new Date(now.getTime() + i * 3600000);
+                time.push(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:00`);
+                vis.push(240); low.push(31); mid.push(0); t.push(19); td.push(18.9);
+            }
+            const h = { time, visibility: vis, cloud_cover_low: low, cloud_cover_mid: mid, cloud_cover_high: mid, temperature_2m: t, dewpoint_2m: td };
+            const bad = modelVsMetarCheck(h, { flight_rules: 'MVFR' });
+            const ok = modelVsMetarCheck(h, { flight_rules: 'LIFR' });
+            meteoDataCache = h; lastMetarObj = { flight_rules: 'MVFR', raw: 'RCTP 021700Z 17003KT 7000 FEW015 19/18 Q1021' };
+            renderTrendStrips();
+            const txt = document.getElementById('trendStrips2')?.innerText || document.getElementById('trendStrips')?.innerText || '';
+            stationOffsetSec = keep;
+            return { bad, ok, warned: /Model disagrees with the current METAR/.test(txt) };
+        });
+        assert.deepEqual(mv.bad, { model: 'LIFR', metar: 'MVFR', offBy: 2 });
+        assert.equal(mv.ok.offBy, 0);
+        assert.ok(mv.warned, 'warning shown when model is 2+ categories off the METAR');
+        assert.equal(r.taf[1], null);
+        assert.deepEqual(r.rows, [24, 24, 24, 24]);
+        assert.match(r.detail, /Model VFR/);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});

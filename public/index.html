@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.13';</script>
+    <script>window.APP_VERSION = '5.7.14';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.13</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.14</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -364,6 +364,7 @@
             <div id="meteoLoading" class="sky-no-data"
                  style="position:absolute; top:50%; left:0; right:0; text-align:center;">Select Airport</div>
         </div>
+        <div id="trendStrips"></div>
 
         <!-- WINDS ALOFT TABLE -->
         <div style="margin-top:14px;">
@@ -718,6 +719,7 @@
                 <div id="meteoLoading2" class="sky-no-data"
                      style="position:absolute; top:50%; left:0; right:0; text-align:center;">Select Airport</div>
             </div>
+            <div id="trendStrips2"></div>
 
             <!-- WINDS ALOFT TABLE (mirror) -->
             <div style="margin-top:14px;">

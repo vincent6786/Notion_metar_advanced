@@ -522,6 +522,7 @@
             }
             tafDataCache = d.forecast;
             tafUnitsCache = d.units || {};
+            try { renderTrendStrips(); } catch (e) {}
             const bar  = document.getElementById('tafBar');
             const axis = document.getElementById('tafAxis');
             bar.innerHTML = ''; axis.innerHTML = '';
@@ -1089,7 +1090,7 @@
         }
 
         function checkMins() {
-            try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } }
+            try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } try { renderTrendStrips(); } catch (e) {} }
         }
 
         // Current METAR conditions in the shape evaluateAgainstMins expects.
@@ -1970,6 +1971,7 @@
                 if (pill) pill.classList.toggle('active', name === pane);
             }
             // The canvas has no size while hidden; redraw once it's visible.
+            try { renderTrendStrips(); } catch (e) {}
             if (pane === 'trend' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache, 'meteoCanvas2'), 120);
         }
 
