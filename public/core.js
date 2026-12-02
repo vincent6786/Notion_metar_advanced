@@ -3,9 +3,10 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.2-preview.2',  // ← set once in index.html
-            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.2'}`,
+            version: window.APP_VERSION || '5.7.2-preview.3',  // ← set once in index.html
+            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.3'}`,
             changes: [
+                { icon: '🚦', title: 'METAR beside Personal Minimums', desc: 'See the raw METAR directly below the GO/NO-GO status. Only weather groups linked to exceeded configured limits are highlighted, and the compact card explains the reason without expanding it.' },
                 { icon: '🧭', title: 'True Runway Bearings', desc: 'Wind rose, runway selection and minimums use AVWX true runway bearings. Missing crosswind data no longer hides known weather limits. Estimated runway headings are identified separately.' },
                 { icon: '🛡️', title: 'Aviation Data Integrity Preview', desc: 'Weather minimums now require current and complete METAR data. Missing observations and stale data are explicitly marked. Variable wind uses a conservative crosswind bound; zero-degree temperatures are preserved.' },
                 { icon: '🌦️', title: 'AWC Advisory API Preview', desc: 'Updated SIGMET and G-AIRMET integration, improved NOTAM error handling, and guarded airport switching. Live API compatibility and iPhone behavior still require review. Preview build only; not for operational use.' },
