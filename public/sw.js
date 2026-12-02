@@ -3,7 +3,7 @@
 // Offline-first for static assets, network-first for API calls
 // ================================================================
 
-const CACHE_VERSION = 'metar-go-v5.7.1';
+const CACHE_VERSION = 'metar-go-v5.7.2-preview';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 
@@ -15,37 +15,23 @@ const STATIC_ASSETS = [
     '/init.js',
     '/core.js',
     '/app.js',
-    '/settings.js',
     '/airport-db.js',
     '/airportfrequencies.js',
     '/metar-db.js',
     '/tools-extension.js',
     '/gc-tools-extension.patch.js',
     '/manifest.json',
-    '/appicon.png',
-    '/plane.png',
-    '/airspace-chart.jpg',
     '/METAR_TAF Abbreviations.pdf',
     // Leaflet from CDN
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
     // App icon from GitHub (also used as launch screen image)
     'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png',
-    'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/plane.png',
+    'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/plane.PNG',
 ];
 
-// API routes — network-first, cache fallback
-const API_ROUTES = [
-    '/api/weather',
-    '/api/awos',
-    '/api/settings',
-    '/api/status',
-    '/api/access',      // access-code validation must never be served from static cache
-    '/api/api-stats',   // admin stats must never be served from static cache
-    '/api/notam',       // NOTAM proxy — always fetch fresh
-    '/api/sigmet',      // SIGMET/AIRMET proxy — always fetch fresh (not cache-first)
-    '/api/check-frame', // frame-embeddability probe — network-first + timed, never a hang
-];
+// API requests are never stored by the service worker. The application owns
+// weather freshness and offline fallback; authentication and advisories stay network-only.
 
 // ── Install: pre-cache all static assets ──────────────────────
 self.addEventListener('install', event => {
@@ -74,7 +60,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys =>
             Promise.all(
                 keys
-                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE)
+                    .filter(k => k.startsWith('metar-go-') && k !== STATIC_CACHE && k !== API_CACHE)
                     .map(k => caches.delete(k))
             )
         ).then(() => self.clients.claim())
@@ -100,56 +86,11 @@ self.addEventListener('fetch', event => {
     if (request.method !== 'GET') return;
     if (!url.protocol.startsWith('http')) return;
 
-    // ── API calls: network-first, stale fallback ──
-    const isApiCall = API_ROUTES.some(r => url.pathname.startsWith(r));
-    if (isApiCall) {
-        event.respondWith(networkFirstApi(request));
-        return;
-    }
-
-    // ── Static assets: cache-first ──
+    // Do not intercept API calls, external weather, embedded pages or audio.
+    if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+    if (request.mode !== 'navigate' && !STATIC_ASSETS.includes(url.pathname)) return;
     event.respondWith(cacheFirstStatic(request));
 });
-
-// ── Strategy: Network-first for API ───────────────────────────
-async function networkFirstApi(request) {
-    const cache = await caches.open(API_CACHE);
-    try {
-        const response = await fetchWithTimeout(request.clone(), 18000);
-        if (response.ok) {
-            // Store a timestamped copy for offline use
-            const toCache = response.clone();
-            const body    = await toCache.json().catch(() => null);
-            if (body) {
-                const stamped = new Response(
-                    JSON.stringify({ ...body, _cached_at: Date.now(), _offline: false }),
-                    { headers: { 'Content-Type': 'application/json' } }
-                );
-                cache.put(request.url, stamped);
-            }
-        }
-        return response;
-    } catch (err) {
-        // Network failed — serve stale cache with offline flag
-        const cached = await cache.match(request.url);
-        if (cached) {
-            const body    = await cached.json().catch(() => ({}));
-            const stale   = { ...body, _offline: true, _stale: true };
-            return new Response(JSON.stringify(stale), {
-                status: 200,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-SW-Offline': 'true',
-                }
-            });
-        }
-        // No cached data at all
-        return new Response(
-            JSON.stringify({ error: 'offline', _offline: true }),
-            { status: 503, headers: { 'Content-Type': 'application/json' } }
-        );
-    }
-}
 
 // ── Strategy: Cache-first for static assets ───────────────────
 async function cacheFirstStatic(request) {
