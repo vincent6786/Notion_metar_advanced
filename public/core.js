@@ -3,9 +3,10 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.2-preview',  // ← set once in index.html
-            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview'}`,
+            version: window.APP_VERSION || '5.7.2-preview.2',  // ← set once in index.html
+            title: `METAR GO — v${window.APP_VERSION || '5.7.2-preview.2'}`,
             changes: [
+                { icon: '🧭', title: 'True Runway Bearings', desc: 'Wind rose, runway selection and minimums use AVWX true runway bearings. Missing crosswind data no longer hides known weather limits. Estimated runway headings are identified separately.' },
                 { icon: '🛡️', title: 'Aviation Data Integrity Preview', desc: 'Weather minimums now require current and complete METAR data. Missing observations and stale data are explicitly marked. Variable wind uses a conservative crosswind bound; zero-degree temperatures are preserved.' },
                 { icon: '🌦️', title: 'AWC Advisory API Preview', desc: 'Updated SIGMET and G-AIRMET integration, improved NOTAM error handling, and guarded airport switching. Live API compatibility and iPhone behavior still require review. Preview build only; not for operational use.' },
                 {
@@ -1934,18 +1935,7 @@
                         rwyEl.value = val;
                     } else if (!val) {
                         // Auto — recalculate best runway for wind
-                        const mv      = stationData.magnetic_variation || 0;
-                        const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
-                        const windMag = safeDir - mv;
-                        let bestRwy = null, maxHW = -999;
-                        (stationData.runways || []).forEach(r => {
-                            const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
-                            const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
-                            if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
-                            const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
-                            const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
-                            if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
-                        });
+                        const bestRwy = bestWindRunway(stationData, lastMetarObj);
                         if (bestRwy && rwyEl.querySelector(`option[value="${bestRwy}"]`)) {
                             rwyEl.value = bestRwy;
                         }
