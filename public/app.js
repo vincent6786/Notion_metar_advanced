@@ -504,6 +504,7 @@
             // Raw TAF text — formatted with line-breaks before TEMPO/BECMG/FM######/PROB##
             // and each change-group keyword coloured by the corresponding period's flight rules.
             document.getElementById('rawTaf').innerHTML = formatRawTaf(d.raw, d.forecast);
+            if (d._efbRateLimited) document.getElementById('rawTaf').insertAdjacentHTML('afterbegin', '<div style="color:var(--warn);font-weight:700;padding:6px 0">RATE LIMITED — last-known TAF. Verify current official forecast.</div>');
             
             // Issued + Expiry times
             const issuedEl = document.getElementById('tafIssued');
@@ -1211,7 +1212,7 @@
             if (lastMetarObj._efbOffline || lastMetarObj._offline || lastMetarObj._stale ||
                 !Number.isFinite(observation) || Date.now() - observation > 3600000 || observation - Date.now() > 300000) {
                 unknown('STALE / UNKNOWN', 'METAR freshness cannot be confirmed. Obtain current official weather.');
-                renderMinsMetar(matchingMetar, new Set(), [], [], 'Stale or offline METAR · verify current official weather.');
+                renderMinsMetar(matchingMetar, new Set(), [], [], lastMetarObj._efbRateLimited ? 'Rate limited · cached METAR only. ' + rateLimitError(lastMetarObj._efbRetryAt).message : 'Stale or offline METAR · verify current official weather.');
                 return;
             }
             const m = lastMetarObj;
@@ -3598,7 +3599,7 @@
             }
         }
 
-        async function fetchMultiAirportData(icao) {
+        async function fetchMultiAirportData(icao, force = false) {
             if (_fetchingIcaos.has(icao)) return;   // already in-flight for this airport
             _fetchingIcaos.add(icao);
             try {
@@ -3613,7 +3614,7 @@
 
                 // Fetch METAR + Station in parallel
                 const [metarRes, stationRes] = await Promise.allSettled([
-                    secureFetch(`/api/weather?type=metar&station=${icao}`),
+                    secureFetch(`/api/weather?type=metar&station=${icao}`, force),
                     secureFetch(`/api/weather?type=station&station=${icao}`)
                 ]);
 
@@ -3655,15 +3656,12 @@
         }
 
         async function forceRefreshDashboard() {
+            if (rateLimitUntil() > Date.now()) { showToast(rateLimitError(rateLimitUntil()).message); return; }
             const btn = document.getElementById('multiRefreshBtn');
             if (btn) { btn.innerText = '⏳ Refreshing...'; btn.disabled = true; }
             
-            // Clear cached METAR data for all tracked airports
-            multiAirports.forEach(icao => {
-                localStorage.removeItem(`cache_/api/weather?type=metar&station=${icao}`);
-            });
-            
-            await refreshMultiData();
+            // Force the network request without deleting the last-known observation.
+            await refreshMultiData(true);
             
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
@@ -3671,7 +3669,7 @@
             if (el) el.innerText = `Last refreshed: ${timeStr}`;
             
             if (btn) { btn.innerHTML = '↻ Refresh'; btn.disabled = false; }
-            showToast('✅ Dashboard refreshed');
+            showToast(rateLimitUntil() > Date.now() ? rateLimitError(rateLimitUntil()).message : 'Dashboard refresh complete');
         }
     
         // Pool runner: process `items` with at most `limit` in flight. Returns when
@@ -3688,9 +3686,9 @@
             await Promise.all(workers);
         }
 
-        async function refreshMultiData() {
+        async function refreshMultiData(force = false) {
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
-            await _runPooled(multiAirports, 2, fetchMultiAirportData);
+            await _runPooled(multiAirports, 2, icao => fetchMultiAirportData(icao, force));
             // Update last-refreshed stamp
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
@@ -4007,10 +4005,10 @@
                 }
                 if (taf && taf.raw) {
                     const forecast = taf.forecast || (taf.data && taf.data.forecast) || [];
-                    content.innerHTML = `<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
+                    content.innerHTML = `${taf._efbRateLimited || rateLimitUntil() > Date.now() ? '<div style="color:var(--warn);font-weight:700">RATE LIMITED · cached forecast</div>' : ''}<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
                     content.dataset.loaded = '1';
                 } else {
-                    content.innerHTML = '<div class="dash-taf-empty">No forecast (TAF) issued for this station.</div>';
+                    content.innerHTML = '<div class="dash-taf-empty">Forecast unavailable; verify official TAF.</div>';
                 }
             } catch(e) {
                 content.innerHTML = '<div class="dash-taf-empty">Forecast unavailable — tap again to retry.</div>';
@@ -4345,7 +4343,7 @@
             const rulesBg  = { VFR:'var(--success)', MVFR:'var(--mvfr)', IFR:'var(--danger)', LIFR:'var(--lifr)' }[rules] || '#555';
             const rulesColor = rules === 'VFR' ? '#000' : '#fff';
             const ageMin   = Math.floor((Date.now() - new Date(m.time.dt)) / 60000);
-            const ageColor = ageMin > 60 ? 'var(--danger)' : 'var(--sub-text)';
+            const ageColor = m._efbRateLimited || m._efbOffline ? 'var(--warn)' : ageMin > 60 ? 'var(--danger)' : 'var(--sub-text)';
             const rawMetar = m.raw || 'No raw data';
         
             return `
@@ -4368,7 +4366,7 @@
                         </div>
                     </div>
                     <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:break-all;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
-                    <div class="multi-age" style="color:${ageColor};margin-top:6px;">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
+                    <div class="multi-age" style="color:${ageColor};margin-top:6px;">${m._efbRateLimited ? 'RATE LIMITED · cached · ' : m._efbOffline ? 'OFFLINE · cached · ' : ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
                     <div class="dash-taf-row" style="margin-top:8px;">
@@ -4419,8 +4417,8 @@
             const rulesBg    = { VFR:'var(--success)', MVFR:'var(--mvfr)', IFR:'var(--danger)', LIFR:'var(--lifr)' }[rules] || '#555';
             const rulesColor = rules === 'VFR' ? '#000' : '#fff';
             const ageMin     = Math.floor((Date.now() - new Date(m.time.dt)) / 60000);
-            const ageColor   = ageMin > 60 ? 'var(--danger)' : 'var(--success)';
-            const ageLabel   = ageMin > 60 ? 'expired' : `${ageMin} min`;
+            const ageColor   = m._efbRateLimited || m._efbOffline ? 'var(--warn)' : ageMin > 60 ? 'var(--danger)' : 'var(--success)';
+            const ageLabel   = m._efbRateLimited ? '429 · cached' : m._efbOffline ? 'offline · cached' : ageMin > 60 ? 'expired' : `${ageMin} min`;
         
             // ── Wind ──
             const isVrb      = m.wind_direction?.repr === 'VRB';
