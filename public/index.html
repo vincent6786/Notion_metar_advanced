@@ -9,16 +9,18 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.7.20">
+    <link rel="stylesheet" href="/styles.css?v=5.7.21">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.20';</script>
+    <script>window.APP_VERSION = '5.7.21';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
         var isStaging = window.location.hostname !== PROD_HOST
                         && window.location.hostname !== '';
         window.__EFB_STAGING = isStaging;
+        // iOS home-screen app: also flag it for CSS (older iOS lacks display-mode)
+        if (window.navigator.standalone === true) document.documentElement.classList.add('is-standalone');
         if (isStaging) window.__EFB_SKIP_SW = true;
     })();
     </script>
@@ -34,7 +36,7 @@
         background: linear-gradient(90deg, #3a1a00, #2a1000);
         border-bottom: 1px solid #ff9f0a;
         padding: 8px 16px;
-        padding-top: max(8px, env(safe-area-inset-top));
+        padding-top: max(8px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
         text-align: center;
         font-size: 12px;
         font-weight: 700;
@@ -62,7 +64,7 @@
         background: linear-gradient(90deg, #063a7a, #0a3d91);
         border-bottom: 1px solid #0a84ff;
         padding: 10px 16px;
-        padding-top: max(10px, env(safe-area-inset-top));
+        padding-top: max(10px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
         text-align: center;
         font-size: 12.5px;
         font-weight: 700;
@@ -83,7 +85,7 @@
         background: linear-gradient(90deg, #1a0038, #0d001f);
         border-bottom: 2px solid #bf5fff;
         padding: 6px 16px;
-        padding-top: max(6px, env(safe-area-inset-top));
+        padding-top: max(6px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
         text-align: center;
         font-size: 11px;
         font-weight: 700;
@@ -100,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.7.20"></script>
+<script src="/init.js?v=5.7.21"></script>
 
     
 
@@ -128,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.20</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.21</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -3963,14 +3965,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.7.20"></script>
-<script src="/core.js?v=5.7.20"></script>
-<script src="/app.js?v=5.7.20"></script>
+<script src="/releases.js?v=5.7.21"></script>
+<script src="/core.js?v=5.7.21"></script>
+<script src="/app.js?v=5.7.21"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.7.20"></script>
-<script src="/airportfrequencies.js?v=5.7.20"></script>
-<script src="/metar-db.js?v=5.7.20"></script>
-<script src="/tools-extension.js?v=5.7.20"></script>
+<script src="/airport-db.js?v=5.7.21"></script>
+<script src="/airportfrequencies.js?v=5.7.21"></script>
+<script src="/metar-db.js?v=5.7.21"></script>
+<script src="/tools-extension.js?v=5.7.21"></script>
 
 <!-- Tool card hover effects -->
 <style>

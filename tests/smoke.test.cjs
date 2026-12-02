@@ -13,6 +13,13 @@ const ENGINE = process.env.SMOKE_BROWSER || 'chromium';
 const DEVICE = ENGINE === 'webkit' ? playwright.devices['iPad (gen 7)'] : {};
 
 const ROOT = path.join(__dirname, '..', 'public');
+// Release list as the app sees it — expectations below are derived from it so
+// the popup/history tests don't need editing on every release.
+const RELEASES = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'releases.js'), 'utf8'))(w); return w.RELEASES; })();
+const LATEST = RELEASES[0].v;
+const _cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+const popupVersionsSince = seen => [...new Set(RELEASES.filter(r => !r.status && _cmpV(r.v, seen) > 0 && _cmpV(r.v, LATEST) <= 0).map(r => r.v))].slice(0, 5);
+
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
                 '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' };
 
@@ -636,13 +643,13 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         let p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, "What's new since v5.7.12");
-        assert.deepEqual(p.vers, ['5.7.20', '5.7.19', '5.7.18', '5.7.17', '5.7.16']);
+        assert.deepEqual(p.vers, popupVersionsSince('5.7.12'));
         assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
         assert.match(p.modal, /See full version history/);
         await page.$eval('.whatsnew-link', e => e.click());
         const after = await page.evaluate(() => [document.getElementById('whatsNewModal').classList.contains('active'),
             localStorage.getItem('efb_seen_version'), document.getElementById('tab-help').offsetParent !== null]);
-        assert.deepEqual(after, [false, '5.7.20', true]);
+        assert.deepEqual(after, [false, LATEST, true]);
         assert.deepEqual(errors, []);
         await ctx.close();
 
@@ -650,18 +657,18 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         ({ ctx, page } = await open(null));
         p = await popup(page);
         assert.equal(p.active, true);
-        assert.equal(p.sub, "What's new in v5.7.20");
+        assert.equal(p.sub, `What's new in v${LATEST}`);
         assert.equal(p.items, 1);
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         await ctx.close();
 
         // (c) current version already seen: no popup
-        ({ ctx, page } = await open('5.7.20'));
+        ({ ctx, page } = await open(LATEST));
         assert.equal((await popup(page)).active, false);
         await ctx.close();
 
         // (d) Version History view at phone width
-        ({ ctx, page, errors } = await open('5.7.20', { width: 390, height: 844 }));
+        ({ ctx, page, errors } = await open(LATEST, { width: 390, height: 844 }));
         await page.evaluate(() => setTab('help'));
         await page.waitForTimeout(400);
         const h = await page.evaluate(() => {
@@ -685,7 +692,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.equal(h.firstOpen, true);
         assert.equal(h.secondOpen, false);
         assert.ok(h.links.includes('https://github.com/vincent6786/Notion_metar_advanced/compare/d4f4721...a1c4185'));
-        assert.ok(h.links[0].endsWith('/compare/1274daf...main'));
+        assert.ok(h.links[0].endsWith(`/compare/${RELEASES[0].prev}...main`));
         assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
         await page.$eval('.vh-more', e => e.click());
         const h2 = await page.evaluate(() => {

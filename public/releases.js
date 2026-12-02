@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.20",
+  "v": "5.7.21",
   "date": "2026-12-02",
   "sha": null,
+  "prev": "82f06ad",
+  "summary": "v5.7.21: content moved below the iPhone status-bar blur",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📱",
+    "title": "Clearer Top Bar on iPhone",
+    "desc": "In the home-screen app the search bar and clock now sit a little lower, out of the blurred area under the iPhone status bar."
+   }
+  ],
+  "notes": [
+   "--top-gap CSS variable (20px in standalone display mode / navigator.standalone, 0 in a browser tab) added to body and top banners",
+   "Bottom home-indicator area unchanged"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.20",
+  "date": "2026-12-02",
+  "sha": "82f06ad",
   "prev": "1274daf",
   "summary": "v5.7.20: settings sync across devices",
   "commits": 1,

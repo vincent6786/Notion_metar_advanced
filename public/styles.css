@@ -81,13 +81,21 @@
 
         * { box-sizing: border-box; }
 
+        /* Extra space under the iPhone status bar in the installed (home-screen) app.
+           Tune this one value if the top row still looks blurred. */
+        :root { --top-gap: 0px; }
+        @media (display-mode: standalone) { :root { --top-gap: 20px; } }
+        html.is-standalone { --top-gap: 20px; }
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, sans-serif;
             background-color: var(--bg);
             color: var(--text);
             margin: 0;
             padding: 0;
-            padding-top: max(12px, env(safe-area-inset-top));
+            /* --top-gap pushes content below the area iOS blurs under the status bar
+               (home-screen app only; 0 in a browser tab). */
+            padding-top: max(12px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
             font-size: 14px;
             line-height: 1.4;
             display: flex;
