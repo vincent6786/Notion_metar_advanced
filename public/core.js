@@ -1672,7 +1672,7 @@
             const cached   = localStorage.getItem(cacheKey);
             const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
 
-            // Fresh cache (< 10 min) → return immediately
+            // Fresh cache (< 5 min) → return immediately
             if (cachedObj && Date.now() - cachedObj.ts < 300000) {
                 return cachedObj.data;
             }
@@ -1930,11 +1930,12 @@
                         rwyEl.value = val;
                     } else if (!val) {
                         // Auto — recalculate best runway for wind
-                        const mv      = stationData.magnetic_variation || 0;
+                        const mv      = getMagVar().value;
+                        const isVrb   = (currentWind.dir === 'VRB' && currentWind.spd > 0);
                         const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
                         const windMag = safeDir - mv;
                         let bestRwy = null, maxHW = -999;
-                        (stationData.runways || []).forEach(r => {
+                        (isVrb ? [] : (stationData.runways || [])).forEach(r => { // VRB: no bogus best runway
                             const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
                             const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
                             if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
@@ -1989,7 +1990,9 @@
             const container = document.getElementById('recentHistoryRow');
             container.innerHTML = '';
             const favs    = getFavorites();
-            const history = JSON.parse(localStorage.getItem('efb_history')) || [];
+            let history = [];
+            try { history = JSON.parse(localStorage.getItem('efb_history')) || []; } catch(e) { history = []; }
+            if (!Array.isArray(history)) history = [];
             favs.forEach(code => {
                 const chip = document.createElement('div');
                 chip.className = 'quick-chip fav';
@@ -2007,7 +2010,9 @@
         }
 
         function addToHistory(icao) {
-            let history = JSON.parse(localStorage.getItem('efb_history')) || [];
+            let history = [];
+            try { history = JSON.parse(localStorage.getItem('efb_history')) || []; } catch(e) { history = []; }
+            if (!Array.isArray(history)) history = [];
             history = history.filter(item => item !== icao);
             history.unshift(icao);
             if (history.length > 5) history.pop();
@@ -2244,7 +2249,6 @@
             
             const icao = icaoVal.toUpperCase();
             addToHistory(icao);
-            localStorage.setItem('efb_last_load_ts', Date.now());
             localStorage.setItem('efb_last_icao', icao);
             document.getElementById('icao').blur();
             dismissWelcomeOverlay(); 
@@ -2427,6 +2431,7 @@
                     showSourceFooters();   
                     updateUSAirportLinks(icao);
                     mirrorToWeatherTab();
+                    try { localStorage.setItem('efb_last_load_ts', Date.now()); } catch(e) {} // only after a successful load
                     } catch(renderErr) {
                         console.error('[loadData] Render error:', renderErr);
                         showToast('⚠️ Data loaded but render failed — check console');
@@ -3355,7 +3360,7 @@
                 // Store timestamp + key values
                 const record = {
                     ts: Date.now(),
-                    ceil: metar.ceiling?.value || 99999,
+                    ceil: (typeof getCeilingFt === 'function' ? getCeilingFt(metar.clouds) : null) ?? 99999,
                     vis: visToSM(metar.visibility?.value, metar.units?.visibility) ?? 10,
                     windSpd: windToKt(metar.wind_speed?.value, metar.units?.wind_speed) || 0,
                     alt: (() => {
@@ -3495,9 +3500,9 @@
             document.getElementById('mVis').innerHTML = visText + getTrendBadge(visTrend);
             
             // ── CEILING with trend ──
-            const c = d.clouds?.[0];
-            const ceilText = c ? `${c.type} ${c.altitude.toString().padStart(3,'0')}` : "CLR";
-            const ceilValue = c ? c.altitude * 100 : 99999; // Convert to feet AGL
+            const c = d.clouds?.find(l => ['BKN','OVC','VV'].includes(l.type));
+            const ceilText = c ? `${c.type} ${c.altitude.toString().padStart(3,'0')}` : "No ceiling";
+            const ceilValue = (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999; // feet AGL; 99999 = no ceiling (same sentinel as storeMetarForTrend)
             const ceilTrend = analyzeTrend(icao, 'ceil', ceilValue);
             document.getElementById('mCeil').innerHTML = ceilText + getTrendBadge(ceilTrend);
             
@@ -3613,13 +3618,13 @@
                 if (type === 'ceil') {
                     if (val < 500)  { pct = (val / 500) * 25; color = 'var(--lifr)'; }
                     else if (val < 1000) { pct = 25 + ((val - 500) / 500) * 25; color = 'var(--danger)'; }
-                    else if (val < 3000) { pct = 50 + ((val - 1000) / 2000) * 25; color = 'var(--mvfr)'; }
+                    else if (val <= 3000) { pct = 50 + ((val - 1000) / 2000) * 25; color = 'var(--mvfr)'; }
                     else { pct = 75 + Math.min(1, (val - 3000) / 3000) * 25; }
                 }
                 if (type === 'vis') {
                     if (val < 1) { pct = (val / 1) * 25; color = 'var(--lifr)'; }
                     else if (val < 3) { pct = 25 + ((val - 1) / 2) * 25; color = 'var(--danger)'; }
-                    else if (val < 5) { pct = 50 + ((val - 3) / 2) * 25; color = 'var(--mvfr)'; }
+                    else if (val <= 5) { pct = 50 + ((val - 3) / 2) * 25; color = 'var(--mvfr)'; }
                     else { pct = 100; }
                 }
                 return { width: Math.max(5, pct) + '%', color };

@@ -1,17 +1,26 @@
         // ================================================================
         // 17. RUNWAY SETUP & WIND ROSE
         // ================================================================
+        // Magnetic variation helper: known=false when station data lacks it (TRUE wind is then used as-is)
+        function getMagVar() {
+            const v = (typeof stationData !== 'undefined' && stationData) ? stationData.magnetic_variation : null;
+            const known = v !== null && v !== undefined && v !== '' && isFinite(Number(v));
+            return { value: known ? Number(v) : 0, known };
+        }
+
         function setupRunwaySelect() {
             const sel = document.getElementById('rwySelect');
             sel.innerHTML = '';
-            const mv      = stationData.magnetic_variation || 0;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
+            const mv      = getMagVar().value;
+            const isVrb   = (currentWind.dir === 'VRB');
+            const safeDir = isVrb ? 0 : currentWind.dir;
             const windMag = safeDir - mv;
             let bestRwy = null, maxHW = -999;
         
             (stationData.runways || []).forEach(r => {
                 sel.add(new Option(`RWY ${r.ident1}`, r.ident1));
                 sel.add(new Option(`RWY ${r.ident2}`, r.ident2));
+                if (isVrb && currentWind.spd > 0) return; // VRB: no bogus "best" runway
                 const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
                 const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
                 if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
@@ -85,7 +94,7 @@
             ctx.fillText('S', cx, cy + r - 14);
             ctx.fillText('W', cx - r + 14, cy);
 
-            const mv      = stationData?.magnetic_variation || 0;
+            const mv      = getMagVar().value;
             const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
             const windMag = safeDir - mv;
 
@@ -186,10 +195,25 @@
             const container = document.getElementById('runwayListComplex');
             container.innerHTML = '';
             const d = stationData; if (!d || !d.runways) return;
-            const magVar         = d.magnetic_variation || 0;
+            const mvInfo         = getMagVar();
+            const magVar         = mvInfo.value;
+            const isVrbWind      = (currentWind.dir === 'VRB' && currentWind.spd > 0);
             const safeWindDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
             const windMagDir = safeWindDir - magVar;
             const userLimitXW    = parseFloat(localStorage.getItem('efb_min_xw')) || 999;
+
+            if (!isVrbWind && !mvInfo.known && currentWind.spd > 0) {
+                const note = document.createElement('div');
+                note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
+                note.textContent = '⚠ MAG VAR N/A — using TRUE wind';
+                container.appendChild(note);
+            }
+            if (isVrbWind) {
+                const note = document.createElement('div');
+                note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
+                note.textContent = 'VRB — Variable wind, components N/A';
+                container.appendChild(note);
+            }
 
             d.runways.forEach((r) => {
                 const dimStr   = useMetric ? `${Math.round(r.length_ft * 0.3048)}m` : `${r.length_ft}'`;
@@ -198,11 +222,11 @@
                 const hw       = Math.round(Math.cos(diffRad) * currentWind.spd);
                 const xw       = Math.round(Math.sin(diffRad) * currentWind.spd);
                 const absXW    = Math.abs(xw);
-                const isExceeded = absXW > userLimitXW;
+                const isExceeded = !isVrbWind && absXW > userLimitXW;
                 const rowOpacity = isExceeded ? '0.7' : '1';
                 const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
-                const color1 = hw >= 0 ? 'var(--success)' : 'var(--danger)';
-                const color2 = hw < 0  ? 'var(--success)' : 'var(--danger)';
+                const color1 = isVrbWind ? 'inherit' : (hw >= 0 ? 'var(--success)' : 'var(--danger)');
+                const color2 = isVrbWind ? 'inherit' : (hw < 0  ? 'var(--success)' : 'var(--danger)');
                 const div = document.createElement('div'); div.className = 'rwy-complex';
                 if (isExceeded) div.style.border = '1px solid var(--danger)';
                 div.innerHTML = `
@@ -213,8 +237,10 @@
                     <div class="rc-strip" style="opacity:${rowOpacity}">
                         <div class="rc-id-v">${r.ident1}</div>
                         <div class="rc-data">
-                            <div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${Math.abs(hw)}kt</span><span>${hw >= 0 ? '⬆' : '⬇'}</span></div>
-                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${absXW}kt</span><span>${xw >= 0 ? '➡' : '⬅'}</span></div>
+                            ${isVrbWind
+                                ? `<div class="wind-comp" style="color:#ff9f0a;"><span style="font-weight:700;">VRB</span><span style="font-size:10px;margin-left:6px;">components N/A</span></div>`
+                                : `<div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${Math.abs(hw)}kt</span><span>${hw >= 0 ? '⬆' : '⬇'}</span></div>
+                            <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${absXW}kt</span><span>${xw >= 0 ? '➡' : '⬅'}</span></div>`}
                         </div>
                         <div class="rc-id-v" style="transform:rotate(0deg);">${r.ident2}</div>
                     </div>`;
@@ -644,7 +670,12 @@
             }
             const stored = localStorage.getItem('efb_cities_v47');
             if (stored) {
-                cityList = JSON.parse(stored);
+                try { cityList = JSON.parse(stored); } catch(e) { cityList = null; }
+                if (!Array.isArray(cityList)) cityList = [
+                    { n: "Taipei",   icao: "RCTP", z: "Asia/Taipei" },
+                    { n: "New York", icao: "KJFK", z: "America/New_York" },
+                    { n: "London",   icao: "EGLL", z: "Europe/London" }
+                ];
             } else {
                 cityList = [
                     { n: "Taipei",   icao: "RCTP", z: "Asia/Taipei" },
@@ -998,7 +1029,7 @@
             if (profile === 'custom') {
                 const saved = await Storage.get('efb_mins_custom');
                 if (saved) {
-                    activeMinsProfile = typeof saved === 'string' ? JSON.parse(saved) : saved;
+                    try { activeMinsProfile = typeof saved === 'string' ? JSON.parse(saved) : saved; } catch(e) { /* keep existing profile */ }
                     document.getElementById('customMinCeil').value = activeMinsProfile.minCeil || '';
                     document.getElementById('customMinVis').value = activeMinsProfile.minVis || '';
                     document.getElementById('customMaxSteady').value = activeMinsProfile.maxSteady || '';
@@ -1094,7 +1125,7 @@
             const rwyIdent = document.getElementById('rwySelect').value;
             let actualXW = 0;
             if (rwyIdent && currentWind.dir !== 'VRB') {
-                const mv = stationData.magnetic_variation || 0;
+                const mv = getMagVar().value;
                 const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
                 const diff = (currentWind.dir - mv - rwyHdg) * (Math.PI / 180);
                 const speedForXW = currentWind.gust > 0 ? currentWind.gust : currentWind.spd;
@@ -3358,7 +3389,8 @@
             if (cloudData && Array.isArray(cloudData)) {
                 multiAirports = cloudData;
             } else if (localData) {
-                multiAirports = JSON.parse(localData);
+                try { multiAirports = JSON.parse(localData); } catch(e) { multiAirports = []; }
+                if (!Array.isArray(multiAirports)) multiAirports = [];
             } else {
                 multiAirports = [];
             }

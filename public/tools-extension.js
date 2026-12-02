@@ -2064,7 +2064,43 @@ function wtDrawSvg(d) {
 // FUEL ENDURANCE CALCULATOR
 // ============================================================================
 
+const FUEL_DENSITY = { avgas: 6.0, jeta: 6.7 }; // lb per US gallon
+
+function getFuelType() {
+    let t = 'avgas';
+    try { const v = localStorage.getItem('efb_fuel_type'); if (v && FUEL_DENSITY[v]) t = v; } catch (e) {}
+    return t;
+}
+
+// Inject the fuel-type selector (generated here; index.html is not touched)
+function ensureFuelTypeSelector() {
+    if (document.getElementById('fuelType')) return;
+    const resInp = document.getElementById('fuelRes');
+    const anchorRow = resInp && resInp.closest('.conv-row');
+    if (!anchorRow) return;
+    const row = document.createElement('div');
+    row.className = 'conv-row';
+    row.innerHTML = `
+        <div style="flex:1">
+            <div class="conv-lbl">Fuel Type</div>
+            <select id="fuelType" class="stealth-select" style="height:38px; font-size:13px;">
+                <option value="avgas">Avgas (6.0 lb/USG)</option>
+                <option value="jeta">Jet-A (6.7 lb/USG)</option>
+            </select>
+        </div>`;
+    anchorRow.parentNode.insertBefore(row, anchorRow);
+    const sel = row.querySelector('#fuelType');
+    sel.value = getFuelType();
+    sel.addEventListener('change', () => {
+        try { localStorage.setItem('efb_fuel_type', sel.value); } catch (e) {}
+        calcFuel();
+    });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureFuelTypeSelector);
+else ensureFuelTypeSelector();
+
 function calcFuel() {
+    ensureFuelTypeSelector();
     const qty     = parseFloat(document.getElementById('fuelQty').value);
     const burn    = parseFloat(document.getElementById('fuelBurn').value);
     const resMin  = parseFloat(document.getElementById('fuelRes').value) || 0;
@@ -2083,8 +2119,9 @@ function calcFuel() {
     }
 
     // Normalise everything to US gallons for calculation
-    const toGal = { usg:1, l:0.264172, lbs:0.166667, kg:0.367346 };
-    const burnGphMap = { gph:1, lph:0.264172, pph:0.166667, kgh:0.367346 };
+    const density = FUEL_DENSITY[getFuelType()] || 6.0; // lb/USG
+    const toGal = { usg:1, l:0.264172, lbs:1 / density, kg:2.20462 / density };
+    const burnGphMap = { gph:1, lph:0.264172, pph:1 / density, kgh:2.20462 / density };
 
     const qtyGal  = qty  * (toGal[fUnit]      || 1);
     const burnGph = burn * (burnGphMap[bUnit]  || 1);
@@ -3198,7 +3235,7 @@ function amCloudSVG(cloud) {
 
           <!-- ══ AIRCRAFT (diamond.png) ══ -->
           <g filter="url(#acf-plane)">
-            <image href="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/diamond.png" x="69" y="52" width="26" height="26" opacity="0.97"/>
+            <image href="/diamond.png" x="69" y="52" width="26" height="26" opacity="0.97"/>
           </g>
 
           <!-- ══ VERTICAL MEASURE — below aircraft ══ -->
