@@ -3,15 +3,9 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.2',  // ← set once in index.html
-            title: `METAR GO — v${window.APP_VERSION || '5.7.2'}`,
+            version: window.APP_VERSION || '5.7.1',  // ← set once in index.html
+            title: 'METAR GO — v5.7.1',
             changes: [
-                { icon: '📊', title: 'Shared weather cache and API diagnostics', desc: 'Repeated requests reuse recent provider data across sessions. Admin statistics distinguish attempted requests, cache hits, successful upstream retrievals, rate limits and failures by environment. Existing quotas are retained.' },
-                { icon: '🔄', title: 'Rate-limit handling', desc: 'Weather requests now share a cooldown after HTTP 429 and respect the server reset time. Duplicate requests share the same fetch; last-known data is labeled and cannot trigger GO.' },
-                { icon: '🚦', title: 'METAR beside Personal Minimums', desc: 'See the raw METAR directly below the GO/NO-GO status. Only weather groups linked to exceeded configured limits are highlighted, and the compact card explains the reason without expanding it.' },
-                { icon: '🧭', title: 'True Runway Bearings', desc: 'Wind rose, runway selection and minimums use AVWX true runway bearings. Missing crosswind data no longer hides known weather limits. Estimated runway headings are identified separately.' },
-                { icon: '🛡️', title: 'Aviation Data Integrity Preview', desc: 'Weather minimums now require current and complete METAR data. Missing observations and stale data are explicitly marked. Variable wind uses a conservative crosswind bound; zero-degree temperatures are preserved.' },
-                { icon: '🌦️', title: 'AWC Advisory API Preview', desc: 'Updated SIGMET and G-AIRMET integration, improved NOTAM error handling, and guarded airport switching. Live API compatibility and iPhone behavior still require review. Preview build only; not for operational use.' },
                 {
                     icon: '🩹',
                     title: 'Stability Fixes',
@@ -1145,7 +1139,7 @@
                                        : pct >= 60 ? 'var(--warn)'
                                        : 'var(--success)';
                 text.innerText = `${used} / ${limit} this hr`;
-                chip.title = `User hourly admissions: ${used}/${limit}. Shared-network hourly usage: ${data.network_hourly?.used ?? '—'}/${data.network_hourly?.limit ?? '—'}. Daily attempts: ${data.daily?.used ?? 0}. Hourly counters reset at the top of the next UTC hour.`;
+                chip.title = `Per-user hourly limit. Daily total today: ${data.daily?.used ?? 0}. Resets at the top of the next UTC hour.`;
                 chip.style.display = '';
             } catch(e) {
                 console.warn('[my-usage] fetch failed:', e.message);
@@ -1209,9 +1203,7 @@
         // 6. GLOBAL STATE
         // ================================================================
         let currentWind     = { dir: 0, spd: 0 };
-        let currentMetar    = { temp: null, alt: null, altUnit: null };
-        let weatherLoadGeneration = 0;
-        let activeMetarStation = null;
+        let currentMetar    = { temp: 15, alt: 1013, altUnit: 'hPa' };
         let stationData     = null;
         let stationSunTimes = null;
         let useMetric       = true;
@@ -1656,7 +1648,6 @@
             // Auto-refresh METAR every 10 minutes if an airport is loaded
             // Force refresh if data has gone stale (> 1 hour, e.g. device was sleeping)
             setInterval(() => {
-                if (document.visibilityState !== 'visible' || rateLimitUntil() > Date.now()) return;
                 const icao = document.getElementById('icao').value.trim();
                 if (!icao) return;
                 const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
@@ -1676,99 +1667,84 @@
         // ================================================================
         // 8. BACKEND FETCH LAYER
         // ================================================================
-        // One in-flight request per URL; weather requests share a cooldown.
-        // Never retry an hourly 429 in a tight loop or bypass a server limit.
-        const weatherRequestsInFlight = new Map();
-        const rateLimitMemory = new Map();
-        function rateLimitGroup(endpoint) {
-            return endpoint.split('?')[0];
-        }
-        function rateLimitUntil(endpoint = '/api/weather') {
-            const group = rateLimitGroup(endpoint);
-            let stored = 0;
-            try { stored = Number(localStorage.getItem('efb_rate_limit_until:' + group)) || 0; } catch(e) {}
-            return Math.max(stored, rateLimitMemory.get(group) || 0);
-        }
-        function rememberRateLimit(endpoint, res, body) {
-            const header = res.headers.get('Retry-After');
-            const seconds = header && /^\d+(?:\.\d+)?$/.test(header) ? Number(header) : null;
-            const date = header && seconds === null ? Date.parse(header) : NaN;
-            const bodyDate = Date.parse(body?.retryAt);
-            const now = Date.now();
-            const until = Math.max(now + 1000, Number.isFinite(bodyDate) ? bodyDate : 0,
-                seconds !== null ? now + seconds * 1000 : Number.isFinite(date) ? date : 0,
-                !header && !Number.isFinite(bodyDate) ? (body?.code === 'WEATHER_RATE_LIMIT' || /rate limit exceeded \((?:user|ip)\)/i.test(body?.error || '') ? (Math.floor(now / 3600000) + 1) * 3600000 : now + 60000) : 0,
-                rateLimitUntil(endpoint));
-            const group = rateLimitGroup(endpoint);
-            rateLimitMemory.set(group, until);
-            try { localStorage.setItem('efb_rate_limit_until:' + group, String(until)); } catch(e) {}
-            return until;
-        }
-        function rateLimitError(until) {
-            const utc = new Date(until).toISOString().slice(11,16) + 'Z';
-            const err = new Error('API Error: 429 — rate limited. Retry after ' + utc);
-            err.status = 429;
-            err.retryAt = until;
-            return err;
-        }
-        function rateLimitCachedWeather(endpoint, cached, until) {
-            if (!/^\/api\/weather\?type=(?:station|metar|taf)&station=/.test(endpoint) ||
-                !cached?.data || typeof cached.data !== 'object' || Array.isArray(cached.data) || cached.data.error) throw rateLimitError(until);
-            return { ...cached.data, _efbOffline: true, _efbRateLimited: true, _efbRetryAt: until };
-        }
-        async function secureFetch(endpoint, force = false) {
-            if (weatherRequestsInFlight.has(endpoint)) return weatherRequestsInFlight.get(endpoint);
-            const task = secureFetchOnce(endpoint, force);
-            weatherRequestsInFlight.set(endpoint, task);
-            try { return await task; }
-            finally { if (weatherRequestsInFlight.get(endpoint) === task) weatherRequestsInFlight.delete(endpoint); }
-        }
-        async function secureFetchOnce(endpoint, force = false) {
-            const cacheKey = 'cache_' + endpoint;
-            let cachedObj = null;
-            try { cachedObj = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch(e) {}
-            const until = rateLimitUntil(endpoint);
-            if (until > Date.now()) return rateLimitCachedWeather(endpoint, cachedObj, until);
-            // Station metadata is relatively static; weather observations keep the existing 5-minute TTL.
-            const ttl = endpoint.startsWith('/api/weather?type=station&') ? 3600000 : 300000;
-            if (!force && cachedObj && Date.now() - cachedObj.ts < ttl) return cachedObj.data;
+        async function secureFetch(endpoint) {
+            const cacheKey = `cache_${endpoint}`;
+            const cached   = localStorage.getItem(cacheKey);
+            const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
+
+            // Fresh cache (< 10 min) → return immediately
+            if (cachedObj && Date.now() - cachedObj.ts < 300000) {
+                return cachedObj.data;
+            }
+
+            // Build request headers — always send access code if stored
             const headers = {};
             const accessCode = localStorage.getItem('efb_access_code');
             if (accessCode) headers['x-access-code'] = accessCode;
+
             try {
                 const res = await fetch(endpoint, { headers, cache: 'no-store' });
+
+                // Access revoked — clear code and show gate
                 if (res.status === 403) {
                     localStorage.removeItem('efb_access_code');
                     showAccessGate('🔒 Access revoked. Enter a new access code.');
-                    const err = new Error('Access revoked'); err.status = 403; throw err;
+                    throw new Error('Access revoked');
                 }
+
+                // 429 = rate limit. Honour Retry-After (or use exponential
+                // backoff) and retry the same fetch up to twice before giving
+                // up. Caller doesn't see the 429 unless all retries exhaust.
                 if (res.status === 429) {
-                    let body = null;
-                    try { body = await res.json(); } catch(e) {}
-                    const retryAt = rememberRateLimit(endpoint, res, body);
-                    return rateLimitCachedWeather(endpoint, cachedObj, retryAt);
+                    const attempt = (window.__sf429Attempts ||= new Map()).get(endpoint) || 0;
+                    if (attempt < 2) {
+                        window.__sf429Attempts.set(endpoint, attempt + 1);
+                        const retryAfter = parseFloat(res.headers.get('Retry-After'));
+                        const delay = Number.isFinite(retryAfter)
+                            ? Math.min(retryAfter * 1000, 8000)
+                            : (1500 * Math.pow(2, attempt));   // 1.5s, then 3s
+                        console.warn(`[Rate-limit] ${endpoint} → 429, retrying in ${delay}ms (attempt ${attempt + 1}/2)`);
+                        await new Promise(r => setTimeout(r, delay));
+                        return secureFetch(endpoint);
+                    }
+                    window.__sf429Attempts.delete(endpoint);
                 }
-                if (!res.ok) {
-                    const err = new Error('API Error: ' + res.status); err.status = res.status; throw err;
-                }
+                // Reset the retry counter on any non-429 response so the next
+                // request for this endpoint starts fresh.
+                window.__sf429Attempts?.delete(endpoint);
+
+                if (!res.ok) throw new Error(`API Error: ${res.status}`);
                 const data = await res.json();
-                if (data?._stale || data?._offline) {
+
+                // Service worker may return status 200 with stale offline data when
+                // its own fetch timeout fires — detect via the _stale/_offline flags
+                // it injects and treat it the same as a genuine network failure.
+                if (data._stale || data._offline) {
+                    console.warn(`[SW] Stale offline cache served for ${endpoint}`);
                     if (cachedObj) {
                         showOfflineBanner(cachedObj.ts);
-                        return Array.isArray(cachedObj.data) ? cachedObj.data : { ...cachedObj.data, _efbOffline: true };
+                        if (typeof showSourceFooters === 'function') showSourceFooters();
+                        return cachedObj.data;
                     }
                     throw new Error('Network unavailable');
                 }
-                if (data && !data.error) {
-                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) { console.warn('[Cache] Storage unavailable', e); }
-                }
+
+                localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
                 hideOfflineBanner();
                 return data;
             } catch (err) {
-                if (err.status || err.message === 'Access revoked') throw err;
-                if (cachedObj) {
+                if (err.message === 'Access revoked') throw err;
+                // Server-side errors (4xx/5xx) mean the provider is reachable but
+                // returning an error — propagate so loadData can show the
+                // provider-down card. Only serve stale cache for genuine network
+                // failures (device offline / can't reach the server at all).
+                const isServerError = /^API Error: [45]\d\d$/.test(err.message || '');
+                if (!isServerError && cachedObj) {
+                    const ageMin = Math.round((Date.now() - cachedObj.ts) / 60000);
+                    console.warn(`[Offline] Serving stale cache for ${endpoint} (${ageMin}m old)`);
                     showOfflineBanner(cachedObj.ts);
-                    return Array.isArray(cachedObj.data) ? cachedObj.data : { ...cachedObj.data, _efbOffline: true };
+                    if (typeof showSourceFooters === 'function') showSourceFooters();
+                    return cachedObj.data;
                 }
                 throw err;
             }
@@ -1954,7 +1930,18 @@
                         rwyEl.value = val;
                     } else if (!val) {
                         // Auto — recalculate best runway for wind
-                        const bestRwy = bestWindRunway(stationData, lastMetarObj);
+                        const mv      = stationData.magnetic_variation || 0;
+                        const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
+                        const windMag = safeDir - mv;
+                        let bestRwy = null, maxHW = -999;
+                        (stationData.runways || []).forEach(r => {
+                            const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
+                            const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
+                            if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
+                            const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
+                            const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
+                            if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
+                        });
                         if (bestRwy && rwyEl.querySelector(`option[value="${bestRwy}"]`)) {
                             rwyEl.value = bestRwy;
                         }
@@ -2230,11 +2217,11 @@
             const icaoVal = document.getElementById('icao').value;
             if (!icaoVal) return;
 
-            const generation = ++weatherLoadGeneration;
-            const isCurrent = () => generation === weatherLoadGeneration;
-            // Preserve last-known weather for offline display. Force bypasses the fresh cache.
             if (force) {
-                Object.keys(localStorage).filter(k => k.startsWith('cache_notam_') || k.startsWith('cache_sigairmet_')).forEach(k => localStorage.removeItem(k));
+                Object.keys(localStorage).forEach(key => {
+                    if (key.startsWith('cache_')) localStorage.removeItem(key);
+                });
+                console.log('[Force Refresh] All caches cleared');
             }
             // Reset the D-ATIS "already loaded for this airport" guard so
             // the new airport gets a fresh fetch, then kick off the fetch in
@@ -2255,8 +2242,9 @@
                 window._meteoNowInterval = null;
             }
             
-            const icao = icaoVal.trim().toUpperCase();
+            const icao = icaoVal.toUpperCase();
             addToHistory(icao);
+            localStorage.setItem('efb_last_load_ts', Date.now());
             localStorage.setItem('efb_last_icao', icao);
             document.getElementById('icao').blur();
             dismissWelcomeOverlay(); 
@@ -2265,11 +2253,8 @@
 
             // Reset shared state so stale data from previous airport doesn't leak
             currentWind  = { dir: 0, spd: 0 };
-            currentMetar = { temp: null, alt: null, altUnit: null };
+            currentMetar = { temp: 15, alt: 1013, altUnit: 'hPa' };
             lastMetarObj = null;
-            activeMetarStation = null;
-            stationData = null;
-            if (typeof checkMins === 'function') checkMins();
             
             // Show skeletons immediately for instant feedback
             showLoadingSkeletons();
@@ -2277,9 +2262,7 @@
 
             try {
                 // ── PHASE 1: Station data (fastest, ~100ms) ──
-                const loadedStation = await secureFetch(`/api/weather?type=station&station=${icao}`);
-                if (!isCurrent()) return;
-                stationData = loadedStation;
+                stationData = await secureFetch(`/api/weather?type=station&station=${icao}`);
 
                 // Guard: AVWX may return {error: "..."} on key exhaustion / 500
                 if (!stationData || stationData.error) {
@@ -2315,7 +2298,7 @@
                     // Null out stationData so downstream guards don't crash
                     stationData = null;
                 } else {
-                    if (stationData._meta?.key_used) console.log(`%c[AVWX] Station - Key #${stationData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                    if (stationData._meta) console.log(`%c[AVWX] Station - Key #${stationData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                     renderInfo(stationData);
                     updateAudioSection(icao);
                     // Populate frequencies directly — not via renderInfo to avoid timing issues
@@ -2334,41 +2317,34 @@
                 
                 // ── PHASE 3: Weather data in parallel - render each as it completes ──
                 const weatherPromises = Promise.allSettled([
-                    secureFetch(`/api/weather?type=metar&station=${icao}`, force),
-                    secureFetch(`/api/weather?type=taf&station=${icao}`, force),
+                    secureFetch(`/api/weather?type=metar&station=${icao}`),
+                    secureFetch(`/api/weather?type=taf&station=${icao}`),
                     fetchNotamsFAA(icao),
-                    Number.isFinite(stationData?.latitude) && Number.isFinite(stationData?.longitude) && isUSAirspace(icao)
+                    stationData?.latitude && stationData?.longitude && isUSAirspace(icao)
                         ? fetchSigairmet(stationData.latitude, stationData.longitude)
                         : Promise.resolve(null)
                 ]);
                 
                 // Process results as they arrive
-                await weatherPromises.then(([metarRes, tafRes, notamRes, sigairmetRes]) => {
-                    if (!isCurrent()) return;
+                weatherPromises.then(([metarRes, tafRes, notamRes, sigairmetRes]) => {
                     try {
                     // METAR
                     if (metarRes.status === 'fulfilled' && !metarRes.value.error) {
                         const m = metarRes.value;
-                        if (!m.raw || !m.time?.dt || (m.station && String(m.station).toUpperCase() !== icao)) throw new Error('Invalid or mismatched METAR');
-                        if (m._meta?.key_used) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                        if (m._meta) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         
                         lastMetarObj = m;
-                        activeMetarStation = icao;
-                        if (!m._efbOffline && !m._offline && !m._stale && Number.isFinite(Date.parse(m.time?.dt))) {
-                            localStorage.setItem('efb_last_load_ts', Date.now());
-                            localStorage.setItem('efb_last_success_icao', icao);
-                        }
                         let dirVal = m.wind_direction?.value;
                         if (m.wind_direction?.repr === 'VRB' || (dirVal === null && m.wind_speed?.value > 0)) dirVal = 'VRB';
                         const windUnit = m.units?.wind_speed;
                         currentWind = {
-                            dir:  dirVal ?? 'VRB',
+                            dir:  dirVal === null ? 0 : dirVal,
                             spd:  windToKt(m.wind_speed?.value, windUnit) || 0,
                             gust: windToKt(m.wind_gust?.value,  windUnit) || 0
                         };
-                        let altVal = m.altimeter?.value ?? null;
-                        let altUnit = altVal == null ? null : altVal < 200 ? 'inHg' : 'hPa';
-                        currentMetar = { temp: m.temperature?.value ?? null, alt: altVal, altUnit };
+                        let altVal = m.altimeter?.value || 1013;
+                        let altUnit = altVal < 200 ? 'inHg' : 'hPa';
+                        currentMetar = { temp: m.temperature?.value || 15, alt: altVal, altUnit };
 
                         // Re-render Info tab PA/DA/ISA with real QNH + OAT
                         if (stationData) renderInfo(stationData);
@@ -2380,7 +2356,7 @@
                         // Redraw wind rose with a small delay to ensure canvas is visible
                         // (iOS Safari discards draws on display:none canvases)
                         setTimeout(() => {
-                            if (isCurrent() && document.getElementById('rwySelect').value) {
+                            if (document.getElementById('rwySelect').value) {
                                 drawWindRose('windRose');
                                 drawWindRoseOnCanvas('windRose2');
                             }
@@ -2398,9 +2374,7 @@
                         else liveBtn.classList.add('hidden');
                     } else {
                         updateHeaderCat('N/A', 'cat-ifr');
-                        if (metarRes.reason?.status === 429) {
-                            document.getElementById('rawMetar').textContent = metarRes.reason.message + '. Obtain current official weather.';
-                        } else document.getElementById('rawMetar').innerHTML = `
+                        document.getElementById('rawMetar').innerHTML = `
                             <div style="text-align:center;padding:24px 16px;">
                                 <div style="font-size:28px;margin-bottom:10px;">🛰</div>
                                 <div style="color:var(--warn);font-weight:800;font-size:14px;margin-bottom:6px;">Weather Service Unavailable</div>
@@ -2412,25 +2386,25 @@
                     // TAF
                     if (tafRes.status === 'fulfilled') {
                         const tafData = tafRes.value;
-                        if (tafData._meta?.key_used) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
+                        if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
                     } else {
-                        document.getElementById('rawTaf').innerText = tafRes.reason?.status === 429 ? tafRes.reason.message + '. TAF unavailable.' : 'TAF unavailable.';
+                        document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
                     }
                     
                     // NOTAMs
                     if (notamRes.status === 'fulfilled') {
                         renderNotams(notamRes.value);
                     } else {
-                        const message = '<div style="color:var(--warn);padding:8px;">NOTAM data unavailable — consult the national AIS or <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a>.</div>';
-                        for (const id of ['notamList','notamList2']) { const el = document.getElementById(id); if (el) el.innerHTML = message; }
+                        document.getElementById('notamList').innerHTML = 
+                            '<div style="color:#555;font-style:italic;padding:8px;">No NOTAMs available.</div>';
                     }
 
                     // SIGMET / AIRMET
                     const usAirspace = isUSAirspace(icao);
                     // A rejected fetch must NOT be treated as "no active SIGMETs" —
                     // that silently implies clear skies. Surface a real error state.
-                    const sigFailed = sigairmetRes?.status !== 'fulfilled' || !Array.isArray(sigairmetRes.value);
+                    const sigFailed = !!(sigairmetRes && sigairmetRes.status === 'rejected');
                     const sigData   = sigairmetRes?.status === 'fulfilled' ? sigairmetRes.value : null;
                     ['sigairmetList', 'sigairmetList2'].forEach(id => {
                         const el = document.getElementById(id);
@@ -2450,7 +2424,6 @@
                         }
                     });
 
-                    if (typeof checkMins === 'function') checkMins();
                     showSourceFooters();   
                     updateUSAirportLinks(icao);
                     mirrorToWeatherTab();
@@ -2461,20 +2434,9 @@
                 });;
 
             } catch(e) {
-                if (!isCurrent()) return;
                 console.error('[loadData] Error:', e);
                 updateHeaderCat('N/A', 'cat-ifr');
                 const ic = document.getElementById('icao').value.toUpperCase();
-                if (e.status === 429) {
-                    document.getElementById('rawMetar').textContent = e.message + '. Obtain current official weather.';
-                    document.getElementById('rawTaf').textContent = e.message + '. TAF unavailable.';
-                    for (const id of ['notamList','notamList2','sigairmetList','sigairmetList2']) {
-                        const el = document.getElementById(id); if (el) el.textContent = 'Not checked. Obtain an official briefing.';
-                    }
-                    if (typeof checkMins === 'function') checkMins();
-                    showToast(e.message);
-                    return;
-                }
                 const msg = e?.message?.toLowerCase() || '';
                 const isOffline    = !navigator.onLine || msg.includes('fetch') || msg.includes('network');
                 const isApiDown    = !isOffline && (msg.includes('500') || msg.includes('504') || msg.includes('timed out') || msg.includes('exhausted') || msg.includes('failed to fetch weather') || msg.includes('unavailable'));
@@ -2522,19 +2484,18 @@
             const container = document.getElementById('notamList');
             const icao = document.getElementById('icao')?.value.trim().toUpperCase() || '';
 
-            if (!Array.isArray(rawData)) { container.textContent = 'NOTAM data unavailable — verify with the official source.'; const c2 = document.getElementById('notamList2'); if (c2) c2.textContent = container.textContent; return; }
-            if (rawData.length === 0) {
+            if (!Array.isArray(rawData) || rawData.length === 0) {
                 // For non-US airports: AWC doesn't carry international NOTAMs — show authority link
                 if (icao && !isUSAirspace(icao)) {
                     const auth = getSigairmetAuthority(icao);
                     container.innerHTML = `<div style="color:#555;font-size:11px;padding:6px 0;line-height:1.7;">
-                        International NOTAM data is not available in this app.<br>
+                        NOTAMs via AWC cover US airspace only.<br>
                         For this airport, check <a href="${auth.url}" target="_blank"
                             style="color:var(--accent);text-decoration:none;font-weight:700;">${auth.name} ↗</a><br>
                         <span style="font-size:10px;color:#444;">Or use the 🔍 FAA NOTAM Search button above to search manually.</span>
                     </div>`;
                 } else {
-                    container.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">No NOTAMs returned by the airport query. Check official briefing for full coverage.</div>';
+                    container.innerHTML = '<div style="color:#555;font-style:italic;padding:8px 0;">No active NOTAMs.</div>';
                 }
                 const c2 = document.getElementById('notamList2');
                 if (c2) c2.innerHTML = container.innerHTML;
@@ -2606,7 +2567,7 @@
             // /api/notam proxy — routes US airports (K/P) to notams.aim.faa.gov
             // (official FAA AIM database) and falls back to aviationweather.gov
             // for international airports. No API key required.
-            const cacheKey = `cache_notam_v2_${icao}`;
+            const cacheKey = `cache_notam_${icao}`;
 
             // Check cache first (5 min)
             const cached = localStorage.getItem(cacheKey);
@@ -2622,8 +2583,7 @@
             if (!res.ok) throw new Error(`NOTAM proxy ${res.status}`);
             const data = await res.json();
 
-            if (!Array.isArray(data) || data._offline || data._stale) throw new Error('NOTAM response unavailable or invalid');
-            const notams = data;
+            const notams = Array.isArray(data) ? data : [];
             localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: notams }));
             return notams;
         }
@@ -2702,7 +2662,7 @@
             // Go through our serverless proxy (no CORS surface, real HTTP status
             // on failure) instead of hitting aviationweather.gov from the browser.
             const url      = `/api/sigmet?bbox=${bbox}`;
-            const cacheKey = `cache_sigairmet_v2_${lat.toFixed(1)}_${lon.toFixed(1)}`;
+            const cacheKey = `cache_sigairmet_${lat.toFixed(1)}_${lon.toFixed(1)}`;
 
             const cached = localStorage.getItem(cacheKey);
             if (cached) {
@@ -2713,7 +2673,6 @@
             const res = await fetch(url);
             if (!res.ok) throw new Error(`SIGMET proxy ${res.status}`);
             const data = await res.json();
-            if (!Array.isArray(data)) throw new Error('Invalid advisory response');
             localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
             return data;
         }
@@ -2729,11 +2688,10 @@
                 if (el) el.innerText = `checked ${nowStr} · ~240nm`;
             });
 
-            if (!Array.isArray(items)) { renderSigairmetError(containerId); return; }
-            if (items.length === 0) {
+            if (!items || items.length === 0) {
                 container.innerHTML = `<div style="color:#555;font-style:italic;padding:6px 0;font-size:11px;">
-                    ✅ No SIGMETs or G-AIRMETs/AIRMETs returned for the requested area.<br>
-                    <span style="font-size:10px;color:#444;">Check official AWC graphics and forecast valid times; this is not a complete briefing.</span>
+                    ✅ No active SIGMETs or AIRMETs in the area.<br>
+                    <span style="font-size:10px;color:#444;">AIRMETs are issued at 03, 09, 15, 21Z. SIGMETs only when hazardous conditions exist.</span>
                 </div>`;
                 return;
             }
@@ -2768,7 +2726,7 @@
                         return `
                         <div style="margin-bottom:8px;border-left:3px solid ${color};background:${bg};border-radius:4px;padding:7px 10px;">
                             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
-                                <span style="color:${color};font-size:10px;font-weight:800;">${item.product || item.airSigmetType || ''}${hazard ? ' · ' + hazard : ''}</span>
+                                <span style="color:${color};font-size:10px;font-weight:800;">${item.airSigmetType || ''}${hazard ? ' · ' + hazard : ''}</span>
                                 <span style="color:#555;font-size:9px;white-space:nowrap;">${from}${to ? ' → ' + to : ''}</span>
                             </div>
                             ${alt ? `<div style="color:#888;font-size:10px;margin-bottom:4px;">✈ ${alt}</div>` : ''}
@@ -2779,9 +2737,9 @@
 
             container.innerHTML =
                 renderGroup(sigmets, '🔴 SIGMET',        '#ff453a', 'rgba(255,69,58,0.06)')  +
-                renderGroup(sierras, '🟡 G-AIRMET / AIRMET · IFR/MTN', '#ff9f0a', 'rgba(255,159,10,0.06)') +
-                renderGroup(tangos,  '🟢 G-AIRMET / AIRMET · TURB',  '#30d158', 'rgba(48,209,88,0.06)')  +
-                renderGroup(zulus,   '🔵 G-AIRMET / AIRMET · ICE',   '#0a84ff', 'rgba(10,132,255,0.06)') +
+                renderGroup(sierras, '🟡 AIRMET SIERRA', '#ff9f0a', 'rgba(255,159,10,0.06)') +
+                renderGroup(tangos,  '🟢 AIRMET TANGO',  '#30d158', 'rgba(48,209,88,0.06)')  +
+                renderGroup(zulus,   '🔵 AIRMET ZULU',   '#0a84ff', 'rgba(10,132,255,0.06)') +
                 renderGroup(other,   'ℹ️ OTHER',          '#8e8e93', 'rgba(255,255,255,0.03)');
         }
 
@@ -2810,7 +2768,7 @@
             if (!isUSAirspace(icao)) return; // non-US: link-only, nothing to refresh
 
             // Bust cache
-            const cacheKey = `cache_sigairmet_v2_${stationData.latitude.toFixed(1)}_${stationData.longitude.toFixed(1)}`;
+            const cacheKey = `cache_sigairmet_${stationData.latitude.toFixed(1)}_${stationData.longitude.toFixed(1)}`;
             localStorage.removeItem(cacheKey);
 
             ['sigairmetList', 'sigairmetList2'].forEach(id => {
@@ -2823,9 +2781,7 @@
             });
 
             try {
-                const generation = weatherLoadGeneration;
                 const data = await fetchSigairmet(stationData.latitude, stationData.longitude);
-                if (generation !== weatherLoadGeneration) return;
                 renderSigairmet(data, 'sigairmetList');
                 renderSigairmet(data, 'sigairmetList2');
             } catch(e) {
@@ -2975,7 +2931,7 @@
         // ================================================================
         // 15. METEOGRAM
         // ================================================================
-        async function fetchMeteogram(lat, lon, generation = weatherLoadGeneration) {
+        async function fetchMeteogram(lat, lon) {
             const loader = document.getElementById('meteoLoading');
             loader.style.display = 'block'; loader.innerText = 'Loading...';
             meteoDataCache = null;
@@ -2983,7 +2939,6 @@
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&forecast_days=1&timezone=auto`;
                 const res  = await fetch(url);
                 const data = await res.json();
-                if (generation !== weatherLoadGeneration) return;
                 stationOffsetSec = data.utc_offset_seconds || 0;
                 updateSunDisplay();
                 if (data.hourly) {
@@ -3505,8 +3460,6 @@
             const now = new Date(), metarTime = new Date(d.time.dt);
             const minAgo = Math.floor((now - metarTime) / 60000);
             rawContainer.innerHTML = formatRawMetar(d.raw);
-            if (d._efbRateLimited) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">RATE LIMITED — last-known METAR only. ' + rateLimitError(d._efbRetryAt).message + '. Verify current official weather.</div>');
-            else if (d._efbOffline || d._offline || d._stale) rawContainer.insertAdjacentHTML('beforeend', '<div style="color:var(--warn);padding:8px;font-weight:700">OFFLINE CACHE — verify current official weather.</div>');
             if (minAgo > 60) rawContainer.insertAdjacentHTML('beforeend', `<div style="margin-top:12px;padding:10px;background:rgba(255,69,58,0.1);border:1px solid var(--danger);border-radius:6px;text-align:center;"><div style="color:var(--danger);font-weight:800;font-size:12px;">⚠️ DATA OUTDATED (${minAgo}m old)</div></div>`);
             const rules = d.flight_rules;
             let css = 'cat-vfr';
@@ -3727,7 +3680,7 @@
 
         let _nearbyModalData = null;
 
-        async function findNearbyStations(lat, lon, generation = weatherLoadGeneration) {
+        async function findNearbyStations(lat, lon) {
             console.log(`[Nearby] 🔍 Called with lat=${lat}, lon=${lon}`);
         
             const list  = document.getElementById('nearList');
@@ -3747,7 +3700,6 @@
                 console.log(`[Nearby] 📡 Fetching: ${url}`);
         
                 const data = await secureFetch(url);
-                if (generation !== weatherLoadGeneration) return;
                 console.log('[Nearby] 📦 Raw API response:', data);
         
                 // AVWX returns {0:{...}, 1:{...}, _meta:{...}} — convert to array
@@ -3825,7 +3777,6 @@
                 console.log('[Nearby] ✅ Rendered successfully in both lists');
         
             } catch(e) {
-                if (generation !== weatherLoadGeneration) return;
                 console.error('[Nearby] ❌ Error:', e);
                 const errHTML = '<span style="color:#555;font-size:12px;">Failed to load nearby stations.</span>';
                 list.innerHTML  = errHTML;
@@ -3934,7 +3885,7 @@
                 if (Date.now() - c.ts < 3600000) return c.data; // 1h cache
             }
             try {
-                const res  = await fetch(`/api/awc-airport?ids=${encodeURIComponent(icao)}`, { cache: 'no-store' });
+                const res  = await fetch(`https://aviationweather.gov/api/data/airport?ids=${icao}&format=json`);
                 if (!res.ok) return null;
                 const arr  = await res.json();
                 const data = Array.isArray(arr) ? arr[0] : null;
@@ -3948,7 +3899,7 @@
                 };
         
                 // Some stations have a freqs field as a pipe-separated string
-                if (typeof data.freqs === 'string') {
+                if (data.freqs) {
                     const parts = data.freqs.split('|').filter(Boolean);
                     parts.forEach(p => {
                         const m = p.match(/([A-Z\/\s]+)\s+([\d.]+)/);
@@ -4011,7 +3962,6 @@
                     // ── Layer 3: aviationweather.gov ──
                     fContainer.innerHTML = '<div style="color:#555;font-size:11px;padding:6px;">Checking online…</div>';
                     fetchAirportSupplementary(icao).then(awData => {
-                        if (document.getElementById('icao')?.value.trim().toUpperCase() !== icao) return;
                         const awFreqs = awData?.comms || [];
                         if (awFreqs.length > 0) {
                             fContainer.innerHTML = '';
@@ -4062,17 +4012,16 @@
             document.getElementById('infoElev').innerText   = `${d.elevation_ft} ft`;
             document.getElementById('infoCoords').innerText = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
             const elev = d.elevation_ft, temp = currentMetar.temp;
-            const validAtmo = Number.isFinite(elev) && Number.isFinite(temp) && Number.isFinite(currentMetar.alt) && currentMetar.alt > 0;
             let qnhHpa = currentMetar.alt;
             if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;
             const pa      = Math.round(elev + (1013.25 - qnhHpa) * 30);
             const isaTemp = 15 - (2 * pa / 1000);
             const isaDev  = Math.round(temp - isaTemp);
             const da      = Math.round(pa + 120 * (temp - isaTemp));
-            document.getElementById('calcPA').innerText  = validAtmo ? `${pa} ft` : '--';
-            document.getElementById('calcDA').innerText  = validAtmo ? `${da} ft` : '--';
-            document.getElementById('calcISA').innerText = validAtmo ? `${isaDev >= 0 ? '+' : ''}${isaDev}°C` : '--';
-            if (validAtmo) checkDAWarning(da, elev);
+            document.getElementById('calcPA').innerText  = `${pa} ft`;
+            document.getElementById('calcDA').innerText  = `${da} ft`;
+            document.getElementById('calcISA').innerText = `${isaDev >= 0 ? '+' : ''}${isaDev}°C`;
+            checkDAWarning(da, elev);
 
             updateSunDisplay();
             const sunEl = document.getElementById('infoSun');
@@ -4246,7 +4195,7 @@
         }
 
         function _getAtmoNumbers() {
-            if (!stationData || !Number.isFinite(currentMetar.temp) || !Number.isFinite(currentMetar.alt) || currentMetar.alt <= 0 || !Number.isFinite(stationData.elevation_ft)) return null;
+            if (!stationData) return null;
             const elev = stationData.elevation_ft, temp = currentMetar.temp;
             let qnhHpa = currentMetar.alt;
             if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;

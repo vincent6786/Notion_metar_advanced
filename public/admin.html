@@ -471,7 +471,7 @@
       <div class="stats-grid" id="userSummary">
         <div class="stat-box"><div class="stat-num" style="color:var(--success)">—</div><div class="stat-lbl">Active</div></div>
         <div class="stat-box"><div class="stat-num" style="color:var(--danger)">—</div><div class="stat-lbl">Revoked</div></div>
-        <div class="stat-box"><div class="stat-num" style="color:var(--accent)">—</div><div class="stat-lbl">User attempts today</div></div>
+        <div class="stat-box"><div class="stat-num" style="color:var(--accent)">—</div><div class="stat-lbl">Calls Today</div></div>
       </div>
 
       <!-- Create new code -->
@@ -606,7 +606,7 @@ function updateApiUsageBanner(data) {
   const color = percentage >= 90 ? 'var(--danger)' : percentage >= 70 ? 'var(--warn)' : 'var(--success)';
   banner.style.display = 'flex';  // BUG FIX: now actually works since initial state is display:none
   document.getElementById('apiUsageText').innerHTML =
-    `<span style="color:${color}">${total_usage.toLocaleString()}</span> <span style="color:var(--sub);font-weight:400;font-size:12px;">/ ${total_limit.toLocaleString()} configured key allowance</span>`;
+    `<span style="color:${color}">${total_usage.toLocaleString()}</span> <span style="color:var(--sub);font-weight:400;font-size:12px;">/ ${total_limit.toLocaleString()} calls today</span>`;
   document.getElementById('apiUsageBar').style.width = percentage + '%';
   document.getElementById('apiUsageBar').style.background = color;
   document.getElementById('apiUsagePct').textContent = `${total_remaining.toLocaleString()} remaining · ${percentage}% used`;
@@ -672,7 +672,7 @@ function renderUsers(users) {
   document.getElementById('userSummary').innerHTML = `
     <div class="stat-box"><div class="stat-num" style="color:var(--success)">${active}</div><div class="stat-lbl">Active</div></div>
     <div class="stat-box"><div class="stat-num" style="color:var(--danger)">${revoked}</div><div class="stat-lbl">Revoked</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:var(--accent)">${calls}</div><div class="stat-lbl">User attempts today</div></div>`;
+    <div class="stat-box"><div class="stat-num" style="color:var(--accent)">${calls}</div><div class="stat-lbl">Calls Today</div></div>`;
 
   // Update filter chip labels with counts
   document.getElementById('filterAll').textContent     = `All (${users.length})`;
@@ -733,7 +733,7 @@ function renderFilteredUsers(users, q) {
     const created   = u.created ? new Date(u.created).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '—';
     const callsHot  = (u.calls_today || 0) > 10;
     const callsHtml = (u.calls_today > 0)
-      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${u.calls_today} attempts</span>`
+      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${u.calls_today} calls</span>`
       : '';
     return `
       <div class="user-row ${u.active ? '' : 'revoked'}" onclick="openDrawer('${u.code}')">
@@ -795,36 +795,17 @@ async function createCode() {
 }
 
 // ── API Stats ──────────────────────────────────────────────────────────────
-function renderTrafficBreakdown(traffic) {
-  if (!traffic) return '';
-  const sections = ['production','preview','development'].map(env => {
-    const routes = traffic[env] || {};
-    const fields=['total','cache_hit','upstream_success','limited_user','limited_ip','failed','busy','unauthorized'];
-    const totals=Object.fromEntries(fields.map(k=>[k,['weather','atis'].reduce((sum,r)=>sum+(Number(routes[r]?.[k])||0),0)]));
-    if(env==='development' && totals.total===0) return '';
-    const rate=totals.cache_hit+totals.upstream_success;
-    const hitPct=rate?Math.round(100*totals.cache_hit/rate):null;
-    const rows=[['Processed requests',totals.total],['Shared cache hits',totals.cache_hit],['Successful upstream retrievals',totals.upstream_success],['User hourly rejections',totals.limited_user],['IP hourly rejections',totals.limited_ip],['Upstream/service failures',totals.failed],['Refresh in progress',totals.busy],['Unauthorized',totals.unauthorized]];
-    return '<div class="card" style="margin-bottom:10px"><div class="card-title">'+env.toUpperCase()+' · WEATHER + D-ATIS</div>'+
-      rows.map(([label,value])=>'<div style="display:flex;justify-content:space-between;gap:12px;margin:7px 0;font-size:12px;"><span style="color:var(--sub)">'+label+'</span><strong>'+value.toLocaleString()+'</strong></div>').join('')+
-      '<div style="font-size:11px;color:var(--sub);margin-top:8px">Cache hit rate among successful responses: '+(hitPct===null?'—':hitPct+'%')+'</div></div>';
-  }).join('');
-  return '<div class="section-lbl">Request diagnostics · since v5.7.2 instrumentation</div>'+sections+
-    '<p style="font-size:11px;color:var(--sub);line-height:1.5;margin:6px 0 18px">Counts terminal outcomes, not all individual provider attempts. User and network quota enforcement stays shared; diagnostics distinguish deployments. Earlier traffic is not backfilled.</p>';
-}
-
 function renderStats(data) {
   const el = document.getElementById('statsContent');
-  if (!data?.aggregate || !Array.isArray(data.keys)) { el.innerHTML = `<div class="empty">No stats available</div>`; return; }
+  if (!data) { el.innerHTML = `<div class="empty">No stats available</div>`; return; }
 
   const { date, keys, aggregate } = data;
   const aggPct   = aggregate.percentage;
   const aggColor = aggPct >= 90 ? 'var(--danger)' : aggPct >= 70 ? 'var(--warn)' : 'var(--success)';
-  const trafficHtml = renderTrafficBreakdown(data.traffic);
 
   el.innerHTML = `
     <div class="card" style="margin-bottom:16px;">
-      <div class="card-title">Recorded AVWX key usage · ${date} UTC</div>
+      <div class="card-title">Total Usage · ${date} UTC</div>
       <div style="font-size:32px;font-weight:900;margin-bottom:4px;">
         ${aggregate.total_usage.toLocaleString()}
         <span style="font-size:16px;color:var(--sub);font-weight:400;">/ ${aggregate.total_limit.toLocaleString()}</span>
@@ -835,7 +816,6 @@ function renderStats(data) {
       </div>
     </div>
 
-    ${trafficHtml}
     <div class="section-lbl">Individual Key Breakdown</div>
     ${keys.map(k => {
       const c = k.percentage >= 90 ? 'var(--danger)' : k.percentage >= 70 ? 'var(--warn)' : 'var(--success)';
@@ -847,7 +827,7 @@ function renderStats(data) {
           </div>
           <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-bottom:6px;">
             <span>${k.usage.toLocaleString()} used</span>
-            <span>${k.remaining.toLocaleString()} remaining${k.cooldown_until ? ' · provider cooldown' : ''}</span>
+            <span>${k.remaining.toLocaleString()} remaining</span>
           </div>
           <div class="progress-wrap">
             <div class="progress-bar" style="width:${k.percentage}%;background:${c};"></div>
@@ -856,7 +836,7 @@ function renderStats(data) {
     }).join('')}
 
     <div style="margin-top:16px;padding:12px;background:rgba(255,255,255,0.03);border-radius:8px;font-size:11px;color:#444;line-height:1.6;text-align:center;">
-      ℹ️ Recorded counters reset at midnight UTC. Key allowances are configured estimates, not provider-confirmed balances. Earlier counters may include legacy quota markers. Provider cooldowns are separate.
+      ℹ️ Stats reset daily at midnight UTC · Keys rotate automatically based on usage
     </div>`;
 }
 

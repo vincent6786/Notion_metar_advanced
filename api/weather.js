@@ -1,5 +1,4 @@
 import { Redis } from '@upstash/redis';
-import { identify, clientIp, admit, admitUpstream, countAttempt, recordOutcome, rejectLimit, sharedWeather, WEATHER_TTL, trafficError } from '../lib/weather-traffic.mjs';
 
 const kv = new Redis({
     url: process.env.KV_REST_API_URL,
@@ -24,6 +23,13 @@ if (API_KEYS.length === 0) {
 }
 
 const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000', 10);
+// Rate-limit knobs. ACCESS_HOURLY_LIMIT is the per-user budget (keyed by
+// access code) and is the limit that matters for normal users. IP_HOURLY_LIMIT
+// is a backstop for unauthenticated traffic so a flood from one IP can't
+// drown the backend even if the access gate is bypassed. Both are hourly.
+const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
+const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
+
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -35,6 +41,69 @@ function setCors(res) {
 function getTodayKey() {
     const d = new Date();
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+}
+
+function getHourKey() {
+    const d = new Date();
+    return `${getTodayKey()}:${String(d.getUTCHours()).padStart(2,'0')}`;
+}
+
+// ── Access Code Validation ────────────────────────────────────────────────
+async function validateAccessCode(code) {
+    if (!code) return false;
+    const key = code.toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+    if (key.length < 4) return false;
+    try {
+        const user = await kv.get(`efb:users:${key}`);
+        if (!(user && user.active)) return false;
+        // Increment per-user daily call counter (fire and forget)
+        const dateKey = getTodayKey();
+        kv.incr(`efb:users:${key}:calls:${dateKey}`).catch(() => {});
+        kv.expire(`efb:users:${key}:calls:${dateKey}`, 172800).catch(() => {});
+        return true;
+    } catch(e) {
+        console.error('[Access] Redis lookup failed:', e.message);
+        return true; // Fail open on Redis errors — don't block real users
+    }
+}
+
+// ── Hourly Rate Limiting ──────────────────────────────────────────────────
+// Two-tier: per access code (the real budget for an authenticated user) and
+// per IP (a backstop so unauthenticated bursts can't drown the backend).
+async function checkRateLimit(accessCode, ip) {
+    const hourKey = getHourKey();
+    try {
+        // Per-user limit — keyed by normalised access code. Shared across
+        // every device the same user is logged into so PC + iPad + phone all
+        // draw from one bucket.
+        const code = (accessCode || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+        if (code.length >= 4) {
+            const userKey = `efb:ratelimit:user:${code}:${hourKey}`;
+            const userCount = await kv.incr(userKey);
+            if (userCount === 1) await kv.expire(userKey, 7200); // 2h TTL
+            if (userCount > ACCESS_HOURLY_LIMIT) {
+                return { allowed: false, by: 'user', count: userCount, limit: ACCESS_HOURLY_LIMIT };
+            }
+        }
+        // Per-IP backstop — always applied so an attacker without a code can't
+        // hammer us.
+        const ipKey = `efb:ratelimit:ip:${ip}:${hourKey}`;
+        const ipCount = await kv.incr(ipKey);
+        if (ipCount === 1) await kv.expire(ipKey, 7200);
+        if (ipCount > IP_HOURLY_LIMIT) {
+            return { allowed: false, by: 'ip', count: ipCount, limit: IP_HOURLY_LIMIT };
+        }
+        return { allowed: true };
+    } catch(e) {
+        console.error('[RateLimit] Redis error:', e.message);
+        return { allowed: true }; // Fail open on Redis errors
+    }
+}
+
+function getClientIp(req) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) return forwarded.split(',')[0].trim();
+    return req.socket?.remoteAddress || 'unknown';
 }
 
 // ── Admin Anomaly Event Logger ────────────────────────────────────────────
@@ -75,10 +144,7 @@ async function selectBestKey() {
     const today = getTodayKey();
     // Round-robin index stored in Redis so all instances stay in sync
     const rrKey  = `avwx:rr:${today}`;
-    const [usages, cooldowns] = await Promise.all([
-        Promise.all(API_KEYS.map((_, i) => getKeyUsage(i))),
-        Promise.all(API_KEYS.map((_, i) => kv.get(`avwx:cooldown:key${i+1}`)))
-    ]);
+    const usages = await Promise.all(API_KEYS.map((_, i) => getKeyUsage(i)));
 
     // Try up to N keys starting from the round-robin position
     const startRaw = await kv.get(rrKey);
@@ -86,7 +152,7 @@ async function selectBestKey() {
 
     for (let offset = 0; offset < API_KEYS.length; offset++) {
         const i = (start + offset) % API_KEYS.length;
-        if (usages[i] < DAILY_LIMIT && !(Number(cooldowns[i]) > Date.now())) {
+        if (usages[i] < DAILY_LIMIT) {
             // Advance the pointer for the next caller
             await kv.set(rrKey, (i + 1) % API_KEYS.length, { ex: 172800 });
             return i;
@@ -116,24 +182,18 @@ async function fetchWithKey(keyIndex, url, station) {
             const status = response.status;
             console.error(`[AVWX] Key #${keyIndex + 1} failed with status ${status}`);
             if (status === 429) {
-                // Quota/temporary throttle is not a successful call. Keep actual recorded usage separate.
-                const raw = response.headers.get('Retry-After');
-                const now = Date.now();
-                const parsed = raw && /^\d+$/.test(raw) ? now + Number(raw)*1000 : raw ? Date.parse(raw) : NaN;
-                const until = Math.max(now+1000, Number.isFinite(parsed) ? parsed : (Math.floor(now/86400000)+1)*86400000);
-                await kv.set(`avwx:cooldown:key${keyIndex+1}`,until,{ex:Math.ceil((until-now)/1000)});
+                const today = getTodayKey();
+                await kv.set(`avwx:usage:${today}:key${keyIndex + 1}`, DAILY_LIMIT);
             }
             await logApiEvent('error', keyIndex, station, elapsed, `HTTP ${status}`);
-            throw trafficError(status,'AVWX_HTTP','AVWX HTTP '+status);
+            throw new Error(`HTTP ${status}`);
         }
 
         if (elapsed > 4000) {
             await logApiEvent('slow', keyIndex, station, elapsed, null);
         }
 
-        const data = await response.json();
-        if (data == null || data.error) throw trafficError(502,'AVWX_BAD_RESPONSE','AVWX returned no usable data');
-        return data;
+        return response.json();
     } catch (err) {
         clearTimeout(tId);
         if (err.name === 'AbortError') {
@@ -148,7 +208,7 @@ async function fetchWithRotation(url, station) {
     let keyIndex = await selectBestKey();
     if (keyIndex === -1) {
         await logApiEvent('exhausted', null, station, null, 'all keys at daily limit');
-        throw trafficError(503,'AVWX_QUOTA','AVWX keys temporarily unavailable or at configured quota');
+        throw new Error("All API keys exhausted for today");
     }
     try {
         const data  = await fetchWithKey(keyIndex, url, station);
@@ -156,12 +216,11 @@ async function fetchWithRotation(url, station) {
         const usage = await getKeyUsage(keyIndex);
         return { ...data, _meta: { key_used: keyIndex+1, key_usage: usage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - usage } };
     } catch (err) {
-        if ([400,404,422].includes(err.status)) throw err;
         console.log(`[AVWX] Key #${keyIndex + 1} failed, trying fallback...`);
         for (let i = 0; i < API_KEYS.length; i++) {
             if (i === keyIndex) continue;
             const usage = await getKeyUsage(i);
-            if (usage >= DAILY_LIMIT || Number(await kv.get(`avwx:cooldown:key${i+1}`)) > Date.now()) continue;
+            if (usage >= DAILY_LIMIT) continue;
             try {
                 await logApiEvent('rotation', keyIndex, station, null, `fell back to key #${i + 1}`);
                 const data     = await fetchWithKey(i, url, station);
@@ -169,63 +228,61 @@ async function fetchWithRotation(url, station) {
                 const newUsage = await getKeyUsage(i);
                 return { ...data, _meta: { key_used: i+1, key_usage: newUsage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - newUsage } };
             } catch (e) {
-                if ([400,404,422].includes(e.status)) throw e;
                 console.error(`[AVWX] Key #${i + 1} also failed`);
                 continue;
             }
         }
         await logApiEvent('exhausted', null, station, null, 'all keys tried and failed');
-        throw trafficError(503,'AVWX_UNAVAILABLE','AVWX keys temporarily unavailable or failed');
+        throw new Error("All API keys exhausted or failed");
     }
 }
 
 // ── Main Handler ──────────────────────────────────────────────────────────
 export default async function handler(req, res) {
     setCors(res);
-    res.setHeader('Cache-Control','no-store');
     if (req.method === 'OPTIONS') return res.status(200).end();
-    if (req.method !== 'GET') return res.status(405).json({error:'Method not allowed'});
-    const type=req.query.type;
-    let station=typeof req.query.station==='string' ? req.query.station.trim() : '';
-    if (!['station','metar','taf','notam','near','search'].includes(type) || !station || station.length>100) return res.status(400).json({error:'Invalid type or station'});
-    if (type==='near') {
-        const coords=station.split(',').map(Number);
-        if (coords.length!==2 || coords.some(v=>!Number.isFinite(v)) || Math.abs(coords[0])>90 || Math.abs(coords[1])>180) return res.status(400).json({error:'Invalid coordinates'});
-    } else if (type!=='search') {
-        station=station.toUpperCase();
-        if (!/^[A-Z0-9]{3,4}$/.test(station)) return res.status(400).json({error:'Invalid station'});
+
+    const { station, type } = req.query;
+    if (!station) return res.status(400).json({ error: 'Station is required' });
+
+    // ── 1. Access Code Check ──────────────────────────────────────────────
+    // Skip validation only if ACCESS_GATE_ENABLED is not explicitly 'true'
+    const accessCode = req.headers['x-access-code'];
+    if (process.env.ACCESS_GATE_ENABLED === 'true') {
+        const isValid = await validateAccessCode(accessCode);
+        if (!isValid) {
+            console.warn(`[Access] Rejected request — code: ${accessCode || 'none'}, station: ${station}`);
+            return res.status(403).json({ error: 'Invalid or missing access code' });
+        }
     }
-    const finish=async(status,body,outcome)=>{await recordOutcome(kv,'weather',outcome);return res.status(status).json(body);};
-    const limited=async(rl)=>{await recordOutcome(kv,'weather','limited_'+rl.by);return rejectLimit(res,rl);};
-    try {
-        const code=await identify(kv,req);
-        if (process.env.ACCESS_GATE_ENABLED==='true' && !code) {
-            return finish(403,{error:'Invalid or missing access code'},'unauthorized');
-        }
-        await countAttempt(kv,code);
-        const ip=clientIp(req);
-        const admission=await admit(kv,code,ip);
-        if (!admission.allowed) {
-            return limited(admission);
-        }
-        const encoded=encodeURIComponent(station);
-        const endpoint=type==='search' ? 'https://avwx.rest/api/search/station?text='+encoded :
-            type==='near' ? 'https://avwx.rest/api/station/near/'+station :
-            'https://avwx.rest/api/'+type+'/'+encoded;
-        const result=await sharedWeather(kv,type,station,WEATHER_TTL[type],async()=>{
-            const upstreamAdmission=await admitUpstream(kv,code,ip);
-            if (!upstreamAdmission.allowed) throw Object.assign(trafficError(429,'WEATHER_RATE_LIMIT','Upstream admission limited'),{rl:upstreamAdmission});
-            return fetchWithRotation(endpoint,station);
+
+    // ── 2. Hourly Rate Limit (per access code, with per-IP backstop) ──────
+    const clientIp = getClientIp(req);
+    const rl       = await checkRateLimit(accessCode, clientIp);
+    if (!rl.allowed) {
+        console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
+        return res.status(429).json({
+            error: `Rate limit exceeded (${rl.by}). Try again in an hour.`,
+            limit: rl.limit,
         });
-        res.setHeader('X-Weather-Cache',result.hit?'HIT':'MISS');
-        return finish(200,result.data,result.hit?'cache_hit':'upstream_success');
+    }
+
+    // ── 3. Fetch weather data ─────────────────────────────────────────────
+    try {
+        let endpoint = '';
+        if      (type === 'station') endpoint = `https://avwx.rest/api/station/${station}`;
+        else if (type === 'metar')   endpoint = `https://avwx.rest/api/metar/${station}`;
+        else if (type === 'taf')     endpoint = `https://avwx.rest/api/taf/${station}`;
+        else if (type === 'notam')   endpoint = `https://avwx.rest/api/notam/${station}`;
+        else if (type === 'near')    endpoint = `https://avwx.rest/api/station/near/${station}`;
+        else if (type === 'search')  endpoint = `https://avwx.rest/api/search/station?text=${station}`;
+        else return res.status(400).json({ error: 'Invalid type parameter' });
+
+        const data = await fetchWithRotation(endpoint, station);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(data);
     } catch (error) {
-        if (error.rl) {
-            return limited(error.rl);
-        }
-        const outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
-        const status=[400,404,422].includes(error.status)?error.status:503;
-        console.error('[Weather API]',error.code||'SERVICE_UNAVAILABLE',error.message);
-        return finish(status,{error:error.code==='WEATHER_BUSY'?error.message:status===404?'Station or report unavailable':'Weather service unavailable',code:error.code||'SERVICE_UNAVAILABLE'},outcome);
+        console.error('[AVWX] Error:', error);
+        return res.status(500).json({ error: 'Failed to fetch weather data', details: error.message });
     }
 }

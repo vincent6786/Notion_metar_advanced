@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.2
+  ### Training Edition · v4.8.6
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -365,11 +365,3 @@ This project is private and proprietary. All rights reserved.
   *Safe flights and clear skies!*
   
 </div>
-
-
-### v5.7.2 release notes
-- Weather minimums use true runway bearings; stale/incomplete observations cannot establish GO. Compact status includes raw METAR and exceeded-limit highlights.
-- Shared Redis cache: station 60 min, METAR 60 s, TAF 180 s, D-ATIS 30 s. Authentication and user rate limits precede cache access; authenticated cache hits avoid the shared-network upstream quota. Anonymous requests retain IP protection. Existing quota values and counter keys are retained.
-- HTTP 429 returns the hourly reset, duplicate requests coalesce, and cached offline fallback is explicitly marked. Provider cooldown is tracked separately from recorded key usage.
-- Admin diagnostics distinguish terminal outcomes by deployment environment from this release onward. User attempts and recorded upstream usage are different metrics.
-- Preview deployments remain marked non-operational. Confirm weather with official sources; configured minimums do not authorize flight.

@@ -11,12 +11,14 @@
 // hourly rate limit consistent across all weather data routes.
 
 import { Redis } from '@upstash/redis';
-import { identify, clientIp, admit, admitUpstream, countAttempt, recordOutcome, rejectLimit, sharedWeather, trafficError } from '../lib/weather-traffic.mjs';
 
 const kv = new Redis({
     url:   process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
 });
+
+const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT || '1000', 10);
+const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT     || '600',  10);
 
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
@@ -24,6 +26,58 @@ function setCors(res) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-access-code');
     if (allowed) res.setHeader('Vary', 'Origin');
+}
+
+function getTodayKey() {
+    const d = new Date();
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+}
+function getHourKey() {
+    const d = new Date();
+    return `${getTodayKey()}:${String(d.getUTCHours()).padStart(2,'0')}`;
+}
+function getClientIp(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (fwd) return fwd.split(',')[0].trim();
+    return req.socket?.remoteAddress || 'unknown';
+}
+
+async function validateAccessCode(code) {
+    if (!code) return false;
+    const key = code.toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+    if (key.length < 4) return false;
+    try {
+        const user = await kv.get(`efb:users:${key}`);
+        return !!(user && user.active);
+    } catch(e) {
+        console.error('[ATIS][Access] Redis lookup failed:', e.message);
+        return true;  // fail open
+    }
+}
+
+async function checkRateLimit(accessCode, ip) {
+    const hourKey = getHourKey();
+    try {
+        const code = (accessCode || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
+        if (code.length >= 4) {
+            const k = `efb:ratelimit:user:${code}:${hourKey}`;
+            const c = await kv.incr(k);
+            if (c === 1) await kv.expire(k, 7200);
+            if (c > ACCESS_HOURLY_LIMIT) {
+                return { allowed: false, by: 'user', count: c, limit: ACCESS_HOURLY_LIMIT };
+            }
+        }
+        const ipK = `efb:ratelimit:ip:${ip}:${hourKey}`;
+        const ipC = await kv.incr(ipK);
+        if (ipC === 1) await kv.expire(ipK, 7200);
+        if (ipC > IP_HOURLY_LIMIT) {
+            return { allowed: false, by: 'ip', count: ipC, limit: IP_HOURLY_LIMIT };
+        }
+        return { allowed: true };
+    } catch(e) {
+        console.error('[ATIS][RateLimit] Redis error:', e.message);
+        return { allowed: true };
+    }
 }
 
 function extractLetter(text) {
@@ -64,44 +118,52 @@ function shapeClowdResponse(station, items) {
     };
 }
 
-export default async function handler(req,res) {
+export default async function handler(req, res) {
     setCors(res);
-    res.setHeader('Cache-Control','no-store');
-    if(req.method==='OPTIONS') return res.status(200).end();
-    if(req.method!=='GET') return res.status(405).json({error:'Method not allowed'});
-    const station=typeof req.query.station==='string'?req.query.station.trim().toUpperCase():'';
-    if(!/^[A-Z0-9]{3,4}$/.test(station)) return res.status(400).json({error:'Invalid station'});
-    const finish=async(status,body,outcome)=>{await recordOutcome(kv,'atis',outcome);return res.status(status).json(body);};
-    const limited=async(rl)=>{await recordOutcome(kv,'atis','limited_'+rl.by);return rejectLimit(res,rl);};
-    try {
-        const code=await identify(kv,req);
-        if(process.env.ACCESS_GATE_ENABLED==='true'&&!code) {
-            return finish(403,{error:'Invalid or missing access code'},'unauthorized');
-        }
-        await countAttempt(kv,code);
-        const ip=clientIp(req);
-        const admission=await admit(kv,code,ip);
-        if(!admission.allowed) {
-            return limited(admission);
-        }
-        const result=await sharedWeather(kv,'atis',station,30,async()=>{
-            const upstreamAdmission=await admitUpstream(kv,code,ip);
-            if(!upstreamAdmission.allowed) throw Object.assign(trafficError(429,'WEATHER_RATE_LIMIT','Upstream admission limited'),{rl:upstreamAdmission});
-            const diag={tried:[]};
-            const infoResult=await tryAtisInfo(station,diag);
-            if(infoResult) return {...infoResult,_diag:diag};
-            const clowdResult=await tryClowdIo(station,diag);
-            if(clowdResult) return {...clowdResult,_diag:diag};
-            return {error:'D-ATIS unavailable',station,detail:diag.tried.map(t=>t.source+': '+(t.detail||'no data')).join(' · '),status:diag.tried.find(t=>typeof t.status==='number')?.status||null,source:null,fetched:Date.now(),_diag:diag};
-        });
-        res.setHeader('X-Weather-Cache',result.hit?'HIT':'MISS');
-        return finish(200,result.data,result.data.error?'failed':result.hit?'cache_hit':'upstream_success');
-    } catch(error) {
-        if(error.rl)return limited(error.rl);
-        const outcome=error.code==='WEATHER_BUSY'?'busy':'failed';
-        console.error('[ATIS API]',error.code||'SERVICE_UNAVAILABLE',error.message);
-        return finish(503,{error:'D-ATIS temporarily unavailable',code:error.code||'SERVICE_UNAVAILABLE'},outcome);
+    if (req.method === 'OPTIONS') return res.status(200).end();
+
+    const station = (req.query.station || '').toString().toUpperCase().slice(0, 4);
+    if (!station || !/^[A-Z0-9]{3,4}$/.test(station)) {
+        return res.status(400).json({ error: 'Station is required (3–4 letter ICAO/IATA)' });
     }
+
+    const accessCode = req.headers['x-access-code'];
+    if (process.env.ACCESS_GATE_ENABLED === 'true') {
+        const valid = await validateAccessCode(accessCode);
+        if (!valid) {
+            return res.status(403).json({ error: 'Invalid or missing access code' });
+        }
+    }
+
+    const rl = await checkRateLimit(accessCode, getClientIp(req));
+    if (!rl.allowed) {
+        return res.status(429).json({
+            error: `Rate limit exceeded (${rl.by}). Try again in an hour.`,
+            limit: rl.limit,
+        });
+    }
+
+    // Try sources in priority order. atis.info is the official successor to
+    // datis.clowd.io (FAA D-ATIS aggregator, same project relocated). We try
+    // it first, then fall back to clowd.io (still online, may keep working
+    // for a while), aggregating any diagnostics for the unavailable card.
+    const diag = { tried: [] };
+
+    const infoResult = await tryAtisInfo(station, diag);
+    if (infoResult) return res.status(200).json({ ...infoResult, _diag: diag });
+
+    const clowdResult = await tryClowdIo(station, diag);
+    if (clowdResult) return res.status(200).json({ ...clowdResult, _diag: diag });
+
+    return res.status(200).json({
+        error:   'D-ATIS unavailable',
+        station,
+        detail:  diag.tried.map(t => `${t.source}: ${t.detail || 'no data'}`).join(' · '),
+        status:  diag.tried.find(t => typeof t.status === 'number')?.status || null,
+        source:  null,
+        fetched: Date.now(),
+        _diag:   diag,
+    });
 }
 
 // ── Source: atis.info ────────────────────────────────────────────────────
