@@ -137,3 +137,51 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         server.close();
     }
 });
+
+test('no background polling: periodic timers make zero weather calls', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await chromium.launch();
+    try {
+        const ctx = await browser.newContext();
+        const page = await ctx.newPage();
+        let weatherCalls = 0;
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/weather') { weatherCalls++; return route.fulfill({ status: 503, json: { error: 'test' } }); }
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.addInitScript(() => {
+            // Record every repeating timer of >= 30 s so the test can fire them.
+            const realSetInterval = window.setInterval;
+            window.__periodic = [];
+            window.setInterval = function (fn, ms, ...a) {
+                if (typeof fn === 'function' && ms >= 30000) window.__periodic.push({ fn, ms });
+                return realSetInterval.call(this, fn, ms, ...a);
+            };
+            // Storage.get falls back to localStorage (JSON) when IndexedDB has no value
+            localStorage.setItem('efb_multi_airports', JSON.stringify(['RCTP', 'RCSS', 'KMHR']));
+            localStorage.setItem('efb_default_station', JSON.stringify('RCTP'));
+            localStorage.setItem('efb_multi_dashboard_enabled', JSON.stringify(true));
+            localStorage.setItem('efb_storage_mode', 'local');
+            localStorage.setItem('efb_access_code', 'TEST-01');
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(6000);
+        const afterOpen = weatherCalls;
+        assert.ok(afterOpen > 0, 'app should fetch weather on open (test setup check)');
+        // Fire every periodic timer once, as if the app sat open for hours.
+        const fired = await page.evaluate(async () => {
+            for (const t of window.__periodic) { try { await t.fn(); } catch (e) {} }
+            return window.__periodic.map(t => t.ms);
+        });
+        await page.waitForTimeout(3000);
+        assert.equal(weatherCalls - afterOpen, 0,
+            `periodic timers (${fired.join(', ')} ms) made ${weatherCalls - afterOpen} weather calls`);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

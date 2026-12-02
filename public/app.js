@@ -1777,7 +1777,7 @@
                         await loadMultiAirports();
                         if (multiRefreshInterval) clearInterval(multiRefreshInterval);
                         if (multiAirports.length > 0) {
-                            multiRefreshInterval = setInterval(refreshMultiData, MULTI_REFRESH_MS);
+                            /* no periodic refresh: open / reopen / manual only */
                         }
                     }
                 }
@@ -1798,7 +1798,7 @@
                 await loadMultiAirports();
                 showToast('📊 Dashboard enabled');
                 if (!multiRefreshInterval && multiAirports.length > 0) {
-                    multiRefreshInterval = setInterval(refreshMultiData, MULTI_REFRESH_MS);
+                    /* no periodic refresh: open / reopen / manual only */
                 }
             } else {
                 setTab('metar');
@@ -3460,11 +3460,11 @@
                 setDashView(getDashView());
             }
 
-            // Auto-refresh every 5 minutes
+            // Refresh once on open (no periodic polling)
             if (multiRefreshInterval) clearInterval(multiRefreshInterval);
             if (multiAirports.length > 0) {
                 refreshMultiData();
-                multiRefreshInterval = setInterval(refreshMultiData, MULTI_REFRESH_MS);
+                /* no periodic refresh: open / reopen / manual only */
             }
         }
 
@@ -3530,7 +3530,7 @@
                 fetchMultiAirportData(icao);
 
                 if (!multiRefreshInterval) {
-                    multiRefreshInterval = setInterval(refreshMultiData, MULTI_REFRESH_MS);
+                    /* no periodic refresh: open / reopen / manual only */
                 }
 
             } catch(e) {
@@ -3652,7 +3652,7 @@
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
             const el = document.getElementById('multiLastUpdated');
-            if (el) el.innerText = `Auto-refreshed: ${timeStr}`;
+            if (el) el.innerText = `Updated: ${timeStr}`;
 
             // If we're grouping by country/continent and a just-fetched airport's
             // country is now known (it wasn't at render time — e.g. an airport outside

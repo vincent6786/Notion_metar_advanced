@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.8',  // ← set once in index.html
-            title: 'METAR GO — v5.7.8',
+            version: window.APP_VERSION || '5.7.9',  // ← set once in index.html
+            title: 'METAR GO — v5.7.9',
             changes: [
+                {
+                    icon: '🔋',
+                    title: 'No More Background Data Use',
+                    desc: 'The app no longer refreshes on a timer. Weather updates when you open the app, come back to it after 15+ minutes, or tap refresh. Airport info is remembered for 7 days, and if the hourly limit is reached you see your saved data instead of errors.'
+                },
                 {
                     icon: '🚦',
                     title: 'Go / No-Go Timeline',
@@ -1228,7 +1233,7 @@
             // Refresh the chip every 30s while the dashboard tab is visible.
             if (_usageRefreshInterval) return;
             updateMyUsageChip();
-            _usageRefreshInterval = setInterval(updateMyUsageChip, 30000);
+            _usageRefreshInterval = setInterval(() => { if (document.visibilityState === 'visible') updateMyUsageChip(); }, 60000);
         }
         function stopUsageChipPolling() {
             if (_usageRefreshInterval) { clearInterval(_usageRefreshInterval); _usageRefreshInterval = null; }
@@ -1857,21 +1862,24 @@
             setInterval(updateClock, 1000);
             setTimeout(() => { checkWhatsNew(); renderHelpWhatsNew(); }, 500);
 
-            // Auto-refresh METAR every 10 minutes if an airport is loaded
-            // Force refresh if data has gone stale (> 1 hour, e.g. device was sleeping)
-            setInterval(() => {
+            // No background polling (it burned the shared hourly API budget).
+            // Data refreshes only when the app is opened, when it's brought back
+            // to the foreground after >= 15 min away ("reopen"), or on manual refresh.
+            let _hiddenAt = 0;
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); return; }
+                if (!_hiddenAt || Date.now() - _hiddenAt < 15 * 60000) return;
+                _hiddenAt = 0;
                 const icao = document.getElementById('icao').value.trim();
-                if (!icao) return;
-                const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
-                const elapsed = Date.now() - lastLoad;
-                if (elapsed > 3600000) {
-                    console.log('[Auto-refresh] Data > 1hr stale — force refreshing', icao);
-                    loadData(true);
-                } else {
-                    console.log('[Auto-refresh] Refreshing', icao);
-                    loadData();
+                if (icao) {
+                    const lastLoad = parseInt(localStorage.getItem('efb_last_load_ts') || '0');
+                    loadData(Date.now() - lastLoad > 3600000);
                 }
-            }, 600000);
+                if (typeof refreshMultiData === 'function' && typeof multiAirports !== 'undefined'
+                    && multiAirports.length && localStorage.getItem('efb_multi_dashboard_enabled') !== 'false') {
+                    refreshMultiData();
+                }
+            });
             initHelpAccordion();
             initVersionLabels();
         }
@@ -1893,8 +1901,11 @@
             const cached   = localStorage.getItem(cacheKey);
             const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
 
-            // Fresh cache (< 5 min) → return immediately
-            if (cachedObj && Date.now() - cachedObj.ts < 300000) {
+            // Fresh cache → return immediately. Station info (name, runways,
+            // coordinates) practically never changes, so keep it 7 days.
+            const freshMs = endpoint.includes('type=station&') || endpoint.endsWith('type=station')
+                ? 7 * 86400000 : 300000;
+            if (cachedObj && Date.now() - cachedObj.ts < freshMs) {
                 return cachedObj.data;
             }
 
@@ -1913,26 +1924,20 @@
                     throw new Error('Access revoked');
                 }
 
-                // 429 = rate limit. Honour Retry-After (or use exponential
-                // backoff) and retry the same fetch up to twice before giving
-                // up. Caller doesn't see the 429 unless all retries exhaust.
+                // 429 = hourly budget used up. Retrying only burns more of it, so
+                // serve the last saved data if we have it and tell the user.
                 if (res.status === 429) {
-                    const attempt = (window.__sf429Attempts ||= new Map()).get(endpoint) || 0;
-                    if (attempt < 2) {
-                        window.__sf429Attempts.set(endpoint, attempt + 1);
-                        const retryAfter = parseFloat(res.headers.get('Retry-After'));
-                        const delay = Number.isFinite(retryAfter)
-                            ? Math.min(retryAfter * 1000, 8000)
-                            : (1500 * Math.pow(2, attempt));   // 1.5s, then 3s
-                        console.warn(`[Rate-limit] ${endpoint} → 429, retrying in ${delay}ms (attempt ${attempt + 1}/2)`);
-                        await new Promise(r => setTimeout(r, delay));
-                        return secureFetch(endpoint);
+                    console.warn(`[Rate-limit] ${endpoint} → 429`);
+                    if (typeof showToast === 'function' && !window.__sf429Toast) {
+                        window.__sf429Toast = true;
+                        showToast('⏳ Hourly data limit reached — showing saved data');
+                        setTimeout(() => { window.__sf429Toast = false; }, 60000);
                     }
-                    window.__sf429Attempts.delete(endpoint);
+                    if (cachedObj) {
+                        showOfflineBanner(cachedObj.ts);
+                        return cachedObj.data;
+                    }
                 }
-                // Reset the retry counter on any non-429 response so the next
-                // request for this endpoint starts fresh.
-                window.__sf429Attempts?.delete(endpoint);
 
                 if (!res.ok) throw new Error(`API Error: ${res.status}`);
                 const data = await res.json();
