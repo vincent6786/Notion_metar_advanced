@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.17';</script>
+    <script>window.APP_VERSION = '5.7.18';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.17</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.18</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -774,12 +774,13 @@
                 <!-- WHAT'S NEW SECTION — auto-populated from WHATS_NEW object -->
                 <div class="help-section" id="helpWhatsNewSection">
                     <div class="help-section-title" style="display:flex; justify-content:space-between; align-items:center;">
-                        <span>🆕 What's New</span>
+                        <span>🆕 Version History</span>
                         <span id="helpWhatsNewVersion" style="font-size:11px; background:rgba(10,132,255,0.15); border:1px solid rgba(10,132,255,0.4); color:var(--accent); padding:2px 8px; border-radius:10px; font-weight:700; letter-spacing:0.3px;"></span>
                     </div>
+                    <div id="helpWhatsNewTools"></div>
                     <div id="helpWhatsNewList"></div>
                     <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border); font-size:11px; color:#555;">
-                        💡 This popup shows once on each update. You can always review it here.
+                        💡 The update popup shows what is new since your last version. Every release is listed here.
                     </div>
                 </div>
 
@@ -2496,6 +2497,7 @@
                 <div class="whatsnew-sub" id="whatsNewVersion">Version 4.7.1</div>
                 <div class="whatsnew-list" id="whatsNewList"></div>
                 <button class="whatsnew-btn" onclick="closeWhatsNew()">Got it  ✓</button>
+                <button class="whatsnew-link" onclick="openVersionHistoryFromPopup()">See full version history →</button>
             </div>
         </div>
 
@@ -3932,6 +3934,7 @@
 })();
 </script>
 
+<script src="/releases.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

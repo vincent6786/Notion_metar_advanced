@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.17
+  ### Training Edition · v5.7.18
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -337,8 +337,16 @@ When releasing, keep `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in
 - **AVWX free-tier keys** — the app rotates across up to 9 keys and falls back to local databases where possible. When all keys are exhausted, weather data is unavailable until midnight UTC reset.
 - **iOS Safari canvas** — discards draws on `display:none` elements; wind rose and meteogram canvas components use a 50–80ms deferred redraw after tab switches.
 - **`position:fixed` inside `display:none` parents** — formula modals are direct children of `<body>` to avoid this.
-- **Service worker cache versioning** — `CACHE_VERSION` in `sw.js`, `APP_VERSION` in `index.html`, and `version` in `core.js` WHATS_NEW must stay in sync (updated manually).
+- **Service worker cache versioning** — `CACHE_VERSION` in `sw.js`, `APP_VERSION` in `index.html`, and the fallback `version` in `core.js` WHATS_NEW must stay in sync (updated manually).
 - **Cloud restore on `online` event** — currently restores cloud settings on network reconnect. If local changes were made while offline, this may overwrite them. Mitigation: guard with time-since-last-load check before calling `cloudRestoreAll()`.
+
+---
+
+## 🚀 Releasing
+
+1. Bump `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in `public/sw.js` (plus both `package.json` files).
+2. Add an entry at the top of `public/releases.js`: `items` are what users see in the update popup and Version History; `notes` hold the technical details.
+3. Leave `sha: null` on the new entry; the next release fills it in with the last commit of the previous version (`prev` is the previous release's `sha`).
 
 ---
 

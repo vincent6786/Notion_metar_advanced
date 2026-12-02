@@ -1,0 +1,1250 @@
+// METAR GO release history — newest first. Generated from git history
+// (scripts in the session scratchpad); add one entry at the top for each release.
+// items = what users see in the update popup; notes = technical change log;
+// sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
+window.RELEASES = [
+ {
+  "v": "5.7.18",
+  "date": "2026-12-02",
+  "sha": null,
+  "prev": "a1c4185",
+  "summary": "v5.7.18: version history and smarter update popup",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗂️",
+    "title": "Version History",
+    "desc": "Browse every release with what changed and how much — and the update popup now only shows what is new since the version on your device."
+   }
+  ],
+  "notes": [
+   "New public/releases.js (window.RELEASES) is the single source for the update popup and the Help > Version History view; WHATS_NEW.changes removed from core.js",
+   "Update popup: releases newer than the stored efb_seen_version (max 5 releases, 8 full items, rest as one-line rows); first run shows only the latest; cmpVersion() does numeric semver compare",
+   "Help > Version History: collapsible per-release cards, search, technical-notes toggle, GitHub compare links, lazy 'Show older releases'"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.17",
+  "date": "2026-12-02",
+  "sha": "a1c4185",
+  "prev": "d4f4721",
+  "summary": "v5.7.17: clearer hour-detail sheet and app-wide altitude/wind units",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📐",
+    "title": "Clearer Hour Detail & More Units",
+    "desc": "The hour detail sheet is reorganised: a SURFACE summary and a compact winds & temps aloft table with one row per level. Settings now also lets you choose altitude (ft/m) and wind speed (kt, km/h, m/s), applied across the 24H trend."
+   }
+  ],
+  "notes": [
+   "Chart-tap sheet: header 'LCL · Z · relative' (+date), SURFACE summary card (category model/OBS/TAF, wind + crosswind vs limits, vis, est. ceiling, clouds, temp/dew/spread, QNH trend, DA, rain, storm, freezing level), one-row-per-level winds aloft; shear tag only >= 3 kt/1000 ft",
+   "Settings > Unit Preferences: new Altitude (ft/m) and Wind (kt/km/h/m/s); all five units applied across the 24H trend (chart, strips, winds aloft, sheet); 'Units' shortcut in the trend header",
+   "Tests for conversions, pills and the sheet in non-default units"
+  ],
+  "stats": {
+   "files": 7,
+   "added": 395,
+   "removed": 164
+  }
+ },
+ {
+  "v": "5.7.16",
+  "date": "2026-12-02",
+  "sha": "d4f4721",
+  "prev": "7c2625e",
+  "summary": "v5.7.16: one-tap updates, Go/No-Go moved to Tools, cockpit timer removed",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔄",
+    "title": "One-Tap Updates & Go/No-Go in Tools",
+    "desc": "Tapping \"Update available\" now reloads once the new version is ready, with no more repeated taps. Go / No-Go moved to the Tools tab, with a one-line summary label in the TAF view (tap it to open the full timeline). The cockpit timer was removed."
+   }
+  ],
+  "notes": [
+   "Update banner reloaded after a fixed 1.5 s, often before the new service worker took control (iOS), landing on the old version; now reloads on controllerchange (10 s safety net) and handles taps while the update is still downloading. Verified with a real SW update test.",
+   "Go/No-Go timeline lives in Tools under Personal Minimums; TAF areas show a one-line, colored summary label that opens it",
+   "Cockpit Timer / Fuel countdown and its code removed (fuel-burn tool kept)"
+  ],
+  "stats": {
+   "files": 9,
+   "added": 94,
+   "removed": 122
+  }
+ },
+ {
+  "v": "5.7.15",
+  "date": "2026-12-02",
+  "sha": "7c2625e",
+  "prev": "2d94186",
+  "summary": "v5.7.15: rain/storm, freezing level, QNH/density altitude and past 6 h observations in the 24H trend",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⛈️",
+    "title": "Rain, Storms, Icing & Pressure in the Trend",
+    "desc": "The trend now covers the past 6 hours with real METAR observations (flight category row, plus observed temperature and dew point on the chart) and the next 24 hours. New strips show rain chance and storm risk, freezing level, and QNH with density altitude."
+   }
+  ],
+  "notes": [
+   "Window now 6 h past + 24 h ahead (30 h); every 'now' lookup switched from hour-of-day matching to absolute time (meteoIndexAt)",
+   "New rows: rain % with storm risk (CAPE/lifted index), freezing level vs airport elevation, QNH with 3-h trend and density altitude",
+   "OBS row + temp/dew dots from real METARs via new /api/obs-history (aviationweather.gov, Redis 10 min, no AVWX quota, gated like map-config)",
+   "QNH trend arrows only on labelled cells (others in tap detail)",
+   "Tests: obs-history endpoint (400/403/502, mapping, cache), index lookup with repeated hour-of-day, storm/freezing/DA helpers, 30-cell rows"
+  ],
+  "stats": {
+   "files": 10,
+   "added": 485,
+   "removed": 67
+  }
+ },
+ {
+  "v": "5.7.14",
+  "date": "2026-12-02",
+  "sha": "2d94186",
+  "prev": "ccb0cde",
+  "summary": "v5.7.14: 24H trend strips - model category vs TAF, wind vs minimums, cloud layers",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛩️",
+    "title": "Smarter 24H Trend",
+    "desc": "The 24H trend now shows hour-by-hour strips under the chart: model flight category versus the TAF, wind against your personal minimums and runway, and low/mid/high cloud cover. Tap any hour for details. Model estimates only."
+   }
+  ],
+  "notes": [
+   "Open-Meteo low/mid/high cloud cover added; hour-aligned strips under the meteogram (TAF tab and 24H TREND pane)",
+   "Model flight category (visibility + estimated cloud base from T-Td) with a TAF row and a 'model worse than TAF' flag",
+   "Model vs current METAR check: 2+ categories apart dims the model row and warns (real case: RCTP 17Z model LIFR fog vs METAR 7000 FEW015 MVFR)",
+   "Wind row vs personal minimums and selected runway; model gusts count only when >= 10 kt above the mean (METAR rule), else every hour tripped",
+   "Tap an hour for details; tests for categories, ceiling, TAF row, wind, gust rule and the METAR check"
+  ],
+  "stats": {
+   "files": 8,
+   "added": 316,
+   "removed": 10
+  }
+ },
+ {
+  "v": "5.7.13",
+  "date": "2026-12-02",
+  "sha": "ccb0cde",
+  "prev": "03e797d",
+  "summary": "v5.7.13: 24H TREND pane replaces D-ATIS; fix meteogram window and axis",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📈",
+    "title": "24H Trend Gets Its Own Tab",
+    "desc": "In the Weather tab, D-ATIS is replaced by 24H TREND (meteogram and winds aloft). The trend now always shows the next 24 hours instead of the local calendar day, and the time axis shows correct Zulu times."
+   }
+  ],
+  "notes": [
+   "Weather tab pills: METAR | TAF | 24H TREND; meteogram + winds aloft moved out of the TAF pane into the new pane; D-ATIS pane and loader removed (it fetched /api/atis on every airport load: 1-2 calls/open)",
+   "Meteogram showed the local calendar day (forecast_days=1); now a rolling window from 1 h ago to +22 h (past_hours=1&forecast_hours=23)",
+   "Axis labels printed the array index as 'Nz' although Open-Meteo returns local time; now converted to Zulu with the station UTC offset",
+   "Smoke test for Zulu labels (incl. +5:30) and the new pills"
+  ],
+  "stats": {
+   "files": 8,
+   "added": 104,
+   "removed": 327
+  }
+ },
+ {
+  "v": "5.7.12",
+  "date": "2026-12-02",
+  "sha": "03e797d",
+  "prev": "f525731",
+  "summary": "v5.7.12: current METAR in Go/No-Go, dashboard airport count, fresh dashboard TAFs",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🧭",
+    "title": "Go / No-Go Shows Current Weather",
+    "desc": "The Go / No-Go card now starts with a NOW row: the current METAR with the elements that break your minimums highlighted in red, plus a NOW cell in the hourly strip. The dashboard shows how many airports you track, and its forecasts now refresh after 30 minutes."
+   }
+  ],
+  "notes": [
+   "Fix (safety): dashboard reused saved TAFs of any age; now always goes through secureFetch (30-min freshness) and shows the TAF issue time",
+   "Go/No-Go: NOW (METAR) row with violating tokens highlighted, NOW cell in the strip; when departing within the hour a NO-GO METAR overrides a GO forecast in the window summary",
+   "currentMetarCond() shared by checkMins and the timeline",
+   "Dashboard shows total airport count",
+   "Tests: highlight + escaping, stale-TAF refetch, departing-now rule (mutation-checked)"
+  ],
+  "stats": {
+   "files": 8,
+   "added": 215,
+   "removed": 54
+  }
+ },
+ {
+  "v": "5.7.11",
+  "date": "2026-12-02",
+  "sha": "f525731",
+  "prev": "9750d03",
+  "summary": "v5.7.11: accurate usage counters and per-user hourly limits",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📊",
+    "title": "Accurate Usage Counts",
+    "desc": "Admin usage now counts only data actually served (cache vs AVWX), shows blocked requests separately, and each person can get their own hourly limit."
+   }
+  ],
+  "notes": [
+   "Usage counted only for served requests, split into cache hits and AVWX calls; 429s counted separately as blocked (were all counted as calls)",
+   "Counters awaited before responding so Vercel can't drop them",
+   "Per-user hourly_limit (10-100000, blank = default) set in admin panel; valid access codes no longer share the per-IP backstop",
+   "Admin list shows served/cache/AVWX/blocked/this-hour; stats panel shows users' AVWX total for reconciliation; names escaped",
+   "Tests for counters, limits, IP backstop, admin validation"
+  ],
+  "stats": {
+   "files": 13,
+   "added": 273,
+   "removed": 61
+  }
+ },
+ {
+  "v": "5.7.10",
+  "date": "2026-12-02",
+  "sha": "9750d03",
+  "prev": "2630e83",
+  "summary": "v5.7.10: cut API usage further; share data between dashboard and weather page",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "♻️",
+    "title": "Dashboard & Weather Share Data",
+    "desc": "Opening an airport from the dashboard reuses the weather it already downloaded (METAR 10 min, TAF 30 min). Coming back to the app refreshes gently instead of re-downloading everything, and duplicate requests are merged."
+   }
+  ],
+  "notes": [
+   "One reopen handler (was two): after >= 15 min away, refresh using the on-device cache; no more wiping every cache after an hour",
+   "Force refresh clears only the current airport's METAR/TAF/ATIS",
+   "On-device freshness: METAR 10 min, TAF 30 min, station 7 d, near/search 1 d",
+   "secureFetch merges concurrent identical requests (open: 15 -> 10 calls for 3 airports; reopen: 6 -> 4)",
+   "Server: shared-cache hits are served before the hourly limit and do not use anyone's budget (test + mutation-checked)",
+   "CI: Playwright 1.63.0 so WebKit installs on current Ubuntu"
+  ],
+  "stats": {
+   "files": 10,
+   "added": 74,
+   "removed": 61
+  }
+ },
+ {
+  "v": "5.7.9",
+  "date": "2026-12-02",
+  "sha": "2630e83",
+  "prev": "f025bd1",
+  "summary": "v5.7.9: stop background polling that drained the hourly API budget",
+  "commits": 2,
+  "items": [
+   {
+    "icon": "🔋",
+    "title": "No More Background Data Use",
+    "desc": "The app no longer refreshes on a timer. Weather updates when you open the app, come back to it after 15+ minutes, or tap refresh. Airport info is remembered for 7 days, and if the hourly limit is reached you see your saved data instead of errors."
+   }
+  ],
+  "notes": [
+   "Remove the 10-min main reload and all dashboard refresh timers (two 20-min dashboard loops could run at once). Refresh only on open, on return to the app after >= 15 min away, or manual refresh.",
+   "Station info cached on-device for 7 days (was re-fetched every refresh)",
+   "429: no automatic retries (each retry counted against the limit); show saved data with a notice instead",
+   "Usage chip polls every 60 s and only while visible",
+   "Smoke test fires every periodic timer and asserts zero weather calls (old build: 21 calls per cycle for 3 airports)"
+  ],
+  "stats": {
+   "files": 9,
+   "added": 116,
+   "removed": 53
+  }
+ },
+ {
+  "v": "5.7.8",
+  "date": "2026-12-02",
+  "sha": "f025bd1",
+  "prev": "2a90498",
+  "summary": "v5.7.8: Go / No-Go timeline against personal minimums",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🚦",
+    "title": "Go / No-Go Timeline",
+    "desc": "A new card under the TAF bar checks every forecast hour against your personal minimums and shows GO, MARGINAL (only a TEMPO/PROB group fails) or NO-GO. Pick your departure time and flight length to see the verdict for your planned window."
+   }
+  ],
+  "notes": [
+   "evaluateAgainstMins(): shared limit check, used by checkMins (same violation strings) and the timeline",
+   "buildGoNoGoTimeline(): hour-by-hour TAF evaluation; base FROM/BECMG state with field inheritance, TEMPO/INTER/PROB as MARGINAL; VRB treated as full crosswind in forecasts",
+   "Timeline card below the TAF: departure time, duration, colored hourly strip, tap for reasons, planning-aid disclaimer",
+   "Smoke tests for GO/MARGINAL/NOGO/NODATA, inheritance, BECMG, PROB"
+  ],
+  "stats": {
+   "files": 8,
+   "added": 354,
+   "removed": 26
+  }
+ },
+ {
+  "v": "5.7.7",
+  "date": "2026-12-02",
+  "sha": "2a90498",
+  "prev": "75e33cb",
+  "summary": "v5.7.7: shared weather cache and request timeouts",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚡",
+    "title": "Faster, More Reliable Loading",
+    "desc": "Weather is now shared between users for a short time (METAR 2 min, TAF 5 min), so loads are faster and use less of the data quota. Requests that hang now time out after 12 seconds and fall back to your last saved data instead of spinning forever."
+   }
+  ],
+  "notes": [
+   "weather: cache AVWX responses in Redis (METAR 2 min, TAF 5 min, station 7 d, search/near 1 d); access checks and rate limits still run on every request; X-Wx-Cache HIT/MISS header",
+   "Client: fetchWithTimeout (12 s main data, 10 s open-meteo) so a hung request falls back to cached data instead of spinning",
+   "Test: second request within the window skips AVWX"
+  ],
+  "stats": {
+   "files": 9,
+   "added": 74,
+   "removed": 12
+  }
+ },
+ {
+  "v": "5.7.6",
+  "date": "2026-12-02",
+  "sha": "75e33cb",
+  "prev": "c205630",
+  "summary": "v5.7.6: fix blank in-app page for Taiwan Virtual ATC",
+  "commits": 2,
+  "items": [
+   {
+    "icon": "🇹🇼",
+    "title": "Taiwan Virtual ATC Link Fixed",
+    "desc": "The Taiwan Virtual ATC button now opens the site in your browser instead of a blank in-app page. Other sites that refuse in-app viewing now show an “Open in Browser” screen again."
+   }
+  ],
+  "notes": [
+   "tests/check-syntax.mjs: node --check on all JS, JSON validation",
+   "tests/api.test.mjs: 13 handler tests against an in-memory Upstash stand-in (auth fail-closed, lockouts, input validation, check-frame redirects, awos-live, map-config, settings limits)",
+   "tests/smoke.test.cjs: loads the app in Chromium with the API faked; fails on any JS error or missing file",
+   "GitHub Actions workflow runs all three; .gitignore for node_modules"
+  ],
+  "stats": {
+   "files": 13,
+   "added": 462,
+   "removed": 24
+  }
+ },
+ {
+  "v": "5.7.5",
+  "date": "2026-12-02",
+  "sha": "c205630",
+  "prev": "47b1858",
+  "summary": "v5.7.5: Live AWOS button for any US airport with an awos.live page",
+  "commits": 2,
+  "items": [
+   {
+    "icon": "📡",
+    "title": "Live AWOS for More Airports",
+    "desc": "The Live Sensor button now appears for any US airport that has an awos.live page (not just KMHR). If an airport has none, the button stays hidden."
+   }
+  ],
+  "notes": [
+   "New /api/awos-live checks whether https://<icao>.awos.live exists (US ICAO only; Redis 7 d yes / 3 d no; CDN cached)",
+   "Live Sensor buttons, modal title and Open Site follow the loaded airport; hidden when no AWOS Live page exists (was KMHR-only)",
+   "Briefing 'Live AWOS' link shown only for airports known to have one airport's Live Sensor button visible."
+  ],
+  "stats": {
+   "files": 10,
+   "added": 156,
+   "removed": 18
+  }
+ },
+ {
+  "v": "5.7.4",
+  "date": "2026-12-02",
+  "sha": "47b1858",
+  "prev": "1ab52e9",
+  "summary": "v5.7.4: map tiles via env-var CARTO key, all airports on map, NOTAM/SIGMET as links",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺️",
+    "title": "New Map Tiles",
+    "desc": "The dashboard map and the great-circle map now use CARTO dark tiles (with an API key). Airports that aren’t in the built-in database now also get a map pin — their coordinates are looked up once and remembered."
+   },
+   {
+    "icon": "🔗",
+    "title": "NOTAM & SIGMET Link-Outs",
+    "desc": "The upstream NOTAM and SIGMET feeds are no longer reliable, so the in-app lists were replaced by quick buttons to the FAA NOTAM Search, AWC SIGMET/AIRMET, AWC Graphical Forecasts, and (for non-US airports) your local weather authority."
+   }
+  ],
+  "notes": [
+   "Map tiles: CARTO dark tiles with key from Vercel env CARTO_TILE_KEY, served by new /api/map-config (never in the public repo); keyless Esri dark tiles as fallback; dedicated long-lived SW tile cache (3000 cap)",
+   "Dashboard map: coordinate fallback (cache, current station, one-time station lookup) so airports missing from airport-db.js get pins",
+   "Remove in-app NOTAM and SIGMET/AIRMET (upstreams dead); replace with FAA NOTAM, AWC SIGMET, AWC GFA and local-authority link buttons",
+   "Delete api/notam.js and api/sigmet.js"
+  ],
+  "stats": {
+   "files": 13,
+   "added": 318,
+   "removed": 651
+  }
+ },
+ {
+  "v": "5.7.3",
+  "date": "2026-12-02",
+  "sha": "1ab52e9",
+  "prev": "20c9e6a",
+  "summary": "v5.7.3: fix NOTAM route, stale ATIS caching, METAR/NOTAM escaping",
+  "commits": 5,
+  "items": [
+   {
+    "icon": "🛠️",
+    "title": "Audit Fixes",
+    "desc": "NOTAM route fixed, ATIS no longer served stale from the offline cache, METAR/NOTAM text escaped, icons and images self-hosted, admin and maintenance checks hardened."
+   }
+  ],
+  "notes": [
+   "Move notam.js into api/ (prod /api/notam returned 404)",
+   "Move airspace-chart.jpg into public/ (prod returned 404)",
+   "Service worker: all non-weather /api/ paths network-only (ATIS was served cache-first indefinitely); drop dead precache entries",
+   "Escape raw METAR/NOTAM text before highlighting; escape print view",
+   "Remove weaker duplicate escHtml; reject non-http(s) resource URLs",
+   "Correct magnetic variation hint text (math unchanged)",
+   "weather: validate type/station before building AVWX URL; 503 instead of cold-start throw when no keys; no key fallback on upstream 4xx; TTL on 429 exhaustion marker; no internal error details to client",
+   "check-frame: redirect manual, block link-local/CGNAT/IPv6/numeric hosts",
+   "Remove unused stream and awos proxies",
+   "Resized icons (192/512/maskable/180) in public/; manifest declares real sizes",
+   "Splash plane image served from public/ (root copies 404'd in prod)",
+   "Remove duplicate 8.6 MB appicon.png, unused plane images, dead gc-tools-extension patch, and the Jeppesen PDF",
+   "package.json versions and README synced to v5.7.3",
+   "Flag missing magnetic variation instead of silently using 0"
+  ],
+  "stats": {
+   "files": 33,
+   "added": 564,
+   "removed": 649
+  }
+ },
+ {
+  "v": "5.7.1",
+  "date": "2026-12-01",
+  "sha": "20c9e6a",
+  "prev": "1ad57aa",
+  "summary": "Restored v5.7.1 after the v5.7.2 rollback",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🩹",
+    "title": "Stability Fixes",
+    "desc": "Fixed the in-app viewer (and update button) freezing after the app had been open a while. A new version deploying in the background no longer wipes the running app’s cache; the in-app viewer now times out its embed check instead of hanging; and reloads can no longer stall on a slow network."
+   }
+  ],
+  "notes": [],
+  "status": "restored",
+  "stats": {
+   "files": 14,
+   "added": 601,
+   "removed": 939
+  }
+ },
+ {
+  "v": "5.7.2",
+  "date": "2026-12-01",
+  "sha": "1ad57aa",
+  "prev": "9f3a4d7",
+  "summary": "Release METAR GO v5.7.2: weather integrity, shared cache and API diagnostics",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "↩️",
+    "title": "Rolled Back",
+    "desc": "This release caused server errors in production and was rolled back to v5.7.1 the same day."
+   }
+  ],
+  "notes": [],
+  "status": "rolled-back",
+  "stats": {
+   "files": 14,
+   "added": 939,
+   "removed": 601
+  }
+ },
+ {
+  "v": "5.7.1",
+  "date": "2026-10-22",
+  "sha": "9f3a4d7",
+  "prev": "2f3fdc5",
+  "summary": "eliminate in-app viewer + update-tap freezes after long uptime (v5.7.1) (#13)",
+  "commits": 7,
+  "items": [
+   {
+    "icon": "🩹",
+    "title": "Stability Fixes",
+    "desc": "Fixed the in-app viewer (and update button) freezing after the app had been open a while. A new version deploying in the background no longer wipes the running app’s cache; the in-app viewer now times out its embed check instead of hanging; and reloads can no longer stall on a slow network."
+   }
+  ],
+  "notes": [
+   "sw.js: drop skipWaiting() from install — a new worker now waits for the user to tap the update banner (which posts SKIP_WAITING) instead of wiping the live session's cache.",
+   "sw.js: cacheFirstStatic now uses fetchWithTimeout (12s) with the existing navigate→index.html fallback, so a slow network can't freeze a reload/asset.",
+   "sw.js: route /api/check-frame and /api/sigmet as API (network-first + timed) instead of cache-first-forever with no timeout.",
+   "app.js: openInAppBrowser aborts the /api/check-frame probe after 4s and loads the iframe optimistically on timeout/error; plus a 6s loader safety-hide.",
+   "index.html: applyAppUpdate is now double-tap-guarded and always force-reloads ~1.5s after tap, so a slow/missed controllerchange can't leave it on \"Updating…\". Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 5,
+   "added": 75,
+   "removed": 50
+  }
+ },
+ {
+  "v": "5.7.0",
+  "date": "2026-07-24",
+  "sha": "2f3fdc5",
+  "prev": "601c52e",
+  "summary": "Pre-Flight Briefing box with instructor's weather links (v5.7.0) (#12)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📋",
+    "title": "Pre-Flight Briefing",
+    "desc": "A new Pre-Flight Briefing box on the Tools page collects your instructor’s recommended weather sites — official briefing (1800wxbrief, GFA, METAR/TAF), winds & temps aloft, satellite (GOES, Zoom Earth), Windy, and FAA cameras. They open in the in-app viewer, and where the site supports it, follow the airport you’re viewing."
+   }
+  ],
+  "notes": [
+   "New \"📋 Pre-Flight Briefing\" box on the Tools page (sibling to Aviation Tools Collection + My Resources) → opens a resources-style view via openToolsExtension('briefing').",
+   "BRIEFING_LINKS: 10 sources in 4 categories (Official Briefing, Winds & Temps, Satellite & Radar, Cameras & Local). Each opens via openInAppBrowser (frame- checks + embeds or falls back), with a \"US only\" region badge on US-specific sources and a host preview.",
+   "Smart per-airport targeting (_briefingCtx): AWC METAR/TAF by ICAO; Windy, Zoom Earth, FAA cams by lat/lon — resolved from the loaded station, then the default airport, then KMHR. A \"Targeting: {ICAO}\" chip shows the active airport.",
+   "Extension view logic extended to a third view ('briefing'); showToolsMenu and openTool updated to include the briefing panel. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 4,
+   "added": 156,
+   "removed": 15
+  }
+ },
+ {
+  "v": "5.6.3",
+  "date": "2026-07-24",
+  "sha": "601c52e",
+  "prev": "3f05e1a",
+  "summary": "My Resources as its own box on the Tools page (v5.6.3) (#11)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📌",
+    "title": "My Resources Box",
+    "desc": "Your saved links, PDFs, and notes now have their own box on the Tools page, right beside the Aviation Tools Collection — tap it to open your resources directly."
+   }
+  ],
+  "notes": [
+   "Add a \"📌 My Resources\" info-card on the Tools page next to the Aviation Tools Collection, wired to openToolsExtension('resources').",
+   "openToolsExtension(view) records which view to show; showToolsMenu now displays either the tool grid OR My Resources (not both), titling the header accordingly. Removed the in-overlay resources heading. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 4,
+   "added": 39,
+   "removed": 27
+  }
+ },
+ {
+  "v": "5.6.2",
+  "date": "2026-07-24",
+  "sha": "3f05e1a",
+  "prev": "3d95362",
+  "summary": "in-app \"tap to refresh\" banner when a new version is available (v5.6.2) (#10)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔄",
+    "title": "Tap-to-Update",
+    "desc": "When a newer version is available, a blue “Update available — tap to refresh” bar now appears at the top. Tap it to reload straight into the latest version — no more closing and reopening to force an update."
+   }
+  ],
+  "notes": [
+   "New #update-banner (blue, top, tappable) shown when a fresh worker reaches the \"installed\" state while a controller already exists (i.e. a real update, not first install).",
+   "SW registration now checks for updates on load, on regaining focus, and hourly (registration.update()); wires updatefound/statechange; and reloads once on controllerchange — but only after the user taps (guarded so we never auto-reload on first install or a background activation).",
+   "applyAppUpdate() posts SKIP_WAITING to any waiting worker (new sw.js message handler) then reloads; falls back to a direct reload when the new worker is already active. Note: the banner starts appearing on the *next* deploy after this one, since this version seeds the detection code. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 3,
+   "added": 100,
+   "removed": 6
+  }
+ },
+ {
+  "v": "5.6.1",
+  "date": "2026-07-24",
+  "sha": "3d95362",
+  "prev": "39060a4",
+  "summary": "surface My Resources below the tool grid + open FAA cams in-app (v5.6.1) (#9)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "My Resources is pulled out of its separate sub-tab and now renders as a section directly below the Aviation Tools collection in one scrolling view. Removed the Tools/Resources tab bar and the switchToolsTab toggle; showToolsMenu now shows both the tool grid and My Resources (and loads it), openTool hides both when a specific tool opens.",
+   "FAA Weather Cams (map WEBCAMS mode) now opens in the in-app browser via openInAppBrowser() — the same viewer My Resources uses, which frame-checks and embeds the site (falling back to open-external only if blocked) — instead of forcing a new tab. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 5,
+   "added": 33,
+   "removed": 44
+  }
+ },
+ {
+  "v": "5.6.0",
+  "date": "2026-07-24",
+  "sha": "39060a4",
+  "prev": "1f79c5d",
+  "summary": "FAA Weather Cams map mode, fix KMHR AWOS source, add region badges (v5.6.0) (#8)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📷",
+    "title": "FAA Weather Cams",
+    "desc": "The Map tab has a 📷 WEBCAMS mode that opens the FAA Weather Camera network (live imagery across the US & Alaska) in the in-app viewer."
+   },
+   {
+    "icon": "📡",
+    "title": "KMHR Live AWOS Fixed",
+    "desc": "The old KMHR sensor site went offline. The Live Sensor button now opens kmhr.awos.live instead."
+   },
+   {
+    "icon": "🇺🇸",
+    "title": "Region Labels",
+    "desc": "Features whose data source only covers a specific region — like SIGMET/AIRMET and the FAA Weather Cams — now carry a clear “US only” badge so it’s obvious at a glance."
+   }
+  ],
+  "notes": [
+   "Map: new \"📷 WEBCAMS\" mode opens the FAA Weather Camera network (weathercams.faa.gov) in a new tab. The FAA site blocks embedding, so the mode shows a panel with a prominent open-external button (setMapMode now toggles the iframe vs. the panel; initWindyMap skips loading in cams mode).",
+   "AWOS: the old KMHR sensor (http://kmhr.awosnet.com) is offline. The Live Sensor modal now loads https://kmhr.awos.live/home directly in the iframe (https, no proxy/mixed-content), with the header \"OPEN SITE ↗\" as the guaranteed fallback if the site refuses framing. Legacy /api/awos scrape proxy repointed off the dead domain.",
+   "Region labels: new reusable .region-badge pill (\"US only\") on both SIGMET/AIRMET headers and the FAA cams panel, so region-limited features are obvious at a glance. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 6,
+   "added": 117,
+   "removed": 22
+  }
+ },
+ {
+  "v": "5.5.3",
+  "date": "2026-07-24",
+  "sha": "1f79c5d",
+  "prev": "4b48640",
+  "summary": "proxy SIGMET/AIRMET server-side + fix silent-error state (v5.5.3) (#7)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "New api/sigmet.js serverless proxy (mirrors the NOTAM proxy): server-side fetch to aviationweather.gov airsigmet, validates bbox, normalizes to an array, real HTTP status on failure. No API key. Wired via vercel.json.",
+   "fetchSigairmet now calls /api/sigmet instead of aviationweather.gov, so the browser no longer hits AWC directly.",
+   "Distinguish a failed fetch from a genuinely-empty result: a rejected fetch now renders a clear \"⚠️ Couldn't load SIGMET/AIRMET\" state (new renderSigairmetError helper, reused by refreshSigairmet) instead of the misleading \"No active SIGMETs\". Coverage stays US-airspace only (AWC airsigmet); non-US airports keep the national-authority link as before. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 5,
+   "added": 83,
+   "removed": 12
+  }
+ },
+ {
+  "v": "5.5.2",
+  "date": "2026-07-22",
+  "sha": "4b48640",
+  "prev": "f345582",
+  "summary": "group dashboard airports by real station country, not just local DB (v5.5.2) (#6)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🌍",
+    "title": "Accurate Country Grouping",
+    "desc": "Group By: Country / Continent now uses each airport’s real country from its live station data, so airports outside the bundled database no longer fall into “Other”. Newly added airports drop into the right group as soon as their data loads."
+   }
+  ],
+  "notes": [
+   "Store the station's ISO country (stationCountry) in the dashboard cache, in both the live fetch and the local-cache hydration paths.",
+   "New _dashAirportCountry(icao) resolves country from fetched station data first, falling back to the local DB — used by both the country and continent grouping branches.",
+   "After a refresh, if a newly-fetched airport's country changes the bucketing (e.g. a just-added out-of-DB airport), re-render once so it lands in the correct group. A signature guard keeps steady-state refreshes from re-rendering and collapsing open forecast panes. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 4,
+   "added": 49,
+   "removed": 9
+  }
+ },
+ {
+  "v": "5.5.1",
+  "date": "2026-07-22",
+  "sha": "f345582",
+  "prev": "0248bd2",
+  "summary": "forecast toggle on raw cards + rename WORLD tab to CLOCK (v5.5.1) (#5)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📋",
+    "title": "Forecast on Every Card",
+    "desc": "The 📋 Show forecast toggle (which replaced the old radar toggle) now appears on every card in both Raw and Detailed views. Tap it to expand that airport’s TAF inline — colour-coded by flight rules — without leaving the dashboard."
+   },
+   {
+    "icon": "🕐",
+    "title": "CLOCK Tab",
+    "desc": "The WORLD tab is now labelled CLOCK — the same world-clock feature, with a clearer name."
+   }
+  ],
+  "notes": [
+   "The 📋 Show forecast toggle now also renders on Raw-view dashboard cards (previously Detailed-only), so the inline TAF is available in both card styles. toggleCardTaf is view-agnostic; the raw card just needed the same dash-taf-* block.",
+   "Rename the WORLD tab label to CLOCK (and the matching Help section title). The internal tab id stays 'world' so no routing changes. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 4,
+   "added": 23,
+   "removed": 9
+  }
+ },
+ {
+  "v": "5.5.0",
+  "date": "2026-07-22",
+  "sha": "0248bd2",
+  "prev": "64468bd",
+  "summary": "instant dashboard load, per-card TAF, smarter map view (v5.5.0) (#4)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚡",
+    "title": "Instant Dashboard Load",
+    "desc": "Tracked airports now paint instantly from your last-known local cache when the dashboard opens, instead of every card sitting on Loading… while it fetches. Fresh data still refreshes quietly in the background."
+   },
+   {
+    "icon": "🗺️",
+    "title": "Smarter Map Open",
+    "desc": "The dashboard Map view now opens centered on your Default Airport at a readable zoom instead of the whole zoomed-out globe. A new 📍 button recenters on your current GPS location on demand."
+   },
+   {
+    "icon": "🌊",
+    "title": "Cleaner Map Edges",
+    "desc": "Pinching or zooming the dashboard map out no longer reveals a gray void around the world — the map now stays locked to a single world copy on a dark backdrop."
+   }
+  ],
+  "notes": [
+   "Faster load: hydrate the in-memory card cache synchronously from the localStorage secureFetch cache on open (stale-while-revalidate), so tracked airports paint instantly from last-known data instead of every card sitting on \"Loading…\" until the concurrency-2 fetch pool reaches it. Fresh data still refreshes quietly in the background.",
+   "Replace the per-card radar toggle with an inline TAF forecast toggle (\"Show forecast\"): expands the colour-coded terminal forecast right in the card — a more useful glance than the radar mini-map. Loads lazily from the local TAF cache, falling back to a fetch. Removes the now-dead RainViewer radar helpers. New classes are namespaced dash-taf-* to avoid colliding with the existing meteogram .taf-block.",
+   "Dashboard map now opens centered on the user's Default Airport (or a single tracked airport, else all pins) at a readable zoom instead of the zoomed-out whole globe. Adds a 📍 control to recenter on the phone's GPS on demand. Background refreshes no longer yank the view around.",
+   "Lock the map to a single world copy (maxBounds + minZoom) and force a dark container background that out-specifies Leaflet's default, so pinching/zooming out no longer reveals the grey/white void beyond the map edges. Co-authored-by: Claude <noreply@anthropic.com>"
+  ],
+  "stats": {
+   "files": 5,
+   "added": 235,
+   "removed": 176
+  }
+ },
+ {
+  "v": "5.4.3",
+  "date": "2026-07-04",
+  "sha": "64468bd",
+  "prev": "00b1945",
+  "summary": "bump to v5.4.3 + add What's New entry",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 3,
+   "added": 10,
+   "removed": 5
+  }
+ },
+ {
+  "v": "5.4.1",
+  "date": "2026-07-04",
+  "sha": "00b1945",
+  "prev": "5be7e5b",
+  "summary": "stack Settings Group By row vertically on phone screens (v5.4.1)",
+  "commits": 3,
+  "items": [],
+  "notes": [
+   "index.html: change atisSource from <span> to <a target=\"_blank\"> with href=\"https://atis.info\" as the safe initial value.",
+   "renderAtis success path: set srcEl.href to the correct API URL (atis.info/api/<ICAO> or datis.clowd.io/api/<ICAO>) so the link navigates to the actual data page.",
+   "renderAtis error path: set href to atis.guru/atis/<ICAO> and drop the misleading \"(open ↗)\" text from the source label (the label itself is now the link).",
+   "openAtisPopup: fix 'info' case URL — was missing /api/ prefix, opening a non-existent page on atis.info.",
+   "loadAtisFor: add force parameter so the retry button can bypass the dedup guard via loadAtisFor(icao, true) instead of the broken inline _atisLoadedFor=null that couldn't reach the module-scope let. 4xx/5xx response). Icecast/Shoutcast streams that accept the TCP connection but never deliver audio frames (a silently-offline feed) hang indefinitely in the browser buffering spinner with no error event. Fix: after injecting the stream HTML, attach event listeners to each <audio> element that start a 15-second timer on 'waiting'/'stalled'. If 'playing'/'canplay' fires within the window the timer is cleared — the stream is working and we don't interfere. If the stream never plays within 15 s it's shown as offline and the \"Try LiveATC ↗\" fallback button appears so the user can try an alternative source. The hasPlayed flag prevents a brief mid-stream buffer underrun from later triggering the offline state after the stream has already played."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 95,
+   "removed": 24
+  }
+ },
+ {
+  "v": "5.4.0",
+  "date": "2026-06-26",
+  "sha": "5be7e5b",
+  "prev": "8f1c617",
+  "summary": "land on dashboard on reopen + per-user API usage chip (v5.4.0)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 7,
+   "added": 211,
+   "removed": 10
+  }
+ },
+ {
+  "v": "5.3.0",
+  "date": "2026-06-26",
+  "sha": "8f1c617",
+  "prev": "4c11a2e",
+  "summary": "add atis.info as primary US D-ATIS source (v5.3.0)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "New tryAtisInfo() called before tryClowdIo(). Identical expected shape: [{airport, type:\"arr|dep|combined\", code, datis}] — atis.info is a continuation of the same project so the schema should match.",
+   "If atis.info returns non-JSON or an unrecognised shape, the first 240 chars are logged to Vercel so we can adjust the parser without shipping another release.",
+   "Aggregated _diag in the unavailable card shows what every source returned so we can debug from the client when both fail. Frontend:",
+   "openAtisPopup() now routes by source: 'info' → atis.info/<ICAO>, 'clowd' → datis.clowd.io/api/<ICAO>, default → atis.guru.",
+   "The in-header 'Open ↗' button no longer has a hardcoded source — renderAtis() attaches the right onclick handler based on what source actually supplied the data.",
+   "Credibility footer updated: 'US airports use atis.info (FAA D-ATIS aggregator) with datis.clowd.io as fallback.' If the actual atis.info response shape differs from clowd.io, the parser falls through to clowd.io transparently and the Vercel logs will show the snippet so the parser can be tweaked next release."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 133,
+   "removed": 51
+  }
+ },
+ {
+  "v": "5.2.3",
+  "date": "2026-06-26",
+  "sha": "4c11a2e",
+  "prev": "13b2d6f",
+  "summary": "shrink voice ATIS to inline pill + kill block-internal gap (v5.2.3)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Replace class=\"raw-text\" with class=\"atis-content\" on #rawAtis. New .atis-content rule explicitly zeroes padding / margin / background / font / white-space and resets to inherit. No phantom inheritance.",
+   "Add display:block, min-height:0, height:auto on .atis-block as a safety net in case any parent is stretch-flexing children.",
+   "Voice ATIS card: was a full-width 3-row card (label / freq / detail with 10px-12px padding, 16px freq font). Now a compact inline-flex pill — single line, label · freq · optional detail, ~30px tall. Restructured the rendered HTML to use <span> children so it lays out inline naturally. Net effect: KIAH atis-block collapses to natural content height (no mystery gap), KSFO voice fallback shrinks from ~140px tall to ~30px."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 41,
+   "removed": 28
+  }
+ },
+ {
+  "v": "5.2.2",
+  "date": "2026-06-26",
+  "sha": "13b2d6f",
+  "prev": "913292e",
+  "summary": "eliminate D-ATIS vertical whitespace (v5.2.2)",
+  "commits": 2,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 5,
+   "added": 40,
+   "removed": 23
+  }
+ },
+ {
+  "v": "5.2.1",
+  "date": "2026-06-26",
+  "sha": "913292e",
+  "prev": "9c1c83c",
+  "summary": "drop broken atis.guru iframe + compact D-ATIS layout (v5.2.1)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   ".atis-card outer padding 16 → 10 12 12, margin-top 12 → 8",
+   ".atis-block padding 12 → 8 10, margin-bottom 12 → 8, radius 10 → 8",
+   ".atis-block-head margin-bottom 10 → 6, gap 10 → 8",
+   ".atis-body padding 10 12 → 8 10, font 13 → 12, line-height 1.55 → 1.45",
+   "Per-block letter badge shrunk 44px → 34px (was disproportionate)",
+   "Top-of-card .atis-head margin-bottom 12 → 8",
+   ".atis-unofficial footer margin/padding/font tightened ~30%",
+   ".atis-toolbar margin-bottom 8 → 6 Net effect: ~25% less vertical space on the clowd.io path while keeping the ARRIVAL / DEPARTURE letter badges and the issued time fully legible. The fallback path is now a one-button card instead of a dead iframe staring at you."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 90,
+   "removed": 81
+  }
+ },
+ {
+  "v": "5.2.0",
+  "date": "2026-06-26",
+  "sha": "9c1c83c",
+  "prev": "3029260",
+  "summary": "reshape D-ATIS as embedded iframe + popup buttons (v5.2.0)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 6,
+   "added": 255,
+   "removed": 410
+  }
+ },
+ {
+  "v": "5.1.6",
+  "date": "2026-06-26",
+  "sha": "3029260",
+  "prev": "d11f3ea",
+  "summary": "multi-source D-ATIS fallback chain (datis.clowd.io + atis.guru) (v5.1.6)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Reflects the actual source under the broadcast (\"source: datis.clowd.io\" vs \"source: atis.guru\") so the pilot can see which feed they're looking at.",
+   "Default footer wording broadened to \"datis.clowd.io / atis.guru\". Net effect:",
+   "All US D-ATIS airports (KDFW, KJFK, KLAX, KORD, KSFO, KATL, KMIA, etc.) should now reliably populate via clowd.io.",
+   "Non-US airports (RCTP, RJBB, RJAA, VHHH) still depend on atis.guru and may still fail if the IP block is in place. The diagnostic line now makes it clear that atis.guru is the blocker, not us. Honest scope note: no free global D-ATIS source exists. Reliable non-US coverage would require a paid feed (Jeppesen / Lido) or atis.guru granting us explicit API access. The unavailable card already directs the pilot to the voice ATIS frequency from the local DB for those cases."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 152,
+   "removed": 70
+  }
+ },
+ {
+  "v": "5.1.5",
+  "date": "2026-06-26",
+  "sha": "d11f3ea",
+  "prev": "6759fc1",
+  "summary": "spoof a full real-browser fetch + diagnostic status surface (v5.1.5)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Replace the UA with a complete real Chrome-on-macOS string and add the full set of Sec-Fetch-* / Accept-* / Cache-Control / Referer headers a real navigation would send. Follow redirects.",
+   "Forward the upstream HTTP status and a 'detail' string in the soft- fail response so the client can distinguish blocked / down / 404 / parse-miss.",
+   "Log the parse-miss body length and a snippet to Vercel logs so we can iterate on new layouts without flooding stdout. Frontend:",
+   "renderAtis() now branches on the upstream status: 403/401 → \"blocked by source\" + direct link to atis.guru/<icao> 5xx     → \"source is down\" 404     → \"not on the feed\" parse-miss with body bytes → \"page returned but no ATIS section\" generic → existing \"doesn't broadcast D-ATIS\" message + voice freq",
+   "Shows a tiny \"Upstream: HTTP 403 · 4521B\" diagnostic line below the Retry button so we (and the user) can see exactly what's failing."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 64,
+   "removed": 21
+  }
+ },
+ {
+  "v": "5.1.4",
+  "date": "2026-06-26",
+  "sha": "6759fc1",
+  "prev": "07cdc75",
+  "summary": "show voice ATIS frequency when D-ATIS is unavailable (v5.1.4)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Explains why: 'KMHR does not appear to broadcast D-ATIS. D-ATIS coverage is limited to ~100 major US airports via the FAA Datalink feed.'",
+   "Looks up the airport's voice ATIS frequency in the bundled airportfrequencies.js (lookupFrequencies) and displays it prominently as 'Tune the voice ATIS instead: 118.325 MHz'",
+   "Falls back to AWOS frequency if there's no ATIS entry",
+   "Distinguishes a network-error case ('Couldn't reach the D-ATIS source — tap Retry') from an unknown-airport case Also corrects the credibility footer wording — atis.guru does in fact carry many non-FAA feeds (RCTP works), so the old 'non-US airports may be unavailable' wording was misleading."
+  ],
+  "stats": {
+   "files": 4,
+   "added": 39,
+   "removed": 10
+  }
+ },
+ {
+  "v": "5.1.3",
+  "date": "2026-06-26",
+  "sha": "07cdc75",
+  "prev": "28f57a6",
+  "summary": "parse FAA-combined ATIS layouts + auto-load on airport change (v5.1.3)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Section heading regex now accepts Arrival/Departure/Combined ATIS, bare ATIS, and D-ATIS, but requires the heading to be the entire trimmed line (so 'ATIS.guru Home' and 'D-ATIS for KSFO' are not treated as section starts)",
+   "Block parser also recognises the FAA 'INFORMATION X' letter pattern, not just the '<STATION> ARR ATIS X' pattern",
+   "New fallback when no recognised heading is found at all: scan the whole cleaned page for an ATIS letter and return whatever clean text remains as a single block, after trimming the obvious page chrome before the first STATION/ATIS/INFORMATION mention Unit-tested against:",
+   "RCTP (split Arrival Q + Departure L) — still parses correctly",
+   "KDFW (single ATIS, INFORMATION L) — now returns the single block",
+   "METAR-only page — correctly returns null",
+   "KSFO-style page with no section heading — fallback recovers the letter Also: auto-load D-ATIS in loadData() the moment a new airport is selected (from search, history chip, dashboard tap), instead of waiting until the user opens the D-ATIS pill. secureFetch's 5-min cache means repeated airport-switching doesn't pile on backend calls."
+  ],
+  "stats": {
+   "files": 4,
+   "added": 95,
+   "removed": 43
+  }
+ },
+ {
+  "v": "5.1.2",
+  "date": "2026-06-26",
+  "sha": "28f57a6",
+  "prev": "f6fab2d",
+  "summary": "parse atis.guru HTML properly + split Arrival/Departure (v5.1.2)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Decode HTML entities AFTER tag stripping so &#xA; becomes real \\n and &#x9; becomes real \\t",
+   "Convert block-level tags to newlines before stripping so section boundaries survive",
+   "New parseAtisPage() finds the 'Arrival ATIS' and 'Departure ATIS' section headings, extracts the issued timestamp, the ATIS letter, and the body of each; drops METAR/TAF sections (we render those on the other pills) and the 'An unhandled error has occurred' footer",
+   "Response now returns structured { arrival, departure, single, raw } fields. raw is kept as a flat composed string for copy-paste Frontend (app.js + styles.css):",
+   "renderAtis() builds one .atis-block per Arrival/Departure with its own letter badge, issued time, and pre-formatted body",
+   "Top-of-card badge collapses to a small ICAO chip when separate blocks are shown (gets .has-blocks class) so we don't double up",
+   "Falls back to the existing single-text rendering when only one broadcast or only a raw blob is available Verified against the RCTP page from the screenshot: parser correctly yields Arrival ATIS Q + Departure ATIS L with clean line-broken bodies and drops the page chrome and embedded METAR/TAF."
+  ],
+  "stats": {
+   "files": 6,
+   "added": 296,
+   "removed": 65
+  }
+ },
+ {
+  "v": "5.1.1",
+  "date": "2026-06-26",
+  "sha": "f6fab2d",
+  "prev": "335bd16",
+  "summary": "D-ATIS preview pane via atis.guru proxy (v5.1.1)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "New D-ATIS pill on the Weather tab next to METAR / TAF",
+   "New #weather-atis-pane with a big letter badge (Information ALPHA…), issued/age line, raw broadcast block, and a mandatory \"Unofficial, source: atis.guru\" footer",
+   "Lazy fetch on first pill-open per airport. _atisLoadedFor is reset whenever the active airport changes (hooked into loadData)",
+   "secureFetch reused unchanged (5-min cache, 429 backoff) ATIS is intentionally NOT fetched eagerly in loadData() and NOT shown on dashboard cards — avoids burning rate-limit budget on a flaky source for users who never open the pill."
+  ],
+  "stats": {
+   "files": 6,
+   "added": 411,
+   "removed": 15
+  }
+ },
+ {
+  "v": "5.1.0",
+  "date": "2026-06-26",
+  "sha": "335bd16",
+  "prev": "30ca5cc",
+  "summary": "rate-limit per access code instead of per IP (v5.1.0)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 49,
+   "removed": 21
+  }
+ },
+ {
+  "v": "5.0.6",
+  "date": "2026-06-26",
+  "sha": "30ca5cc",
+  "prev": "5c00d09",
+  "summary": "slow dashboard auto-refresh from 5 min to 20 min (v5.0.6)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "48 × 3 = 144 calls/hr → comfortably under the 200/hr limit",
+   "METAR validity is ~60 min, so 20-min refresh is plenty fresh",
+   "User can still tap Refresh manually any time for a forced update Introduce MULTI_REFRESH_MS as the single source of truth so the cadence is set in one place across all 4 call sites."
+  ],
+  "stats": {
+   "files": 4,
+   "added": 13,
+   "removed": 9
+  }
+ },
+ {
+  "v": "5.0.5",
+  "date": "2026-06-26",
+  "sha": "5c00d09",
+  "prev": "a6af2a5",
+  "summary": "429 retry with backoff + lower dashboard concurrency (v5.0.5)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 28,
+   "removed": 7
+  }
+ },
+ {
+  "v": "5.0.4",
+  "date": "2026-06-26",
+  "sha": "a6af2a5",
+  "prev": "fc8c6c7",
+  "summary": "throttle dashboard fetches to avoid AVWX 429 rate limit (v5.0.4)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 21,
+   "removed": 9
+  }
+ },
+ {
+  "v": "5.0.3",
+  "date": "2026-06-26",
+  "sha": "fc8c6c7",
+  "prev": "60b5f27",
+  "summary": "stop tab-swipe from hijacking pan gestures on dashboard map (v5.0.3)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 8,
+   "removed": 5
+  }
+ },
+ {
+  "v": "5.0.2",
+  "date": "2026-06-26",
+  "sha": "60b5f27",
+  "prev": "bafa649",
+  "summary": "make What's New popup scrollable so Got it button stays reachable (v5.0.2)",
+  "commits": 2,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 18,
+   "removed": 6
+  }
+ },
+ {
+  "v": "5.0.1",
+  "date": "2026-06-26",
+  "sha": "bafa649",
+  "prev": "c5503e1",
+  "summary": "bump version to v5.0.1 with new What's New popup",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Grouping (None / Country / Continent / Custom)",
+   "Collapsible sections + Favourites pin",
+   "Dashboard Map view (Leaflet pins by flight rules)",
+   "Custom groups with per-card folder picker (cloud-synced)",
+   "Per-card RainViewer radar overlay (detailed cards)",
+   "Colour-coded TAF formatting",
+   "Visible error state when METAR fetch fails",
+   "iPad / desktop section layout fix Updates window.APP_VERSION, the cache version, the WHATS_NEW popup content, the launchScreen placeholder, and the WHATS_NEW title."
+  ],
+  "stats": {
+   "files": 3,
+   "added": 33,
+   "removed": 13
+  }
+ },
+ {
+  "v": "4.9.8",
+  "date": "2026-06-26",
+  "sha": "c5503e1",
+  "prev": "3596531",
+  "summary": "stack sections full-width when Favourites is pinned (v4.9.8)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 4,
+   "added": 11,
+   "removed": 5
+  }
+ },
+ {
+  "v": "4.9.7",
+  "date": "2026-06-26",
+  "sha": "3596531",
+  "prev": "1d5b5ff",
+  "summary": "surface dashboard fetch errors instead of stuck Loading (v4.9.7)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 5,
+   "added": 44,
+   "removed": 4
+  }
+ },
+ {
+  "v": "4.9.6",
+  "date": "2026-06-26",
+  "sha": "1d5b5ff",
+  "prev": "1cfdca7",
+  "summary": "per-card RainViewer radar overlay on detailed cards (v4.9.6)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "RainViewer's free public weather-maps.json is fetched once and cached for 10 minutes, then re-used by every card on the page.",
+   "Mini-maps are LAZY — Leaflet only initialises when the user taps Show radar. Tap again to hide; the instance is reused.",
+   "Stale instances are torn down on every dashboard re-render so the Map of L.Map references can't leak across DOM resets.",
+   "All interactions on the mini-map (drag, zoom, scroll) are disabled, it's a static snapshot — the full Map view (4.9.4) is for browsing. Radar stays collapsed by default to protect data, battery, and tile quota for users on cellular."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 163,
+   "removed": 7
+  }
+ },
+ {
+  "v": "4.9.5",
+  "date": "2026-06-26",
+  "sha": "1cfdca7",
+  "prev": "5640c6e",
+  "summary": "custom dashboard groups (v4.9.5)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Settings → Dashboard Groups: create, rename, delete groups",
+   "Each dashboard card gets a 📁 button that opens a multi-select modal of groups (checkboxes). Airports already in a group show a blue ring on the folder icon.",
+   "Custom mode renders one section per non-empty group, then an 'Ungrouped' section at the bottom for unassigned airports.",
+   "All sections remain collapsible (chevron / shift-click / long-press) and the Favourites pinned section still sits on top. Storage: efb_dash_custom_groups = { groups: [{id,name,icaos[]}] }, cloud-synced via Storage.set (the same path the airport list uses), so groups appear on every device once Cloud Backup is enabled."
+  ],
+  "stats": {
+   "files": 5,
+   "added": 343,
+   "removed": 7
+  }
+ },
+ {
+  "v": "4.9.4",
+  "date": "2026-06-26",
+  "sha": "5640c6e",
+  "prev": "d3dc865",
+  "summary": "dashboard map view (v4.9.4)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 5,
+   "added": 249,
+   "removed": 5
+  }
+ },
+ {
+  "v": "4.9.3",
+  "date": "2026-06-26",
+  "sha": "d3dc865",
+  "prev": "c420f0a",
+  "summary": "continent grouping mode for dashboard (v4.9.3)",
+  "commits": 1,
+  "items": [],
+  "notes": [],
+  "stats": {
+   "files": 5,
+   "added": 67,
+   "removed": 11
+  }
+ },
+ {
+  "v": "4.9.2",
+  "date": "2026-06-26",
+  "sha": "c420f0a",
+  "prev": null,
+  "summary": "collapsible country sections + pinned Favourites group (v4.9.2)",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Click header to toggle that section",
+   "Shift-click or long-press (600ms) toggles all",
+   "Collapsed state persists in localStorage.efb_dash_group_collapsed",
+   "Chevron rotates to indicate state Add a star button to every dashboard card to pin/unpin the airport. Any pinned airports float to a dedicated 'Favourites' pseudo-group at the top of the dashboard, independent of the country grouping mode, so they are always visible without scrolling. Favourites are stored in the existing efb_favorites list (cloud-synced when Cloud Backup is on). Reorder is now only available in pure flat mode (no favourites pinned, no country grouping) because mixed-section drag is out of scope."
+  ],
+  "stats": null
+ }
+];

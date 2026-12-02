@@ -55,186 +55,217 @@
         // ================================================================
         // WHAT'S NEW SYSTEM
         // ================================================================
+        // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.17',  // ← set once in index.html
-            title: 'METAR GO — v5.7.17',
-            changes: [
-                {
-                    icon: '📐',
-                    title: 'Clearer Hour Detail & More Units',
-                    desc: 'The hour detail sheet is reorganised: a SURFACE summary and a compact winds & temps aloft table with one row per level. Settings now also lets you choose altitude (ft/m) and wind speed (kt, km/h, m/s), applied across the 24H trend.'
-                },
-                {
-                    icon: '🔄',
-                    title: 'One-Tap Updates & Go/No-Go in Tools',
-                    desc: 'Tapping "Update available" now reloads once the new version is ready, with no more repeated taps. Go / No-Go moved to the Tools tab, with a one-line summary label in the TAF view (tap it to open the full timeline). The cockpit timer was removed.'
-                },
-                {
-                    icon: '⛈️',
-                    title: 'Rain, Storms, Icing & Pressure in the Trend',
-                    desc: 'The trend now covers the past 6 hours with real METAR observations (flight category row, plus observed temperature and dew point on the chart) and the next 24 hours. New strips show rain chance and storm risk, freezing level, and QNH with density altitude.'
-                },
-                {
-                    icon: '🛩️',
-                    title: 'Smarter 24H Trend',
-                    desc: 'The 24H trend now shows hour-by-hour strips under the chart: model flight category versus the TAF, wind against your personal minimums and runway, and low/mid/high cloud cover. Tap any hour for details. Model estimates only.'
-                },
-                {
-                    icon: '📈',
-                    title: '24H Trend Gets Its Own Tab',
-                    desc: 'In the Weather tab, D-ATIS is replaced by 24H TREND (meteogram and winds aloft). The trend now always shows the next 24 hours instead of the local calendar day, and the time axis shows correct Zulu times.'
-                },
-                {
-                    icon: '🧭',
-                    title: 'Go / No-Go Shows Current Weather',
-                    desc: 'The Go / No-Go card now starts with a NOW row: the current METAR with the elements that break your minimums highlighted in red, plus a NOW cell in the hourly strip. The dashboard shows how many airports you track, and its forecasts now refresh after 30 minutes.'
-                },
-                {
-                    icon: '♻️',
-                    title: 'Dashboard & Weather Share Data',
-                    desc: 'Opening an airport from the dashboard reuses the weather it already downloaded (METAR 10 min, TAF 30 min). Coming back to the app refreshes gently instead of re-downloading everything, and duplicate requests are merged.'
-                },
-                {
-                    icon: '🔋',
-                    title: 'No More Background Data Use',
-                    desc: 'The app no longer refreshes on a timer. Weather updates when you open the app, come back to it after 15+ minutes, or tap refresh. Airport info is remembered for 7 days, and if the hourly limit is reached you see your saved data instead of errors.'
-                },
-                {
-                    icon: '🚦',
-                    title: 'Go / No-Go Timeline',
-                    desc: 'A new card under the TAF bar checks every forecast hour against your personal minimums and shows GO, MARGINAL (only a TEMPO/PROB group fails) or NO-GO. Pick your departure time and flight length to see the verdict for your planned window.'
-                },
-                {
-                    icon: '⚡',
-                    title: 'Faster, More Reliable Loading',
-                    desc: 'Weather is now shared between users for a short time (METAR 2 min, TAF 5 min), so loads are faster and use less of the data quota. Requests that hang now time out after 12 seconds and fall back to your last saved data instead of spinning forever.'
-                },
-                {
-                    icon: '🇹🇼',
-                    title: 'Taiwan Virtual ATC Link Fixed',
-                    desc: 'The Taiwan Virtual ATC button now opens the site in your browser instead of a blank in-app page. Other sites that refuse in-app viewing now show an “Open in Browser” screen again.'
-                },
-                {
-                    icon: '📡',
-                    title: 'Live AWOS for More Airports',
-                    desc: 'The Live Sensor button now appears for any US airport that has an awos.live page (not just KMHR). If an airport has none, the button stays hidden.'
-                },
-                {
-                    icon: '🗺️',
-                    title: 'New Map Tiles',
-                    desc: 'The dashboard map and the great-circle map now use CARTO dark tiles (with an API key). Airports that aren’t in the built-in database now also get a map pin — their coordinates are looked up once and remembered.'
-                },
-                {
-                    icon: '🔗',
-                    title: 'NOTAM & SIGMET Link-Outs',
-                    desc: 'The upstream NOTAM and SIGMET feeds are no longer reliable, so the in-app lists were replaced by quick buttons to the FAA NOTAM Search, AWC SIGMET/AIRMET, AWC Graphical Forecasts, and (for non-US airports) your local weather authority.'
-                },
-                {
-                    icon: '🩹',
-                    title: 'Stability Fixes',
-                    desc: 'Fixed the in-app viewer (and update button) freezing after the app had been open a while. A new version deploying in the background no longer wipes the running app’s cache; the in-app viewer now times out its embed check instead of hanging; and reloads can no longer stall on a slow network.'
-                },
-                {
-                    icon: '📋',
-                    title: 'Pre-Flight Briefing',
-                    desc: 'A new Pre-Flight Briefing box on the Tools page collects your instructor’s recommended weather sites — official briefing (1800wxbrief, GFA, METAR/TAF), winds & temps aloft, satellite (GOES, Zoom Earth), Windy, and FAA cameras. They open in the in-app viewer, and where the site supports it, follow the airport you’re viewing.'
-                },
-                {
-                    icon: '🔄',
-                    title: 'Tap-to-Update',
-                    desc: 'When a newer version is available, a blue “Update available — tap to refresh” bar now appears at the top. Tap it to reload straight into the latest version — no more closing and reopening to force an update.'
-                },
-                {
-                    icon: '📌',
-                    title: 'My Resources Box',
-                    desc: 'Your saved links, PDFs, and notes now have their own box on the Tools page, right beside the Aviation Tools Collection — tap it to open your resources directly.'
-                },
-                {
-                    icon: '📷',
-                    title: 'FAA Weather Cams',
-                    desc: 'The Map tab has a 📷 WEBCAMS mode that opens the FAA Weather Camera network (live imagery across the US & Alaska) in the in-app viewer.'
-                },
-                {
-                    icon: '📡',
-                    title: 'KMHR Live AWOS Fixed',
-                    desc: 'The old KMHR sensor site went offline. The Live Sensor button now opens kmhr.awos.live instead.'
-                },
-                {
-                    icon: '🇺🇸',
-                    title: 'Region Labels',
-                    desc: 'Features whose data source only covers a specific region — like SIGMET/AIRMET and the FAA Weather Cams — now carry a clear “US only” badge so it’s obvious at a glance.'
-                },
-                {
-                    icon: '🌍',
-                    title: 'Accurate Country Grouping',
-                    desc: 'Group By: Country / Continent now uses each airport’s real country from its live station data, so airports outside the bundled database no longer fall into “Other”. Newly added airports drop into the right group as soon as their data loads.'
-                },
-                {
-                    icon: '⚡',
-                    title: 'Instant Dashboard Load',
-                    desc: 'Tracked airports now paint instantly from your last-known local cache when the dashboard opens, instead of every card sitting on Loading… while it fetches. Fresh data still refreshes quietly in the background.'
-                },
-                {
-                    icon: '📋',
-                    title: 'Forecast on Every Card',
-                    desc: 'The 📋 Show forecast toggle (which replaced the old radar toggle) now appears on every card in both Raw and Detailed views. Tap it to expand that airport’s TAF inline — colour-coded by flight rules — without leaving the dashboard.'
-                },
-                {
-                    icon: '🕐',
-                    title: 'CLOCK Tab',
-                    desc: 'The WORLD tab is now labelled CLOCK — the same world-clock feature, with a clearer name.'
-                },
-                {
-                    icon: '🗺️',
-                    title: 'Smarter Map Open',
-                    desc: 'The dashboard Map view now opens centered on your Default Airport at a readable zoom instead of the whole zoomed-out globe. A new 📍 button recenters on your current GPS location on demand.'
-                },
-                {
-                    icon: '🌊',
-                    title: 'Cleaner Map Edges',
-                    desc: 'Pinching or zooming the dashboard map out no longer reveals a gray void around the world — the map now stays locked to a single world copy on a dark backdrop.'
-                }
-            ]
+            version: window.APP_VERSION || '5.7.18',  // ← set once in index.html
+            title: 'METAR GO — v5.7.18'
         };
-        
+
+        const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
+        const WHATS_NEW_ITEM_BUDGET  = 8;   // popup: full items before switching to one-line rows
+
+        // Numeric semver compare: >0 if a is newer than b, <0 if older, 0 if equal.
+        function cmpVersion(a, b) {
+            const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+            const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+            for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+                const d = (pa[i] || 0) - (pb[i] || 0);
+                if (d) return d < 0 ? -1 : 1;
+            }
+            return 0;
+        }
+
+        function _isValidVersion(v) { return typeof v === 'string' && /^\d+(\.\d+){0,2}$/.test(v); }
+        function _stripVerPrefix(s) {
+            const x = String(s || '').replace(/^v\d+(\.\d+)*:\s*/i, '');
+            return x.charAt(0).toUpperCase() + x.slice(1);
+        }
+        function _fmtReleaseDate(d) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
+            if (!m) return d || '';
+            const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1];
+            return `${+m[3]} ${mon} ${m[1]}`;
+        }
+
+        // One entry per version (first occurrence wins), no rolled-back/restored markers.
+        function _popupReleases() {
+            const seen = new Set(), out = [];
+            (window.RELEASES || []).forEach(r => {
+                if (!r || r.status === 'rolled-back' || r.status === 'restored' || seen.has(r.v)) return;
+                seen.add(r.v);
+                if (cmpVersion(r.v, WHATS_NEW.version) <= 0) out.push(r);
+            });
+            return out;
+        }
+
+        // Which releases the popup covers for a given last-seen version.
+        function selectWhatsNewReleases(seenVersion) {
+            const all = _popupReleases();
+            if (!seenVersion) return all.slice(0, 1);                     // first run: latest only
+            if (!_isValidVersion(seenVersion)) return all.slice(0, 3);    // garbled value
+            return all.filter(r => cmpVersion(r.v, seenVersion) > 0).slice(0, WHATS_NEW_MAX_RELEASES);
+        }
+
         function checkWhatsNew() {
-            const seenVersion = localStorage.getItem('efb_seen_version');
+            let seenVersion = null;
+            try { seenVersion = localStorage.getItem('efb_seen_version'); } catch (e) {}
             if (seenVersion === WHATS_NEW.version) return;   // already seen this version
-        
-            // Populate content
-            document.getElementById('whatsNewVersion').innerText = WHATS_NEW.version;
-            const list = document.getElementById('whatsNewList');
-            list.innerHTML = WHATS_NEW.changes.map(c => `
+            const rels = selectWhatsNewReleases(seenVersion);
+            if (!rels.length) return;
+
+            const sub = document.getElementById('whatsNewVersion');
+            sub.innerText = (seenVersion && _isValidVersion(seenVersion) && rels.length > 1)
+                ? `What's new since v${seenVersion}`
+                : `What's new in v${rels[0].v}`;
+
+            let used = 0, full = true;
+            const html = rels.map(r => {
+                const items = r.items || [];
+                const n = Math.max(items.length, 1);
+                if (full && (used === 0 || used + n <= WHATS_NEW_ITEM_BUDGET)) {
+                    used += n;
+                    const body = items.length ? items.map(c => `
                 <div class="whatsnew-item">
-                    <div class="whatsnew-icon">${c.icon}</div>
+                    <div class="whatsnew-icon">${escHtml(c.icon)}</div>
                     <div class="whatsnew-item-text">
-                        <div class="whatsnew-item-title">${c.title}</div>
-                        <div class="whatsnew-item-desc">${c.desc}</div>
+                        <div class="whatsnew-item-title">${escHtml(c.title)}</div>
+                        <div class="whatsnew-item-desc">${escHtml(c.desc)}</div>
                     </div>
-                </div>`).join('');
-        
+                </div>`).join('') : `
+                <div class="whatsnew-item"><div class="whatsnew-icon">•</div>
+                    <div class="whatsnew-item-text"><div class="whatsnew-item-desc">${escHtml(_stripVerPrefix(r.summary))}</div></div>
+                </div>`;
+                    return (rels.length > 1 ? `<div class="whatsnew-ver">v${escHtml(r.v)}</div>` : '') + body;
+                }
+                full = false;
+                const title = items.length ? items[0].title : _stripVerPrefix(r.summary);
+                return `<div class="whatsnew-compact">v${escHtml(r.v)} · ${escHtml(title)}</div>`;
+            }).join('');
+            document.getElementById('whatsNewList').innerHTML = html;
             document.getElementById('whatsNewModal').classList.add('active');
         }
-        
+
         function closeWhatsNew() {
-            localStorage.setItem('efb_seen_version', WHATS_NEW.version);
+            try { localStorage.setItem('efb_seen_version', WHATS_NEW.version); } catch (e) {}
             document.getElementById('whatsNewModal').classList.remove('active');
+        }
+
+        function openVersionHistoryFromPopup() {
+            closeWhatsNew();
+            if (typeof setTab === 'function') setTab('help');
+            const sec = document.getElementById('helpWhatsNewSection');
+            if (sec) {
+                document.querySelectorAll('.help-section.open').forEach(s => s.classList.remove('open'));
+                sec.classList.add('open');
+                setTimeout(() => sec.scrollIntoView({ block: 'start' }), 50);
+            }
+        }
+
+        // ---------------- Version History (Help tab) ----------------
+        const _vh = { filter: '', tech: false, showAll: false, open: new Set() };
+        const VH_FIRST_BATCH = 15;
+
+        function _releaseKey(r, i) { return r.v + (r.status ? ':' + r.status : '') + '#' + i; }
+
+        function _releaseLinks(r) {
+            const base = 'https://github.com/vincent6786/Notion_metar_advanced';
+            if (r.prev && r.sha) return `${base}/compare/${r.prev}...${r.sha}`;
+            if (r.prev) return `${base}/compare/${r.prev}...main`;
+            if (r.sha) return `${base}/commit/${r.sha}`;
+            return base;
+        }
+
+        function _releaseCardHtml(r, i, expanded) {
+            const s = r.stats;
+            const badge = r.status === 'rolled-back' ? '<span class="vh-badge vh-red">Rolled back</span>'
+                        : r.status === 'restored'    ? '<span class="vh-badge vh-grey">Restored</span>' : '';
+            const parts = [];
+            if (s) {
+                parts.push(`${s.files} file${s.files === 1 ? '' : 's'}`);
+                parts.push(`+${s.added} / −${s.removed} lines`);
+            }
+            if (r.commits) parts.push(`${r.commits} commit${r.commits === 1 ? '' : 's'}`);
+            const tot = s ? (s.added + s.removed) : 0;
+            const bar = tot ? `<div class="vh-bar"><span class="vh-bar-add" style="width:${(s.added / tot * 100).toFixed(1)}%"></span><span class="vh-bar-del" style="width:${(s.removed / tot * 100).toFixed(1)}%"></span></div>` : '';
+            const items = (r.items || []).map(c => `
+                <div class="vh-item"><div class="vh-item-icon">${escHtml(c.icon)}</div>
+                    <div><div class="vh-item-title">${escHtml(c.title)}</div><div class="vh-item-desc">${escHtml(c.desc)}</div></div></div>`).join('');
+            const notes = (r.notes || []).length
+                ? `<ul class="vh-notes">${r.notes.map(n => `<li>${escHtml(n)}</li>`).join('')}</ul>` : '';
+            const link = _releaseLinks(r);
+            return `
+            <div class="vh-card${expanded ? ' open' : ''}" data-key="${escHtml(_releaseKey(r, i))}">
+                <div class="vh-head" onclick="toggleVersionCard(this.parentNode)">
+                    <div class="vh-head-main">
+                        <div class="vh-title">v${escHtml(r.v)} <span class="vh-date">· ${escHtml(_fmtReleaseDate(r.date))}</span>${badge}</div>
+                        <div class="vh-summary">${escHtml(_stripVerPrefix(r.summary))}</div>
+                    </div>
+                    <span class="vh-chev">▾</span>
+                </div>
+                <div class="vh-body">
+                    ${parts.length ? `<div class="vh-size">${escHtml(parts.join(' · '))}</div>` : ''}${bar}
+                    ${items}
+                    ${notes ? `<div class="vh-notes-wrap">${notes}</div>` : ''}
+                    <a class="vh-link" href="${escHtml(link)}" target="_blank" rel="noopener">${r.prev ? 'View code changes on GitHub ↗' : 'View commit on GitHub ↗'}</a>
+                </div>
+            </div>`;
+        }
+
+        function toggleVersionCard(card) {
+            const open = card.classList.toggle('open');
+            const k = card.getAttribute('data-key');
+            if (open) _vh.open.add(k); else _vh.open.delete(k);
+        }
+
+        function _versionHistorySummary() {
+            const rel = window.RELEASES || [];
+            const versions = new Set(rel.map(r => r.v));
+            const commits = rel.reduce((n, r) => n + (r.commits || 0), 0);
+            const oldest = rel[rel.length - 1];
+            if (!oldest) return '';
+            return `${versions.size} releases · since v${oldest.v} (${_fmtReleaseDate(oldest.date)}) · ${commits} commits`;
+        }
+
+        function renderVersionHistoryList() {
+            const listEl = document.getElementById('helpWhatsNewList');
+            if (!listEl) return;
+            const q = _vh.filter.trim().toLowerCase();
+            const all = window.RELEASES || [];
+            const matches = all.map((r, i) => ({ r, i })).filter(({ r }) => {
+                if (!q) return true;
+                const hay = ['v' + r.v, r.summary, (r.items || []).map(c => c.title + ' ' + c.desc).join(' '),
+                             (r.notes || []).join(' ')].join(' ').toLowerCase();
+                return hay.includes(q);
+            });
+            const limit = (_vh.showAll || q) ? matches.length : VH_FIRST_BATCH;
+            const shown = matches.slice(0, limit);
+            let html = shown.map(({ r, i }) => _releaseCardHtml(r, i, i === 0 || _vh.open.has(_releaseKey(r, i)))).join('');
+            if (!shown.length) html = '<div class="vh-empty">No releases match.</div>';
+            if (shown.length < matches.length) {
+                html += `<button class="vh-more" onclick="_vh.showAll=true; renderVersionHistoryList()">Show older releases (${matches.length - shown.length})</button>`;
+            }
+            listEl.innerHTML = html;
+            listEl.classList.toggle('vh-tech-on', _vh.tech);
         }
 
         function renderHelpWhatsNew() {
             const versionEl = document.getElementById('helpWhatsNewVersion');
             const listEl    = document.getElementById('helpWhatsNewList');
+            const toolsEl   = document.getElementById('helpWhatsNewTools');
             if (!versionEl || !listEl) return;
-        
             versionEl.innerText = 'v' + WHATS_NEW.version;
-            listEl.innerHTML = WHATS_NEW.changes.map(c => `
-                <div class="help-item" style="display:flex; align-items:flex-start; gap:12px; background:rgba(255,255,255,0.03); border-radius:8px; padding:10px 12px; margin-bottom:6px;">
-                    <div style="font-size:20px; line-height:1; flex-shrink:0; margin-top:1px;">${c.icon}</div>
-                    <div>
-                        <div class="help-q" style="margin-bottom:3px;">${c.title}</div>
-                        <div class="help-a">${c.desc}</div>
-                    </div>
-                </div>`).join('');
+            if (toolsEl && !toolsEl.dataset.ready) {
+                toolsEl.dataset.ready = '1';
+                toolsEl.innerHTML = `
+                    <div class="vh-summary-line" id="vhSummaryLine"></div>
+                    <input type="search" id="vhSearch" class="vh-search" placeholder="Search version or text…" autocomplete="off">
+                    <label class="vh-toggle"><input type="checkbox" id="vhTech"> Show technical notes</label>`;
+                toolsEl.querySelector('#vhSearch').addEventListener('input', e => { _vh.filter = e.target.value; renderVersionHistoryList(); });
+                toolsEl.querySelector('#vhTech').addEventListener('change', e => { _vh.tech = e.target.checked; renderVersionHistoryList(); });
+            }
+            const sum = document.getElementById('vhSummaryLine');
+            if (sum) sum.innerText = _versionHistorySummary();
+            renderVersionHistoryList();
         }
 
         function initHelpAccordion() {

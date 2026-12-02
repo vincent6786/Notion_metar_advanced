@@ -592,3 +592,109 @@ test('unit preferences: altitude/wind converters, pills, and the hour-detail she
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
+
+test('update popup and Version History', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const open = async (seen, viewport) => {
+        const ctx = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport, deviceScaleFactor: 2 } : {}) });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => document.getElementById('vhSummaryLine'), null, { timeout: 30000 });
+        // 127.0.0.1 counts as staging and clears efb_seen_version during init,
+        // so set the stored version after init and re-run the popup check.
+        await page.waitForTimeout(300);
+        await page.evaluate(v => {
+            document.getElementById('whatsNewModal').classList.remove('active');
+            if (v) localStorage.setItem('efb_seen_version', v); else localStorage.removeItem('efb_seen_version');
+            checkWhatsNew();
+        }, seen || null);
+        return { ctx, page, errors };
+    };
+    const popup = page => page.evaluate(() => ({
+        active: document.getElementById('whatsNewModal').classList.contains('active'),
+        sub: document.getElementById('whatsNewVersion').innerText,
+        modal: document.getElementById('whatsNewModal').innerText,
+        vers: [...document.querySelectorAll('#whatsNewList .whatsnew-ver, #whatsNewList .whatsnew-compact')]
+            .map(e => (e.innerText.match(/^v(\d+\.\d+\.\d+)/) || [])[1]),
+        items: document.querySelectorAll('#whatsNewList .whatsnew-item').length
+    }));
+    try {
+        // (a) seen 5.7.12: newest first, at most 5 releases and 8 full items, history button
+        let { ctx, page, errors } = await open('5.7.12');
+        assert.deepEqual(await page.evaluate(() => [cmpVersion('5.7.10', '5.7.9') > 0, cmpVersion('5.7.9', '5.7.10') < 0, cmpVersion('5.7.1', '5.7.1')]), [true, true, 0]); // (e)
+        let p = await popup(page);
+        assert.equal(p.active, true);
+        assert.equal(p.sub, "What's new since v5.7.12");
+        assert.deepEqual(p.vers, ['5.7.18', '5.7.17', '5.7.16', '5.7.15', '5.7.14']);
+        assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
+        assert.match(p.modal, /See full version history/);
+        await page.$eval('.whatsnew-link', e => e.click());
+        const after = await page.evaluate(() => [document.getElementById('whatsNewModal').classList.contains('active'),
+            localStorage.getItem('efb_seen_version'), document.getElementById('tab-help').offsetParent !== null]);
+        assert.deepEqual(after, [false, '5.7.18', true]);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+
+        // (b) first run: only the latest release
+        ({ ctx, page } = await open(null));
+        p = await popup(page);
+        assert.equal(p.active, true);
+        assert.equal(p.sub, "What's new in v5.7.18");
+        assert.equal(p.items, 1);
+        assert.doesNotMatch(p.modal, /v5\.7\.17/);
+        await ctx.close();
+
+        // (c) current version already seen: no popup
+        ({ ctx, page } = await open('5.7.18'));
+        assert.equal((await popup(page)).active, false);
+        await ctx.close();
+
+        // (d) Version History view at phone width
+        ({ ctx, page, errors } = await open('5.7.18', { width: 390, height: 844 }));
+        await page.evaluate(() => setTab('help'));
+        await page.waitForTimeout(400);
+        const h = await page.evaluate(() => {
+            const cards = [...document.querySelectorAll('#helpWhatsNewList .vh-card')];
+            const find = v => cards.find(c => c.querySelector('.vh-title').innerText.startsWith('v' + v));
+            const card2 = find('5.7.2');
+            return {
+                summary: document.getElementById('vhSummaryLine').innerText,
+                n: cards.length,
+                firstOpen: cards[0].classList.contains('open'),
+                secondOpen: cards[1].classList.contains('open'),
+                links: [...document.querySelectorAll('#helpWhatsNewList a.vh-link')].map(a => a.href),
+                hasMore: !!document.querySelector('.vh-more'),
+                badge: card2 ? card2.querySelector('.vh-badge') && card2.querySelector('.vh-badge').innerText : null,
+                scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth
+            };
+        });
+        assert.match(h.summary, /^\d+ releases · since v4\.9\.2 \(.+\) · \d+ commits$/);
+        assert.equal(h.n, 15);
+        assert.equal(h.hasMore, true);
+        assert.equal(h.firstOpen, true);
+        assert.equal(h.secondOpen, false);
+        assert.ok(h.links.includes('https://github.com/vincent6786/Notion_metar_advanced/compare/d4f4721...a1c4185'));
+        assert.ok(h.links[0].endsWith('/compare/a1c4185...main'));
+        assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
+        await page.$eval('.vh-more', e => e.click());
+        const h2 = await page.evaluate(() => {
+            const c = [...document.querySelectorAll('#helpWhatsNewList .vh-card')].find(c => /^v5\.7\.2(?!\d)/.test(c.querySelector('.vh-title').innerText));
+            return { badge: c.querySelector('.vh-badge').innerText, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth };
+        });
+        assert.equal(h2.badge, 'Rolled back');
+        assert.ok(h2.scrollW <= h2.clientW, 'no horizontal scroll with all cards');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally { await browser.close(); server.close(); }
+});
