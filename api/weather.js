@@ -261,9 +261,18 @@ export default async function handler(req, res) {
     const rl       = await checkRateLimit(accessCode, clientIp);
     if (!rl.allowed) {
         console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
+        // The counters use a UTC hour key, so advise the actual reset boundary.
+        const retryAt = (Math.floor(Date.now() / 3600000) + 1) * 3600000;
+        const retryAfter = Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Retry-After', String(retryAfter));
         return res.status(429).json({
-            error: `Rate limit exceeded (${rl.by}). Try again in an hour.`,
+            error: `Weather request rate limit exceeded (${rl.by}).`,
+            code: 'WEATHER_RATE_LIMIT',
+            scope: rl.by,
             limit: rl.limit,
+            retryAfter,
+            retryAt: new Date(retryAt).toISOString(),
         });
     }
 
