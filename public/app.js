@@ -1030,7 +1030,9 @@
 
             // Show/hide KMHR AWOS notice
             const kmhrNotice = document.getElementById('kmhrAwosNotice');
-            const currentIcao = document.getElementById('icao')?.value?.toUpperCase();
+            const currentIcao = document.getElementById('icao')?.value?.trim().toUpperCase();
+            const matchingMetar = activeMetarStation === currentIcao ? lastMetarObj : null;
+            renderMinsMetar(matchingMetar);
             if (kmhrNotice) {
                 kmhrNotice.style.display = (profile === 'kmhr' && currentIcao === 'KMHR') ? 'block' : 'none';
             }
@@ -1102,6 +1104,72 @@
             document.getElementById('displayMaxXW').innerText = activeMinsProfile.maxXW;
         }
 
+        // Highlight only observation groups tied to the evaluated profile.
+        // Remarks, RVR and unrelated weather groups retain their original text.
+        function minsMetarGroups(raw, failed, minCeil) {
+            const pieces = String(raw || '').split(/(\s+)/);
+            let remarks = false, windSeen = false, visibilitySeen = false;
+            return pieces.map((token, i) => {
+                const word = token.toUpperCase().replace(/=$/, '');
+                if (word === 'RMK') remarks = true;
+                if (remarks || !word || /^\s+$/.test(token)) return { text: token, failed: false };
+                let highlight = false;
+                if (/^(?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KMH|KPH)$/.test(word)) {
+                    windSeen = true;
+                    highlight = failed.has('wind') || failed.has('crosswind');
+                } else if (/^\d{3}V\d{3}$/.test(word)) {
+                    highlight = failed.has('crosswind');
+                } else if (windSeen && !visibilitySeen && (/^(?:[MP]?(?:\d+(?:\.\d+)?|\d+\/\d+)SM|\d{4}(?:NDV)?|CAVOK)$/.test(word))) {
+                    visibilitySeen = true;
+                    highlight = failed.has('visibility');
+                } else if (windSeen && !visibilitySeen && /^\d+$/.test(word) && /^\d+\/\d+SM$/.test((pieces[i+2] || '').toUpperCase())) {
+                    highlight = failed.has('visibility');
+                } else {
+                    const ceiling = /^(?:BKN|OVC|VV)(\d{3})(?:CB|TCU)?$/.exec(word);
+                    highlight = failed.has('ceiling') && ceiling !== null && Number(ceiling[1]) * 100 < minCeil;
+                }
+                return { text: token, failed: highlight };
+            });
+        }
+
+        function renderMinsMetar(metar, failed = new Set(), reasons = [], missing = [], notice = '') {
+            const rawEl = document.getElementById('minsRawMetar');
+            const reasonEl = document.getElementById('minsCompactReasons');
+            const metaEl = document.getElementById('minsMetarMeta');
+            if (!rawEl || !reasonEl || !metaEl) return;
+            rawEl.textContent = '';
+            reasonEl.textContent = '';
+            metaEl.textContent = 'METAR · selected airport';
+            if (!metar?.raw) {
+                rawEl.textContent = 'No METAR loaded';
+                if (notice) reasonEl.textContent = notice;
+                return;
+            }
+            const rwy = document.getElementById('rwySelect')?.value;
+            const stamp = Date.parse(metar.time?.dt);
+            const age = Number.isFinite(stamp) ? Math.max(0, Math.floor((Date.now() - stamp) / 60000)) : null;
+            metaEl.textContent = 'METAR' + (rwy ? ' · RWY ' + rwy : '') + (age === null ? '' : ' · ' + age + ' min old');
+            for (const part of minsMetarGroups(metar.raw, failed, activeMinsProfile?.minCeil)) {
+                if (part.failed) {
+                    const mark = document.createElement('mark');
+                    mark.className = 'mins-metar-violation';
+                    mark.textContent = part.text;
+                    rawEl.appendChild(mark);
+                } else {
+                    rawEl.appendChild(document.createTextNode(part.text));
+                }
+            }
+            const add = (text, kind) => {
+                const row = document.createElement('div');
+                row.className = 'mins-compact-reason ' + kind;
+                row.textContent = text;
+                reasonEl.appendChild(row);
+            };
+            reasons.forEach(reason => add('Exceeded: ' + reason, 'is-exceeded'));
+            if (missing.length) add('Unable to evaluate: ' + missing.join(', '), 'is-unknown');
+            if (notice) add(notice, 'is-unknown');
+        }
+
         function checkMins() {
             const card = document.getElementById('minsCard');
             const compactStatus = document.getElementById('minsStatusCompact');
@@ -1143,6 +1211,7 @@
             if (lastMetarObj._efbOffline || lastMetarObj._offline || lastMetarObj._stale ||
                 !Number.isFinite(observation) || Date.now() - observation > 3600000 || observation - Date.now() > 300000) {
                 unknown('STALE / UNKNOWN', 'METAR freshness cannot be confirmed. Obtain current official weather.');
+                renderMinsMetar(matchingMetar, new Set(), [], [], 'Stale or offline METAR · verify current official weather.');
                 return;
             }
             const m = lastMetarObj;
@@ -1160,10 +1229,13 @@
             const actualGustFactor = actualPeak === null ? null : Math.max(0, actualPeak - actualSteady);
             // An estimated heading does not establish a precise crosswind.
             const actualXW = !rwyIdent || (c.bearing?.estimated && !c.bound && actualPeak !== 0) ? null : c.peakCross;
-            const violations = [], missing = [];
+            const violations = [], missing = [], failedGroups = new Set();
             const evaluate = (label, value, limit, minimum = false) => {
                 if (value === null || Number.isNaN(value) || !Number.isFinite(limit)) { missing.push(label); return; }
-                if (minimum ? value < limit : value > limit) violations.push(label + ' ' + (Math.round(value * 10) / 10) + (label === 'Ceiling' ? 'ft' : label === 'Visibility' ? 'SM' : 'kt') + (minimum ? ' < ' : ' > ') + limit);
+                if (minimum ? value < limit : value > limit) {
+                    violations.push(label + ' ' + (Math.round(value * 10) / 10) + (label === 'Ceiling' ? 'ft' : label === 'Visibility' ? 'SM' : 'kt') + (minimum ? ' < ' : ' > ') + limit);
+                    failedGroups.add(label === 'Ceiling' ? 'ceiling' : label === 'Visibility' ? 'visibility' : label.startsWith('Crosswind') ? 'crosswind' : 'wind');
+                }
             };
             evaluate('Ceiling', actualCeil, activeMinsProfile.minCeil, true);
             evaluate('Visibility', Number.isFinite(actualVis) && actualVis >= 0 ? actualVis : null, activeMinsProfile.minVis, true);
@@ -1171,6 +1243,7 @@
             evaluate('Peak wind', actualPeak, activeMinsProfile.maxPeak);
             evaluate('Gust factor', actualGustFactor, activeMinsProfile.maxGust);
             evaluate(c.bound ? 'Crosswind upper bound (variable wind)' : 'Crosswind', actualXW, activeMinsProfile.maxXW);
+            renderMinsMetar(m, failedGroups, violations, missing);
             const fmtWind = v => v === null ? 'Unknown' : (Math.round(v * 10) / 10) + 'kt';
             const crossText = actualXW === null ? (c.bearing?.estimated && c.peakCross !== null ? '≈' + fmtWind(c.peakCross) + ' (estimate only)' : 'Unknown') : (c.bound ? '≤' + Math.ceil(actualXW) + 'kt (variable)' : fmtWind(actualXW));
             const row = (name, value, limit) => '<div>• ' + name + ': ' + value + ' (' + limit + ')</div>';
