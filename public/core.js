@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.15',  // ← set once in index.html
-            title: 'METAR GO — v5.7.15',
+            version: window.APP_VERSION || '5.7.16',  // ← set once in index.html
+            title: 'METAR GO — v5.7.16',
             changes: [
+                {
+                    icon: '🔄',
+                    title: 'One-Tap Updates & Go/No-Go in Tools',
+                    desc: 'Tapping "Update available" now reloads once the new version is ready, with no more repeated taps. Go / No-Go moved to the Tools tab, with a one-line summary label in the TAF view (tap it to open the full timeline). The cockpit timer was removed.'
+                },
                 {
                     icon: '⛈️',
                     title: 'Rain, Storms, Icing & Pressure in the Trend',

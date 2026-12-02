@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.15';</script>
+    <script>window.APP_VERSION = '5.7.16';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.15</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.16</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -789,7 +789,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">METAR / TAF Pill Toggle</div>
-                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b> or <b>24H TREND</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and Go / No-Go; 24H TREND the Open-Meteo meteogram and winds aloft.</div>
+                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b> or <b>24H TREND</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and winds aloft.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Smart Default Tab</div>
@@ -961,12 +961,12 @@
                 <div class="help-section">
                     <div class="help-section-title">🛠 TOOLS Tab</div>
                     <div class="help-item">
-                        <div class="help-q">Cockpit Timer</div>
-                        <div class="help-a">Countdown timer for fuel burn or holding patterns. Presets: 15 / 30 / 45 / 60 min. The card flashes red and vibrates on expiry. Use PAUSE / RESUME to interrupt without resetting.</div>
-                    </div>
-                    <div class="help-item">
                         <div class="help-q">Personal Minimums</div>
                         <div class="help-a">Enter your crosswind and ceiling limits. The app checks live METAR data and shows <span style="color:var(--success);font-weight:800;">GO ✅</span> or <span style="color:var(--danger);font-weight:800;">NO-GO ⛔</span>. A red banner also appears at the top of the screen. Limits are saved automatically.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">Go / No-Go Timeline</div>
+                        <div class="help-a">The full hourly timeline (NOW METAR, departure time and duration, colored forecast strip) lives in the Tools tab, below Personal Minimums. In the TAF view a one-line GO / NO-GO label summarises it. Tap the label to jump there.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">✈️ Aviation Tools Collection</div>
@@ -1532,29 +1532,6 @@
     ================================================================ -->
     <div id="tab-tools" class="view-section">
 
-        <!-- Cockpit Timer -->
-        <div class="section-title" style="margin-top:0;">Cockpit Timer / Fuel</div>
-        <div class="info-card" id="fuelCard" style="text-align:center; transition:background 0.3s;">
-            <div style="font-size:11px; color:var(--sub-text); margin-bottom:4px; text-transform:uppercase;">COUNTDOWN TIMER</div>
-            <div id="fuelDisplay"
-                 style="font-size:48px; font-weight:800; font-family:'SF Mono', monospace; letter-spacing:-2px; margin:5px 0; font-variant-numeric:tabular-nums;">
-                30:00
-            </div>
-            <div class="quick-select-row" style="justify-content:center; margin-bottom:15px; gap:8px;">
-                <div id="btnFuel15" class="quick-chip" onclick="setFuelTime(15)">15m</div>
-                <div id="btnFuel30" class="quick-chip active-fuel" onclick="setFuelTime(30)">30m</div>
-                <div id="btnFuel45" class="quick-chip" onclick="setFuelTime(45)">45m</div>
-                <div id="btnFuel60" class="quick-chip" onclick="setFuelTime(60)">60m</div>
-            </div>
-            <div style="display:flex; gap:10px;">
-                <button id="btnFuelStart" class="tool-btn"
-                        style="background:var(--success); border:none; color:#000;"
-                        onclick="toggleFuelTimer()">START</button>
-                <button class="tool-btn" style="background:#333; border:1px solid #555;"
-                        onclick="resetFuelTimer()">RESET</button>
-            </div>
-        </div>
-
         <!-- Personal Minimums -->
         <div class="section-title" style="margin-top:0;">Personal Minimums</div>
         <div class="info-card" style="border-left:4px solid #555;" id="minsCard">
@@ -1727,6 +1704,10 @@
                 </div>
             </div>
         </div>
+
+        <!-- Go / No-Go Timeline (full view; TAF areas show a compact label) -->
+        <div class="section-title">Go / No-Go Timeline</div>
+        <div id="gngTool"></div>
 
         <!-- Aviation Tools Extension -->
         <div class="section-title">Aviation Tools</div>
@@ -3847,18 +3828,33 @@
         }
 
         // Tapping the banner applies the update and reloads into it.
+        // The reload must happen only AFTER the new worker controls the page —
+        // reloading earlier (the old 1.5 s timer) landed on the old version on iOS,
+        // so the banner came back and needed a second tap or a reopen.
         window.applyAppUpdate = function () {
             if (_reloadingForUpdate) return;   // ignore double taps
             _reloadingForUpdate = true;
             const b = document.getElementById('update-banner');
             if (b) b.innerHTML = '<span>⏳</span> Updating…';
-            // Ask the waiting worker to take over; controllerchange then reloads
-            // (fast path). Regardless, force a reload shortly so a slow or missed
-            // controllerchange can never leave the banner stuck on "Updating…".
-            try {
-                if (_swReg && _swReg.waiting) _swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
-            } catch (e) {}
-            setTimeout(() => window.location.reload(), 1500);
+            const activate = w => { try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {} };
+            if (_swReg && _swReg.waiting) {
+                activate(_swReg.waiting);
+            } else if (_swReg && _swReg.installing) {
+                // Still downloading: activate it as soon as it's installed.
+                const w = _swReg.installing;
+                w.addEventListener('statechange', () => { if (w.state === 'installed') activate(w); });
+            } else if (_swReg) {
+                _swReg.update().then(() => {
+                    if (_swReg.waiting) activate(_swReg.waiting);
+                    else if (_swReg.installing) {
+                        const w = _swReg.installing;
+                        w.addEventListener('statechange', () => { if (w.state === 'installed') activate(w); });
+                    }
+                }).catch(() => {});
+            }
+            // controllerchange (above) reloads once the new worker has taken over.
+            // Safety net only: if that never fires, reload after 10 s anyway.
+            setTimeout(() => window.location.reload(), 10000);
         };
 
         window.addEventListener('load', () => {

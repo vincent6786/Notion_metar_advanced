@@ -172,9 +172,16 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
             tafUnitsCache = { visibility: 'sm' };
             const d = new Date(); gngDepTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
             renderGoNoGo();
-            return document.getElementById('gngCard')?.innerText || '';
+            return { full: document.getElementById('gngTool')?.innerText || '', label: document.getElementById('gngCard')?.innerText || '' };
         });
-        assert.match(soon, /NO-GO ⛔ now \(METAR\)/, 'METAR NO-GO must drive the summary when departing now');
+        assert.match(soon.full, /NO-GO ⛔ now \(METAR\)/, 'METAR NO-GO must drive the summary when departing now');
+        assert.match(soon.label, /NO-GO/, 'compact label shows NO-GO');
+        assert.doesNotMatch(soon.label, /TIMELINE/, 'compact label is not the full card');
+        await page.evaluate(() => document.getElementById('gngCard').firstElementChild.click());
+        await page.waitForTimeout(300);
+        assert.ok(await page.locator('#tab-tools').isVisible(), 'tapping the label opens the Tools tab');
+        assert.equal(await page.evaluate(() => typeof toggleFuelTimer), 'undefined', 'cockpit timer removed');
+        assert.equal(await page.locator('#fuelCard').count(), 0, 'fuel card removed');
 
         assert.deepEqual(errors, [], 'page errors');
         assert.deepEqual(missing, [], 'missing same-origin files');

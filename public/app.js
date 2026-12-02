@@ -1267,19 +1267,42 @@
             try { togglePersonalMins(); document.getElementById('minsCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
         }
 
+        function openGoNoGoTool() {
+            setTab('tools');
+            setTimeout(() => { document.getElementById('gngTool')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+        }
+
+        // Evaluates once, then renders the full timeline into #gngTool (Tools tab)
+        // and a compact tappable label into #gngCard / #gngCard2 (TAF areas).
         function renderGoNoGo() {
-            const targets = ['gngCard', 'gngCard2'].map(id => document.getElementById(id)).filter(Boolean);
-            if (!targets.length) return;
+            const full = document.getElementById('gngTool');
+            const labels = ['gngCard', 'gngCard2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!full && !labels.length) return;
+            const RANK = { NODATA: 0, GO: 1, MARGINAL: 2, NOGO: 3 };
+            const LAB = { GO: ['GO ✅', 'var(--success)'], MARGINAL: ['MARGINAL ⚠️', 'var(--warn, #ff9f0a)'], NOGO: ['NO-GO ⛔', 'var(--danger)'], NODATA: ['no data', 'var(--sub-text)'] };
             const colors = { GO: 'var(--success)', MARGINAL: 'var(--warn, #ff9f0a)', NOGO: 'var(--danger)', NODATA: '#333' };
             const fg = { GO: '#000', MARGINAL: '#000', NOGO: '#fff', NODATA: '#777' };
-            const head = '<div style="font-size:11px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:8px;">GO / NO-GO TIMELINE</div>';
+            const head = '';   // the Tools tab section title already names it
             const foot = '<div style="font-size:10px;color:#8e8e93;margin-top:8px;line-height:1.4;">Planning aid only — forecasts change. Get an official briefing before flight.</div>';
             let nowBlock = '';
             const wrap = inner => `<div class="info-card" style="margin:10px 0;padding:10px;border-left:4px solid #555;">${head}${nowBlock}${inner}${foot}</div>`;
-            const put = html => targets.forEach(t => { t.innerHTML = html; });
+            // lab: { now: status|null, plan: status|null, range, text } -> compact label
+            const put = (html, lab) => {
+                if (full) full.innerHTML = html;
+                if (!labels.length) return;
+                lab = lab || {};
+                const parts = ['🚦 GO / NO-GO'];
+                if (lab.text) parts.push(lab.text);
+                if (lab.now) parts.push(`NOW: ${LAB[lab.now][0]}`);
+                if (lab.plan) parts.push(lab.range ? `Plan ${lab.range}: ${LAB[lab.plan][0]}` : `Plan: ${LAB[lab.plan][0]}`);
+                const worst = [lab.now, lab.plan].filter(Boolean).reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'NODATA');
+                const col = (lab.now || lab.plan) ? LAB[worst === 'NODATA' ? 'NODATA' : worst][1] : 'var(--sub-text)';
+                const h = `<div role="button" tabindex="0" onclick="openGoNoGoTool()" style="margin:8px 0;padding:8px 10px;border-radius:8px;border:1px solid ${col};border-left:4px solid ${col};background:rgba(255,255,255,0.04);color:${col};font-size:12px;font-weight:800;cursor:pointer;display:flex;justify-content:space-between;gap:8px;"><span>${parts.join(' · ')}</span><span>›</span></div>`;
+                labels.forEach(t => { t.innerHTML = h; });
+            };
 
             if (!activeMinsProfile) {
-                return put(wrap('<div style="font-size:12px;color:var(--sub-text);"><a href="#" onclick="gngOpenMins();return false;" style="color:var(--accent);">Set personal minimums to use the timeline</a></div>'));
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);"><a href="#" onclick="gngOpenMins();return false;" style="color:var(--accent);">Set personal minimums to use the timeline</a></div>'), { text: 'set personal minimums' });
             }
 
             // NOW (METAR) row
@@ -1299,14 +1322,16 @@
             } else {
                 nowBlock = '<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): load an airport to check current conditions.</div>';
             }
+            const nowSt = nowEv ? (nowEv.violations.length ? 'NOGO' : 'GO') : null;
+            const noTafLab = { now: nowSt, text: nowEv ? 'no TAF' : 'no METAR/TAF' };
             if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
-                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'));
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'), noTafLab);
             }
 
             const HOUR = 3600000;
             const starts = tafDataCache.map(f => new Date(f?.start_time?.dt).getTime()).filter(isFinite);
             const ends = tafDataCache.map(f => new Date(f?.end_time?.dt).getTime()).filter(isFinite);
-            if (!starts.length || !ends.length) return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'));
+            if (!starts.length || !ends.length) return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'), noTafLab);
             const validStart = Math.min(...starts), validEnd = Math.max(...ends);
             const from = Math.max(Math.floor(Date.now() / HOUR) * HOUR, Math.floor(validStart / HOUR) * HOUR);
             const rwy = document.getElementById('rwySelect')?.value || '';
@@ -1314,7 +1339,7 @@
                 from, hours: Math.ceil((validEnd - from) / HOUR), rwyIdent: rwy, visUnits: tafUnitsCache?.visibility
             });
             if (!slots.length) {
-                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">TAF validity has already ended — reload for a current forecast.</div>'));
+                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">TAF validity has already ended — reload for a current forecast.</div>'), { now: nowSt, text: 'TAF expired' });
             }
 
             // Planned window
@@ -1326,27 +1351,27 @@
             const inWin = slots.filter(s => s.end.getTime() > wS && s.start.getTime() < wE && s.status !== 'NODATA');
             const label = escHtml(activeMinsProfile.name || '');
             const range = `${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
-            let summary, sumColor;
+            let summary, sumColor, planSt;
             const nogo = inWin.find(s => s.status === 'NOGO');
             const marg = inWin.filter(s => s.status === 'MARGINAL');
             // Departing within the next hour: the current METAR outranks the forecast.
             const departingSoon = wS - Date.now() < HOUR && wE > Date.now();
             if (departingSoon && nowEv && nowEv.violations.length) {
-                summary = `NO-GO ⛔ now (METAR) — ${escHtml(nowEv.violations[0])}`; sumColor = 'var(--danger)';
+                summary = `NO-GO ⛔ now (METAR) — ${escHtml(nowEv.violations[0])}`; sumColor = 'var(--danger)'; planSt = 'NOGO';
             } else if (!inWin.length) {
-                summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)';
+                summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)'; planSt = 'NODATA';
             } else if (nogo) {
                 const at = gngHM(new Date(Math.max(nogo.start.getTime(), wS)));
-                summary = `NO-GO ⛔ at ${at} — ${escHtml(nogo.reasons[0])}`; sumColor = 'var(--danger)';
+                summary = `NO-GO ⛔ at ${at} — ${escHtml(nogo.reasons[0])}`; sumColor = 'var(--danger)'; planSt = 'NOGO';
             } else if (marg.length) {
                 const t0 = marg[0].temp[0] || '';
                 const ix = t0.indexOf(': ');
                 const grp = ix > 0 ? t0.slice(0, ix) : 'TEMPO';
                 const why = ix > 0 ? t0.slice(ix + 2) : t0;
                 const mS = new Date(Math.max(marg[0].start.getTime(), wS)), mE = new Date(Math.min(marg[marg.length - 1].end.getTime(), wE));
-                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)';
+                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)'; planSt = 'MARGINAL';
             } else {
-                summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)';
+                summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)'; planSt = 'GO';
             }
             if (inWin.length && wE > validEnd) {
                 summary += `<div style="font-size:11px;color:var(--sub-text);font-weight:400;margin-top:2px;">Window extends beyond the TAF (ends ${gngHM(new Date(validEnd))}).</div>`;
@@ -1395,7 +1420,7 @@
                 detail = `<div style="font-size:12px;margin-top:6px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;"><div style="font-weight:700;margin-bottom:4px;">${gngHM(selSlot.start)}–${gngHM(selSlot.end)} · ${escHtml(selSlot.status === 'NOGO' ? 'NO-GO' : selSlot.status)}</div>${lines.join('')}</div>`;
             }
 
-            put(wrap(`${controls}<div style="font-size:14px;font-weight:800;color:${sumColor};margin-bottom:8px;">${summary}</div>${strip}${detail}`));
+            put(wrap(`${controls}<div style="font-size:14px;font-weight:800;color:${sumColor};margin-bottom:8px;">${summary}</div>${strip}${detail}`), { now: nowSt, plan: planSt, range });
         }
 
         // Initialize on load
@@ -1503,62 +1528,6 @@
             if (!modal || !sheet) return;
             sheet.style.transform = 'translateY(100%)';
             setTimeout(() => { modal.style.display = 'none'; }, 320);
-        }
-
-        // ================================================================
-        // 21. COCKPIT TIMER
-        // ================================================================
-        let fuelInterval  = null;
-        let fuelSeconds   = 1800;
-        let fuelStartValue = 1800;
-        let isFuelRunning = false;
-
-        function setFuelTime(minutes) {
-            if (isFuelRunning) toggleFuelTimer();
-            fuelStartValue = minutes * 60; fuelSeconds = fuelStartValue;
-            updateFuelDisplay();
-            document.querySelectorAll('#btnFuel15,#btnFuel30,#btnFuel45,#btnFuel60').forEach(b => b.classList.remove('active-fuel'));
-            document.getElementById(`btnFuel${minutes}`)?.classList.add('active-fuel');
-            resetFuelVisuals();
-        }
-
-        function toggleFuelTimer() {
-            const btn = document.getElementById('btnFuelStart');
-            if (isFuelRunning) {
-                clearInterval(fuelInterval); isFuelRunning = false;
-                btn.innerText = "RESUME"; btn.style.background = "var(--warn)";
-            } else {
-                isFuelRunning = true; btn.innerText = "PAUSE"; btn.style.background = "var(--mvfr)";
-                fuelInterval = setInterval(() => {
-                    if (fuelSeconds > 0) { fuelSeconds--; updateFuelDisplay(); }
-                    else { clearInterval(fuelInterval); isFuelRunning = false; fuelAlert(); }
-                }, 1000);
-            }
-        }
-
-        function resetFuelTimer() {
-            clearInterval(fuelInterval); isFuelRunning = false;
-            fuelSeconds = fuelStartValue; resetFuelVisuals(); updateFuelDisplay();
-        }
-
-        function resetFuelVisuals() {
-            document.getElementById('btnFuelStart').innerText = "START";
-            document.getElementById('btnFuelStart').style.background = "var(--success)";
-            document.getElementById('fuelCard').style.background = "var(--card-bg)";
-            document.getElementById('fuelDisplay').style.color = "var(--text)";
-        }
-
-        function updateFuelDisplay() {
-            const m = Math.floor(fuelSeconds / 60).toString().padStart(2, '0');
-            const s = (fuelSeconds % 60).toString().padStart(2, '0');
-            document.getElementById('fuelDisplay').innerText = `${m}:${s}`;
-        }
-
-        function fuelAlert() {
-            document.getElementById('fuelCard').style.background = "var(--danger)";
-            document.getElementById('fuelDisplay').innerText = "CHECK";
-            document.getElementById('fuelDisplay').style.color = "#fff";
-            if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
         }
 
         // ================================================================
