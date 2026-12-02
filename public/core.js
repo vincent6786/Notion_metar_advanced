@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.21',  // ← set once in index.html
-            title: 'METAR GO — v5.7.21'
+            version: window.APP_VERSION || '5.7.22',  // ← set once in index.html
+            title: 'METAR GO — v5.7.22'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -968,11 +968,6 @@
         // ================================================================
         // 5. API USAGE MONITORING
         // ================================================================
-        let apiStatsCache = null;
-
-        // Shared admin password cache within session
-        let _adminPasswordCache = null;
-
         // HTML escape helper to prevent XSS in dynamic content
         function escHtml(s) {
             return String(s == null ? '' : s)
@@ -980,47 +975,106 @@
                 .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
         }
 
+        // "My API usage" sheet: read-only personal usage for every user, plus an
+        // optional admin preview that shows hidden tools. The password is only
+        // sent once to verify it and is never kept (memory, DOM or storage).
+        // Note: hidden-tool visibility is cosmetic; the server enforces nothing here.
+        const _adminPreview = (() => {
+            let on = false;
+            return {
+                on: () => on,
+                set: () => { on = true; },
+                clear: () => { on = false; },
+            };
+        })();
+
+        function _getAccessCode() {
+            try { return localStorage.getItem('efb_access_code') || ''; } catch (e) { return ''; }
+        }
+
+        function _fmtInt(n) { return (Number(n) || 0).toLocaleString(); }
+
+        function renderMyUsageSheet(u, st) {
+            const el = document.getElementById('apiStatsContent');
+            if (!el) return;
+            const row = (k, v) => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2a2a2c;font-size:13px;"><span style="color:#8e8e93;">${k}</span><span style="font-weight:700;color:#fff;">${v}</span></div>`;
+            let html = '';
+            if (st && st.maintenance) {
+                html += `<div id="myUsageMaint" style="padding:10px 12px;border-radius:10px;background:rgba(255,159,10,0.12);border:1px solid rgba(255,159,10,0.3);color:var(--warn);font-weight:700;font-size:13px;margin-bottom:14px;">🔧 App is in maintenance mode</div>`;
+            } else if (st) {
+                html += `<div id="myUsageMaint" style="font-size:12px;color:var(--success);margin-bottom:14px;">✅ App status: operational</div>`;
+            }
+            if (!u || !u.authenticated) {
+                html += `<div id="myUsageNoCode" style="padding:24px;text-align:center;color:#8e8e93;font-size:13px;">Sign in with your access code to see your usage.</div>`;
+            } else {
+                const used = Number(u.hourly?.used) || 0, limit = Number(u.hourly?.limit) || 0;
+                const pct = Math.max(0, Math.min(100, Number(u.hourly?.pct) || 0));
+                const col = pct >= 85 ? 'var(--danger)' : pct >= 60 ? 'var(--warn)' : 'var(--success)';
+                const d = u.daily || {};
+                const hasSplit = d.cached != null || d.avwx != null;
+                const mins = u.hourly?.resets_in_ms != null ? Math.max(1, Math.ceil(u.hourly.resets_in_ms / 60000)) : null;
+                html += `
+                    <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:16px;margin-bottom:14px;">
+                        <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">This hour</div>
+                        <div id="myUsageHour" style="font-size:26px;font-weight:800;color:#fff;">${_fmtInt(used)} <span style="font-size:15px;color:#8e8e93;">/ ${_fmtInt(limit)}</span></div>
+                        <div style="height:6px;background:#222;border-radius:3px;overflow:hidden;margin:10px 0 6px;"><div id="myUsageBar" style="height:100%;width:${pct}%;background:${col};"></div></div>
+                        <div style="font-size:11px;color:#8e8e93;">${pct}% of your hourly limit${mins != null ? ` · resets in ${mins} min` : ''}</div>
+                    </div>
+                    <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:4px 16px;margin-bottom:14px;">
+                        <div id="myUsageToday">${row('Served today', _fmtInt(d.used))}</div>
+                        ${hasSplit ? row('From cache', _fmtInt(d.cached)) + row('From AVWX', _fmtInt(d.avwx)) : ''}
+                        ${d.blocked != null ? `<div id="myUsageBlocked">${row('Blocked today', _fmtInt(d.blocked))}</div>` : ''}
+                    </div>
+                    <div style="font-size:11px;color:#555;margin-bottom:14px;">Counters are UTC-based and reset daily${u.error ? ' · usage temporarily unavailable' : ''}.</div>`;
+            }
+            el.innerHTML = html;
+        }
+
         async function openApiStatsModal() {
             const modal = document.getElementById('apiStatsModal');
+            if (!modal) return;
             modal.classList.add('active');
-            if (_adminPasswordCache) {
-                // Already authed — go straight to stats
-                showAdminPanel(_adminPasswordCache);
-            } else {
-                renderAdminLoginPrompt();
-            }
+            _refreshAdminPreviewUi();
+            const el = document.getElementById('apiStatsContent');
+            if (el) el.innerHTML = `<div style="text-align:center;padding:30px;color:#8e8e93;">⏳ Loading...</div>`;
+            const code = _getAccessCode();
+            const [u, st] = await Promise.all([
+                code ? fetch('/api/my-usage', { headers: { 'x-access-code': code }, cache: 'no-store' })
+                            .then(r => r.ok ? r.json() : null).catch(() => null)
+                     : Promise.resolve(null),
+                fetch('/api/status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+            ]);
+            renderMyUsageSheet(u, st);
         }
 
         function closeApiStatsModal() {
-            document.getElementById('apiStatsModal').classList.remove('active');
+            document.getElementById('apiStatsModal')?.classList.remove('active');
         }
 
-        function showAdminConsoleLink() {
-            const el = document.getElementById('adminConsoleLink');
-            if (el) el.style.display = 'block';
+        function _refreshAdminPreviewUi() {
+            const on = _adminPreview.on();
+            const q = id => document.getElementById(id);
+            if (q('adminPreviewChip')) q('adminPreviewChip').style.display = on ? 'flex' : 'none';
+            if (q('adminPreviewOpenBtn')) q('adminPreviewOpenBtn').style.display = on ? 'none' : '';
+            if (on && q('adminPreviewForm')) q('adminPreviewForm').style.display = 'none';
         }
 
-        function renderAdminLoginPrompt() {
-            const content = document.getElementById('apiStatsContent');
-            content.innerHTML = `
-                <div style="text-align:center;padding:40px;color:#8e8e93;">
-                    <div style="font-size:32px;margin-bottom:12px;">🔐</div>
-                    <div style="font-weight:700;margin-bottom:8px;color:#fff;">Admin Access Required</div>
-                    <div style="font-size:12px;margin-bottom:20px;">Enter admin password to view statistics and manage users</div>
-                    <input type="password" id="apiAdminPassword" placeholder="Password"
-                           onkeypress="if(event.key==='Enter') fetchApiStats()"
-                           style="background:#1c1c1e;border:1px solid #555;color:#fff;padding:12px;border-radius:8px;width:200px;font-size:14px;text-align:center;margin-bottom:12px;">
-                    <br>
-                    <button onclick="fetchApiStats()" style="background:var(--accent);border:none;color:#fff;padding:10px 24px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">Unlock →</button>
-                </div>`;
+        function toggleAdminPreviewForm() {
+            const f = document.getElementById('adminPreviewForm');
+            if (!f) return;
+            const show = f.style.display === 'none';
+            f.style.display = show ? 'block' : 'none';
+            if (show) document.getElementById('adminPreviewPwd')?.focus();
         }
 
-        async function fetchApiStats() {
-            const content       = document.getElementById('apiStatsContent');
-            const passwordInput = document.getElementById('apiAdminPassword');
-            const password      = passwordInput?.value;
-            if (!password) { alert('Please enter password'); return; }
-            content.innerHTML = `<div style="text-align:center;padding:40px;color:#8e8e93;"><div style="font-size:32px;margin-bottom:12px;">⏳</div><div>Unlocking...</div></div>`;
+        async function unlockAdminPreview() {
+            const input = document.getElementById('adminPreviewPwd');
+            const msg   = document.getElementById('adminPreviewMsg');
+            const btn   = document.getElementById('adminPreviewGo');
+            const password = input ? input.value : '';
+            if (!password) { if (msg) msg.textContent = '⚠️ Enter the admin password'; return; }
+            if (btn) btn.disabled = true;
+            if (msg) { msg.textContent = 'Checking...'; msg.style.color = '#8e8e93'; }
             try {
                 const res = await fetch('/api/api-stats', {
                     method: 'POST',
@@ -1028,459 +1082,32 @@
                     body: JSON.stringify({ password })
                 });
                 if (res.status === 401) {
-                    content.innerHTML = `<div style="text-align:center;padding:40px;"><div style="font-size:32px;margin-bottom:12px;">❌</div><div style="color:var(--danger);font-weight:700;margin-bottom:16px;">Incorrect Password</div><button onclick="renderAdminLoginPrompt()" style="background:#333;border:1px solid #555;color:#fff;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;">Try Again</button></div>`;
-                    return;
+                    if (msg) { msg.textContent = '❌ Incorrect password'; msg.style.color = 'var(--danger)'; }
+                } else if (res.status === 429) {
+                    if (msg) { msg.textContent = '⏳ Too many attempts — try again later'; msg.style.color = 'var(--warn)'; }
+                } else if (res.ok) {
+                    _adminPreview.set();
+                    window._isAdminSession = true;
+                    if (typeof applyToolVisibility === 'function') applyToolVisibility();
+                    if (msg) msg.textContent = '';
+                    _refreshAdminPreviewUi();
+                } else {
+                    if (msg) { msg.textContent = `⚠️ Error (HTTP ${res.status})`; msg.style.color = 'var(--warn)'; }
                 }
-                const data = await res.json();
-                apiStatsCache = data;
-                _adminPasswordCache = password;
-                showAdminConsoleLink(); // reveal shortcut in Settings
-                showAdminPanel(password, 'stats');
-            } catch (err) {
-                content.innerHTML = `<div style="text-align:center;padding:40px;color:var(--danger);"><div style="font-size:32px;margin-bottom:12px;">⚠️</div><div>Error: ${escHtml(err.message)}</div></div>`;
+            } catch (e) {
+                if (msg) { msg.textContent = '⚠️ Network error'; msg.style.color = 'var(--warn)'; }
             }
+            if (input) input.value = '';
+            if (btn) btn.disabled = false;
         }
 
-        function showAdminPanel(password, tab) {
-            const activeTab = tab || 'stats';
-            const content = document.getElementById('apiStatsContent');
-            window._isAdminSession = true;
+        function exitAdminPreview() {
+            _adminPreview.clear();
+            window._isAdminSession = false;
             if (typeof applyToolVisibility === 'function') applyToolVisibility();
-            content.innerHTML = `
-                <!-- Tab switcher -->
-                <div style="display:flex;gap:0;margin-bottom:20px;background:#1c1c1e;border-radius:10px;padding:3px;border:1px solid #333;">
-                    <button id="adminTab-stats" onclick="switchAdminTab('stats','${password}')"
-                            style="flex:1;padding:9px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;
-                            background:${activeTab==='stats'?'var(--accent)':'transparent'};
-                            color:${activeTab==='stats'?'#fff':'#8e8e93'};">📊 Stats</button>
-                    <button id="adminTab-users" onclick="switchAdminTab('users','${password}')"
-                            style="flex:1;padding:9px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;
-                            background:${activeTab==='users'?'var(--accent)':'transparent'};
-                            color:${activeTab==='users'?'#fff':'#8e8e93'};">👥 Users</button>
-                    <button id="adminTab-tools" onclick="switchAdminTab('tools','${password}')"
-                            style="flex:1;padding:9px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;
-                            background:${activeTab==='tools'?'var(--accent)':'transparent'};
-                            color:${activeTab==='tools'?'#fff':'#8e8e93'};">🔧 Tools</button>
-                    <button id="adminTab-events" onclick="switchAdminTab('events','${password}')"
-                            style="flex:1;padding:9px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;
-                            background:${activeTab==='events'?'#ff453a':'transparent'};
-                            color:${activeTab==='events'?'#fff':'#8e8e93'};">⚡ Events</button>
-                </div>
-                <div id="adminTabContent"></div>`;
-
-            // Always fetch fresh on open — accurate across devices
-            if      (activeTab === 'users')  loadUsersTab(password);
-            else if (activeTab === 'tools')  loadToolsTab();
-            else if (activeTab === 'events') loadEventsTab(password);
-            else                             loadStatsAndRender(password);
-        }
-
-        async function switchAdminTab(tab, password) {
-            ['stats','users','tools','events'].forEach(t => {
-                const btn = document.getElementById(`adminTab-${t}`);
-                if (!btn) return;
-                const isActive = t === tab;
-                btn.style.background = isActive ? (t === 'events' ? '#ff453a' : 'var(--accent)') : 'transparent';
-                btn.style.color      = isActive ? '#fff' : '#8e8e93';
-            });
-            // Always fetch fresh — ensures stats are current across all devices
-            if      (tab === 'stats')  await loadStatsAndRender(password);
-            else if (tab === 'tools')  loadToolsTab();
-            else if (tab === 'events') await loadEventsTab(password);
-            else                       await loadUsersTab(password);
-        }
-
-        async function loadToolsTab() {
-            const tabContent = document.getElementById('adminTabContent');
-            if (!tabContent) return;
-            // Fetch latest config
-            await fetchToolVisibility();
-            tabContent.innerHTML = `
-                <div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Tool Visibility — toggle to show/hide for all users</div>
-                <div style="font-size:11px;color:#888;margin-bottom:14px;">Hidden tools are invisible to normal users. Admin always sees all tools with a <span style="color:#ff9f0a;">👁 HIDDEN</span> badge.</div>
-                ${typeof renderAdminToolsPanel === 'function' ? renderAdminToolsPanel() : '<div style="color:#ff453a;">renderAdminToolsPanel not loaded</div>'}`;
-        }
-
-        async function loadEventsTab(password) {
-            const tabContent = document.getElementById('adminTabContent');
-            if (!tabContent) return;
-            tabContent.innerHTML = `<div style="text-align:center;padding:30px;color:#8e8e93;">⏳ Loading events...</div>`;
-            try {
-                const res    = await fetch('/api/api-stats', {
-                    method:  'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body:    JSON.stringify({ password, action: 'events' })
-                });
-                const data = await res.json();
-                tabContent.innerHTML = renderApiEvents(data.events || []);
-            } catch(e) {
-                tabContent.innerHTML = `<div style="color:var(--danger);padding:20px;">Failed to load events: ${escHtml(e.message)}</div>`;
-            }
-        }
-
-        function renderApiEvents(events) {
-            const colorMap = { timeout:'#ff453a', error:'#ff453a', exhausted:'#ff453a', slow:'#ff9f0a', rotation:'#64b5f6' };
-            const iconMap  = { timeout:'⏱', error:'❌', exhausted:'🔴', slow:'🐢', rotation:'🔄' };
-
-            const header = `
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                    <div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">API Anomaly Log · last 100 events · 48h window</div>
-                    <div style="font-size:10px;color:#444;">${events.length} event${events.length !== 1 ? 's' : ''}</div>
-                </div>`;
-
-            if (!events.length) {
-                return header + `<div style="text-align:center;padding:30px;color:#444;font-size:13px;">✅ No anomalies recorded</div>`;
-            }
-
-            const rows = events.map(e => {
-                const col     = colorMap[e.type] || '#ccc';
-                const icon    = iconMap[e.type]  || '•';
-                const ageMin  = Math.round((Date.now() - e.ts) / 60000);
-                const ageStr  = ageMin < 60 ? `${ageMin}m ago` : `${Math.round(ageMin/60)}h ago`;
-                const msStr   = e.ms != null ? ` · ${e.ms}ms` : '';
-                const keyStr  = e.key ? ` · Key ${e.key}` : '';
-                return `<div style="border-left:3px solid ${col};padding:7px 10px;margin-bottom:5px;background:#141414;border-radius:0 6px 6px 0;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                        <span style="color:${col};font-weight:700;font-size:11px;">${icon} ${e.type.toUpperCase()}${keyStr}</span>
-                        <span style="color:#444;font-size:10px;">${ageStr}</span>
-                    </div>
-                    ${e.station ? `<div style="font-size:10px;color:#777;margin-top:2px;">${e.station}${msStr}</div>` : (msStr ? `<div style="font-size:10px;color:#777;margin-top:2px;">${msStr.replace(' · ','')}</div>` : '')}
-                    ${e.detail  ? `<div style="font-size:10px;color:#555;margin-top:1px;">${e.detail}</div>` : ''}
-                </div>`;
-            }).join('');
-
-            return header + rows;
-        }
-
-        async function loadStatsAndRender(password) {
-            const tabContent = document.getElementById('adminTabContent');
-            if (tabContent) tabContent.innerHTML = `<div style="text-align:center;padding:30px;color:#8e8e93;">⏳ Loading...</div>`;
-            try {
-                const res  = await fetch('/api/api-stats', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password }) });
-                const data = await res.json();
-                apiStatsCache = data;
-                renderApiStats(data);
-            } catch(e) {
-                if (tabContent) tabContent.innerHTML = `<div style="color:var(--danger);padding:20px;">Failed to load stats: ${escHtml(e.message)}</div>`;
-            }
-        }
-
-        async function loadUsersTab(password) {
-            const tabContent = document.getElementById('adminTabContent');
-            if (!tabContent) return;
-            tabContent.innerHTML = `<div style="text-align:center;padding:30px;color:#8e8e93;">⏳ Loading users...</div>`;
-            try {
-                const res  = await fetch('/api/access', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'list', password }) });
-                let data = {};
-                try { data = await res.json(); } catch { /* non-JSON */ }
-                if (!res.ok) {
-                    const detail = data.error ? `: ${escHtml(data.error)}` : ` (HTTP ${res.status})`;
-                    tabContent.innerHTML = `<div style="color:var(--danger);padding:20px;">Failed to load users${detail}</div>`;
-                    return;
-                }
-                renderUsersTab(data.users || [], password);
-            } catch(e) {
-                tabContent.innerHTML = `<div style="color:var(--danger);padding:20px;">Failed to load users: ${escHtml(e.message || 'network error')}</div>`;
-            }
-        }
-
-        function renderUsersTab(users, password) {
-            const tabContent = document.getElementById('adminTabContent');
-            if (!tabContent) return;
-
-            window._adminUsers   = users;
-
-            const activeCount  = users.filter(u => u.active).length;
-            const revokedCount = users.filter(u => !u.active).length;
-            const todayCalls   = users.reduce((sum, u) => sum + (u.calls_today || 0), 0);
-
-            let html = `
-                <!-- Summary -->
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:20px;">
-                    <div style="background:rgba(50,215,75,0.1);border:1px solid rgba(50,215,75,0.25);border-radius:10px;padding:12px;text-align:center;">
-                        <div style="font-size:22px;font-weight:800;color:var(--success);">${activeCount}</div>
-                        <div style="font-size:10px;color:#8e8e93;margin-top:2px;">ACTIVE</div>
-                    </div>
-                    <div style="background:rgba(255,69,58,0.1);border:1px solid rgba(255,69,58,0.25);border-radius:10px;padding:12px;text-align:center;">
-                        <div style="font-size:22px;font-weight:800;color:var(--danger);">${revokedCount}</div>
-                        <div style="font-size:10px;color:#8e8e93;margin-top:2px;">REVOKED</div>
-                    </div>
-                    <div style="background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.25);border-radius:10px;padding:12px;text-align:center;">
-                        <div style="font-size:22px;font-weight:800;color:var(--accent);">${todayCalls}</div>
-                        <div style="font-size:10px;color:#8e8e93;margin-top:2px;">CALLS TODAY</div>
-                    </div>
-                </div>
-
-                <!-- Create new user -->
-                <div style="background:#1c1c1e;border:1px solid #333;border-radius:10px;padding:14px;margin-bottom:16px;">
-                    <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">➕ New Access Code</div>
-                    <div style="display:flex;gap:8px;margin-bottom:8px;">
-                        <input id="newUserName" placeholder="Name (e.g. John)" type="text"
-                               style="flex:1;background:#111;border:1px solid #444;color:#fff;padding:9px 10px;border-radius:8px;font-size:13px;outline:none;">
-                        <input id="newUserCode" placeholder="Code" type="text"
-                               style="flex:1;background:#111;border:1px solid #444;color:#fff;padding:9px 10px;border-radius:8px;font-size:13px;outline:none;text-transform:uppercase;"
-                               oninput="this.value=this.value.toUpperCase()">
-                    </div>
-                    <div style="display:flex;gap:8px;align-items:center;">
-                        <button onclick="generateRandomCode()" style="background:#2c2c2e;border:1px solid #444;color:#8e8e93;padding:8px 12px;border-radius:8px;font-size:11px;cursor:pointer;white-space:nowrap;">🎲 Random</button>
-                        <button onclick="createUser('${password}')" id="createUserBtn"
-                                style="flex:1;background:var(--accent);border:none;color:#fff;padding:9px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;">Create →</button>
-                    </div>
-                    <div id="createUserMsg" style="font-size:11px;margin-top:8px;height:14px;"></div>
-                </div>
-
-                <!-- User list -->
-                <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">Access Codes (${users.length})</div>`;
-
-            if (users.length === 0) {
-                html += `<div style="text-align:center;padding:20px;color:#555;font-size:13px;">No users yet. Create one above.</div>`;
-            } else {
-                users.forEach(u => {
-                    const statusColor = u.active ? 'var(--success)' : 'var(--danger)';
-                    const statusBg    = u.active ? 'rgba(50,215,75,0.1)' : 'rgba(255,69,58,0.1)';
-                    const statusText  = u.active ? 'ACTIVE' : 'REVOKED';
-                    const created     = u.created ? new Date(u.created).toLocaleDateString() : '—';
-                    const safeCode    = escHtml(u.code);
-                    const safeName    = escHtml(u.name);
-                    html += `
-                        <div onclick="openInAppUserDrawer('${safeCode}')"
-                             style="background:#1c1c1e;border:1px solid #2a2a2a;border-radius:10px;padding:12px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s;"
-                             onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='#2a2a2a'">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                                <div>
-                                    <span style="font-weight:700;color:#fff;font-family:'SF Mono',monospace;font-size:13px;">${safeCode}</span>
-                                    <span style="color:#8e8e93;font-size:12px;margin-left:8px;">${safeName}</span>
-                                </div>
-                                <div style="display:flex;align-items:center;gap:6px;">
-                                    <span style="font-size:10px;font-weight:800;color:${statusColor};background:${statusBg};padding:2px 8px;border-radius:6px;">${statusText}</span>
-                                    <span style="color:#444;font-size:13px;">›</span>
-                                </div>
-                            </div>
-                            <div style="font-size:11px;color:#555;">Created ${created} · ${u.calls_today} calls today</div>
-                        </div>`;
-                });
-            }
-
-            // In-app drawer (injected once)
-            html += `
-                <div id="inAppDrawerOverlay" onclick="closeInAppDrawer(event)"
-                     style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.75);
-                            backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-                            align-items:flex-end;justify-content:center;">
-                    <div id="inAppDrawer"
-                         style="background:#1a1a1c;border:1px solid #38383a;border-radius:20px 20px 0 0;
-                                width:100%;max-width:460px;
-                                padding:0 0 max(env(safe-area-inset-bottom),24px);
-                                transform:translateY(100%);transition:transform 0.3s cubic-bezier(0.32,0.72,0,1);">
-                        <div style="width:36px;height:4px;background:#444;border-radius:2px;margin:12px auto 0;"></div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;border-bottom:1px solid #2a2a2a;">
-                            <div style="font-size:15px;font-weight:800;">Edit User</div>
-                            <div id="inAppDrawerCode" style="font-family:'SF Mono',monospace;font-size:12px;font-weight:700;color:var(--accent);background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.25);padding:3px 10px;border-radius:6px;letter-spacing:1.5px;"></div>
-                        </div>
-                        <div style="padding:16px 18px;">
-                            <div style="font-size:11px;font-weight:700;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Name</div>
-                            <div style="display:flex;gap:8px;margin-bottom:4px;">
-                                <input id="inAppDrawerName" type="text" placeholder="User name"
-                                       style="flex:1;background:#2c2c2e;border:1px solid #444;color:#fff;padding:10px 12px;border-radius:8px;font-size:14px;outline:none;">
-                                <button onclick="saveInAppName()" id="inAppSaveBtn"
-                                        style="background:var(--accent);border:none;color:#fff;padding:10px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;">Save</button>
-                            </div>
-                            <div id="inAppDrawerMsg" style="font-size:12px;min-height:16px;margin-bottom:12px;"></div>
-
-                            <div style="font-size:11px;font-weight:700;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Share</div>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-                                <button onclick="inAppCopyCode()" id="inAppCopyCodeBtn"
-                                        style="background:#2c2c2e;border:1px solid #444;color:#fff;padding:10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">📋 Copy Code</button>
-                                <button onclick="inAppCopyMsg()" id="inAppCopyMsgBtn"
-                                        style="background:#2c2c2e;border:1px solid #444;color:#fff;padding:10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">💬 Copy Message</button>
-                            </div>
-
-                            <button id="inAppStatusBtn" onclick="inAppToggleStatus()"
-                                    style="width:100%;padding:11px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;border:1px solid #555;">—</button>
-                            <button onclick="inAppDelete()"
-                                    style="width:100%;padding:11px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;background:rgba(255,69,58,0.1);border:1px solid rgba(255,69,58,0.25);color:var(--danger);">🗑 Delete Permanently</button>
-                        </div>
-                    </div>
-                </div>`;
-
-            tabContent.innerHTML = html;
-        }
-
-        function openInAppUserDrawer(code) {
-            const users = window._adminUsers || [];
-            const u = users.find(x => x.code === code);
-            if (!u) return;
-            window._inAppDrawerCode = code;
-
-            const overlay = document.getElementById('inAppDrawerOverlay');
-            const drawer  = document.getElementById('inAppDrawer');
-            document.getElementById('inAppDrawerCode').textContent  = code;
-            document.getElementById('inAppDrawerName').value        = u.name || '';
-            document.getElementById('inAppDrawerMsg').textContent   = '';
-            document.getElementById('inAppCopyCodeBtn').textContent = '📋 Copy Code';
-            document.getElementById('inAppCopyMsgBtn').textContent  = '💬 Copy Message';
-
-            const statusBtn = document.getElementById('inAppStatusBtn');
-            if (u.active) {
-                statusBtn.textContent = '🔒 Revoke Access';
-                statusBtn.style.cssText = 'width:100%;padding:11px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;background:rgba(255,69,58,0.12);border:1px solid rgba(255,69,58,0.3);color:var(--danger);';
-            } else {
-                statusBtn.textContent = '✅ Restore Access';
-                statusBtn.style.cssText = 'width:100%;padding:11px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;background:rgba(50,215,75,0.12);border:1px solid rgba(50,215,75,0.3);color:var(--success);';
-            }
-
-            overlay.style.display = 'flex';
-            setTimeout(() => { drawer.style.transform = 'translateY(0)'; }, 10);
-        }
-
-        function closeInAppDrawer(e) {
-            if (e && e.target !== document.getElementById('inAppDrawerOverlay')) return;
-            _closeInAppDrawer();
-        }
-        function _closeInAppDrawer() {
-            const overlay = document.getElementById('inAppDrawerOverlay');
-            const drawer  = document.getElementById('inAppDrawer');
-            if (!drawer) return;
-            drawer.style.transform = 'translateY(100%)';
-            setTimeout(() => { if (overlay) overlay.style.display = 'none'; }, 320);
-        }
-
-        async function saveInAppName() {
-            const name = document.getElementById('inAppDrawerName')?.value.trim();
-            const msg  = document.getElementById('inAppDrawerMsg');
-            const btn  = document.getElementById('inAppSaveBtn');
-            if (!name) { msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Name cannot be empty'; return; }
-            btn.disabled = true; btn.textContent = 'Saving…'; msg.textContent = '';
-            try {
-                const res  = await fetch('/api/access', { method:'POST', headers:{'Content-Type':'application/json'},
-                    body: JSON.stringify({ action:'update', code: window._inAppDrawerCode, name, password: _adminPasswordCache }) });
-                const data = await res.json();
-                if (data.success) {
-                    msg.style.color = 'var(--success)'; msg.textContent = '✅ Saved';
-                    loadUsersTab(_adminPasswordCache);
-                } else {
-                    msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${data.error || 'Failed'}`;
-                }
-            } catch(e) { msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Network error'; }
-            btn.disabled = false; btn.textContent = 'Save';
-        }
-
-        function inAppCopyCode() {
-            navigator.clipboard.writeText(window._inAppDrawerCode || '');
-            const btn = document.getElementById('inAppCopyCodeBtn');
-            btn.textContent = '✓ Copied!';
-            setTimeout(() => btn.textContent = '📋 Copy Code', 1500);
-        }
-
-        function inAppCopyMsg() {
-            const users = window._adminUsers || [];
-            const u = users.find(x => x.code === window._inAppDrawerCode);
-            const name = document.getElementById('inAppDrawerName')?.value.trim() || u?.name || '';
-            const appUrl = window.location.origin;
-            const msg = `Hi ${name}! 👋\n\nYou've been given access to METAR GO, a weather app for pilots.\n\n🔑 Your access code: ${window._inAppDrawerCode}\n✈️ Open the app: ${appUrl}\n\nEnter your code on the first screen. Let me know if you need help!`;
-            navigator.clipboard.writeText(msg);
-            const btn = document.getElementById('inAppCopyMsgBtn');
-            btn.textContent = '✓ Copied!';
-            setTimeout(() => btn.textContent = '💬 Copy Message', 1500);
-        }
-
-        async function inAppToggleStatus() {
-            const users  = window._adminUsers || [];
-            const u      = users.find(x => x.code === window._inAppDrawerCode);
-            const action = u?.active ? 'revoke' : 'restore';
-            try {
-                await fetch('/api/access', { method:'POST', headers:{'Content-Type':'application/json'},
-                    body: JSON.stringify({ action, code: window._inAppDrawerCode, password: _adminPasswordCache }) });
-                _closeInAppDrawer();
-                setTimeout(() => loadUsersTab(_adminPasswordCache), 340);
-            } catch(e) { alert('Failed. Check connection.'); }
-        }
-
-        async function inAppDelete() {
-            if (!confirm(`Permanently delete ${window._inAppDrawerCode}?\n\nThis cannot be undone.`)) return;
-            try {
-                await fetch('/api/access', { method:'POST', headers:{'Content-Type':'application/json'},
-                    body: JSON.stringify({ action:'delete', code: window._inAppDrawerCode, password: _adminPasswordCache }) });
-                _closeInAppDrawer();
-                setTimeout(() => loadUsersTab(_adminPasswordCache), 340);
-            } catch(e) { alert('Failed to delete. Check connection.'); }
-        }
-
-
-        function generateRandomCode() {
-            const adjectives = ['ALPHA','BRAVO','CHARLIE','DELTA','ECHO','FOXTROT','GOLF','HOTEL','INDIA','JULIET','KILO','LIMA','MIKE','NOVEMBER','OSCAR','PAPA','QUEBEC','ROMEO','SIERRA','TANGO','UNIFORM','VICTOR','WHISKEY'];
-            const adj  = adjectives[Math.floor(Math.random() * adjectives.length)];
-            const num  = String(Math.floor(Math.random() * 99) + 1).padStart(2, '0');
-            const code = `${adj}-${num}`;
-            const input = document.getElementById('newUserCode');
-            if (input) input.value = code;
-        }
-
-        async function createUser(password) {
-            const name    = document.getElementById('newUserName')?.value.trim();
-            const code    = document.getElementById('newUserCode')?.value.trim().toUpperCase();
-            const msg     = document.getElementById('createUserMsg');
-            const btn     = document.getElementById('createUserBtn');
-
-            if (!name) { msg.innerText = '⚠️ Enter a name'; msg.style.color = 'var(--warn)'; return; }
-            if (!code || code.length < 4) { msg.innerText = '⚠️ Code must be 4+ characters'; msg.style.color = 'var(--warn)'; return; }
-
-            btn.disabled = true; btn.innerText = 'Creating...';
-            msg.innerText = ''; 
-
-            try {
-                const res  = await fetch('/api/access', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'create', code, name, password }) });
-                const data = await res.json();
-                if (res.status === 409) {
-                    msg.innerText = '❌ Code already exists. Try another.'; msg.style.color = 'var(--danger)';
-                } else if (data.success) {
-                    msg.innerText = `✅ Created: ${data.code}`; msg.style.color = 'var(--success)';
-                    document.getElementById('newUserName').value = '';
-                    document.getElementById('newUserCode').value = '';
-                    await loadUsersTab(password);
-                    openInAppUserDrawer(data.code);
-                } else {
-                    msg.innerText = `❌ ${data.error || 'Failed'}`; msg.style.color = 'var(--danger)';
-                }
-            } catch(e) {
-                msg.innerText = '⚠️ Network error'; msg.style.color = 'var(--warn)';
-            }
-            btn.disabled = false; btn.innerText = 'Create →';
-        }
-
-
-        function renderApiStats(data) {
-            const content = document.getElementById('adminTabContent') || document.getElementById('apiStatsContent');
-            const { date, keys, aggregate } = data;
-            let html = `
-                <div style="margin-bottom:24px;">
-                    <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Date: ${date} UTC</div>
-                    <div style="background:rgba(10,132,255,0.1);border:1px solid rgba(10,132,255,0.3);border-radius:12px;padding:16px;">
-                        <div style="font-size:13px;color:#8e8e93;margin-bottom:6px;">Total Usage Across All Keys</div>
-                        <div style="font-size:28px;font-weight:800;color:#fff;margin-bottom:8px;">${aggregate.total_usage.toLocaleString()} <span style="font-size:16px;color:#8e8e93;">/ ${aggregate.total_limit.toLocaleString()}</span></div>
-                        <div style="font-size:12px;color:#0a84ff;">${aggregate.total_remaining.toLocaleString()} requests remaining (${aggregate.percentage}% used)</div>
-                    </div>
-                </div>
-                <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">Individual Key Breakdown</div>`;
-            keys.forEach(key => {
-                const barColor = key.percentage >= 95 ? 'var(--danger)' : key.percentage >= 80 ? 'var(--warn)' : 'var(--success)';
-                html += `
-                    <div style="background:#1c1c1e;border:1px solid #333;border-radius:10px;padding:14px;margin-bottom:10px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                            <div style="font-weight:700;color:#fff;">Key #${key.id}</div>
-                            <div style="font-size:13px;color:${barColor};font-weight:700;">${key.percentage}%</div>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;font-size:12px;color:#8e8e93;margin-bottom:6px;">
-                            <span>${key.usage.toLocaleString()} used</span>
-                            <span>${key.remaining.toLocaleString()} remaining</span>
-                        </div>
-                        <div style="height:6px;background:#222;border-radius:3px;overflow:hidden;">
-                            <div style="height:100%;background:${barColor};width:${key.percentage}%;transition:width 0.3s ease;"></div>
-                        </div>
-                    </div>`;
-            });
-            html += `<div style="margin-top:24px;padding:12px;background:rgba(255,255,255,0.03);border-radius:8px;font-size:11px;color:#555;line-height:1.6;">ℹ️ Stats reset daily at midnight UTC. Keys rotate automatically based on usage.</div>`;
-            content.innerHTML = html;
+            const msg = document.getElementById('adminPreviewMsg');
+            if (msg) msg.textContent = '';
+            _refreshAdminPreviewUi();
         }
 
         // Fetch the user's personal API usage (per-access-code hourly + daily
@@ -1531,33 +1158,22 @@
         async function updateApiQuickStats() {
             const label = document.getElementById('apiStatusLabel');
             if (!label) return;
+            const set = (txt, col) => { label.innerText = txt; label.style.color = col; };
             try {
-                const res = await fetch('/api/status');
+                const res = await fetch('/api/status', { cache: 'no-store' });
                 if (!res.ok) throw new Error(`${res.status}`);
-                const data = await res.json();
-                // Show key usage if available
-                if (data.keys) {
-                    const total = data.keys.reduce((s, k) => s + (k.usage || 0), 0);
-                    const limit = data.keys.reduce((s, k) => s + (k.limit || 0), 0);
-                    const pct   = limit > 0 ? Math.round(total / limit * 100) : 0;
-                    const exhausted = data.keys.every(k => (k.usage || 0) >= (k.limit || 1));
-                    if (exhausted) {
-                        label.innerText = '⚠️ Keys exhausted';
-                        label.style.color = 'var(--danger)';
-                    } else {
-                        label.innerText = `✅ Active (${total}/${limit} calls today)`;
-                        label.style.color = pct > 80 ? 'var(--warn)' : 'var(--success)';
-                    }
-                } else if (data.maintenance) {
-                    label.innerText = '🔧 Maintenance';
-                    label.style.color = 'var(--warn)';
-                } else {
-                    label.innerText = '✅ Active';
-                    label.style.color = 'var(--success)';
-                }
+                const st = await res.json();
+                if (st && st.maintenance) { set('🔧 Maintenance', 'var(--warn)'); return; }
+                const code = _getAccessCode();
+                if (!code) { set('Sign-in needed', 'var(--sub-text)'); return; }
+                const ur = await fetch('/api/my-usage', { headers: { 'x-access-code': code }, cache: 'no-store' });
+                const u = ur.ok ? await ur.json() : null;
+                if (!u || !u.authenticated) { set('Sign-in needed', 'var(--sub-text)'); return; }
+                const used = Number(u.hourly?.used) || 0, limit = Number(u.hourly?.limit) || 0;
+                const pct = Number(u.hourly?.pct) || 0;
+                set(`${used} / ${limit} this hour`, pct >= 85 ? 'var(--danger)' : pct >= 60 ? 'var(--warn)' : 'var(--success)');
             } catch(e) {
-                label.innerText = '⚠️ API unreachable';
-                label.style.color = 'var(--warn)';
+                set('⚠️ API unreachable', 'var(--warn)');
             }
         }
 

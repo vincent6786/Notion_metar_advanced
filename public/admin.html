@@ -463,6 +463,7 @@
       <button class="tab-btn active" id="tabBtnUsers" onclick="switchTab('users')">👥 Access Codes</button>
       <button class="tab-btn" id="tabBtnStats" onclick="switchTab('stats')">📊 API Stats</button>
       <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
+      <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
     </div>
 
     <!-- ── USERS TAB ── -->
@@ -545,6 +546,12 @@
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Tool Visibility</div>
       <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Toggle tools on/off for all users. Admin always sees all tools with a <span style="color:var(--warn);">👁 HIDDEN</span> badge.</div>
       <div id="toolToggles"><div class="empty">Loading...</div></div>
+    </div>
+
+    <!-- ── EVENTS TAB ── -->
+    <div id="tabEvents" style="display:none;">
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">API Anomaly Log · last 100 events · 48h window</div>
+      <div id="eventsContent"><div class="empty">Loading...</div></div>
     </div>
 
   </div><!-- /mainPanel -->
@@ -632,11 +639,14 @@ function switchTab(tab) {
   document.getElementById('tabUsers').style.display = tab === 'users' ? 'block' : 'none';
   document.getElementById('tabStats').style.display = tab === 'stats' ? 'block' : 'none';
   document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
+  document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
+  document.getElementById('tabBtnEvents').classList.toggle('active', tab === 'events');
   document.getElementById('tabBtnUsers').classList.toggle('active', tab === 'users');
   document.getElementById('tabBtnStats').classList.toggle('active', tab === 'stats');
   document.getElementById('tabBtnTools').classList.toggle('active', tab === 'tools');
   if (tab === 'stats') loadFreshStats();
   if (tab === 'tools') loadToolsConfig();
+  if (tab === 'events') loadEvents();
   // NOTE: Users tab no longer reloads on every visit — data already loaded;
   //       pull-to-refresh achieved via manual loadUsers() after mutations.
 }
@@ -653,6 +663,54 @@ async function loadFreshStats() {
   } catch(e) {
     el.innerHTML = `<div class="empty">⚠️ Failed to load stats</div>`;
   }
+}
+
+// ── Events log ────────────────────────────────────────────────────────────
+async function loadEvents() {
+  const el = document.getElementById('eventsContent');
+  el.innerHTML = `<div class="empty">⏳ Loading...</div>`;
+  try {
+    const res = await fetch('/api/api-stats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: _password, action: 'events' })
+    });
+    if (res.status === 401) { el.innerHTML = `<div class="empty" style="color:var(--danger);">❌ Wrong password</div>`; return; }
+    if (res.status === 429) { el.innerHTML = `<div class="empty" style="color:var(--danger);">⏳ Too many failed attempts — try again later</div>`; return; }
+    if (!res.ok) { el.innerHTML = `<div class="empty" style="color:var(--warn);">⚠️ Server error (${res.status})</div>`; return; }
+    const data = await res.json();
+    renderEvents(Array.isArray(data.events) ? data.events : []);
+  } catch (e) {
+    el.innerHTML = `<div class="empty">⚠️ Failed to load events</div>`;
+  }
+}
+
+function renderEvents(events) {
+  const el = document.getElementById('eventsContent');
+  const colorMap = { timeout:'var(--danger)', error:'var(--danger)', exhausted:'var(--danger)', slow:'var(--warn)', rotation:'var(--accent)' };
+  const iconMap  = { timeout:'⏱', error:'❌', exhausted:'🔴', slow:'🐢', rotation:'🔄' };
+  const sorted = events.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const head = `<div style="font-size:11px;color:var(--sub);margin-bottom:10px;">${sorted.length} event${sorted.length !== 1 ? 's' : ''}</div>`;
+  if (!sorted.length) { el.innerHTML = head + `<div class="empty">✅ No anomalies recorded</div>`; return; }
+  el.innerHTML = head + sorted.map(e => {
+    const type = String(e.type || 'event');
+    const col  = colorMap[type] || 'var(--sub)';
+    const icon = iconMap[type] || '•';
+    const t    = Number(e.ts) ? new Date(Number(e.ts)).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—';
+    const meta = [
+      e.key != null && e.key !== '' ? 'Key #' + e.key : '',
+      e.station ? e.station : '',
+      e.ms != null ? e.ms + ' ms' : ''
+    ].filter(Boolean).map(esc).join(' · ');
+    return `<div class="event-row" style="border-left:3px solid ${col};padding:8px 12px;margin-bottom:6px;background:var(--card2);border-radius:0 8px 8px 0;">
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span style="color:${col};font-weight:700;font-size:12px;">${icon} ${esc(type.toUpperCase())}</span>
+        <span style="color:var(--sub);font-size:11px;">${esc(t)}</span>
+      </div>
+      ${meta ? `<div style="font-size:11px;color:var(--sub);margin-top:3px;">${meta}</div>` : ''}
+      ${e.detail ? `<div class="event-detail" style="font-size:11px;margin-top:2px;word-break:break-word;">${esc(e.detail)}</div>` : ''}
+    </div>`;
+  }).join('');
 }
 
 function esc(v) {

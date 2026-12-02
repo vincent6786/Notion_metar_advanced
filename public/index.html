@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.7.21">
+    <link rel="stylesheet" href="/styles.css?v=5.7.22">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.21';</script>
+    <script>window.APP_VERSION = '5.7.22';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.7.21"></script>
+<script src="/init.js?v=5.7.22"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.21</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.22</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -1181,11 +1181,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">API Usage Monitor</div>
-                        <div class="help-a">Admin-only view showing daily AVWX API call counts across all keys. Requires admin password. Useful for monitoring usage before plan limits are reached.</div>
+                        <div class="help-a">Shows your own usage: calls this hour against your hourly limit, what was served today (cache vs AVWX), and whether the app is in maintenance. Admins manage users and API stats in the Admin Console.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🔧 Admin Tool Control</div>
-                        <div class="help-a">Admins can hide/show individual tools for all users via the <b>🔧 Tools</b> tab in the admin panel (in-app or admin.html). Hidden tools are invisible to normal users but always visible to the admin with a <span style="color:#ff9f0a;">👁 HIDDEN</span> badge. Useful for staging new tools or restricting access during training.</div>
+                        <div class="help-a">Admins can hide/show individual tools for all users via the <b>🔧 Tools</b> view in the Admin Console (admin.html). Hidden tools are invisible to normal users but always visible to the admin with a <span style="color:#ff9f0a;">👁 HIDDEN</span> badge. Useful for staging new tools or restricting access during training.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Dashboard Card Style (Raw vs Detailed)</div>
@@ -2012,20 +2012,20 @@
         <div class="info-card" onclick="openApiStatsModal()" style="cursor:pointer;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                    <div class="ic-lbl">AVWX API Status</div>
+                    <div class="ic-lbl">My API Usage</div>
                     <div class="ic-val" id="apiStatusLabel">Loading...</div>
                 </div>
                 <div style="font-size:24px;">📊</div>
             </div>
             <div id="apiQuickStats"
                  style="margin-top:8px; padding-top:8px; border-top:1px solid #333; font-size:11px; color:#8e8e93;">
-                Tap to view detailed breakdown
+                Tap to see your usage
             </div>
         </div>
 
-        <!-- Admin Console shortcut — only shown after admin password used this session -->
-        <div id="adminConsoleLink" style="display:none; margin-bottom:16px;">
-            <a href="/admin.html" target="_blank"
+        <!-- Admin Console shortcut -->
+        <div id="adminConsoleLink" style="margin-bottom:16px;">
+            <a href="/admin.html" target="_blank" rel="noopener"
                style="display:flex; align-items:center; justify-content:space-between;
                       background:rgba(10,132,255,0.08); border:1px solid rgba(10,132,255,0.25);
                       border-radius:12px; padding:14px 16px; text-decoration:none; cursor:pointer;">
@@ -2277,14 +2277,32 @@
                 style="border:none; width:100%; height:100%;"></iframe>
     </div>
 
-    <!-- API Stats Modal -->
+    <!-- My API Usage sheet -->
     <div id="apiStatsModal" class="modal-overlay">
         <div class="modal-header">
-            <div style="font-weight:700;">🛡️ Admin Panel</div>
+            <div style="font-weight:700;">📊 My API Usage</div>
             <button class="modal-close" onclick="closeApiStatsModal()">CLOSE</button>
         </div>
-        <div style="padding:20px; overflow-y:auto; height:100%;">
+        <div style="padding:20px; overflow-y:auto; height:100%; width:100%; box-sizing:border-box;">
             <div id="apiStatsContent"></div>
+            <a href="/admin.html" target="_blank" rel="noopener" id="usageAdminLink"
+               style="display:block; text-align:center; padding:12px; border-radius:10px; background:rgba(10,132,255,0.1);
+                      border:1px solid rgba(10,132,255,0.3); color:var(--accent); font-weight:700; font-size:13px;
+                      text-decoration:none; margin-bottom:10px;">Open Admin Console ↗</a>
+            <div id="adminPreviewChip" style="display:none; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-radius:10px; background:rgba(255,159,10,0.12); border:1px solid rgba(255,159,10,0.3); color:var(--warn); font-size:12px; font-weight:700;">
+                <span>👁 Admin preview on</span>
+                <button onclick="exitAdminPreview()" style="background:#333; border:1px solid #555; color:#fff; padding:5px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">Exit</button>
+            </div>
+            <button id="adminPreviewOpenBtn" onclick="toggleAdminPreviewForm()"
+                    style="width:100%; padding:12px; border-radius:10px; background:#1c1c1e; border:1px solid #333; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Admin preview (show hidden tools)</button>
+            <div id="adminPreviewForm" style="display:none; margin-top:10px;">
+                <input type="password" id="adminPreviewPwd" placeholder="Admin password" autocomplete="off"
+                       onkeydown="if(event.key==='Enter') unlockAdminPreview()"
+                       style="width:100%; box-sizing:border-box; background:#1c1c1e; border:1px solid #555; color:#fff; padding:12px; border-radius:8px; font-size:14px; margin-bottom:8px;">
+                <button id="adminPreviewGo" onclick="unlockAdminPreview()"
+                        style="width:100%; background:var(--accent); border:none; color:#fff; padding:11px; border-radius:8px; font-weight:700; cursor:pointer; font-size:14px;">Unlock preview</button>
+                <div id="adminPreviewMsg" style="font-size:12px; margin-top:8px; min-height:16px;"></div>
+            </div>
         </div>
     </div>
 
@@ -3965,14 +3983,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.7.21"></script>
-<script src="/core.js?v=5.7.21"></script>
-<script src="/app.js?v=5.7.21"></script>
+<script src="/releases.js?v=5.7.22"></script>
+<script src="/core.js?v=5.7.22"></script>
+<script src="/app.js?v=5.7.22"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.7.21"></script>
-<script src="/airportfrequencies.js?v=5.7.21"></script>
-<script src="/metar-db.js?v=5.7.21"></script>
-<script src="/tools-extension.js?v=5.7.21"></script>
+<script src="/airport-db.js?v=5.7.22"></script>
+<script src="/airportfrequencies.js?v=5.7.22"></script>
+<script src="/metar-db.js?v=5.7.22"></script>
+<script src="/tools-extension.js?v=5.7.22"></script>
 
 <!-- Tool card hover effects -->
 <style>

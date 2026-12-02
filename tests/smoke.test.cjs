@@ -981,3 +981,93 @@ test('settings sync: first run uploads prefs the cloud lacks, never overwrites c
         server.close();
     }
 });
+
+test('one admin console: in-app console removed, usage sheet + admin preview, admin.html events', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    const shot = process.env.SMOKE_SHOTS;   // optional dir for screenshots
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_onboarded', 'true'); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/my-usage') return route.fulfill({ json: { authenticated: true,
+                hourly: { used: 37, limit: 1000, pct: 4, resets_in_ms: 600000 }, daily: { used: 120, cached: 90, avwx: 30, blocked: 2, date: '2030-01-01' } } });
+            if (u.pathname === '/api/api-stats') {
+                const body = JSON.parse(route.request().postData() || '{}');
+                if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+                if (body.action === 'events') return route.fulfill({ json: { events: [
+                    { ts: 1000, type: 'slow', key: 2, station: 'KOLD', ms: 900, detail: 'older' },
+                    { ts: Date.now(), type: 'error', key: 1, station: 'KSFO', ms: 1234, detail: '<img src=x onerror=window.__pwn=1>' }] } });
+                return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            }
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test', users: [], hidden_tools: [] } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof openApiStatsModal === 'function', null, { timeout: 30000 });
+        await page.waitForTimeout(1500);
+
+        const gone = await page.evaluate(() => ['switchAdminTab', 'renderUsersTab', 'createUser', 'showAdminPanel', 'loadEventsTab', 'fetchApiStats', 'adminSetToolVisibility']
+            .filter(f => typeof window[f] !== 'undefined'));
+        assert.deepEqual(gone, [], 'removed admin functions are gone');
+        await page.waitForFunction(() => /37 \/ 1000 this hour/.test(document.getElementById('apiStatusLabel').textContent), null, { timeout: 20000 });
+        assert.notEqual(await page.evaluate(() => document.getElementById('adminConsoleLink').style.display), 'none', 'admin console shortcut not hidden');
+
+        await page.evaluate(() => { document.getElementById('whatsNewModal')?.classList.remove('active'); openApiStatsModal(); });
+        await page.waitForSelector('#myUsageHour');
+        assert.match(await page.textContent('#myUsageHour'), /37\s*\/\s*1,?000/);
+        const sheet = await page.textContent('#apiStatsModal');
+        assert.match(sheet, /From cache\s*90/); assert.match(sheet, /From AVWX\s*30/); assert.match(sheet, /Blocked today\s*2/);
+        assert.match(sheet, /operational/);
+        assert.equal(await page.getAttribute('#usageAdminLink', 'href'), '/admin.html');
+        assert.equal(await page.getAttribute('#usageAdminLink', 'target'), '_blank');
+        if (shot) await page.screenshot({ path: path.join(shot, 'usage_sheet.png') });
+
+        // admin preview: wrong password then right one
+        await page.click('#adminPreviewOpenBtn');
+        await page.fill('#adminPreviewPwd', 'wrong');
+        await page.click('#adminPreviewGo');
+        await page.waitForFunction(() => /Incorrect/.test(document.getElementById('adminPreviewMsg').textContent));
+        assert.equal(await page.evaluate(() => window._isAdminSession), false);
+        await page.fill('#adminPreviewPwd', SECRET);
+        await page.click('#adminPreviewGo');
+        await page.waitForFunction(() => window._isAdminSession === true);
+        assert.ok(await page.isVisible('#adminPreviewChip'));
+        const leak = await page.evaluate(pw => {
+            const hits = [];
+            document.querySelectorAll('*').forEach(el => { for (const a of el.attributes) if (a.value.includes(pw)) hits.push(el.tagName + '@' + a.name); if (el.value && String(el.value).includes(pw)) hits.push('value'); });
+            if (document.documentElement.innerText.includes(pw)) hits.push('text');
+            for (const st of [localStorage, sessionStorage]) for (let i = 0; i < st.length; i++) if (st.key(i).includes(pw) || String(st.getItem(st.key(i))).includes(pw)) hits.push('storage');
+            return hits;
+        }, SECRET);
+        assert.deepEqual(leak, [], 'password never in DOM or storage');
+        await page.click('#adminPreviewChip button');
+        assert.equal(await page.evaluate(() => window._isAdminSession), false);
+
+        // admin.html events view
+        const admin = await ctx.newPage();
+        await admin.goto(base + '/admin.html', { waitUntil: 'load' });
+        await admin.fill('#loginPassword', SECRET);
+        await admin.click('#loginBtn');
+        await admin.waitForSelector('#mainPanel', { state: 'visible' });
+        await admin.click('#tabBtnEvents');
+        await admin.waitForSelector('#eventsContent .event-row');
+        assert.equal(await admin.locator('#eventsContent .event-row').count(), 2);
+        assert.match(await admin.locator('#eventsContent .event-row').first().textContent(), /KSFO/, 'newest first');
+        assert.equal(await admin.locator('#eventsContent img').count(), 0, 'detail is escaped');
+        assert.match(await admin.textContent('#eventsContent'), /<img src=x/);
+        assert.equal(await admin.evaluate(() => window.__pwn), undefined);
+        if (shot) await admin.screenshot({ path: path.join(shot, 'admin_events.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

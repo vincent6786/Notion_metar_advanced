@@ -4,9 +4,31 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.21",
+  "v": "5.7.22",
   "date": "2026-12-02",
   "sha": null,
+  "prev": "ecbe064",
+  "summary": "v5.7.22: one admin console",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛡️",
+    "title": "One Admin Console",
+    "desc": "API usage in Settings now shows your own usage; user management and API stats live only in the Admin Console, which also gained an events log."
+   }
+  ],
+  "notes": [
+   "Removed the duplicate in-app admin console (users, stats, tool-visibility editor, events) from core.js; admin.html is the single admin UI and gained an Events view",
+   "openApiStatsModal() is now a read-only 'My API usage' sheet fed by /api/my-usage (+ today's cached/avwx/blocked counts) and /api/status maintenance state",
+   "Admin preview (show hidden tools) verifies the password against /api/api-stats and keeps it only in a closure variable; never in DOM or storage",
+   "Settings card label no longer depends on /api/status keys; Admin Console shortcut always visible"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.21",
+  "date": "2026-12-02",
+  "sha": "ecbe064",
   "prev": "82f06ad",
   "summary": "v5.7.21: content moved below the iPhone status-bar blur",
   "commits": 1,

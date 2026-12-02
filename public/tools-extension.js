@@ -4747,62 +4747,8 @@ function applyToolVisibility() {
     });
 }
 
-async function adminSetToolVisibility(toolId, hidden) {
-    const list = [...window._hiddenTools];
-    if (hidden && !list.includes(toolId)) list.push(toolId);
-    if (!hidden) { const idx = list.indexOf(toolId); if (idx >= 0) list.splice(idx, 1); }
-    try {
-        await fetch('/api/access', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'set_config', hidden_tools: list, password: window._adminPwd || _adminPasswordCache })
-        });
-        window._hiddenTools = list;
-        applyToolVisibility();
-        // Re-render the in-app admin tools panel toggles
-        const adminTabContent = document.getElementById('adminTabContent');
-        if (adminTabContent && adminTabContent.querySelector('[onchange*="adminSetToolVisibility"]')) {
-            adminTabContent.innerHTML = `
-                <div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Tool Visibility — toggle to show/hide for all users</div>
-                <div style="font-size:11px;color:#888;margin-bottom:14px;">Hidden tools are invisible to normal users. Admin always sees all tools with a <span style="color:#ff9f0a;">👁 HIDDEN</span> badge.</div>
-                ${renderAdminToolsPanel()}`;
-        }
-        if (typeof showToast === 'function') showToast(hidden ? '🔒 Tool hidden' : '🔓 Tool visible');
-    } catch(e) { if (typeof showToast === 'function') showToast('⚠️ Failed to update'); }
-}
-
-// Tool metadata for admin panel
-const TOOL_META = [
-    { id: 'unit-converter', icon: '📏', name: 'Unit Converter' },
-    { id: 'e6b-calculator', icon: '✈️', name: 'E6B Calculator' },
-    { id: 'great-circle', icon: '🌍', name: 'Great Circle' },
-    { id: 'metar-decoder', icon: '🔍', name: 'METAR Decoder' },
-    { id: 'weather-terms', icon: '🌦️', name: 'Weather Terms' },
-    { id: 'abbreviations', icon: '📖', name: 'Abbreviations' },
-    { id: 'crosswind', icon: '💨', name: 'Crosswind Calc' },
-    { id: 'airspace-mins', icon: '📋', name: 'Airspace Mins' },
-    { id: 'morse-trainer', icon: '📡', name: 'Morse Code' },
-    { id: 'e6b-trainer', icon: '🎓', name: 'E6B Trainer' },
-    { id: 'training-area', icon: '📐', name: 'Training Area' },
-];
-
-function renderAdminToolsPanel() {
-    return TOOL_META.map(t => {
-        const isHidden = window._hiddenTools.includes(t.id);
-        return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#111;border:1px solid #333;border-radius:8px;margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <span style="font-size:20px;">${t.icon}</span>
-                <span style="font-weight:700;font-size:13px;">${t.name}</span>
-            </div>
-            <label style="position:relative;display:inline-block;width:48px;height:28px;flex-shrink:0;cursor:pointer;">
-                <input type="checkbox" ${isHidden ? '' : 'checked'} onchange="adminSetToolVisibility('${t.id}', !this.checked)"
-                       style="opacity:0;width:0;height:0;">
-                <span style="position:absolute;inset:0;background:${isHidden ? '#555' : 'var(--accent)'};border-radius:28px;transition:0.3s;"></span>
-                <span style="position:absolute;left:${isHidden ? '4px' : '24px'};bottom:4px;width:20px;height:20px;background:#fff;border-radius:50%;transition:0.3s;"></span>
-            </label>
-        </div>`;
-    }).join('');
-}
+// Tool visibility is managed in the Admin Console (admin.html); the app only
+// reads it (fetchToolVisibility) and can preview hidden tools via window._isAdminSession.
 
 // ============================================================================
 // METAR DECODER (e6bx.com iframe)
