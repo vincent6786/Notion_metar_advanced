@@ -18,9 +18,8 @@ const API_KEYS = [
     process.env.AVWX_KEY_9,
 ].filter(Boolean);
 
-if (API_KEYS.length === 0) {
-    throw new Error('No AVWX API keys configured. Set at least AVWX_KEY_1 in environment variables.');
-}
+// NOTE: missing keys are handled inside the handler (503) rather than throwing
+// at module load, which would surface as an opaque cold-start 500.
 
 const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000', 10);
 // Rate-limit knobs. ACCESS_HOURLY_LIMIT is the per-user budget (keyed by
@@ -29,6 +28,8 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 // drown the backend even if the access gate is bypassed. Both are hourly.
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
+
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search'];
 
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
@@ -183,10 +184,12 @@ async function fetchWithKey(keyIndex, url, station) {
             console.error(`[AVWX] Key #${keyIndex + 1} failed with status ${status}`);
             if (status === 429) {
                 const today = getTodayKey();
-                await kv.set(`avwx:usage:${today}:key${keyIndex + 1}`, DAILY_LIMIT);
+                await kv.set(`avwx:usage:${today}:key${keyIndex + 1}`, DAILY_LIMIT, { ex: 172800 });
             }
             await logApiEvent('error', keyIndex, station, elapsed, `HTTP ${status}`);
-            throw new Error(`HTTP ${status}`);
+            const httpErr = new Error(`HTTP ${status}`);
+            httpErr.status = status;
+            throw httpErr;
         }
 
         if (elapsed > 4000) {
@@ -204,11 +207,20 @@ async function fetchWithKey(keyIndex, url, station) {
     }
 }
 
+// Upstream 4xx (other than auth/quota problems) is about the request itself,
+// so trying another key would give the same answer.
+function isClientError(err) {
+    const s = err && err.status;
+    return typeof s === 'number' && s >= 400 && s < 500 && ![401, 402, 403, 429].includes(s);
+}
+
 async function fetchWithRotation(url, station) {
     let keyIndex = await selectBestKey();
     if (keyIndex === -1) {
         await logApiEvent('exhausted', null, station, null, 'all keys at daily limit');
-        throw new Error("All API keys exhausted for today");
+        const exErr = new Error("All API keys exhausted for today");
+        exErr.exhausted = true;
+        throw exErr;
     }
     try {
         const data  = await fetchWithKey(keyIndex, url, station);
@@ -216,6 +228,7 @@ async function fetchWithRotation(url, station) {
         const usage = await getKeyUsage(keyIndex);
         return { ...data, _meta: { key_used: keyIndex+1, key_usage: usage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - usage } };
     } catch (err) {
+        if (isClientError(err)) throw err;
         console.log(`[AVWX] Key #${keyIndex + 1} failed, trying fallback...`);
         for (let i = 0; i < API_KEYS.length; i++) {
             if (i === keyIndex) continue;
@@ -228,12 +241,15 @@ async function fetchWithRotation(url, station) {
                 const newUsage = await getKeyUsage(i);
                 return { ...data, _meta: { key_used: i+1, key_usage: newUsage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - newUsage } };
             } catch (e) {
+                if (isClientError(e)) throw e;
                 console.error(`[AVWX] Key #${i + 1} also failed`);
                 continue;
             }
         }
         await logApiEvent('exhausted', null, station, null, 'all keys tried and failed');
-        throw new Error("All API keys exhausted or failed");
+        const failErr = new Error("All API keys exhausted or failed");
+        failErr.exhausted = true;
+        throw failErr;
     }
 }
 
@@ -242,8 +258,35 @@ export default async function handler(req, res) {
     setCors(res);
     if (req.method === 'OPTIONS') return res.status(200).end();
 
-    const { station, type } = req.query;
-    if (!station) return res.status(400).json({ error: 'Station is required' });
+    if (API_KEYS.length === 0) {
+        console.error('[AVWX] No API keys configured (set AVWX_KEY_1)');
+        return res.status(503).json({ error: 'Weather service not configured' });
+    }
+
+    const { station: rawStation, type } = req.query;
+    if (!rawStation) return res.status(400).json({ error: 'Station is required' });
+    if (typeof rawStation !== 'string' || typeof type !== 'string' || !ALLOWED_TYPES.includes(type)) {
+        return res.status(400).json({ error: 'Invalid type parameter' });
+    }
+    // Validate per type; the value is interpolated into the upstream URL.
+    let station = rawStation.trim();
+    if (type === 'near') {
+        // "lat,lon"
+        if (!/^-?\d{1,3}(\.\d{1,10})?,-?\d{1,3}(\.\d{1,10})?$/.test(station)) {
+            return res.status(400).json({ error: 'Invalid station' });
+        }
+    } else if (type === 'search') {
+        // Free-text city/airport/IATA search
+        // Value is encodeURIComponent'd before use; only reject control chars and length abuse
+        if (!/^[^\u0000-\u001f\u007f]{2,60}$/u.test(station)) {
+            return res.status(400).json({ error: 'Invalid station' });
+        }
+    } else {
+        station = station.toUpperCase();
+        if (!/^[A-Z0-9]{3,4}$/.test(station)) {
+            return res.status(400).json({ error: 'Invalid station' });
+        }
+    }
 
     // ── 1. Access Code Check ──────────────────────────────────────────────
     // Skip validation only if ACCESS_GATE_ENABLED is not explicitly 'true'
@@ -251,7 +294,7 @@ export default async function handler(req, res) {
     if (process.env.ACCESS_GATE_ENABLED === 'true') {
         const isValid = await validateAccessCode(accessCode);
         if (!isValid) {
-            console.warn(`[Access] Rejected request — code: ${accessCode || 'none'}, station: ${station}`);
+            console.warn(`[Access] Rejected request — code: ${accessCode ? String(accessCode).slice(0, 2) + '***' : 'none'}, station: ${station}`);
             return res.status(403).json({ error: 'Invalid or missing access code' });
         }
     }
@@ -274,8 +317,8 @@ export default async function handler(req, res) {
         else if (type === 'metar')   endpoint = `https://avwx.rest/api/metar/${station}`;
         else if (type === 'taf')     endpoint = `https://avwx.rest/api/taf/${station}`;
         else if (type === 'notam')   endpoint = `https://avwx.rest/api/notam/${station}`;
-        else if (type === 'near')    endpoint = `https://avwx.rest/api/station/near/${station}`;
-        else if (type === 'search')  endpoint = `https://avwx.rest/api/search/station?text=${station}`;
+        else if (type === 'near')    endpoint = `https://avwx.rest/api/station/near/${encodeURIComponent(station)}`;
+        else if (type === 'search')  endpoint = `https://avwx.rest/api/search/station?text=${encodeURIComponent(station)}`;
         else return res.status(400).json({ error: 'Invalid type parameter' });
 
         const data = await fetchWithRotation(endpoint, station);
@@ -283,6 +326,14 @@ export default async function handler(req, res) {
         return res.status(200).json(data);
     } catch (error) {
         console.error('[AVWX] Error:', error);
-        return res.status(500).json({ error: 'Failed to fetch weather data', details: error.message });
+        if (isClientError(error)) {
+            if (error.status === 404) return res.status(404).json({ error: 'Station not found' });
+            return res.status(error.status).json({ error: 'Weather request rejected' });
+        }
+        if (error.exhausted) {
+            res.setHeader('Retry-After', '600');
+            return res.status(503).json({ error: 'Weather service temporarily unavailable' });
+        }
+        return res.status(500).json({ error: 'Failed to fetch weather data' });
     }
 }
