@@ -72,19 +72,32 @@ export default async function handler(req, res) {
         const controller = new AbortController();
         const tid = setTimeout(() => controller.abort(), 6000);
 
-        const response = await fetch(url, {
-            method: 'HEAD',
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EFB-FrameCheck/1.0)' },
-            redirect: 'manual',
-            signal: controller.signal,
-        });
-        clearTimeout(tid);
-
-        // Redirects are not followed (SSRF); we cannot determine embeddability,
-        // so answer optimistically like the error path.
-        if (response.status >= 300 && response.status < 400) {
-            return res.json({ embeddable: true, redirect: true });
+        // Follow redirects manually (max 3 hops) so every hop is re-checked against
+        // the private-host blocklist — automatic following would bypass it (SSRF).
+        // The final page's headers decide embeddability (e.g. beta.twatc.net →
+        // twatc.net, which sends X-Frame-Options).
+        let current = parsed;
+        let response;
+        for (let hop = 0; ; hop++) {
+            response = await fetch(current.href, {
+                method: 'HEAD',
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EFB-FrameCheck/1.0)' },
+                redirect: 'manual',
+                signal: controller.signal,
+            });
+            if (response.status < 300 || response.status >= 400) break;
+            const loc = response.headers.get('Location');
+            if (!loc || hop >= 3) { clearTimeout(tid); return res.json({ embeddable: true, redirect: true }); }
+            let next;
+            try { next = new URL(loc, current); } catch (e) { clearTimeout(tid); return res.json({ embeddable: true, redirect: true }); }
+            if (!['http:', 'https:'].includes(next.protocol) || isPrivateHost(next.hostname)) {
+                clearTimeout(tid);
+                return res.json({ embeddable: false, reason: 'redirect-blocked' });
+            }
+            current = next;
         }
+        clearTimeout(tid);
+        const finalUrl = current.href;
 
         const xfo = response.headers.get('X-Frame-Options');
         const csp = response.headers.get('Content-Security-Policy');
@@ -93,7 +106,7 @@ export default async function handler(req, res) {
         if (xfo) {
             const v = xfo.toUpperCase().trim();
             if (v === 'DENY' || v === 'SAMEORIGIN') {
-                return res.json({ embeddable: false, reason: 'x-frame-options' });
+                return res.json({ embeddable: false, reason: 'x-frame-options', finalUrl });
             }
         }
 
@@ -103,12 +116,12 @@ export default async function handler(req, res) {
             if (match) {
                 const val = match[1].trim();
                 if (val === "'none'" || (!val.includes('*') && !val.includes('http'))) {
-                    return res.json({ embeddable: false, reason: 'csp-frame-ancestors' });
+                    return res.json({ embeddable: false, reason: 'csp-frame-ancestors', finalUrl });
                 }
             }
         }
 
-        return res.json({ embeddable: true });
+        return res.json({ embeddable: true, finalUrl });
 
     } catch (e) {
         // Network error / timeout — optimistically allow; the iframe will show its own error

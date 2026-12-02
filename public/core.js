@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.5',  // ← set once in index.html
-            title: 'METAR GO — v5.7.5',
+            version: window.APP_VERSION || '5.7.6',  // ← set once in index.html
+            title: 'METAR GO — v5.7.6',
             changes: [
+                {
+                    icon: '🇹🇼',
+                    title: 'Taiwan Virtual ATC Link Fixed',
+                    desc: 'The Taiwan Virtual ATC button now opens the site in your browser instead of a blank in-app page. Other sites that refuse in-app viewing now show an “Open in Browser” screen again.'
+                },
                 {
                     icon: '📡',
                     title: 'Live AWOS for More Airports',

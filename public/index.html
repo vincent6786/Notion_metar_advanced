@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.5';</script>
+    <script>window.APP_VERSION = '5.7.6';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.5</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.6</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -1431,7 +1431,7 @@
             <span>☁️ Metar-Taf.com</span><span>↗</span>
         </div>
         <div class="atc-btn" style="cursor:pointer;"
-             onclick="openInAppBrowser('https://beta.twatc.net/', 'Taiwan Virtual ATC')">
+             onclick="window.open('https://beta.twatc.net/', '_blank', 'noopener')">
             <span>🇹🇼 Taiwan Virtual ATC</span><span>↗</span>
         </div>
         <div id="btnLiveAtc" class="atc-btn" style="cursor:pointer;"
