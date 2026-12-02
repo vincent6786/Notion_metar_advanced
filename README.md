@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.4
+  ### Training Edition · v5.7.5
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -280,6 +280,7 @@ When releasing, keep `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in
 | `/api/my-usage` | GET | The caller's own daily/hourly usage and configured limits |
 | `/api/status` | GET / POST | GET returns `{maintenance, env}`; POST verifies the maintenance passcode |
 | `/api/map-config` | GET | Returns the CARTO map tile URL built from the `CARTO_TILE_KEY` env var (access-code gated when the gate is on) |
+| `/api/awos-live` | GET | `?icao=KXXX` → `{available, url}`: whether `https://<icao>.awos.live` exists (cached 7 d yes / 3 d no) |
 | `/api/check-frame` | GET | Probes a URL for iframe embeddability (X-Frame-Options / CSP frame-ancestors) |
 
 ---

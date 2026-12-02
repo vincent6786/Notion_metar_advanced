@@ -5026,8 +5026,9 @@ const BRIEFING_LINKS = [
     { cat: 'Cameras & Local', items: [
         { icon:'📷', title:'FAA Weather Cams', desc:'Live airport-area cameras', region:'US',
           build:(c) => `https://weathercams.faa.gov/map/${(c.lon-0.6).toFixed(5)},${(c.lat-0.3).toFixed(5)},${(c.lon+0.6).toFixed(5)},${(c.lat+0.3).toFixed(5)}` },
-        { icon:'📡', title:'KMHR Live AWOS', desc:'Real-time KMHR sensor', region:'US',
-          build:() => 'https://kmhr.awos.live/home' },
+        { icon:'📡', title:'Live AWOS', desc:'Real-time airport sensor (awos.live)', region:'US',
+          show:(c) => typeof awosLiveCached === 'function' && awosLiveCached(String(c.icao || '').toUpperCase()) === true,
+          build:(c) => awosLiveUrl(c.icao) },
         { icon:'🕐', title:'Weather.com Hourly', desc:'Consumer hour-by-hour (KMHR area)', region:null,
           build:() => 'https://weather.com/weather/hourbyhour/l/07b7dfc57819801b09cb33d017276fac100218b0131609ad5d1a2cf894990e8b' },
     ]},
@@ -5056,6 +5057,7 @@ function renderBriefing() {
     for (const group of BRIEFING_LINKS) {
         html += `<div style="margin:18px 0 8px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">${escHtml(group.cat)}</div>`;
         for (const it of group.items) {
+            if (it.show && !it.show(ctx)) continue;
             const url = it.build(ctx);
             const idx = _briefingItems.push({ url, title: it.title }) - 1;
             const badge = it.region === 'US' ? '<span class="region-badge">🇺🇸 US only</span>' : '';

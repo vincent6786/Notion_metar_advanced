@@ -2096,14 +2096,23 @@
         // kmhr.awos.live. It's https (no mixed-content), so load it straight into the
         // iframe — no scrape proxy needed. If the site refuses to be framed, the
         // "OPEN SITE ↗" button in the modal header opens it in a new tab.
-        const KMHR_AWOS_URL = 'https://kmhr.awos.live/home';
+        // Any airport with an AWOS Live page (see updateAwosLiveButton in core.js).
+        function _awosModalIcao() {
+            return (typeof _awosLiveIcao !== 'undefined' && _awosLiveIcao) || 'KMHR';
+        }
         function openAwosModal() {
             const modal  = document.getElementById('awosModal');
             const iframe = document.getElementById('awosFrame');
             if (!modal || !iframe) { console.error('AWOS modal elements not found'); return; }
+            const icao  = _awosModalIcao();
+            const title = document.getElementById('awosModalTitle');
+            if (title) title.textContent = `📡 LIVE SENSOR (${icao})`;
             modal.classList.add('active');
             iframe.removeAttribute('srcdoc');
-            iframe.src = KMHR_AWOS_URL;
+            iframe.src = awosLiveUrl(icao);
+        }
+        function openAwosSite() {
+            window.open(awosLiveUrl(_awosModalIcao()), '_blank', 'noopener');
         }
 
         function closeAwosModal() {

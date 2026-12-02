@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.4',  // ← set once in index.html
-            title: 'METAR GO — v5.7.4',
+            version: window.APP_VERSION || '5.7.5',  // ← set once in index.html
+            title: 'METAR GO — v5.7.5',
             changes: [
+                {
+                    icon: '📡',
+                    title: 'Live AWOS for More Airports',
+                    desc: 'The Live Sensor button now appears for any US airport that has an awos.live page (not just KMHR). If an airport has none, the button stays hidden.'
+                },
                 {
                     icon: '🗺️',
                     title: 'New Map Tiles',
@@ -2412,9 +2417,7 @@
                             fetchMultiAirportData(icao);
                         }
                         
-                        const liveBtn = document.getElementById('btnFetchLive');
-                        if (icao === 'KMHR') liveBtn.classList.remove('hidden'); 
-                        else liveBtn.classList.add('hidden');
+                        updateAwosLiveButton(icao);
                     } else {
                         updateHeaderCat('N/A', 'cat-ifr');
                         document.getElementById('rawMetar').innerHTML = `
@@ -2498,6 +2501,61 @@
             if (!icao) return false;
             const prefix = icao.charAt(0).toUpperCase();
             return prefix === 'K' || prefix === 'P';
+        }
+
+        // ── Live AWOS (https://<icao>.awos.live) — only some US airports have one ──
+        // Availability comes from /api/awos-live and is remembered per device
+        // (7 days if available, 3 days if not). KMHR is known to have one.
+        const AWOS_LIVE_KNOWN = { KMHR: true };
+        let _awosLiveIcao = null;
+        let _awosLiveReq  = 0;
+
+        function awosLiveUrl(icao) {
+            return `https://${String(icao).toLowerCase()}.awos.live/home`;
+        }
+        function _awosLiveCache() {
+            try { return JSON.parse(localStorage.getItem('efb_awos_live_v1') || '{}') || {}; } catch (e) { return {}; }
+        }
+        function awosLiveCached(icao) {
+            if (AWOS_LIVE_KNOWN[icao]) return true;
+            const e = _awosLiveCache()[icao];
+            if (!e) return null;
+            const ttl = e.a ? 7 * 86400000 : 3 * 86400000;
+            return (Date.now() - e.t < ttl) ? e.a : null;
+        }
+        async function checkAwosLive(icao) {
+            if (!icao || !/^(K[A-Z0-9]{3}|P[A-Z]{3})$/.test(icao)) return false;
+            const cached = awosLiveCached(icao);
+            if (cached !== null) return cached;
+            try {
+                const res = await fetch('/api/awos-live?icao=' + encodeURIComponent(icao));
+                if (!res.ok) return false;
+                const d = await res.json();
+                if (d && !d.unknown && typeof d.available === 'boolean') {
+                    const all = _awosLiveCache();
+                    all[icao] = { a: d.available, t: Date.now() };
+                    try { localStorage.setItem('efb_awos_live_v1', JSON.stringify(all)); } catch (e) {}
+                    return d.available;
+                }
+            } catch (e) {}
+            return false;
+        }
+        // Show the "Live Sensor" buttons only when this airport has an AWOS Live page.
+        async function updateAwosLiveButton(icao) {
+            icao = String(icao || '').trim().toUpperCase();
+            const btns = [document.getElementById('btnFetchLive'), document.getElementById('btnFetchLive2')];
+            const my = ++_awosLiveReq;
+            btns.forEach(b => b && b.classList.add('hidden'));
+            _awosLiveIcao = null;
+            if (!isUSAirspace(icao)) return;
+            const ok = await checkAwosLive(icao);
+            if (!ok || my !== _awosLiveReq) return;   // airport changed while checking
+            _awosLiveIcao = icao;
+            btns.forEach(b => {
+                if (!b) return;
+                b.textContent = `📡 Open Live Sensor View AWOS (${icao})`;
+                b.classList.remove('hidden');
+            });
         }
 
         /** Returns the national authority {name,url} for an ICAO (always returns something). */
