@@ -1,0 +1,34 @@
+# Runs on every push and pull request. A red ✖ on a commit means don't merge it.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Syntax check (JS + JSON)
+        run: npm run check
+
+      - name: API handler tests
+        run: npm test
+
+      - name: Install Chromium for smoke test
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Browser smoke test
+        run: npm run test:smoke

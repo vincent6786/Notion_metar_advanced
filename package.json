@@ -4,5 +4,10 @@
   "private": true,
   "dependencies": {
     "@upstash/redis": "^1.28.0"
+  },
+  "scripts": {
+    "check": "node tests/check-syntax.mjs",
+    "test": "node --test tests/api.test.mjs",
+    "test:smoke": "node --test tests/smoke.test.cjs"
   }
 }
