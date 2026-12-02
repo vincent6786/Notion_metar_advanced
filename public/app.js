@@ -1092,6 +1092,59 @@
             try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } }
         }
 
+        // Current METAR conditions in the shape evaluateAgainstMins expects.
+        // Used by checkMinsImpl and by the Go/No-Go "NOW" row.
+        function currentMetarCond() {
+            const rwyIdent = document.getElementById('rwySelect')?.value || '';
+            let ceilFt = 9999;
+            if (lastMetarObj?.clouds) {
+                const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
+                if (cl) ceilFt = cl.altitude * 100;
+            }
+            const visSM = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
+            const steady = currentWind.spd || 0;
+            const gust = currentWind.gust || 0;
+            return {
+                rwyIdent, ceilFt, visSM, steady, gust,
+                gustFactor: gust > 0 ? (gust - steady) : 0,
+                peak: Math.max(steady, gust),
+                cond: { ceilFt, visSM, steady, gust, dirTrue: currentWind.dir }
+            };
+        }
+
+        // Raw METAR as HTML with the tokens behind each violation wrapped in a red span.
+        // Every token is escaped first; only then wrapped.
+        function buildHighlightedMetarHtml(raw, violations, cur) {
+            const toks = String(raw == null ? '' : raw).split(/\s+/).filter(Boolean);
+            const v = violations || [];
+            const badCeil = v.some(x => /^Ceiling/.test(x));
+            const badVis = v.some(x => /^Visibility/.test(x));
+            const badWind = v.some(x => /^(Steady wind|Peak wind|Gust factor|Crosswind)/.test(x));
+            const ceilN = cur && cur.ceilFt < 9999 ? Math.round(cur.ceilFt / 100) : null;
+            const red = 'color:#fff;background:var(--danger);border-radius:3px;padding:0 3px;font-weight:800;';
+            let ceilDone = false, windDone = false, visDone = false;
+            const flag = new Array(toks.length).fill(false);
+            for (let i = 0; i < toks.length; i++) {
+                const t = toks[i].toUpperCase();
+                if (/^RMK$/.test(t)) break;
+                if (badWind && !windDone && /^(\d{3}|VRB)\d{2,3}(G\d{2,3})?(KT|MPS|KMH)$/.test(t)) { flag[i] = true; windDone = true; continue; }
+                if (badCeil && !ceilDone) {
+                    const m = /^(BKN|OVC|VV)(\d{3})/.exec(t);
+                    if (m && (ceilN == null || parseInt(m[2], 10) === ceilN)) { flag[i] = true; ceilDone = true; continue; }
+                }
+                if (badVis && !visDone) {
+                    if (/^M?(\d+\/\d+|\d+)SM$/.test(t)) {
+                        flag[i] = true; visDone = true;
+                        if (i > 0 && /^\d$/.test(toks[i - 1]) && /^\d+\/\d+SM$/.test(t)) flag[i - 1] = true;   // "1 1/2SM"
+                        continue;
+                    }
+                    // metric visibility (4 digits) only after the wind group, never the DDHHMMZ time
+                    if (windDone || i > 2) { if (/^\d{4}$/.test(t)) { flag[i] = true; visDone = true; continue; } }
+                }
+            }
+            return toks.map((t, i) => flag[i] ? `<span class="gng-bad" style="${red}">${escHtml(t)}</span>` : escHtml(t)).join(' ');
+        }
+
         function checkMinsImpl() {
             const card = document.getElementById('minsCard');
             const compactStatus = document.getElementById('minsStatusCompact');
@@ -1127,25 +1180,14 @@
                 return;
             }
 
-            // Calculate actual conditions
-            const rwyIdent = document.getElementById('rwySelect').value;
-            let actualCeil = 9999;
-            if (lastMetarObj?.clouds) {
-                const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-                if (cl) actualCeil = cl.altitude * 100;
-            }
-
-            const actualVis = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
-            const actualSteady = currentWind.spd || 0;
-            const actualGust = currentWind.gust || 0;
-            const actualGustFactor = actualGust > 0 ? (actualGust - actualSteady) : 0;
-            const actualPeak = Math.max(actualSteady, actualGust);
+            // Calculate actual conditions (shared with the Go/No-Go NOW row)
+            const cur = currentMetarCond();
+            const rwyIdent = cur.rwyIdent;
+            const actualCeil = cur.ceilFt, actualVis = cur.visSM, actualSteady = cur.steady;
+            const actualGustFactor = cur.gustFactor, actualPeak = cur.peak;
 
             // Check each limit (shared with the Go/No-Go timeline)
-            const ev = evaluateAgainstMins({
-                ceilFt: actualCeil, visSM: actualVis, steady: actualSteady, gust: actualGust,
-                dirTrue: currentWind.dir
-            }, activeMinsProfile, rwyIdent);
+            const ev = evaluateAgainstMins(cur.cond, activeMinsProfile, rwyIdent);
             const violations = ev.violations;
             const actualXW = ev.xw;
 
@@ -1219,7 +1261,7 @@
             try { localStorage.setItem('efb_gng_duration', String(n)); } catch (e) { /* ignore */ }
             renderGoNoGo();
         }
-        function gngSelect(ms) { gngSelected = (gngSelected === ms) ? null : ms; renderGoNoGo(); }
+        function gngSelect(ms) { gngSelected = (gngSelected === ms) ? null : ms; renderGoNoGo(); }   // ms | 'now'
         function gngOpenMins() {
             try { togglePersonalMins(); document.getElementById('minsCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* ignore */ }
         }
@@ -1231,11 +1273,30 @@
             const fg = { GO: '#000', MARGINAL: '#000', NOGO: '#fff', NODATA: '#777' };
             const head = '<div style="font-size:11px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:8px;">GO / NO-GO TIMELINE</div>';
             const foot = '<div style="font-size:10px;color:#8e8e93;margin-top:8px;line-height:1.4;">Planning aid only — forecasts change. Get an official briefing before flight.</div>';
-            const wrap = inner => `<div class="info-card" style="margin:10px 0;padding:10px;border-left:4px solid #555;">${head}${inner}${foot}</div>`;
+            let nowBlock = '';
+            const wrap = inner => `<div class="info-card" style="margin:10px 0;padding:10px;border-left:4px solid #555;">${head}${nowBlock}${inner}${foot}</div>`;
             const put = html => targets.forEach(t => { t.innerHTML = html; });
 
             if (!activeMinsProfile) {
                 return put(wrap('<div style="font-size:12px;color:var(--sub-text);"><a href="#" onclick="gngOpenMins();return false;" style="color:var(--accent);">Set personal minimums to use the timeline</a></div>'));
+            }
+
+            // NOW (METAR) row
+            let nowEv = null;
+            if (lastMetarObj && lastMetarObj.raw) {
+                const cur = currentMetarCond();
+                nowEv = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent);
+                const bad = nowEv.violations.length > 0;
+                const chip = bad
+                    ? `<span style="display:inline-block;background:var(--danger);color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: NO-GO ⛔</span>`
+                    : `<span style="display:inline-block;background:var(--success);color:#000;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: GO ✅</span>`;
+                const why = bad ? nowEv.violations.map(v => `<div style="color:var(--danger);font-size:12px;">• NOW: ${escHtml(v)}</div>`).join('') : '';
+                nowBlock = `<div style="margin-bottom:10px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;">
+                    <div style="font-size:10px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:4px;">NOW (METAR)</div>
+                    <div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;word-break:break-word;margin-bottom:6px;">${buildHighlightedMetarHtml(lastMetarObj.raw, nowEv.violations, cur)}</div>
+                    ${chip}${why ? `<div style="margin-top:6px;">${why}</div>` : ''}</div>`;
+            } else {
+                nowBlock = '<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): load an airport to check current conditions.</div>';
             }
             if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
                 return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'));
@@ -1267,7 +1328,11 @@
             let summary, sumColor;
             const nogo = inWin.find(s => s.status === 'NOGO');
             const marg = inWin.filter(s => s.status === 'MARGINAL');
-            if (!inWin.length) {
+            // Departing within the next hour: the current METAR outranks the forecast.
+            const departingSoon = wS - Date.now() < HOUR && wE > Date.now();
+            if (departingSoon && nowEv && nowEv.violations.length) {
+                summary = `NO-GO ⛔ now (METAR) — ${escHtml(nowEv.violations[0])}`; sumColor = 'var(--danger)';
+            } else if (!inWin.length) {
                 summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)';
             } else if (nogo) {
                 const at = gngHM(new Date(Math.max(nogo.start.getTime(), wS)));
@@ -1305,11 +1370,22 @@
                 const outline = sel ? '2px solid #fff' : (inW ? '2px solid var(--accent, #0a84ff)' : '2px solid transparent');
                 return `<div onclick="gngSelect(${ms})" title="${escHtml(s.status)}" style="flex:0 0 34px;height:38px;border-radius:6px;background:${colors[s.status]};color:${fg[s.status]};font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;outline:${outline};outline-offset:${inW || sel ? '1px' : '0'};">${gngPad(s.start.getHours())}</div>`;
             }).join('');
-            const strip = `<div style="display:flex;gap:3px;overflow-x:auto;padding:3px 2px 6px;max-width:100%;-webkit-overflow-scrolling:touch;">${cells}</div>`;
+            let nowCell = '';
+            if (nowEv) {
+                const st = nowEv.violations.length ? 'NOGO' : 'GO';
+                const selN = gngSelected === 'now';
+                nowCell = `<div onclick="gngSelect('now')" title="NOW (METAR): ${st === 'NOGO' ? 'NO-GO' : 'GO'}" style="flex:0 0 44px;height:38px;border-radius:6px;background:${colors[st]};color:${fg[st]};font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;outline:${selN ? '2px solid #fff' : '2px solid transparent'};outline-offset:${selN ? '1px' : '0'};">NOW</div>`;
+            }
+            const strip = `<div style="display:flex;gap:3px;overflow-x:auto;padding:3px 2px 6px;max-width:100%;-webkit-overflow-scrolling:touch;">${nowCell}${cells}</div>`;
 
             let detail = '';
             const selSlot = slots.find(s => s.start.getTime() === gngSelected);
-            if (selSlot) {
+            if (gngSelected === 'now' && nowEv) {
+                const lines = nowEv.violations.length
+                    ? nowEv.violations.map(r => `<div style="color:var(--danger);">• ${escHtml(r)}</div>`).join('')
+                    : '<div style="color:var(--success);">All limits met</div>';
+                detail = `<div style="font-size:12px;margin-top:6px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;"><div style="font-weight:700;margin-bottom:4px;">NOW (METAR) · ${nowEv.violations.length ? 'NO-GO' : 'GO'}</div>${lines}</div>`;
+            } else if (selSlot) {
                 const lines = [
                     ...selSlot.reasons.map(r => `<div style="color:var(--danger);">• ${escHtml(r)}</div>`),
                     ...selSlot.temp.map(r => `<div style="color:var(--warn, #ff9f0a);">• ${escHtml(r)}</div>`)
@@ -3556,14 +3632,10 @@
             if (_fetchingIcaos.has(icao)) return;   // already in-flight for this airport
             _fetchingIcaos.add(icao);
             try {
-                // Check TAF cache first to avoid unnecessary fetch
-                const tafCacheKey = `cache_/api/weather?type=taf&station=${icao}`;
-                const tafCached   = localStorage.getItem(tafCacheKey);
-                let tafPromise    = null;
-                if (!tafCached) {
-                    // Fire TAF fetch in parallel with METAR+Station
-                    tafPromise = secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
-                }
+                // TAF always goes through secureFetch: it serves the cached copy only
+                // while fresh (< 30 min) and refetches otherwise — never trust a raw
+                // localStorage entry of unknown age for a forecast.
+                const tafPromise = secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
 
                 // Fetch METAR + Station in parallel
                 const [metarRes, stationRes] = await Promise.allSettled([
@@ -3572,13 +3644,8 @@
                 ]);
 
                 // Resolve TAF
-                let hasTaf = false;
-                if (tafCached) {
-                    try { hasTaf = !!(JSON.parse(tafCached).data?.raw); } catch(e) {}
-                } else if (tafPromise) {
-                    const taf = await tafPromise;
-                    hasTaf = !!(taf?.raw && !taf?.error);
-                }
+                const taf = await tafPromise;
+                const hasTaf = !!(taf?.raw && !taf?.error);
 
                 if (metarRes.status === 'fulfilled' && metarRes.value && !metarRes.value.error) {
                     const station = stationRes.status === 'fulfilled' ? stationRes.value : null;
@@ -3701,7 +3768,13 @@
             return multiAirports.map(i => i + ':' + (_dashAirportCountry(i) || '')).join('|');
         }
 
+        function updateMultiAirportCount() {
+            const el = document.getElementById('multiAirportCount');
+            if (el) el.innerText = `${multiAirports.length} airport${multiAirports.length === 1 ? '' : 's'}`;
+        }
+
         function renderMultiDashboard() {
+            updateMultiAirportCount();
             const grid = document.getElementById('multiGrid');
             const groupMode = (typeof getDashGroupMode === 'function') ? getDashGroupMode() : 'none';
             // is-grouped flips #multiGrid from CSS-grid to block stack. We apply it
@@ -3955,15 +4028,19 @@
             content.innerHTML = '<div class="dash-taf-loading">Loading forecast…</div>';
 
             try {
-                let taf = null;
-                const cached = localStorage.getItem(`cache_/api/weather?type=taf&station=${icao}`);
-                if (cached) { try { taf = JSON.parse(cached).data; } catch(e) {} }
-                if (!taf || !taf.raw) {
-                    taf = await secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
-                }
+                // secureFetch returns the cached TAF only while it is still fresh (< 30 min)
+                const taf = await secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
                 if (taf && taf.raw) {
                     const forecast = taf.forecast || (taf.data && taf.data.forecast) || [];
-                    content.innerHTML = `<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
+                    let issuedHtml = '';
+                    const it = taf.time && taf.time.dt ? new Date(taf.time.dt) : null;
+                    if (it && isFinite(it.getTime())) {
+                        const p2 = n => String(n).padStart(2, '0');
+                        const ageMin = Math.max(0, Math.round((Date.now() - it.getTime()) / 60000));
+                        const ageStr = ageMin < 90 ? `${ageMin} min ago` : `${Math.round(ageMin / 60)} h ago`;
+                        issuedHtml = `<div class="dash-taf-issued" style="font-size:10px;color:var(--sub-text);margin-bottom:4px;">Issued ${p2(it.getUTCDate())}/${p2(it.getUTCMonth() + 1)} ${p2(it.getUTCHours())}:${p2(it.getUTCMinutes())}Z (${ageStr})</div>`;
+                    }
+                    content.innerHTML = `${issuedHtml}<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
                     content.dataset.loaded = '1';
                 } else {
                     content.innerHTML = '<div class="dash-taf-empty">No forecast (TAF) issued for this station.</div>';

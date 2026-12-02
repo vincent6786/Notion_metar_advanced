@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.11';</script>
+    <script>window.APP_VERSION = '5.7.12';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -128,7 +128,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.11</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.12</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -1341,7 +1341,10 @@
                 
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
-                <div id="multiLastUpdated" style="font-size:10px; color:#555; height:14px;"></div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <span id="multiAirportCount" style="font-size:11px; font-weight:700; color:var(--sub-text);">0 airports</span>
+                    <div id="multiLastUpdated" style="font-size:10px; color:#555; height:14px;"></div>
+                </div>
                 <button id="usageChip" class="usage-chip" onclick="openApiStatsModal()" title="Tap to see API usage details" style="display:none;">
                     <span class="usage-chip-label">API</span>
                     <span class="usage-chip-bar"><span class="usage-chip-fill" id="usageChipFill"></span></span>

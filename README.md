@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.11
+  ### Training Edition · v5.7.12
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -31,7 +31,8 @@ Primary coverage airports: **RCTP, RCSS** (Taiwan), plus airports in Japan, Kore
 - **SIGMET / AIRMET** — link-out buttons to AWC SIGMET/AIRMET and AWC Graphical Forecasts (G-AIRMET), plus a "Local authority (non-US)" button resolved from the airport's ICAO prefix; no in-app SIGMET data
 - **Flight category badges** — VFR / MVFR / IFR / LIFR with tap-to-open legend
 - **Trend indicators** — ↗ ↘ → comparing current reading against ~1 hour ago for wind, visibility, and ceiling
-- **Go / No-Go timeline** — hourly strip under the TAF bar that checks each forecast hour against your personal minimums (GO / MARGINAL for TEMPO-PROB-only issues / NO-GO), with a departure time and duration picker and a plain-language summary of your planned window. Planning aid only
+- **Go / No-Go timeline** — hourly strip under the TAF bar that checks each forecast hour against your personal minimums (GO / MARGINAL for TEMPO-PROB-only issues / NO-GO), with a departure time and duration picker and a plain-language summary of your planned window. Planning aid only. Starts with a **NOW (METAR)** row: the current raw METAR with the elements that break your minimums highlighted in red, a GO / NO-GO chip, and a NOW cell in the hourly strip
+- **Dashboard** — shows the total airport count; forecasts (TAF) refresh once older than 30 minutes
 - **Ceiling card** — correctly identifies the actual ceiling layer (BKN/OVC/VV), not just the lowest cloud entry
 - **Raw METAR highlights** — gusts (red), low visibility (purple), thunderstorm/heavy precip (orange)
 - **SPECI / COR badge** — animated badge on special or corrected observations

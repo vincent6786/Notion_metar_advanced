@@ -56,9 +56,14 @@
         // WHAT'S NEW SYSTEM
         // ================================================================
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.11',  // ← set once in index.html
-            title: 'METAR GO — v5.7.11',
+            version: window.APP_VERSION || '5.7.12',  // ← set once in index.html
+            title: 'METAR GO — v5.7.12',
             changes: [
+                {
+                    icon: '🧭',
+                    title: 'Go / No-Go Shows Current Weather',
+                    desc: 'The Go / No-Go card now starts with a NOW row: the current METAR with the elements that break your minimums highlighted in red, plus a NOW cell in the hourly strip. The dashboard shows how many airports you track, and its forecasts now refresh after 30 minutes.'
+                },
                 {
                     icon: '♻️',
                     title: 'Dashboard & Weather Share Data',

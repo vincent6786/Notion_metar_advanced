@@ -128,6 +128,40 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         assert.equal(g.evXwVrb, 0, 'VRB crosswind skipped for current conditions');
         assert.equal(g.evVrbCons, 10, 'VRB crosswind = peak when conservative');
 
+        // Go / No-Go NOW row: violating METAR tokens are wrapped in red spans
+        const hl = await page.evaluate(() => {
+            activeMinsProfile = { name: 'SOLO', minCeil: 2000, minVis: 3, maxSteady: 12, maxPeak: 18, maxGust: 8, maxXW: 8 };
+            lastMetarObj = {
+                raw: 'KSFO 021256Z 27015G28KT 2SM BKN008 15/12 A2992 <img src=x>',
+                clouds: [{ type: 'BKN', altitude: 8 }],
+                visibility: { value: 2 }, units: { visibility: 'sm' }
+            };
+            currentWind = { dir: 270, spd: 15, gust: 28 };
+            const cur = currentMetarCond();
+            const ev = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent);
+            const html = buildHighlightedMetarHtml(lastMetarObj.raw, ev.violations, cur);
+            const box = document.createElement('div'); box.innerHTML = html;
+            return { html, red: [...box.querySelectorAll('span.gng-bad')].map(e => e.textContent), imgs: box.querySelectorAll('img').length };
+        });
+        assert.deepEqual(hl.red.sort(), ['27015G28KT', '2SM', 'BKN008'].sort());
+        assert.ok(!hl.red.includes('A2992'), 'within-limit token must stay plain');
+        assert.equal(hl.imgs, 0, 'injected markup must be escaped');
+        assert.ok(hl.html.includes('&lt;img'), 'raw text escaped before wrapping');
+
+        // Departing now: a NO-GO METAR must outrank a GO forecast in the summary
+        const soon = await page.evaluate(() => {
+            const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
+            const T = ms => ({ dt: new Date(ms).toISOString() });
+            tafDataCache = [{ type: 'FROM', start_time: T(t0 - h), end_time: T(t0 + 12 * h),
+                wind_direction: { value: 270 }, wind_speed: { value: 5 }, visibility: { value: 10 },
+                clouds: [{ type: 'FEW', altitude: 40 }] }];
+            tafUnitsCache = { visibility: 'sm' };
+            const d = new Date(); gngDepTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            renderGoNoGo();
+            return document.getElementById('gngCard')?.innerText || '';
+        });
+        assert.match(soon, /NO-GO ⛔ now \(METAR\)/, 'METAR NO-GO must drive the summary when departing now');
+
         assert.deepEqual(errors, [], 'page errors');
         assert.deepEqual(missing, [], 'missing same-origin files');
         assert.deepEqual(r.fns, [], 'missing functions');
@@ -184,6 +218,47 @@ test('no background polling: periodic timers make zero weather calls', { timeout
         await page.waitForTimeout(3000);
         assert.equal(weatherCalls - afterOpen, 0,
             `periodic timers (${fired.join(', ')} ms) made ${weatherCalls - afterOpen} weather calls`);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('dashboard refetches a TAF whose cache entry is older than 30 minutes', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const counts = { taf: 0 };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type');
+                if (t === 'taf') { counts.taf++; return route.fulfill({ json: { raw: 'TAF KJFK 021100Z 0212/0318 27010KT P6SM SKC', forecast: [] } }); }
+                if (t === 'metar') return route.fulfill({ json: { raw: 'KJFK 021256Z 27010KT 10SM SKC 15/05 A3000', station: 'KJFK' } });
+                return route.fulfill({ json: { name: 'Kennedy', icao: 'KJFK' } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.addInitScript(() => { localStorage.setItem('efb_access_code', 'TEST-01'); });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2500);
+        const run = async ageMin => {
+            await page.evaluate(age => {
+                localStorage.setItem('cache_/api/weather?type=taf&station=KJFK',
+                    JSON.stringify({ ts: Date.now() - age * 60000, data: { raw: 'OLD TAF', forecast: [] } }));
+                localStorage.removeItem('cache_/api/weather?type=metar&station=KJFK');
+            }, ageMin);
+            const before = counts.taf;
+            await page.evaluate(() => fetchMultiAirportData('KJFK'));
+            return counts.taf - before;
+        };
+        assert.equal(await run(31), 1, 'TAF older than 30 min must be refetched');
+        assert.equal(await run(5), 0, 'fresh TAF is served from cache without a request');
     } finally {
         await browser.close();
         server.close();
