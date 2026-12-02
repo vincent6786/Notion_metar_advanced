@@ -44,5 +44,16 @@
       "source": "/api/awc-airport",
       "destination": "/api/sigmet.js"
     }
-  ]
+  ],
+  "functions": {
+    "api/weather.js": {
+      "includeFiles": "lib/weather-traffic.mjs"
+    },
+    "api/atis.js": {
+      "includeFiles": "lib/weather-traffic.mjs"
+    },
+    "api/my-usage.js": {
+      "includeFiles": "lib/weather-traffic.mjs"
+    }
+  }
 }
