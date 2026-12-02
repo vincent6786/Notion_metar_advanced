@@ -2270,6 +2270,12 @@
             const icaoVal = document.getElementById('icao').value;
             if (!icaoVal) return;
 
+            // Hide the Live AWOS buttons until this airport's check passes, so a
+            // failed load never leaves the previous airport's button showing.
+            _awosLiveReq++;
+            _awosLiveIcao = null;
+            ['btnFetchLive', 'btnFetchLive2'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+
             if (force) {
                 Object.keys(localStorage).forEach(key => {
                     if (key.startsWith('cache_')) localStorage.removeItem(key);
