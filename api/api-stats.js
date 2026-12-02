@@ -26,14 +26,14 @@ export default async function handler(req, res) {
     if (req.method === 'OPTIONS') return res.status(200).end();
 
     const { password, action } = req.body || {};
-    if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Unauthorized' });
+    if (!ADMIN_PASSWORD || password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Unauthorized' });
 
     // ── Events: return recent API anomaly log from Redis ──────────────────
     if (action === 'events') {
         try {
             const raw    = await kv.lrange('efb:api_events', 0, 99);
             const events = (Array.isArray(raw) ? raw : [])
-                .map(r => { try { return JSON.parse(r); } catch { return null; } })
+                .map(r => { try { return typeof r==='string'?JSON.parse(r):r; } catch { return null; } })
                 .filter(Boolean);
             return res.json({ events });
         } catch (error) {
@@ -54,25 +54,40 @@ export default async function handler(req, res) {
             )
         );
 
+        const cooldowns=await Promise.all(Array.from({length:keyCount},(_,i)=>kv.get(`avwx:cooldown:key${i+1}`)));
         const keys = usages.map((u, i) => ({
             id:         i + 1,
             usage:      u,
             limit:      DAILY_LIMIT,
             remaining:  DAILY_LIMIT - u,
-            percentage: Math.round((u / DAILY_LIMIT) * 100)
+            percentage: Math.round((u / DAILY_LIMIT) * 100),
+            cooldown_until: Number(cooldowns[i])>Date.now()?new Date(Number(cooldowns[i])).toISOString():null
         }));
 
         const totalLimit = DAILY_LIMIT * keyCount;
         const totalUsage = keys.reduce((sum, k) => sum + k.usage, 0);
 
+        const environments=['production','preview','development'];
+        const routes=['weather','atis'];
+        const traffic={};
+        for(const env of environments) {
+            traffic[env]={};
+            for(const route of routes) {
+                const row=await kv.hgetall(`efb:traffic:v2:${today}:${env}:${route}`)||{};
+                const count=name=>Math.max(0,Number(row[name])||0);
+                const outcomes={cache_hit:count('cache_hit'),upstream_success:count('upstream_success'),limited_user:count('limited_user'),limited_ip:count('limited_ip'),failed:count('failed'),busy:count('busy'),unauthorized:count('unauthorized')};
+                traffic[env][route]={...outcomes,total:Object.values(outcomes).reduce((a,b)=>a+b,0)};
+            }
+        }
         return res.json({
             date: today,
+            traffic,
             keys,
             aggregate: {
                 total_usage:     totalUsage,
                 total_limit:     totalLimit,
                 total_remaining: totalLimit - totalUsage,
-                percentage:      Math.round((totalUsage / totalLimit) * 100)
+                percentage:      totalLimit?Math.round((totalUsage / totalLimit) * 100):0
             }
         });
     } catch (error) {
