@@ -19,9 +19,6 @@ const API_KEYS = [
     process.env.AVWX_KEY_9,
 ].filter(Boolean);
 
-if (API_KEYS.length === 0) {
-    throw new Error('No AVWX API keys configured. Set at least AVWX_KEY_1 in environment variables.');
-}
 
 const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000', 10);
 function setCors(res) {
@@ -145,6 +142,7 @@ async function fetchWithKey(keyIndex, url, station) {
 }
 
 async function fetchWithRotation(url, station) {
+    if (API_KEYS.length === 0) throw trafficError(503,'AVWX_CONFIG','No AVWX keys configured');
     let keyIndex = await selectBestKey();
     if (keyIndex === -1) {
         await logApiEvent('exhausted', null, station, null, 'all keys at daily limit');
