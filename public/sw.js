@@ -25,9 +25,12 @@ const STATIC_ASSETS = [
     // Leaflet from CDN
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
-    // App icon from GitHub (also used as launch screen image)
-    'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png',
-    'https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/plane.png',
+    // Self-hosted icons + launch screen image
+    '/plane.png',
+    '/icon-192.png',
+    '/icon-512.png',
+    '/apple-touch-icon.png',
+    '/diamond.png',
 ];
 
 // API routes cached network-first (stale fallback). Every OTHER /api/ path is

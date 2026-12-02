@@ -3,11 +3,11 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v4.8.6
+  ### Training Edition · v5.7.3
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
-  A Progressive Web App for pilots — real-time METAR/TAF, runway wind analysis, SIGMET/AIRMET, live ATC audio, interactive weather map, and a full suite of 12 aviation tools. Built for student pilots and flight training.
+  A Progressive Web App for pilots — real-time METAR/TAF, runway wind analysis, SIGMET/AIRMET, live ATC audio, interactive weather map, and a full suite of 12 aviation tools (11 tool cards plus My Resources). Built for student pilots and flight training.
 </div>
 
 ---
@@ -127,7 +127,7 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 - User drawer: edit name, copy invite message, revoke/restore/delete with proper error handling
 
 ### 📱 Progressive Web App
-- **Service worker** with static asset precaching and network-first API cache (all 6 API routes correctly routed)
+- **Service worker** with static asset precaching and network-first API cache (API routes correctly routed)
 - **Swipe navigation** between tabs with gesture lock (distinguishes horizontal swipe from vertical scroll)
 - **Safe area support** — notch, home indicator, landscape insets
 - **Offline mode** — cached data served with age badge and retry banner
@@ -152,7 +152,7 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 - **IndexedDB + localStorage** — dual-layer client persistence
 
 ### Backend (Serverless on Vercel)
-- **Node.js** serverless functions (7 API routes)
+- **Node.js** serverless functions (10 API routes)
 - **Upstash Redis** — cloud settings, API key rotation pointer, rate limiting, API stats, access code registry
 
 ### Data Sources
@@ -165,46 +165,51 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 | **OurAirports CSV** | Built-in frequency database (8,341 airports, ~24,913 entries) |
 | **TWATC.net** | Live ATC audio streams (Taiwan) |
 
-### Automation
-- **bump.js** + GitHub Actions (`bump-version.yml`) — git tag triggers version bump across `index.html`, `sw.js`, `core.js` and auto-commits to main
-
 ---
 
 ## 📁 Project Structure
 
+Vercel serves only `public/` as static files; `api/` holds the serverless functions.
+
 ```
 metar-go/
-├── index.html                # Main application (single-page)
-├── styles.css                # Global styles + 6 theme definitions
-├── manifest.json             # PWA manifest
-├── sw.js                     # Service worker (precache + API cache, all 7 routes)
-├── maintenance.html          # Maintenance mode landing page
-├── admin.html                # Standalone admin panel (search, filter, sort)
+├── public/
+│   ├── index.html            # Main application (single-page)
+│   ├── styles.css            # Global styles + 6 theme definitions
+│   ├── manifest.json         # PWA manifest
+│   ├── sw.js                 # Service worker (precache + API cache)
+│   ├── maintenance.html      # Maintenance mode landing page
+│   ├── admin.html            # Standalone admin panel (search, filter, sort)
+│   ├── init.js               # Boot sequence, launch screen flash prevention
+│   ├── core.js               # Storage, cloud sync, weather parsing, display, admin panel
+│   ├── app.js                # UI logic, tabs, themes, minimums, dashboard, swipe nav
+│   ├── tools-extension.js    # Tool overlay system
+│   ├── airport-db.js         # Airport coordinate/runway database
+│   ├── airportfrequencies.js # Frequency database (8,341 airports, ~24,913 entries)
+│   ├── metar-db.js           # METAR abbreviations (~1,496 entries)
+│   ├── icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+│   ├── plane.png             # Launch screen image
+│   └── diamond.png           # Great Circle map marker
 │
-├── init.js                   # Boot sequence, launch screen flash prevention
-├── core.js                   # Storage, cloud sync, weather parsing, display, admin panel
-├── app.js                    # UI logic, tabs, themes, minimums, dashboard, swipe nav
-├── tools-extension.js        # 12-tool overlay system
-├── gc-tools-extension_patch.js  # Great Circle tool Leaflet patch
+├── api/
+│   ├── weather.js            # Weather proxy + AVWX key rotation
+│   ├── notam.js              # NOTAM proxy
+│   ├── sigmet.js             # SIGMET/AIRMET proxy
+│   ├── atis.js               # D-ATIS proxy
+│   ├── settings.js           # Cloud settings CRUD + registry
+│   ├── access.js             # Access code validation + admin actions
+│   ├── api-stats.js          # Daily usage stats per key
+│   ├── my-usage.js           # Per-user usage and limits
+│   ├── status.js             # Maintenance status + passcode check
+│   ├── check-frame.js        # Iframe-embeddability probe
+│   └── package.json
 │
-├── airport-db.js             # Airport coordinate/runway database
-├── airportfrequencies.js     # Frequency database (8,341 airports, ~24,913 entries)
-├── metar-db.js               # METAR abbreviations (~1,496 entries)
-│
-├── weather.js                # API: weather proxy + AVWX key rotation
-├── settings.js               # API: cloud settings CRUD + registry
-├── access.js                 # API: access code validation + admin actions
-├── awos.js                   # API: AWOS data proxy (KMHR)
-├── api-stats.js              # API: daily usage stats per key
-├── status.js                 # API: health check
-├── stream.js                 # API: ATC audio stream proxy
-│
-├── bump.js                   # Version bump automation script
+├── app-icon.png              # Logo used at the top of this README
 ├── package.json              # Dependencies (@upstash/redis)
 └── vercel.json               # Route rewrites for API endpoints
 ```
 
-> **Note:** Image assets (`app-icon.png`, `plane.png`) must use `raw.githubusercontent.com` URLs in production — local paths break on deployed Vercel builds.
+> **Note:** Only `public/` is served as static files, so app images (icons, `plane.png`, `diamond.png`) live in `public/` and are referenced by root-relative paths.
 
 ---
 
@@ -253,15 +258,14 @@ npm install
 npx vercel dev    # runs at http://localhost:3000
 ```
 
-### Deploy & Version Bump
+### Deploy
 
 ```bash
 git add -A && git commit -m "feat: description of changes"
 git push origin main
-git tag v4.5.0 && git push origin v4.5.0   # triggers bump.js via GitHub Actions
 ```
 
-The GitHub Action (`bump-version.yml`) updates the version strings in `index.html` (×4), `core.js`, and `sw.js` automatically, then commits back to main.
+When releasing, keep `APP_VERSION` in `public/index.html` and `CACHE_VERSION` in `public/sw.js` in sync (updated manually).
 
 ---
 
@@ -269,15 +273,16 @@ The GitHub Action (`bump-version.yml`) updates the version strings in `index.htm
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/weather?station=RCTP&type=metar` | GET | METAR / TAF / station / nearby / search via AVWX |
-| `/api/settings?pin=1234` | GET | Restore all cloud settings for a PIN |
-| `/api/settings` | POST | Save a single setting `{pin, key, value}` |
-| `/api/settings?pin=1234` | DELETE | Delete all cloud data for a PIN |
+| `/api/weather?station=RCTP&type=metar` | GET | METAR / TAF / station / nearby / search via AVWX with key rotation |
+| `/api/notam?station=KMHR` | GET | NOTAMs: FAA (notams.aim.faa.gov) for K/P airports, aviationweather.gov otherwise |
+| `/api/sigmet?bbox=lon0,lat0,lon1,lat1` | GET | SIGMET/AIRMET proxy to aviationweather.gov (US airspace) |
+| `/api/atis` | GET | D-ATIS proxy (datis.clowd.io, US airports), access-code gated |
+| `/api/settings` | GET / POST / DELETE | Restore (`?pin=`), save `{pin, key, value}`, or delete cloud settings for a PIN |
 | `/api/access` | POST | Validate / create / list / update / revoke / delete access codes |
-| `/api/awos` | GET | KMHR AWOS data |
 | `/api/api-stats` | POST | Daily AVWX key usage stats (admin password required) |
-| `/api/status` | GET | Health check + key availability |
-| `/api/stream` | GET | ATC audio stream proxy |
+| `/api/my-usage` | GET | The caller's own daily/hourly usage and configured limits |
+| `/api/status` | GET / POST | GET returns `{maintenance, env}`; POST verifies the maintenance passcode |
+| `/api/check-frame` | GET | Probes a URL for iframe embeddability (X-Frame-Options / CSP frame-ancestors) |
 
 ---
 
@@ -329,7 +334,7 @@ The GitHub Action (`bump-version.yml`) updates the version strings in `index.htm
 - **AVWX free-tier keys** — the app rotates across up to 9 keys and falls back to local databases where possible. When all keys are exhausted, weather data is unavailable until midnight UTC reset.
 - **iOS Safari canvas** — discards draws on `display:none` elements; wind rose and meteogram canvas components use a 50–80ms deferred redraw after tab switches.
 - **`position:fixed` inside `display:none` parents** — formula modals are direct children of `<body>` to avoid this.
-- **Service worker cache versioning** — `CACHE_VERSION` in `sw.js`, `APP_VERSION` in `index.html`, and `version` in `core.js` WHATS_NEW must stay in sync. `bump.js` automates this on git tag.
+- **Service worker cache versioning** — `CACHE_VERSION` in `sw.js`, `APP_VERSION` in `index.html`, and `version` in `core.js` WHATS_NEW must stay in sync (updated manually).
 - **Cloud restore on `online` event** — currently restores cloud settings on network reconnect. If local changes were made while offline, this may overwrite them. Mitigation: guard with time-since-last-load check before calling `cloudRestoreAll()`.
 
 ---
