@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.8.0">
+    <link rel="stylesheet" href="/styles.css?v=5.8.1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.8.0';</script>
+    <script>window.APP_VERSION = '5.8.1';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.8.0"></script>
+<script src="/init.js?v=5.8.1"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.8.0</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.8.1</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -895,8 +895,8 @@
                         <div class="help-a">METAR GO no longer shows NOTAM data in-app. The <b>🔍 FAA NOTAM Search ↗</b> button copies the current ICAO to your clipboard and opens the official FAA NOTAM Search — paste it in to look up NOTAMs.</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">⤢ Full-screen dashboard map</div>
-                        <div class="help-a">On a phone, switch the Dashboard to <b>Map</b> and tap <b>⤢ Full</b>. The map fills the screen with its buttons in a bar at the top; Forecast and Route still work. Tap <b>✕ Close</b> (or switch to Grid or another tab) to go back. On iPad the map is already large, so the button is hidden.</div>
+                        <div class="help-q">🗺 Dashboard map window</div>
+                        <div class="help-a">On a phone, tap <b>🗺 Map</b> on the Dashboard and the map opens as a full-screen window, with <b>⏱ Forecast</b>, <b>🧭 Route</b>, <b>?</b> and <b>🗺️ AWC GFA</b> in the bar at the top. Tap <b>✕ Close</b> (or another tab) to go back to the Grid. On iPad the map shows inside the Dashboard instead.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌐 AWC quick links</div>
@@ -1385,7 +1385,7 @@
                     <button id="dashViewMap"  class="unit-pill"             onclick="setDashView('map')">🗺 Map</button>
                 </div>
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
-                <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" onclick="mapFullscreen()" aria-pressed="false" aria-label="Full-screen map">⤢ Full</button>
+                <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn" onclick="mapFullscreen(false)" aria-label="Close map">✕ Close</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
                 <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️ AWC GFA ↗</a>
@@ -4049,14 +4049,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.8.0"></script>
-<script src="/core.js?v=5.8.0"></script>
-<script src="/app.js?v=5.8.0"></script>
+<script src="/releases.js?v=5.8.1"></script>
+<script src="/core.js?v=5.8.1"></script>
+<script src="/app.js?v=5.8.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.8.0"></script>
-<script src="/airportfrequencies.js?v=5.8.0"></script>
-<script src="/metar-db.js?v=5.8.0"></script>
-<script src="/tools-extension.js?v=5.8.0"></script>
+<script src="/airport-db.js?v=5.8.1"></script>
+<script src="/airportfrequencies.js?v=5.8.1"></script>
+<script src="/metar-db.js?v=5.8.1"></script>
+<script src="/tools-extension.js?v=5.8.1"></script>
 
 <!-- Tool card hover effects -->
 <style>

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.8.0',  // ← set once in index.html
-            title: 'METAR GO — v5.8.0'
+            version: window.APP_VERSION || '5.8.1',  // ← set once in index.html
+            title: 'METAR GO — v5.8.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -1720,9 +1720,16 @@
 
         /** Set dashboard grouping mode and refresh */
         // Dashboard view: 'grid' (default) or 'map' (Leaflet overview)
-        function getDashView() { return localStorage.getItem('efb_dash_view') || 'grid'; }
+        // Phones (<820px): the map is a full-screen window opened by the Map pill, not a saved view —
+        // it always comes back to Grid when closed, and the saved choice (used by iPad) is left alone.
+        function _dashPhone() { return window.innerWidth < 820; }
+        function getDashView() {
+            if (_dashPhone()) return (typeof mapFsOpen === 'function' && mapFsOpen()) ? 'map' : 'grid';
+            return localStorage.getItem('efb_dash_view') || 'grid';
+        }
         function setDashView(view) {
-            syncPref('efb_dash_view', view);
+            const phone = _dashPhone();
+            if (!phone) syncPref('efb_dash_view', view);
             document.getElementById('dashViewGrid')?.classList.toggle('active-unit', view === 'grid');
             document.getElementById('dashViewMap')?.classList.toggle('active-unit',  view === 'map');
             const gridEl = document.getElementById('multiGrid');
@@ -1733,6 +1740,7 @@
             const reorderBtn = document.getElementById('btnReorderDashboard');
             if (reorderBtn) reorderBtn.style.visibility = view === 'map' ? 'hidden' : '';
             document.querySelectorAll('.map-only-btn').forEach(b => { b.style.display = view === 'map' ? '' : 'none'; });
+            if (phone && view === 'map' && typeof mapFullscreen === 'function') mapFullscreen(true);
             if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
             if (view === 'map' && typeof renderMultiMap === 'function') {
                 renderMultiMap({ recenter: true });

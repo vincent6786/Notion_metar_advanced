@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.8.0",
+  "v": "5.8.1",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "45001ba",
+  "summary": "v5.8.1: on phones the dashboard Map pill opens the map as a full-screen window",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺",
+    "title": "Map Opens in Its Own Window",
+    "desc": "On iPhone, tapping Map on the Dashboard now opens the map full screen, with Forecast, Route, ? and AWC GFA in the bar at the top. Tap ✕ Close to go back to the Grid. iPad is unchanged."
+   }
+  ],
+  "notes": [
+   "Phones (<820px): setDashView('map') calls mapFullscreen(true); closing (✕, tab change, Escape) returns to Grid; getDashView() reports 'map' only while the window is open, and the phone never saves efb_dash_view",
+   "⤢ Full button replaced by a ✕ Close button shown only in the window; widening past 820px keeps the map inline"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.8.0",
+  "date": "2026-12-03",
+  "sha": "45001ba",
   "prev": "423d951",
   "summary": "v5.8.0: full-screen dashboard map, 'Est. category' trend label, UTC badge fix",
   "commits": 2,
@@ -19,7 +39,7 @@ window.RELEASES = [
    {
     "icon": "⤢",
     "title": "Full-Screen Dashboard Map",
-    "desc": "On iPhone, tap ⤢ Full on the dashboard map to fill the screen — no more scrolling to see the whole map. Forecast and Route still work. Tap ✕ Close to go back."
+    "desc": "On iPhone, the dashboard map can fill the screen — no more scrolling to see the whole map. Forecast and Route still work. Tap ✕ Close to go back."
    },
    {
     "icon": "🕒",

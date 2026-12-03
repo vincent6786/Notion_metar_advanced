@@ -4529,6 +4529,7 @@
         // screen. The dashboard tab's `contain`/`transform` would trap position:fixed, so
         // the host gets .map-fs-host while full screen is on.
         let _mapFs = false;
+        function mapFsOpen() { return _mapFs; }
         function _mapFsLayout() {
             const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
             if (!_mapFs || !bar || !map) return;
@@ -4539,18 +4540,19 @@
             on = (on === undefined) ? !_mapFs : !!on;
             if (on === _mapFs) return;
             const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
-            const host = document.getElementById('tab-dashboard'), btn = document.getElementById('mapFsBtn');
+            const host = document.getElementById('tab-dashboard');
             if (!bar || !map) return;
             _mapFs = on;
             host?.classList.toggle('map-fs-host', on);
             document.body.classList.toggle('map-fs-on', on);
             bar.classList.toggle('map-fs-bar', on);
             map.classList.toggle('map-fs', on);
-            if (btn) { btn.textContent = on ? '✕ Close' : '⤢ Full'; btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-label', on ? 'Close full-screen map' : 'Full-screen map'); }
             if (!on) map.style.top = '';
+            // Phone: the map window closes back to the Grid view
+            if (!on && window.innerWidth < 820 && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');
             requestAnimationFrame(() => { _mapFsLayout(); setTimeout(_mapFsLayout, 120); });
         }
-        window.addEventListener('resize', () => { if (!_mapFs) return; if (innerWidth >= 820) mapFullscreen(false); else _mapFsLayout(); });
+        window.addEventListener('resize', () => { if (!_mapFs) return; if (innerWidth >= 820) { mapFullscreen(false); setDashView('map'); } else _mapFsLayout(); });  // wide screen: keep the map, inline
         document.addEventListener('keydown', e => { if (_mapFs && e.key === 'Escape') mapFullscreen(false); });
 
         // Called by setDashView: show the bar with the map, tidy up when leaving it.
