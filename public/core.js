@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.32',  // ← set once in index.html
-            title: 'METAR GO — v5.7.32'
+            version: window.APP_VERSION || '5.7.33',  // ← set once in index.html
+            title: 'METAR GO — v5.7.33'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -104,7 +104,7 @@
                 bullets: [
                     'The chart shows <b style="color:#ff453a;">temperature (red)</b> and <b style="color:#0a84ff;">dew point (blue)</b>. When they meet, fog is likely.',
                     'The <b>NOW</b> line marks the current time. Dots are real METAR observations for past hours. The past is drawn darker.',
-                    '<b>OBS</b> strip = what the METARs reported. <b>MODEL CAT</b> strip = flight category from the model, compared with the TAF. <b>⚠ model worse</b> means the model expects worse than the TAF. <b>Model disagrees with METAR</b> means the model is off right now, so trust the METAR.',
+                    '<b>OBS</b> strip = what the METARs reported. <b>EST. CATEGORY</b> strip = flight category <i>estimated</i> from the computer model (not a forecast), compared with the TAF. <b>⚠ worse than TAF</b> means the estimate is worse than the TAF. <b>Model disagrees with METAR</b> means the model is off right now, so trust the METAR.',
                     '<b>WIND</b> strip = wind against your minimums.',
                     '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms.',
                     '<b>FREEZING LVL</b> = height of 0°C. <b>QNH / DA</b> = pressure and density altitude.',
@@ -3761,7 +3761,7 @@
                 const pp = _mnum(h, 'precipitation_probability', i), cape = _mnum(h, 'cape', i), li = _mnum(h, 'lifted_index', i);
                 const da = (q != null && tt != null) ? Math.round(densityAltitudeFt(tt, q, elev)) : null;
                 const parts = [
-                    _meteoZLabel(h.time[i], i), i < nowIdx ? 'past' : null, obsPart, 'Model ' + (cat || '–'),
+                    _meteoZLabel(h.time[i], i), i < nowIdx ? 'past' : null, obsPart, 'Est. ' + (cat || '–'),
                     ce != null ? `ceiling ${formatAltDisplay(ce, { approx: true })} est.` : 'no ceiling',
                     'vis ' + (v != null ? (v >= 10 ? '10+' : v.toFixed(1)) + ' SM' : '–'),
                     'TAF ' + (tc || '–'),
@@ -3780,7 +3780,7 @@
             }
             const html = `<div style="margin-top:8px;">
                 ${hasObs ? `<div style="${lbl}margin-top:0;">OBS <span style="color:#636366;">· real METAR category (past hours)</span></div><div style="${rowCss}">${obsR}</div>` : ''}
-                <div style="${lbl}">Model cat <span style="color:#636366;">· ⚠ model worse than TAF</span></div>
+                <div style="${lbl}">Est. category <span style="color:#636366;">· ⚠ worse than TAF</span></div>
                 ${check.offBy >= 2 ? `<div style="font-size:10px;color:#ff9f0a;margin:2px 0 3px;line-height:1.35;">⚠ Model disagrees with the current METAR (model ${escHtml(check.model)}, METAR ${escHtml(check.metar)}) — treat model visibility/cloud as unreliable right now.</div>` : ''}
                 <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
                 <div style="${lbl}margin-top:2px;">TAF</div>

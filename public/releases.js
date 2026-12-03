@@ -4,9 +4,28 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.32",
+  "v": "5.7.33",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "423d951",
+  "summary": "v5.7.33: 24H trend 'Model cat' renamed 'Est. category'",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🏷️",
+    "title": "Clearer Trend Label",
+    "desc": "In the 24H trend, the Model cat strip is now called Est. category, because it is an estimate from a computer model, not a forecast. The flag now reads ⚠ worse than TAF."
+   }
+  ],
+  "notes": [
+   "Strip label, hour-detail line ('Est. VFR'), and the trend guide / Help text renamed"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.32",
+  "date": "2026-12-03",
+  "sha": "423d951",
   "prev": "9f1e73c",
   "summary": "v5.7.32: dashboard AWC button opens Graphical Forecasts directly",
   "commits": 1,

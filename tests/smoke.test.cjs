@@ -404,7 +404,7 @@ test('24H trend strips: model category, TAF category, wind vs minimums, renderin
         assert.ok(mv.warned, 'warning shown when model is 2+ categories off the METAR');
         assert.equal(r.taf[1], null);
         assert.deepEqual(r.rows, [24, 24, 24, 24, 24, 24, 24], 'cat, TAF, wind, cloud, rain/storm, freezing, QNH rows (no OBS row without obs data)');
-        assert.match(r.detail, /Model VFR/);
+        assert.match(r.detail, /Est\. VFR/);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
