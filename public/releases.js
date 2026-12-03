@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
-  "v": "5.10.0",
+  "v": "5.9.2",
   "title": "Winds Aloft You Can Check: Model Switch, Freezing Level & Icing",
   "date": "2026-12-03",
   "sha": null,
   "prev": "16c7934",
-  "summary": "v5.10.0: WINDS model switch (Auto/GFS/ECMWF/ICON) with a disagreement flag, 0°C freezing-level row, ❄ moist-icing marker, Sources & method notes",
+  "summary": "v5.9.2: WINDS model switch (Auto/GFS/ECMWF/ICON) with a disagreement flag, 0°C freezing-level row, ❄ moist-icing marker, Sources & method notes",
   "commits": 1,
   "items": [
    {
@@ -1790,20 +1790,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
- "5.10": {
-  "title": "Winds Aloft You Can Check",
-  "highlights": [
-   "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
-   "0°C freezing-level row and ❄ moist-icing marker",
-   "Sources & method notes under the table"
-  ]
- },
  "5.9": {
   "title": "Winds Aloft",
   "highlights": [
    "WINDS table in the Weather tab: wind and temperature from 3,000 ft to FL390 for the next 24 hours",
    "Tidier Version History, grouped by version",
-   "📷 Webcams link on the dashboard map (moved from the Map tab)"
+   "📷 Webcams link on the dashboard map (moved from the Map tab)",
+   "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
+   "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes"
   ]
  },
  "5.8": {
