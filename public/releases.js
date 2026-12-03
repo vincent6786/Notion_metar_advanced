@@ -4,11 +4,11 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.33",
+  "v": "5.8.0",
   "date": "2026-12-03",
   "sha": null,
   "prev": "423d951",
-  "summary": "v5.7.33: full-screen dashboard map, 'Est. category' trend label, UTC badge fix",
+  "summary": "v5.8.0: full-screen dashboard map, 'Est. category' trend label, UTC badge fix",
   "commits": 2,
   "items": [
    {
