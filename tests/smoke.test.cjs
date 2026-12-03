@@ -1250,3 +1250,44 @@ test('Go/No-Go strip fits the card width (no hours cut off) at phone size', { ti
         server.close();
     }
 });
+
+test('24H trend starts before slow station data and reopens from the device cache', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        let meteoCalls = 0;
+        const hourly = (() => { const t = [], v = []; const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
+            for (let i = -6; i < 24; i++) { const d = new Date(t0 + i * h); t.push(d.toISOString().slice(0, 13) + ':00'); v.push(20); } return { time: t, temperature_2m: v, dewpoint_2m: v }; })();
+        await ctx.route('https://api.open-meteo.com/**', r => { meteoCalls++; return r.fulfill({ json: { utc_offset_seconds: 0, hourly } }); });
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'station') {
+                await new Promise(res => setTimeout(res, 3000));
+                return route.fulfill({ json: { icao: 'RCTP', latitude: 25.0777, longitude: 121.2322, runways: [] } });
+            }
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof loadData === 'function' && typeof getAirportCoords === 'function', null, { timeout: 30000 });
+        const t = () => page.evaluate(async () => {
+            meteoDataCache = null; document.getElementById('icao').value = 'RCTP';
+            const t0 = performance.now(); loadData();
+            while (!meteoDataCache && performance.now() - t0 < 10000) await new Promise(r => setTimeout(r, 20));
+            return performance.now() - t0;
+        });
+        const first = await t();
+        assert.ok(first < 1500, `trend should not wait for the 3 s station call (took ${Math.round(first)} ms)`);
+        const callsAfterFirst = meteoCalls;
+        await page.waitForTimeout(3500);
+        const second = await t();
+        assert.ok(second < 300, `reopen should come from the device cache (took ${Math.round(second)} ms)`);
+        assert.equal(meteoCalls, callsAfterFirst, 'no second Open-Meteo request within 20 minutes');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

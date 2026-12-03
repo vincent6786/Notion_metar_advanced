@@ -4,9 +4,32 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.24",
+  "v": "5.7.25",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "691fadf",
+  "summary": "v5.7.25: faster 24H trend",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚡",
+    "title": "Faster 24H Trend",
+    "desc": "The 24H trend now starts loading straight away instead of waiting for airport details, past observations load at the same time, and reopening an airport shows the chart instantly from your device."
+   }
+  ],
+  "notes": [
+   "Meteogram starts with coordinates from the built-in airport list / saved coordinates before the station request; falls back to station coordinates",
+   "obs-history fetched in parallel with Open-Meteo instead of after it",
+   "Last model run per location cached on device: 20 min served without a request, up to 3 h shown while refreshing; max 6 locations",
+   "Request token so a slow response for a previous airport can't overwrite the current one",
+   "Measured with a 2 s station response: first open 2.29 s -> 0.15 s, reopen 2.20 s -> instant"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.24",
+  "date": "2026-12-03",
+  "sha": "691fadf",
   "prev": "c1bd6f2",
   "summary": "v5.7.24: Go/No-Go strip fits the screen",
   "commits": 1,

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.24',  // ← set once in index.html
-            title: 'METAR GO — v5.7.24'
+            version: window.APP_VERSION || '5.7.25',  // ← set once in index.html
+            title: 'METAR GO — v5.7.25'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -2514,6 +2514,14 @@
             document.getElementById('nearList').innerHTML = '<span style="color:#555;font-size:12px;">Scanning…</span>';
 
             try {
+                // Start the 24H trend right away when coordinates are already known
+                // (built-in airport list or saved coordinates) instead of after station data.
+                _meteoStartedFor = null;
+                try {
+                    const early = (typeof getAirportCoords === 'function') ? getAirportCoords(icao) : null;
+                    if (early && early.lat != null && early.lon != null) { _meteoStartedFor = icao; fetchMeteogram(early.lat, early.lon, icao); }
+                } catch (e) { _meteoStartedFor = null; }
+
                 // ── PHASE 1: Station data (fastest, ~100ms) ──
                 stationData = await secureFetch(`/api/weather?type=station&station=${icao}`);
 
@@ -2562,7 +2570,7 @@
                 // ── PHASE 2: Start slow tasks in background (don't block) ──
                 if (stationData?.latitude != null && stationData?.longitude != null) {
                     findNearbyStations(stationData.latitude, stationData.longitude);
-                    fetchMeteogram(stationData.latitude, stationData.longitude, icao);
+                    if (_meteoStartedFor !== icao) fetchMeteogram(stationData.latitude, stationData.longitude, icao);
                 } else {
                     document.getElementById('nearList').innerHTML =
                         '<span style="color:#555;font-size:12px;">No station data — coordinates unavailable.</span>';
@@ -3016,31 +3024,58 @@
             } catch (e) { obsHistory = null; }
         }
 
+        // 24H trend data. Speed-ups: starts as soon as coordinates are known (see
+        // loadData), fetches past observations in parallel, and keeps the last model
+        // run per location on the device (20 min fresh; up to 3 h shown while refreshing).
+        let _meteoReq = 0, _meteoStartedFor = null;
+        const METEO_FRESH_MS = 20 * 60000, METEO_STALE_MS = 3 * 3600000;
+        function _meteoCacheKey(lat, lon) { return `efb_meteo_${Number(lat).toFixed(2)}_${Number(lon).toFixed(2)}`; }
+        function _meteoCacheGet(lat, lon) {
+            try { const o = JSON.parse(localStorage.getItem(_meteoCacheKey(lat, lon)) || 'null'); return (o && o.data && o.ts) ? o : null; } catch (e) { return null; }
+        }
+        function _meteoCachePut(lat, lon, data) {
+            try {
+                localStorage.setItem(_meteoCacheKey(lat, lon), JSON.stringify({ ts: Date.now(), data }));
+                const keys = Object.keys(localStorage).filter(k => k.startsWith('efb_meteo_'));
+                if (keys.length > 6) keys.map(k => [k, (JSON.parse(localStorage.getItem(k) || '{}').ts) || 0])
+                    .sort((a, b) => a[1] - b[1]).slice(0, keys.length - 6).forEach(([k]) => localStorage.removeItem(k));
+            } catch (e) { /* storage full: caching is optional */ }
+        }
+        function _meteoApply(data, icao) {
+            stationOffsetSec = data.utc_offset_seconds || 0;
+            updateSunDisplay();
+            if (!data.hourly) return false;
+            meteoDataCache = data.hourly;
+            const l1 = document.getElementById('meteoLoading'), l2 = document.getElementById('meteoLoading2');
+            if (l1) l1.style.display = 'none';
+            if (l2) l2.style.display = 'none';
+            setTimeout(() => { drawMeteogram(meteoDataCache); drawMeteogram2(meteoDataCache); }, 50);
+            try { renderTrendStrips(); } catch (e) { console.warn('[trend]', e); }
+            omDetailsIdx = meteoIndexAt(data.hourly, Date.now());
+            renderWindsAloftTable();
+            return true;
+        }
+
         async function fetchMeteogram(lat, lon, icao) {
+            const my = ++_meteoReq;
             const loader = document.getElementById('meteoLoading');
-            loader.style.display = 'block'; loader.innerText = 'Loading...';
             meteoDataCache = null;
+            fetchObsHistory(icao);                              // in parallel with the model data
+            const cached = _meteoCacheGet(lat, lon);
+            const age = cached ? Date.now() - cached.ts : Infinity;
+            if (cached && age < METEO_STALE_MS) _meteoApply(cached.data, icao);   // instant chart
+            if (cached && age < METEO_FRESH_MS) return;         // fresh enough: no network call
+            if (!meteoDataCache) { loader.style.display = 'block'; loader.innerText = 'Loading...'; }
             try {
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,precipitation_probability,lifted_index,freezing_level_height,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=6&forecast_hours=24&timezone=auto`;
                 const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
-                stationOffsetSec = data.utc_offset_seconds || 0;
-                updateSunDisplay();
-                if (data.hourly) {
-                    meteoDataCache = data.hourly;
-                    loader.style.display = 'none';
-                    const loader2 = document.getElementById('meteoLoading2');
-                    if (loader2) loader2.style.display = 'none';
-                    setTimeout(() => {
-                        drawMeteogram(meteoDataCache);
-                        drawMeteogram2(meteoDataCache);
-                    }, 50);
-                    try { renderTrendStrips(); } catch (e) { console.warn('[trend]', e); }
-                    fetchObsHistory(icao);
-                    omDetailsIdx = meteoIndexAt(data.hourly, Date.now());
-                    renderWindsAloftTable();
-                }
-            } catch(e) { console.error("Meteo Error:", e); loader.style.display = 'block'; loader.innerText = "⚠️ Model Data Unavailable"; }
+                if (my !== _meteoReq) return;                   // airport changed meanwhile
+                if (data.hourly) { _meteoCachePut(lat, lon, data); _meteoApply(data, icao); }
+            } catch(e) {
+                console.error("Meteo Error:", e);
+                if (my === _meteoReq && !meteoDataCache) { loader.style.display = 'block'; loader.innerText = "⚠️ Model Data Unavailable"; }
+            }
         }
 
         // Winds-aloft table (#windsAloftTable / #windsAloftTable2) for the current hour. Display units follow the Settings prefs.
