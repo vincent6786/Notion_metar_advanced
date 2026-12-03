@@ -1979,6 +1979,10 @@
                 max-width: 1280px;
                 margin: 0 auto;
                 padding: 16px 28px;
+                /* Clear the iPad status bar (+ the home-screen-app gap) like the phone layout */
+                padding-top: max(16px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
+                padding-left: max(28px, env(safe-area-inset-left));
+                padding-right: max(28px, env(safe-area-inset-right));
                 display: grid;
                 grid-template-areas:
                     "topbar   topbar"
@@ -2009,7 +2013,7 @@
                 border-bottom: none;
                 overflow: visible;
                 position: sticky;
-                top: 16px;
+                top: max(16px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
                 align-self: start;
                 background: rgba(28,28,30,0.78);
                 border-radius: 10px;
@@ -2308,6 +2312,7 @@
         @media (min-width: 1100px) {
             body {
                 padding: 20px 40px;
+                padding-top: max(20px, calc(env(safe-area-inset-top) + var(--top-gap, 0px)));
                 grid-template-columns: 152px 1fr;
                 column-gap: 28px;
             }
@@ -2336,7 +2341,7 @@
         
         /* ── 1400px+: Wide desktop ── */
         @media (min-width: 1400px) {
-            body { max-width: 1440px; padding: 24px 48px; grid-template-columns: 160px 1fr; }
+            body { max-width: 1440px; padding: 24px 48px; padding-top: max(24px, calc(env(safe-area-inset-top) + var(--top-gap, 0px))); grid-template-columns: 160px 1fr; }
             .tab { font-size: 12px; padding: 12px 18px; }
             #tab-metar { grid-template-columns: 260px 1fr; }
             #tab-metar > .wind-vis-container { padding: 20px 18px 16px; }

@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.26",
+  "v": "5.7.27",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "b8bf2aa",
+  "summary": "v5.7.27: iPad top bar clears the status bar",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📱",
+    "title": "Clearer Top Bar on iPad",
+    "desc": "On iPad the search bar and clock now sit below the status bar too, out of the blurred area — the same fix iPhone got in v5.7.21."
+   }
+  ],
+  "notes": [
+   "Tablet layouts (>= 820, 1100, 1400 px) set their own body padding, overriding the safe-area + --top-gap spacing from v5.7.21",
+   "Body padding-top and the sticky side menu now use max(base, safe-area-inset-top + --top-gap) at every width; left/right safe areas respected on tablets"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.26",
+  "date": "2026-12-03",
+  "sha": "b8bf2aa",
   "prev": "3b5407a",
   "summary": "v5.7.26: 24H trend never gets stuck; always fresh model data",
   "commits": 1,

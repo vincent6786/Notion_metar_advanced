@@ -4,8 +4,8 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.7.26';
-const CACHE_VERSION = 'metar-go-v5.7.26';
+const APP_VER       = '5.7.27';
+const CACHE_VERSION = 'metar-go-v5.7.27';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)

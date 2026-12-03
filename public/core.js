@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.26',  // ← set once in index.html
-            title: 'METAR GO — v5.7.26'
+            version: window.APP_VERSION || '5.7.27',  // ← set once in index.html
+            title: 'METAR GO — v5.7.27'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
