@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.7.27">
+    <link rel="stylesheet" href="/styles.css?v=5.7.28">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.27';</script>
+    <script>window.APP_VERSION = '5.7.28';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.7.27"></script>
+<script src="/init.js?v=5.7.28"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.27</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.28</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -1364,6 +1364,25 @@
                 <div class="multi-loading">Add airports above to start tracking</div>
             </div>
             <div id="multiMap" class="multi-map" style="display:none;"></div>
+            <div id="mapTimeBar" class="map-timebar" style="display:none;">
+                <div class="map-timebar-row">
+                    <button type="button" id="mapStepPrev" class="map-tb-btn" aria-label="Back 30 minutes">◀</button>
+                    <button type="button" id="mapPlayBtn" class="map-tb-btn" aria-label="Play forecast">⏵</button>
+                    <button type="button" id="mapStepNext" class="map-tb-btn" aria-label="Forward 30 minutes">▶</button>
+                    <input type="range" id="mapTimeRange" min="0" max="24" step="1" value="0" aria-label="Forecast time, now to plus 12 hours">
+                </div>
+                <div class="map-timebar-row">
+                    <span id="mapTimeLabel" class="map-time-label" aria-live="polite">NOW (METAR)</span>
+                    <button type="button" id="mapRouteBtn" class="map-tb-btn map-route-btn unit-pill">🧭 Route</button>
+                </div>
+                <div class="map-legend" id="mapLegend">
+                    <span><i class="lg-solid"></i>METAR / TAF</span>
+                    <span><i class="lg-model"></i>M = model estimate</span>
+                    <span><i class="lg-none"></i>no data</span>
+                    <span><i class="lg-ring"></i>T = TEMPO/PROB worse</span>
+                </div>
+            </div>
+            <div id="routePanel" class="route-panel" style="display:none;"></div>
         </div>
     
     <!-- ================================================================
@@ -3983,14 +4002,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.7.27"></script>
-<script src="/core.js?v=5.7.27"></script>
-<script src="/app.js?v=5.7.27"></script>
+<script src="/releases.js?v=5.7.28"></script>
+<script src="/core.js?v=5.7.28"></script>
+<script src="/app.js?v=5.7.28"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.7.27"></script>
-<script src="/airportfrequencies.js?v=5.7.27"></script>
-<script src="/metar-db.js?v=5.7.27"></script>
-<script src="/tools-extension.js?v=5.7.27"></script>
+<script src="/airport-db.js?v=5.7.28"></script>
+<script src="/airportfrequencies.js?v=5.7.28"></script>
+<script src="/metar-db.js?v=5.7.28"></script>
+<script src="/tools-extension.js?v=5.7.28"></script>
 
 <!-- Tool card hover effects -->
 <style>

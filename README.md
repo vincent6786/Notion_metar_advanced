@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/vincent6786/Notion_metar_advanced/main/app-icon.png" alt="METAR GO Logo" width="120"/>
   
-  ### Training Edition · v5.7.27
+  ### Training Edition · v5.7.28
   
   **Aviation Weather Viewer & Electronic Flight Bag**
   
@@ -102,6 +102,8 @@ Six app-wide themes — selection persists and syncs to cloud backup:
 - IATA-to-ICAO auto-resolution (e.g. JFK → KJFK)
 - Tap any card to load full data; drag handles to reorder
 - Cloud-synced airport list
+- **Map forecast slider** — slide the dashboard map from now to +12 h in 30-minute steps; pins follow each airport's TAF (model estimate from Open-Meteo, shown faded with an "M", where there is none)
+- **Route briefing** — pick 2–5 airports, a departure time and flight time; each stop is checked against your minimums at its ETA (planning aid only)
 
 ### 🗺️ Weather Map
 - **Interactive Windy map** centered on the loaded airport — no API key required

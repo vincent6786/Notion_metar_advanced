@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.27',  // ← set once in index.html
-            title: 'METAR GO — v5.7.27'
+            version: window.APP_VERSION || '5.7.28',  // ← set once in index.html
+            title: 'METAR GO — v5.7.28'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -1325,6 +1325,29 @@
             return { violations, xw };
         }
 
+        // Fields one TAF period explicitly states (null = not stated). strictFrom: a complete FROM
+        // group with visibility but no cloud means clear sky, not "unchanged".
+        function _tafOwn(p, strictFrom, unit) {
+            const r = { wind: null, vis: null, ceil: null };
+            if (p.wind_speed && p.wind_speed.value != null) {
+                const d = p.wind_direction ? p.wind_direction.value : null;
+                r.wind = { dir: d, spd: p.wind_speed.value || 0, gust: (p.wind_gust && p.wind_gust.value) || 0 };
+            }
+            if (p.visibility && p.visibility.value != null) r.vis = visToSM(p.visibility.value, unit);
+            const cl = Array.isArray(p.clouds) ? p.clouds : [];
+            if (cl.length) {
+                const lay = cl.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null);
+                r.ceil = lay ? lay.altitude * 100 : 9999;
+            } else if (strictFrom && r.vis != null) {
+                r.ceil = 9999;
+            }
+            return r;
+        }
+        // Missing elements inherit from the base state (explicit inheritance).
+        function _tafMerge(base, ow) {
+            return { wind: ow.wind || base.wind, vis: ow.vis != null ? ow.vis : base.vis, ceil: ow.ceil != null ? ow.ceil : base.ceil };
+        }
+
         /**
          * Build an hourly Go/No-Go timeline from AVWX TAF forecast periods.
          * tafData: array of periods {type, start_time.dt, end_time.dt, wind_direction.value,
@@ -1345,29 +1368,9 @@
             const isTemp = t => /^(TEMPO|INTER|PROB)/.test(t);
             const unit = o.visUnits;
 
-            // Convert one period into the fields it explicitly states (null = not stated).
-            const own = (p, strictFrom) => {
-                const r = { wind: null, vis: null, ceil: null };
-                if (p.wind_speed && p.wind_speed.value != null) {
-                    const d = p.wind_direction ? p.wind_direction.value : null;
-                    r.wind = { dir: d, spd: p.wind_speed.value || 0, gust: (p.wind_gust && p.wind_gust.value) || 0 };
-                }
-                if (p.visibility && p.visibility.value != null) r.vis = visToSM(p.visibility.value, unit);
-                const cl = Array.isArray(p.clouds) ? p.clouds : [];
-                if (cl.length) {
-                    const lay = cl.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null);
-                    r.ceil = lay ? lay.altitude * 100 : 9999;
-                } else if (strictFrom && r.vis != null) {
-                    r.ceil = 9999;   // a complete FROM group with no cloud = clear sky, not "unchanged"
-                }
-                return r;
-            };
-            // Missing elements inherit from the base state (explicit inheritance).
-            const merge = (base, ow) => ({
-                wind: ow.wind || base.wind,
-                vis: ow.vis != null ? ow.vis : base.vis,
-                ceil: ow.ceil != null ? ow.ceil : base.ceil
-            });
+            // Field extraction / inheritance are shared with tafStateAt (map slider).
+            const own = (p, strictFrom) => _tafOwn(p, strictFrom, unit);
+            const merge = _tafMerge;
             const toCond = st => {
                 const w = st.wind || { dir: null, spd: 0, gust: 0 };
                 const dirTrue = typeof w.dir === 'number' ? w.dir : (w.spd > 0 ? 'VRB' : null);
@@ -1593,6 +1596,7 @@
             // Hide group/reorder controls in map view
             const reorderBtn = document.getElementById('btnReorderDashboard');
             if (reorderBtn) reorderBtn.style.visibility = view === 'map' ? 'hidden' : '';
+            if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
             if (view === 'map' && typeof renderMultiMap === 'function') {
                 renderMultiMap({ recenter: true });
             }
@@ -3354,6 +3358,38 @@
             });
             if (!hit) return null;
             return _catFrom(hit.ceil, hit.vis);
+        }
+
+        // Base state at `date` plus the worst TEMPO/INTER/PROB group active then (same inheritance as the
+        // Go/No-Go timeline). null = the TAF does not cover that time.
+        // Returns {cat, vis (SM), ceil (ft|null), temp: {cat, type, vis, ceil}|null}
+        function tafStateAt(tafData, units, date) {
+            const t = date instanceof Date ? date.getTime() : new Date(date).getTime();
+            if (!Array.isArray(tafData) || !isFinite(t)) return null;
+            const unit = units && units.visibility ? units.visibility : (typeof units === 'string' ? units : undefined);
+            const periods = tafData.filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
+                .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), ty: String(p.type || 'FROM').toUpperCase() }))
+                .filter(x => isFinite(x.s) && isFinite(x.e))
+                .sort((a, b) => a.s - b.s);
+            let cur = { wind: null, vis: null, ceil: null }, hit = null;
+            const temps = [];
+            periods.forEach(x => {
+                if (/^(TEMPO|INTER|PROB)/.test(x.ty)) { temps.push(x); return; }
+                cur = _tafMerge(cur, _tafOwn(x.p, x.ty === 'FROM' || x.ty === '', unit));
+                if (x.s <= t && t < x.e) hit = cur;
+            });
+            if (!hit) return null;
+            const cat = _catFrom(hit.ceil, hit.vis);
+            let temp = null;
+            temps.forEach(x => {
+                if (!(x.s <= t && t < x.e)) return;
+                const st = _tafMerge(hit, _tafOwn(x.p, false, unit));
+                const c = _catFrom(st.ceil, st.vis);
+                if (_CAT_RANK[c] > _CAT_RANK[cat] && (!temp || _CAT_RANK[c] > _CAT_RANK[temp.cat])) {
+                    temp = { cat: c, type: x.ty, vis: st.vis, ceil: st.ceil };
+                }
+            });
+            return { cat, vis: hit.vis, ceil: hit.ceil, temp };
         }
 
         // Wind-only evaluation of hour i against personal minimums.

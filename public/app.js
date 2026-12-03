@@ -4019,45 +4019,12 @@
                 const info = getAirportCoords(icao);
                 if (!info) { missingCoords.push(icao); continue; }
 
-                const cached = multiDataCache[icao];
-                const m      = cached && cached.metar;
-                const rules  = (m && m.flight_rules) || 'UNKN';
-                const color  = _flightRulesColor(rules);
-                const fav    = (typeof isFavorite === 'function') && isFavorite(icao);
-
-                const html = `
-                    <div class="map-pin ${fav ? 'is-fav' : ''}" style="background:${color};"
-                         data-icao="${icao}">
-                        <span class="map-pin-label">${icao}</span>
-                    </div>`;
-                const ic = L.divIcon({
-                    className: 'map-pin-wrap',
-                    html,
-                    iconSize:    [60, 22],
-                    iconAnchor:  [30, 11],
-                    popupAnchor: [0, -10],
-                });
-
-                const marker = L.marker([info.lat, info.lon], { icon: ic });
-
-                const rawLine = (m && m.raw) ? `<div class="map-popup-raw">${m.raw}</div>` : '';
-                const ageMin  = (m && m.time && m.time.dt)
-                    ? Math.floor((Date.now() - new Date(m.time.dt)) / 60000) : null;
-                const ageStr  = ageMin == null ? '' : `<div class="map-popup-age">${ageMin}m ago</div>`;
-
-                const popup = `
-                    <div class="map-popup">
-                        <div class="map-popup-head">
-                            <span class="map-popup-icao">${icao}</span>
-                            <span class="map-popup-rules" style="background:${color};
-                                color:${rules === 'VFR' ? '#000' : '#fff'};">${rules}</span>
-                        </div>
-                        <div class="map-popup-name">${_mapPinName(icao)}</div>
-                        ${rawLine}
-                        ${ageStr}
-                        <button class="map-popup-open" onclick="loadMultiAirport('${icao}')">Open ${icao} ▶</button>
-                    </div>`;
-                marker.bindPopup(popup, { closeButton: true, maxWidth: 280 });
+                const parts  = _mapMarkerParts(icao);
+                const marker = L.marker([info.lat, info.lon], { icon: L.divIcon(parts.icon) });
+                marker._mapIcao = icao;
+                marker.bindPopup(parts.popup, { closeButton: true, maxWidth: 280 });
+                // Route mode: tapping a pin appends it to the route instead of opening the popup
+                marker.on('click', () => { if (_routeMode) { routeAddStop(icao); marker.closePopup(); } });
                 marker.addTo(_multiMapInstance);
                 _multiMapMarkers.push(marker);
                 bounds.push([info.lat, info.lon]);
@@ -4071,6 +4038,10 @@
             if (missingCoords.length && !_coordsResolving) resolveMissingCoords(missingCoords);
             // Leaflet needs a size recalc after the parent becomes visible
             setTimeout(() => _multiMapInstance.invalidateSize(), 50);
+            if (_mapStep > 0 || _routeMode) {
+                if (_routeMode) _routeDraw(false);
+                _mapEnsureData().then(_applyMapTime);
+            }
         }
 
         // Decide where the map opens: prefer the user's home airport (a familiar,
@@ -4136,6 +4107,702 @@
                     : '❌ GPS unavailable or timed out';
                 if (typeof showToast === 'function') showToast(msg);
             }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        // Dashboard map: forecast time slider (NOW → +12 h) and route briefing
+        // ══════════════════════════════════════════════════════════════════
+        const MAP_STEPS   = 24;               // 25 stops, 30 min apart
+        const MAP_STEP_MS = 30 * 60000;
+        const MAP_MODEL_PREFIX = 'cache_mapmodel_';
+        let _mapStep      = 0;
+        let _mapBaseMs    = null;             // time that step 1 is counted from (frozen while the slider is off NOW)
+        let _mapPlayTimer = null;
+        let _mapBarReady  = false;
+        let _mapEnsureP   = null;
+        const _mapModel     = {};             // ICAO -> Open-Meteo hourly object (UTC)
+        const _mapModelTried = {};            // cache key -> ts of last failed request
+        const _mapTafTried  = {};             // ICAO -> ts of last TAF request
+        const _mapTafMem    = {};             // ICAO -> {raw, val} parse memo
+
+        function _mapZ(ms) {
+            const d = new Date(ms);
+            return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + 'Z';
+        }
+        function _mapFmtHM(min) {
+            min = Math.max(0, Math.round(min));
+            return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0');
+        }
+        function mapStepMs(step) {
+            return step <= 0 ? Date.now() : (_mapBaseMs != null ? _mapBaseMs : Math.floor(Date.now() / MAP_STEP_MS) * MAP_STEP_MS) + step * MAP_STEP_MS;
+        }
+        // "NOW (METAR) · 15:12Z"  /  "18:42Z · +3.5 h"
+        function mapStepLabel(step) {
+            if (step <= 0) return `NOW (METAR) · ${_mapZ(Date.now())}`;
+            return `${_mapZ(mapStepMs(step))} · +${step / 2} h`;
+        }
+        function _mapTimeText(t) {
+            const r = Math.round((t - Date.now()) / MAP_STEP_MS) / 2;
+            return `${_mapZ(t)} (${r > 0 ? '+' + r + ' h' : r < 0 ? r + ' h' : 'now'})`;
+        }
+
+        // TAF for an airport from the on-device cache (any age: validity is decided by its own periods).
+        function _mapTafFor(icao) {
+            let raw = null;
+            try { raw = localStorage.getItem(`cache_/api/weather?type=taf&station=${icao}`); } catch (e) {}
+            if (!raw) return null;
+            const memo = _mapTafMem[icao];
+            if (memo && memo.raw === raw) return memo.val;
+            let val = null;
+            try {
+                const o = JSON.parse(raw), d = o && o.data;
+                if (d && !d.error && Array.isArray(d.forecast) && d.forecast.length) val = { forecast: d.forecast, units: d.units || {}, ts: o.ts };
+            } catch (e) {}
+            _mapTafMem[icao] = { raw, val };
+            return val;
+        }
+
+        // Nearest Open-Meteo hourly index to tMs (UTC "YYYY-MM-DDTHH:00"); -1 when more than 90 min away.
+        function _mapModelIndex(h, tMs) {
+            if (!h || !Array.isArray(h.time)) return -1;
+            let best = -1, bd = Infinity;
+            for (let i = 0; i < h.time.length; i++) {
+                const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(h.time[i] || '');
+                if (!m) continue;
+                const d = Math.abs(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - tMs);
+                if (d < bd) { bd = d; best = i; }
+            }
+            return bd <= 90 * 60000 ? best : -1;
+        }
+
+        // Flight category of one airport at time tMs.
+        // → {cat, source: 'METAR'|'TAF'|'MODEL'|'NONE', tempo: {cat, type}|null, detail}
+        // opts.metarWithinMin: use the METAR when tMs is within this many minutes of now (default 5 = the NOW step).
+        function mapCategoryAt(icao, tMs, opts) {
+            icao = String(icao || '').toUpperCase();
+            const now = Date.now();
+            const winMs = ((opts && opts.metarWithinMin != null) ? opts.metarWithinMin : 5) * 60000;
+            const cd = multiDataCache[icao], m = cd && cd.metar;
+            if (tMs <= now + winMs && m && _CAT_RANK[m.flight_rules] != null) {
+                return { cat: m.flight_rules, source: 'METAR', tempo: null, detail: { metar: m } };
+            }
+            const taf = _mapTafFor(icao);
+            if (taf) {
+                const cat = tafCategoryAt(taf.forecast, taf.units, new Date(tMs));
+                if (cat) {
+                    const st = tafStateAt(taf.forecast, taf.units, new Date(tMs));
+                    return { cat, source: 'TAF', tempo: st && st.temp ? { cat: st.temp.cat, type: st.temp.type } : null,
+                             detail: { vis: st && st.vis, ceil: st && st.ceil, temp: st && st.temp } };
+                }
+            }
+            const h = _mapModel[icao];
+            const idx = _mapModelIndex(h, tMs);
+            const mc = idx >= 0 ? modelFlightCategory(h, idx) : null;
+            if (mc) {
+                return { cat: mc, source: 'MODEL', tempo: null,
+                         detail: { vis: h.visibility[idx] / 1609.34, ceil: modelCeilingFt(h, idx), idx, hasTaf: !!taf } };
+            }
+            return { cat: null, source: 'NONE', tempo: null, detail: { hasTaf: !!taf } };
+        }
+
+        // Airports (with coordinates) whose TAF does not cover the whole slider range.
+        function _mapModelNeeded() {
+            const now = Date.now(), out = [];
+            for (const icao of multiAirports) {
+                const c = getAirportCoords(icao);
+                if (!c) continue;
+                const taf = _mapTafFor(icao);
+                const ok = taf && tafCategoryAt(taf.forecast, taf.units, new Date(now + MAP_STEP_MS))
+                              && tafCategoryAt(taf.forecast, taf.units, new Date(now + MAP_STEPS * MAP_STEP_MS));
+                if (!ok) out.push({ icao, lat: c.lat, lon: c.lon });
+            }
+            return out.sort((a, b) => a.icao < b.icao ? -1 : 1);
+        }
+
+        // One Open-Meteo multi-location request for the airports in `need`; cached 30 min per location set.
+        async function _mapLoadModel(need) {
+            const key = MAP_MODEL_PREFIX + need.map(n => n.icao).join(',');
+            let cached = null;
+            try { cached = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+            const adopt = d => { Object.keys(d || {}).forEach(k => { if (d[k] && d[k].time) _mapModel[k] = d[k]; }); };
+            if (cached && cached.data && Date.now() - cached.ts < 30 * 60000) { adopt(cached.data); return; }
+            if (Date.now() - (_mapModelTried[key] || 0) < 2 * 60000) { if (cached) adopt(cached.data); return; }
+            try {
+                const lat = need.map(n => n.lat.toFixed(3)).join(','), lon = need.map(n => n.lon.toFixed(3)).join(',');
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=visibility,cloud_cover_low,cloud_cover_mid,temperature_2m,dewpoint_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kn&forecast_hours=13&timezone=UTC`;
+                const res = await fetchWithTimeout(url, {}, 10000);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const j = await res.json();
+                const arr = Array.isArray(j) ? j : [j];
+                const data = {};
+                need.forEach((n, i) => { if (arr[i] && arr[i].hourly) data[n.icao] = arr[i].hourly; });
+                adopt(data);
+                try {
+                    for (let i = localStorage.length - 1; i >= 0; i--) {
+                        const k = localStorage.key(i);
+                        if (k && k.indexOf(MAP_MODEL_PREFIX) === 0 && k !== key) localStorage.removeItem(k);
+                    }
+                    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+                } catch (e) {}
+            } catch (e) {
+                _mapModelTried[key] = Date.now();
+                if (cached) adopt(cached.data);     // stale beats nothing: hours are matched by timestamp
+            }
+        }
+
+        // Lazily gathers what the slider/route need: missing TAFs (dashboard TAFs are normally already
+        // on the device), then at most one model request. Resolves when done; never throws.
+        function _mapEnsureData() {
+            if (_mapEnsureP) return _mapEnsureP;
+            _mapEnsureP = (async () => {
+                try {
+                    const missing = multiAirports.filter(i => !_mapTafFor(i) && Date.now() - (_mapTafTried[i] || 0) > 5 * 60000);
+                    for (let k = 0; k < missing.length; k += 3) {
+                        await Promise.all(missing.slice(k, k + 3).map(i => {
+                            _mapTafTried[i] = Date.now();
+                            return secureFetch(`/api/weather?type=taf&station=${i}`).catch(() => null);
+                        }));
+                    }
+                    const need = _mapModelNeeded();
+                    if (need.length) await _mapLoadModel(need);
+                } catch (e) { console.warn('[Map] forecast data', e); }
+                finally { _mapEnsureP = null; }
+            })();
+            return _mapEnsureP;
+        }
+
+        // ── Pins and popups at a given time ───────────────────────────────
+        function _mapPinHtml(icao, o) {
+            const cls = ['map-pin', o.fav ? 'is-fav' : '', o.cls || ''].filter(Boolean).join(' ');
+            const style = (o.color ? `background:${o.color};` : '') + (o.ring ? `box-shadow:0 0 0 3px ${o.ring},0 2px 8px rgba(0,0,0,0.55);` : '');
+            return `<div class="${cls}" style="${style}" data-icao="${escHtml(icao)}">`
+                + (o.num ? `<span class="map-pin-num">${o.num}</span>` : '')
+                + `<span class="map-pin-label">${escHtml(icao)}</span>`
+                + (o.tag ? `<span class="map-pin-tag">${o.tag}</span>` : '') + `</div>`;
+        }
+        function _mapRingColor(cat) { return (cat === 'IFR' || cat === 'LIFR') ? '#ff453a' : '#ff9f0a'; }
+
+        function _mapDetailLine(t, res) {
+            const vis = v => v == null ? '' : formatVisDisplay(v);
+            const ceil = c => (c == null || c >= 9999) ? 'no ceiling' : `ceiling ${Math.round(c).toLocaleString()} ft`;
+            const tl = _mapTimeText(t);
+            if (res.source === 'METAR') return `${tl} — METAR ${res.cat}`;
+            if (res.source === 'TAF') {
+                const d = res.detail || {};
+                let s = `${tl} — TAF ${res.cat} (${ceil(d.ceil)}, ${vis(d.vis) || 'vis n/a'})`;
+                if (d.temp) s += ` · ${d.temp.type} ${[vis(d.temp.vis), ceil(d.temp.ceil)].filter(Boolean).join(', ')} → ${d.temp.cat}`;
+                return s;
+            }
+            if (res.source === 'MODEL') {
+                const d = res.detail || {};
+                const c = d.ceil == null ? 'no ceiling' : `est. ceiling ~${Math.round(d.ceil).toLocaleString()} ft`;
+                return `${tl} — Model estimate: ${res.cat} (vis ${vis(d.vis)}, ${c}) — ${d.hasTaf ? 'TAF does not cover this time' : 'no TAF'}`;
+            }
+            return `${tl} — No forecast data`;
+        }
+
+        // Icon options + popup HTML for one airport under the current slider/route state.
+        function _mapMarkerParts(icao) {
+            const fav = (typeof isFavorite === 'function') && isFavorite(icao);
+            const iconOf = html => ({ className: 'map-pin-wrap', html, iconSize: [60, 22], iconAnchor: [30, 11], popupAnchor: [0, -10] });
+            const stopIdx = _routeMode ? _route.stops.indexOf(icao) : -1;
+            if ((_mapStep === 0 && !_routeMode) || (_routeMode && stopIdx < 0)) {
+                const cached = multiDataCache[icao], m = cached && cached.metar;
+                const rules = (m && m.flight_rules) || 'UNKN', color = _flightRulesColor(rules);
+                const html = _mapPinHtml(icao, { fav, color, cls: _routeMode ? 'is-dim' : '' });
+                const rawLine = (m && m.raw) ? `<div class="map-popup-raw">${m.raw}</div>` : '';
+                const ageMin  = (m && m.time && m.time.dt) ? Math.floor((Date.now() - new Date(m.time.dt)) / 60000) : null;
+                const ageStr  = ageMin == null ? '' : `<div class="map-popup-age">${ageMin}m ago</div>`;
+                const popup = `
+                    <div class="map-popup">
+                        <div class="map-popup-head">
+                            <span class="map-popup-icao">${icao}</span>
+                            <span class="map-popup-rules" style="background:${color};
+                                color:${rules === 'VFR' ? '#000' : '#fff'};">${rules}</span>
+                        </div>
+                        <div class="map-popup-name">${_mapPinName(icao)}</div>
+                        ${rawLine}
+                        ${ageStr}
+                        <button class="map-popup-open" onclick="loadMultiAirport('${icao}')">Open ${icao} ▶</button>
+                    </div>`;
+                return { icon: iconOf(html), popup };
+            }
+            const t = _routeMode ? routeEtaList()[stopIdx] : mapStepMs(_mapStep);
+            const res = mapCategoryAt(icao, t, _routeMode ? { metarWithinMin: 60 } : undefined);
+            const o = { fav, num: stopIdx >= 0 ? stopIdx + 1 : 0 };
+            let badge, badgeStyle;
+            if (res.source === 'NONE') {
+                o.cls = 'is-none'; badge = 'NO DATA'; badgeStyle = 'background:#3a3a3c;color:#d0d0d0;';
+            } else {
+                o.color = _flightRulesColor(res.cat);
+                badgeStyle = `background:${o.color};color:${res.cat === 'VFR' ? '#000' : '#fff'};`;
+                badge = res.cat;
+                if (res.source === 'MODEL') { o.cls = 'is-model'; o.tag = 'M'; badge = 'M · ' + res.cat; }
+            }
+            if (res.tempo) { o.ring = _mapRingColor(res.tempo.cat); o.tag = (o.tag ? o.tag + ' ' : '') + 'T'; }
+            const stopLine = stopIdx >= 0 ? `<div class="map-popup-age">Route stop ${stopIdx + 1} · ETA ${_mapZ(t)}</div>` : '';
+            const popup = `
+                <div class="map-popup">
+                    <div class="map-popup-head">
+                        <span class="map-popup-icao">${escHtml(icao)}</span>
+                        <span class="map-popup-rules" style="${badgeStyle}">${escHtml(badge)}</span>
+                    </div>
+                    <div class="map-popup-name">${escHtml(_mapPinName(icao))}</div>
+                    <div class="map-popup-fc">${escHtml(_mapDetailLine(t, res))}</div>
+                    ${stopLine}
+                    <button class="map-popup-open" onclick="loadMultiAirport('${escHtml(icao)}')">Open ${escHtml(icao)} ▶</button>
+                </div>`;
+            return { icon: iconOf(_mapPinHtml(icao, o)), popup };
+        }
+
+        // Re-skin existing pins in place (no METAR refetch, no map recentre, open popups stay open).
+        function _applyMapTime() {
+            if (!_multiMapInstance || typeof L === 'undefined') return;
+            _multiMapMarkers.forEach(mk => {
+                if (!mk._mapIcao) return;
+                const p = _mapMarkerParts(mk._mapIcao);
+                mk.setIcon(L.divIcon(p.icon));
+                mk.setPopupContent(p.popup);
+            });
+        }
+
+        // ── Slider controls ───────────────────────────────────────────────
+        function _mapUpdateBar() {
+            const rng = document.getElementById('mapTimeRange');
+            const lbl = document.getElementById('mapTimeLabel');
+            const play = document.getElementById('mapPlayBtn');
+            if (rng) { rng.value = String(_mapStep); rng.disabled = _routeMode; }
+            if (lbl) lbl.textContent = _routeMode ? 'Route mode: each stop at its ETA' : mapStepLabel(_mapStep);
+            if (play) { play.textContent = _mapPlayTimer ? '⏸' : '⏵'; play.disabled = _routeMode; }
+            ['mapStepPrev', 'mapStepNext'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = _routeMode; });
+            const rb = document.getElementById('mapRouteBtn');
+            if (rb) rb.classList.toggle('active-unit', _routeMode);
+        }
+        function mapSetStep(n) {
+            n = Math.max(0, Math.min(MAP_STEPS, Math.round(Number(n)) || 0));
+            if (n === 0) _mapBaseMs = null;
+            // Count from the current half-hour so stops land on :00 / :30 (TAF changes are on the hour)
+            else if (_mapBaseMs == null || Date.now() - _mapBaseMs > MAP_STEP_MS) _mapBaseMs = Math.floor(Date.now() / MAP_STEP_MS) * MAP_STEP_MS;
+            _mapStep = n;
+            _mapUpdateBar();
+            _applyMapTime();
+            if (n > 0) _mapEnsureData().then(() => { if (_mapStep > 0 || _routeMode) _applyMapTime(); });
+        }
+        function mapStopPlay() {
+            if (_mapPlayTimer) { clearInterval(_mapPlayTimer); _mapPlayTimer = null; }
+            _mapUpdateBar();
+        }
+        function mapTogglePlay() {
+            if (_routeMode) return;
+            if (_mapPlayTimer) { mapStopPlay(); return; }
+            if (_mapStep >= MAP_STEPS) mapSetStep(0);
+            _mapPlayTimer = setInterval(() => {
+                if (_mapStep >= MAP_STEPS) { mapStopPlay(); return; }
+                mapSetStep(_mapStep + 1);
+                if (_mapStep >= MAP_STEPS) mapStopPlay();
+            }, 700);
+            _mapUpdateBar();
+            mapSetStep(_mapStep + 1);      // first step immediately
+        }
+        function _mapBarInit() {
+            if (_mapBarReady) return;
+            const on = (id, ev, fn) => { const e = document.getElementById(id); if (e) e.addEventListener(ev, fn); };
+            on('mapTimeRange', 'input', e => { const v = e.target.value; mapStopPlay(); mapSetStep(v); });
+            on('mapStepPrev', 'click', () => { mapStopPlay(); mapSetStep(_mapStep - 1); });
+            on('mapStepNext', 'click', () => { mapStopPlay(); mapSetStep(_mapStep + 1); });
+            on('mapPlayBtn', 'click', mapTogglePlay);
+            on('mapRouteBtn', 'click', () => { _routeMode ? routeExit() : routeEnter(); });
+            const panel = document.getElementById('routePanel');
+            if (panel) {
+                panel.addEventListener('click', _routePanelClick);
+                panel.addEventListener('change', _routePanelChange);
+            }
+            _mapBarReady = true;
+            _mapUpdateBar();
+        }
+        // Called by setDashView: show the bar with the map, tidy up when leaving it.
+        function mapBarToggle(show) {
+            const bar = document.getElementById('mapTimeBar');
+            if (bar) bar.style.display = show ? '' : 'none';
+            if (show) _mapBarInit();
+            else { mapStopPlay(); if (_routeMode) routeExit(); }
+        }
+
+        // ══ Route briefing ════════════════════════════════════════════════
+        let _routeMode  = false;
+        let _routeLayer = null;
+        let _route = { stops: [], depart: '', total: 0, legs: [], userTotal: false };
+        const ROUTE_MAX_STOPS = 5, ROUTE_CRUISE_KT = 100, ROUTE_KEY = 'efb_route_last';
+
+        function _gcDistNm(a, b) {
+            const r = Math.PI / 180, R = 3440.065;
+            const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+            return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+        }
+        // n+1 points along the great circle a → b (longitudes unwrapped so the line never jumps).
+        function _gcPoints(a, b, n) {
+            const r = Math.PI / 180;
+            const p1 = a.lat * r, l1 = a.lon * r, p2 = b.lat * r, l2 = b.lon * r;
+            const d = Math.acos(Math.max(-1, Math.min(1, Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(l2 - l1))));
+            if (d < 1e-9) return [[a.lat, a.lon], [b.lat, b.lon]];
+            const pts = [];
+            let prev = a.lon;
+            for (let i = 0; i <= n; i++) {
+                const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+                const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+                const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+                const z = A * Math.sin(p1) + B * Math.sin(p2);
+                let lon = Math.atan2(y, x) / r;
+                while (lon - prev > 180) lon -= 360;
+                while (lon - prev < -180) lon += 360;
+                prev = lon;
+                pts.push([Math.atan2(z, Math.hypot(x, y)) / r, lon]);
+            }
+            return pts;
+        }
+
+        function routeLegDistances(icaos) {
+            const out = [];
+            for (let i = 0; i + 1 < icaos.length; i++) {
+                const a = getAirportCoords(icaos[i]), b = getAirportCoords(icaos[i + 1]);
+                out.push(a && b ? _gcDistNm(a, b) : 0);
+            }
+            return out;
+        }
+        // Total minutes split over the legs by distance; cumulative rounding keeps every ETA within 30 s of exact.
+        function routeSplitLegs(icaos, totalMin) {
+            const d = routeLegDistances(icaos);
+            if (!d.length) return [];
+            const sum = d.reduce((x, y) => x + y, 0);
+            const legs = [];
+            let cum = 0, prevR = 0;
+            d.forEach((x, i) => {
+                cum += sum > 0 ? x / sum : 1 / d.length;
+                const r = i === d.length - 1 ? Math.round(totalMin) : Math.round(cum * totalMin);
+                legs.push(r - prevR); prevR = r;
+            });
+            return legs;
+        }
+        function routeDefaultTotal(icaos) {
+            const nm = routeLegDistances(icaos).reduce((x, y) => x + y, 0);
+            return Math.max(5, Math.round(nm / ROUTE_CRUISE_KT * 60 / 5) * 5);
+        }
+        function _parseHM(s) {
+            const m = /^\s*([01]?\d|2[0-3]):?([0-5]\d)\s*Z?\s*$/i.exec(String(s || ''));
+            return m ? +m[1] * 60 + +m[2] : null;
+        }
+        function _parseDur(s) {
+            const m = /^\s*(\d{1,2}):([0-5]\d)\s*$/.exec(String(s || ''));
+            return m ? +m[1] * 60 + +m[2] : null;
+        }
+        function _routeNextHalfHour() {
+            const d = new Date(Math.ceil((Date.now() + 1) / MAP_STEP_MS) * MAP_STEP_MS);
+            return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+        }
+        function routeDepartMs() {
+            const mins = _parseHM(_route.depart);
+            if (mins == null) return Date.now();
+            const d = new Date(); d.setUTCHours(0, 0, 0, 0);
+            let t = d.getTime() + mins * 60000;
+            if (t < Date.now() - 3 * 3600000) t += 86400000;
+            return t;
+        }
+        // ETA (ms) of every stop: departure + cumulative leg times.
+        function routeEtaList() {
+            const out = [], dep = routeDepartMs();
+            let acc = 0;
+            _route.stops.forEach((s, i) => { if (i > 0) acc += (_route.legs[i - 1] || 0); out.push(dep + acc * 60000); });
+            return out;
+        }
+
+        function _routeRecompute(keepLegs) {
+            const n = _route.stops.length;
+            if (n < 2) { _route.legs = []; _route.total = 0; return; }
+            if (!_route.userTotal || !_route.total) { _route.total = routeDefaultTotal(_route.stops); _route.userTotal = false; }
+            if (!keepLegs || _route.legs.length !== n - 1) _route.legs = routeSplitLegs(_route.stops, _route.total);
+        }
+        function _routeSave() {
+            try { localStorage.setItem(ROUTE_KEY, JSON.stringify(_route)); } catch (e) {}
+        }
+        function _routeChanged(opts) {
+            opts = opts || {};
+            _routeSave();
+            if (_routeMode) {
+                _routeDraw(!!opts.fit);
+                _routeRenderPanel();
+                _applyMapTime();
+                _mapEnsureData().then(() => { if (_routeMode) { _applyMapTime(); _routeRenderSummary(); } });
+            }
+        }
+
+        // Programmatic setters (also used by the panel)
+        function routeSetStops(icaos) {
+            _route.stops = (icaos || []).map(s => String(s).toUpperCase()).slice(0, ROUTE_MAX_STOPS);
+            _routeRecompute(false);
+            _routeChanged({ fit: true });
+        }
+        function routeAddStop(icao) {
+            icao = String(icao || '').toUpperCase();
+            if (!icao || _route.stops.length >= ROUTE_MAX_STOPS) {
+                if (icao && typeof showToast === 'function') showToast(`Route is limited to ${ROUTE_MAX_STOPS} stops`);
+                return;
+            }
+            if (_route.stops[_route.stops.length - 1] === icao) return;
+            if (!getAirportCoords(icao)) return;
+            _route.stops.push(icao);
+            _routeRecompute(false);
+            _routeChanged({ fit: true });
+        }
+        function routeRemoveStop(i) {
+            _route.stops.splice(i, 1);
+            _routeRecompute(false);
+            _routeChanged({ fit: true });
+        }
+        function routeMoveStop(i, dir) {
+            const j = i + dir;
+            if (j < 0 || j >= _route.stops.length) return;
+            const s = _route.stops;
+            [s[i], s[j]] = [s[j], s[i]];
+            _routeRecompute(false);
+            _routeChanged({ fit: true });
+        }
+        function routeSetDeparture(hm) {
+            const m = _parseHM(hm);
+            if (m == null) { _routeRenderPanel(); return; }
+            _route.depart = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+            _routeChanged();
+        }
+        function routeSetTotal(min) {
+            if (!(min > 0)) { _routeRenderPanel(); return; }
+            _route.total = Math.round(min); _route.userTotal = true;
+            _route.legs = routeSplitLegs(_route.stops, _route.total);
+            _routeChanged();
+        }
+        // Editing one leg rebalances nothing: the total becomes the sum of the legs.
+        function routeSetLeg(i, min) {
+            if (!(min >= 0) || i < 0 || i >= _route.legs.length) { _routeRenderPanel(); return; }
+            _route.legs[i] = Math.round(min);
+            _route.total = _route.legs.reduce((x, y) => x + y, 0);
+            _route.userTotal = true;
+            _routeChanged();
+        }
+
+        // ── Verdicts ──────────────────────────────────────────────────────
+        function _metarCond(m) {
+            const cl = Array.isArray(m && m.clouds) ? m.clouds.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null) : null;
+            const steady = (m && m.wind_speed && m.wind_speed.value) || 0;
+            const gust = (m && m.wind_gust && m.wind_gust.value) || 0;
+            const d = m && m.wind_direction ? m.wind_direction.value : null;
+            const vis = m && m.visibility ? visToSM(m.visibility.value, m.units && m.units.visibility) : null;
+            return { ceilFt: cl ? cl.altitude * 100 : 9999, visSM: vis != null ? vis : 10, steady, gust,
+                     dirTrue: typeof d === 'number' ? d : (steady > 0 ? 'VRB' : null) };
+        }
+        // → {verdict: GO|MARGINAL|NOGO|NODATA|MINS, reason, basis}
+        function _routeVerdict(icao, t, res, mins) {
+            const base = { verdict: 'NODATA', reason: 'no forecast data', basis: res.source };
+            if (!mins) return { verdict: 'MINS', reason: '', basis: res.source };
+            const fromViol = v => v.length ? { verdict: 'NOGO', reason: v[0], basis: res.source } : { verdict: 'GO', reason: '', basis: res.source };
+            if (res.source === 'METAR') {
+                return fromViol(evaluateAgainstMins(_metarCond(res.detail.metar), mins, null, { vrbConservative: true }).violations);
+            }
+            if (res.source === 'TAF') {
+                const taf = _mapTafFor(icao);
+                const slot = taf ? buildGoNoGoTimeline(taf.forecast, mins, { from: new Date(t), hours: 1, visUnits: taf.units && taf.units.visibility })[0] : null;
+                if (!slot || slot.status === 'NODATA') return base;
+                if (slot.status === 'NOGO') return { verdict: 'NOGO', reason: slot.reasons[0], basis: 'TAF' };
+                if (slot.status === 'MARGINAL') return { verdict: 'MARGINAL', reason: slot.temp[0], basis: 'TAF' };
+                return { verdict: 'GO', reason: '', basis: 'TAF' };
+            }
+            if (res.source === 'MODEL') {
+                const h = _mapModel[icao], i = res.detail.idx;
+                const w = trendWindAt(h, i, null);
+                const ev = evaluateAgainstMins({ ceilFt: res.detail.ceil != null ? res.detail.ceil : 9999, visSM: res.detail.vis,
+                    steady: w.steady, gust: w.gust, dirTrue: w.dirTrue }, mins, null, { vrbConservative: true });
+                const r = fromViol(ev.violations);
+                if (r.reason) r.reason = 'model: ' + r.reason;
+                return r;
+            }
+            return base;
+        }
+
+        // One row per stop + overall verdict. etasMs: ETA per stop.
+        function buildRouteBrief(icaos, etasMs, mins) {
+            const rows = icaos.map((icao, i) => {
+                const t = etasMs[i];
+                const res = mapCategoryAt(icao, t, { metarWithinMin: 60 });
+                const v = _routeVerdict(icao, t, res, mins);
+                return { icao, etaMs: t, eta: _mapZ(t), cat: res.cat, source: res.source, tempo: res.tempo,
+                         verdict: v.verdict, reason: v.reason };
+            });
+            let overall, reason;
+            if (!mins) { overall = 'MINS'; reason = 'set personal minimums for a verdict'; }
+            else {
+                const rank = { GO: 0, NODATA: 1, MARGINAL: 1, NOGO: 2 };
+                let worst = null;
+                rows.forEach(r => { if (!worst || rank[r.verdict] > rank[worst.verdict]) worst = r; });
+                overall = !worst ? 'GO' : worst.verdict === 'NODATA' ? 'MARGINAL' : worst.verdict;
+                reason = !worst ? '' : worst.verdict === 'GO' ? 'all stops within your minimums at their ETA'
+                    : `${worst.icao}: ${worst.reason}`;
+            }
+            return { rows, overall, reason };
+        }
+        const _ROUTE_OVERALL = { GO: 'ROUTE GO ✅', MARGINAL: 'ROUTE MARGINAL ⚠️', NOGO: 'ROUTE NO-GO ⛔', MINS: 'ROUTE' };
+        const _ROUTE_DISCLAIMER = 'Planning aid only — checks airports, not en-route weather. Get an official briefing.';
+        function _routeBasisLabel(r) { return r.source === 'NONE' ? 'no data' : r.source; }
+
+        function routeSummaryText() {
+            const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
+            const b = buildRouteBrief(_route.stops, routeEtaList(), mins);
+            const lines = [`METAR GO route briefing · dep ${_route.depart}Z · total ${_mapFmtHM(_route.total)}`];
+            b.rows.forEach((r, i) => {
+                const v = r.verdict === 'MINS' ? 'set minimums' : r.verdict === 'NODATA' ? 'NO DATA' : r.verdict === 'NOGO' ? 'NO-GO' : r.verdict;
+                lines.push(`${i + 1}. ${r.icao}  ETA ${r.eta}  ${r.cat || '--'} (${_routeBasisLabel(r)}${r.tempo ? ', ' + r.tempo.type + ' ' + r.tempo.cat : ''})  ${v}${r.reason ? ' — ' + r.reason : ''}`);
+            });
+            lines.push(`${_ROUTE_OVERALL[b.overall]}${b.reason ? ' — ' + b.reason : ''}`);
+            lines.push(_ROUTE_DISCLAIMER);
+            return lines.join('\n');
+        }
+        async function routeCopySummary() {
+            const text = routeSummaryText();
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+                else throw new Error('no clipboard');
+            } catch (e) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+                } catch (e2) { if (typeof showToast === 'function') showToast('⚠️ Could not copy'); return; }
+            }
+            if (typeof showToast === 'function') showToast('📋 Route summary copied');
+        }
+
+        // ── Panel rendering ───────────────────────────────────────────────
+        function _routeRenderSummary() {
+            const el = document.getElementById('routeSummary');
+            if (!el) return;
+            if (_route.stops.length < 2) { el.innerHTML = '<div class="route-hint">Add at least 2 stops to see the briefing.</div>'; return; }
+            const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
+            const b = buildRouteBrief(_route.stops, routeEtaList(), mins);
+            const vLabel = { GO: 'GO', MARGINAL: 'MARGINAL', NOGO: 'NO-GO', NODATA: 'NO DATA', MINS: 'set minimums' };
+            const rows = b.rows.map((r, i) => {
+                const col = r.cat ? _flightRulesColor(r.cat) : '#3a3a3c';
+                return `<div class="route-row">
+                    <span class="route-row-stop"><b>${i + 1}</b> ${escHtml(r.icao)}<small>${escHtml(r.eta)}</small></span>
+                    <span class="route-row-cat"><i style="background:${col};color:${r.cat === 'VFR' ? '#000' : '#fff'}">${escHtml(r.cat || '--')}</i><small>${escHtml(_routeBasisLabel(r))}${r.tempo ? ' · ' + escHtml(r.tempo.type) + ' ' + escHtml(r.tempo.cat) : ''}</small></span>
+                    <span class="route-row-v v-${r.verdict.toLowerCase()}">${escHtml(vLabel[r.verdict])}${r.reason ? `<small>${escHtml(r.reason)}</small>` : ''}</span>
+                </div>`;
+            }).join('');
+            el.innerHTML = `${rows}
+                <div class="route-overall v-${b.overall.toLowerCase()}">${escHtml(_ROUTE_OVERALL[b.overall])}${b.reason ? ' — ' + escHtml(b.reason) : ''}</div>
+                <button class="route-copy" data-r="copy">📋 Copy summary</button>
+                <div class="route-hint">${escHtml(_ROUTE_DISCLAIMER)}</div>`;
+        }
+        function _routeRenderPanel() {
+            const el = document.getElementById('routePanel');
+            if (!el) return;
+            const stops = _route.stops, etas = routeEtaList();
+            const dist = routeLegDistances(stops);
+            const chips = multiAirports.filter(i => getAirportCoords(i) && !stops.includes(i))
+                .map(i => `<button class="route-chip" data-r="add" data-icao="${escHtml(i)}">${escHtml(i)}</button>`).join('');
+            let list = '';
+            stops.forEach((s, i) => {
+                list += `<li class="route-stop"><span class="route-num">${i + 1}</span><b>${escHtml(s)}</b>
+                    <span class="route-eta">${escHtml(_mapZ(etas[i]))}</span>
+                    <span class="route-btns"><button data-r="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button><button data-r="down" data-i="${i}" ${i === stops.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button><button data-r="rm" data-i="${i}" aria-label="Remove">✕</button></span></li>`;
+                if (i < stops.length - 1) {
+                    list += `<li class="route-legrow">↓ ${Math.round(dist[i])} nm <input type="text" inputmode="numeric" data-r="leg" data-i="${i}" value="${_mapFmtHM(_route.legs[i] || 0)}" aria-label="Leg ${i + 1} time (h:mm)"></li>`;
+                }
+            });
+            el.innerHTML = `
+                <div class="route-head"><b>🧭 Route briefing</b><button data-r="close" aria-label="Close route panel">✕</button></div>
+                <div class="route-hint">Tap pins on the map or pick below (2–5 stops).</div>
+                ${chips ? `<div class="route-chips">${chips}</div>` : ''}
+                <ol class="route-stops">${list || '<li class="route-hint">No stops yet.</li>'}</ol>
+                <div class="route-times">
+                    <label>Depart (Z)<input type="text" inputmode="numeric" id="routeDep" data-r="dep" value="${escHtml(_route.depart)}" maxlength="5" placeholder="HH:MM"></label>
+                    <label>Total (h:mm)<input type="text" inputmode="numeric" id="routeTot" data-r="tot" value="${_route.total ? _mapFmtHM(_route.total) : ''}" maxlength="5" placeholder="0:00"></label>
+                </div>
+                <div id="routeSummary"></div>`;
+            _routeRenderSummary();
+        }
+        function _routePanelClick(e) {
+            const b = e.target.closest('[data-r]');
+            if (!b || b.tagName === 'INPUT') return;
+            const a = b.getAttribute('data-r'), i = parseInt(b.getAttribute('data-i'), 10);
+            if (a === 'add') routeAddStop(b.getAttribute('data-icao'));
+            else if (a === 'rm') routeRemoveStop(i);
+            else if (a === 'up') routeMoveStop(i, -1);
+            else if (a === 'down') routeMoveStop(i, 1);
+            else if (a === 'close') routeExit();
+            else if (a === 'copy') routeCopySummary();
+        }
+        function _routePanelChange(e) {
+            const t = e.target, a = t.getAttribute && t.getAttribute('data-r');
+            if (a === 'dep') routeSetDeparture(t.value);
+            else if (a === 'tot') { const m = _parseDur(t.value); m == null ? _routeRenderPanel() : routeSetTotal(m); }
+            else if (a === 'leg') { const m = _parseDur(t.value); m == null ? _routeRenderPanel() : routeSetLeg(parseInt(t.getAttribute('data-i'), 10), m); }
+        }
+
+        // ── Drawing ───────────────────────────────────────────────────────
+        function _routeDraw(fit) {
+            if (!_multiMapInstance || typeof L === 'undefined') return;
+            if (_routeLayer) { _multiMapInstance.removeLayer(_routeLayer); _routeLayer = null; }
+            const stops = _route.stops;
+            if (stops.length < 2) return;
+            _routeLayer = L.layerGroup().addTo(_multiMapInstance);
+            const all = [];
+            for (let i = 0; i + 1 < stops.length; i++) {
+                const a = getAirportCoords(stops[i]), b = getAirportCoords(stops[i + 1]);
+                if (!a || !b) continue;
+                const pts = _gcPoints(a, b, 32);
+                all.push(...pts);
+                L.polyline(pts, { color: '#ffd60a', weight: 3, opacity: 0.9, interactive: false }).addTo(_routeLayer);
+                const mid = pts[16];
+                L.marker(mid, {
+                    interactive: false, keyboard: false,
+                    icon: L.divIcon({ className: 'route-leg-wrap', iconSize: [0, 0],
+                        html: `<span class="route-leg-label">${Math.round(_gcDistNm(a, b))} nm · ${_mapFmtHM(_route.legs[i] || 0)}</span>` }),
+                }).addTo(_routeLayer);
+            }
+            if (fit && all.length) _multiMapInstance.fitBounds(all, { padding: [40, 40] });
+        }
+
+        function routeEnter() {
+            if (_routeMode) return;
+            mapStopPlay();
+            _routeMode = true;
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(ROUTE_KEY) || 'null'); } catch (e) {}
+            if (!_route.stops.length && saved && Array.isArray(saved.stops)) {
+                _route.stops = saved.stops.map(s => String(s).toUpperCase()).filter(s => getAirportCoords(s)).slice(0, ROUTE_MAX_STOPS);
+                _route.total = +saved.total || 0; _route.userTotal = !!saved.userTotal;
+                _route.legs = Array.isArray(saved.legs) ? saved.legs.map(Number) : [];
+                const hm = _parseHM(saved.depart);
+                const d = new Date(); d.setUTCHours(0, 0, 0, 0);
+                if (hm != null && d.getTime() + hm * 60000 >= Date.now() - 30 * 60000) _route.depart = saved.depart;
+                const sumOk = _route.legs.length === _route.stops.length - 1 && _route.legs.reduce((x, y) => x + y, 0) === _route.total;
+                _routeRecompute(sumOk);
+            }
+            if (_parseHM(_route.depart) == null) _route.depart = _routeNextHalfHour();
+            const panel = document.getElementById('routePanel');
+            if (panel) panel.style.display = 'block';
+            _mapUpdateBar();
+            _routeRenderPanel();
+            _routeDraw(true);
+            _applyMapTime();
+            _mapEnsureData().then(() => { if (_routeMode) { _applyMapTime(); _routeRenderSummary(); } });
+        }
+        function routeExit() {
+            if (!_routeMode) return;
+            _routeMode = false;
+            const panel = document.getElementById('routePanel');
+            if (panel) panel.style.display = 'none';
+            if (_routeLayer && _multiMapInstance) _multiMapInstance.removeLayer(_routeLayer);
+            _routeLayer = null;
+            _mapUpdateBar();
+            _applyMapTime();
         }
 
         // Replace a stuck Loading placeholder with a visible error state.

@@ -1333,3 +1333,177 @@ test('24H trend: auto-retry after a failed first request, visible error + Retry 
         server.close();
     }
 });
+
+// ── Map forecast slider + route briefing ─────────────────────────────────────
+// Shared page-side helpers: AVWX-shaped TAF cache entries and an Open-Meteo multi-location mock.
+const MAP_HELPERS = `
+window.__H = 3600000;
+window.__t0 = Math.floor(Date.now() / 3600000) * 3600000;
+window.__iso = ms => new Date(ms).toISOString();
+window.__per = (type, s, e, o) => Object.assign({ type, start_time: { dt: __iso(s) }, end_time: { dt: __iso(e) },
+    wind_direction: { value: 360 }, wind_speed: { value: 5 }, wind_gust: null }, o);
+window.__putTaf = (icao, forecast) => localStorage.setItem('cache_/api/weather?type=taf&station=' + icao,
+    JSON.stringify({ ts: Date.now(), data: { raw: 'TAF ' + icao, forecast, units: { visibility: 'sm' } } }));
+`;
+const hourlyFor = (vis, low) => {
+    const h = 3600000, t0 = Math.floor(Date.now() / h) * h, time = [], z = [], v = [], l = [], t = [], d = [], w = [];
+    for (let i = 0; i < 13; i++) { time.push(new Date(t0 + i * h).toISOString().slice(0, 13) + ':00'); v.push(vis); l.push(low); z.push(0); t.push(15); d.push(5); w.push(6); }
+    return { time, visibility: v, cloud_cover_low: l, cloud_cover_mid: z, temperature_2m: t, dewpoint_2m: d, wind_speed_10m: w, wind_gusts_10m: w, wind_direction_10m: w };
+};
+
+test('map slider: mapCategoryAt picks METAR, TAF (+TEMPO ring), model or none per airport', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        // KSFO then KSJC, in request order (sorted ICAO): IFR haze, clear
+        await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ json: [{ hourly: hourlyFor(3000, 0) }, { hourly: hourlyFor(20000, 0) }] }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof mapCategoryAt === 'function', null, { timeout: 30000 });
+        await page.evaluate(MAP_HELPERS);
+        const r = await page.evaluate(async () => {
+            localStorage.clear();
+            multiAirports = ['KSFO', 'KOAK', 'KSJC', 'KZZZ'];
+            multiDataCache = { KSFO: { metar: { flight_rules: 'IFR' } }, KOAK: { metar: { flight_rules: 'VFR' } } };
+            const H = __H, t0 = __t0, per = __per, n0 = Date.now();
+            // KOAK: MVFR base all day, TEMPO vis 1 SM from +1.5 h to +2.5 h
+            __putTaf('KOAK', [
+                per('FROM', t0 - H, t0 + 14 * H, { visibility: { value: 6 }, clouds: [{ type: 'BKN', altitude: 20 }] }),
+                per('TEMPO', n0 + 1.5 * H, n0 + 2.5 * H, { visibility: { value: 1 }, clouds: [] }),
+            ]);
+            await _mapEnsureData();
+            const now = Date.now(), h = 3600000;
+            const pick = (i, dh) => { const x = mapCategoryAt(i, now + dh * h); return { cat: x.cat, source: x.source, tempo: x.tempo }; };
+            return { koakNow: pick('KOAK', 0), ksfoNow: pick('KSFO', 0), koak3: pick('KOAK', 3), koak2: pick('KOAK', 2),
+                     ksfo3: pick('KSFO', 3), ksjc3: pick('KSJC', 3), kzzz3: pick('KZZZ', 3) };
+        });
+        assert.deepEqual(r.ksfoNow, { cat: 'IFR', source: 'METAR', tempo: null });
+        assert.deepEqual(r.koakNow, { cat: 'VFR', source: 'METAR', tempo: null });
+        assert.deepEqual(r.koak3, { cat: 'MVFR', source: 'TAF', tempo: null }, '+3 h inside the TAF FROM period');
+        assert.equal(r.koak2.source, 'TAF');
+        assert.equal(r.koak2.cat, 'MVFR');
+        assert.deepEqual(r.koak2.tempo, { cat: 'IFR', type: 'TEMPO' }, 'worse TEMPO active at +2 h');
+        assert.deepEqual(r.ksfo3, { cat: 'IFR', source: 'MODEL', tempo: null }, 'no TAF -> model estimate');
+        assert.deepEqual(r.ksjc3, { cat: 'VFR', source: 'MODEL', tempo: null });
+        assert.deepEqual(r.kzzz3, { cat: null, source: 'NONE', tempo: null }, 'no TAF, no coordinates, no model');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('map slider: 25 stops, Zulu + relative label, zero METAR requests and at most one Open-Meteo request', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const reqs = { metar: 0, meteo: 0, taf: 0 };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = route.request().url();
+            if (/type=metar/.test(u)) reqs.metar++;
+            if (/type=taf/.test(u)) reqs.taf++;
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://api.open-meteo.com/**', r => { reqs.meteo++; r.fulfill({ json: [{ hourly: hourlyFor(3000, 0) }, { hourly: hourlyFor(9000, 0) }] }); });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof mapBarToggle === 'function', null, { timeout: 30000 });
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = { KSFO: { metar: { flight_rules: 'IFR' } } }; setTab('dashboard'); setDashView('map'); });
+        const bar = await page.evaluate(() => { const r = document.getElementById('mapTimeRange'); return { min: +r.min, max: +r.max, step: +r.step, vis: getComputedStyle(document.getElementById('mapTimeBar')).display !== 'none', label: document.getElementById('mapTimeLabel').textContent }; });
+        assert.equal((bar.max - bar.min) / bar.step + 1, 25, '25 slider stops');
+        assert.ok(bar.vis, 'time bar visible in map view');
+        assert.match(bar.label, /^NOW \(METAR\) · \d{2}:\d{2}Z$/);
+        reqs.metar = reqs.meteo = 0;
+        for (const v of [3, 7, 12, 20, 24, 7, 0, 7]) {
+            await page.evaluate(v => { const r = document.getElementById('mapTimeRange'); r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+            await page.waitForTimeout(150);
+        }
+        await page.waitForTimeout(500);
+        const label = await page.evaluate(() => { const r = document.getElementById('mapTimeRange'); r.value = '7'; r.dispatchEvent(new Event('input')); return document.getElementById('mapTimeLabel').textContent; });
+        assert.match(label, /\d{2}:\d{2}Z · \+3\.5 h/);
+        assert.equal(reqs.metar, 0, 'moving the slider never requests METARs');
+        assert.ok(reqs.meteo <= 1, `at most one Open-Meteo request (got ${reqs.meteo})`);
+        assert.equal(reqs.meteo, 1, 'airports without a TAF use one model request');
+        // play stops at +12 h on its own and the NOW label returns
+        const play = await page.evaluate(async () => {
+            mapSetStep(22); document.getElementById('mapPlayBtn').click();
+            await new Promise(r => setTimeout(r, 2500));
+            const at = +document.getElementById('mapTimeRange').value, btn = document.getElementById('mapPlayBtn').textContent;
+            mapSetStep(0);
+            return { at, btn, now: document.getElementById('mapTimeLabel').textContent };
+        });
+        assert.equal(play.at, 24, 'play ends at +12 h');
+        assert.equal(play.btn, '⏵', 'play button back to idle');
+        assert.match(play.now, /^NOW/);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('route briefing: proportional ETAs, NO-GO from a low ceiling at its ETA, copy text, no page overflow at 390 px', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ json: [] }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof routeSetStops === 'function', null, { timeout: 30000 });
+        await page.waitForTimeout(1500);
+        await page.evaluate(MAP_HELPERS);
+        const r = await page.evaluate(async () => {
+            localStorage.clear();
+            multiAirports = ['KSFO', 'KOAK', 'KSJC'];
+            multiDataCache = {};
+            setTab('dashboard'); setDashView('map');
+            routeEnter();
+            routeSetStops(['KSFO', 'KOAK', 'KSJC']);
+            routeSetDeparture('12:00');
+            routeSetTotal(180);
+            const etas = routeEtaList(), dep = routeDepartMs();
+            const d = routeLegDistances(_route.stops), tot = d[0] + d[1];
+            const exp = [dep, dep + 180 * 60000 * d[0] / tot, dep + 180 * 60000];
+            const H = __H, per = __per, hr = ms => Math.floor(ms / H) * H;
+            const clear = { visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 40 }] };
+            const low = { visibility: { value: 10 }, clouds: [{ type: 'BKN', altitude: 8 }] };
+            ['KSFO', 'KOAK', 'KSJC'].forEach(i => __putTaf(i, [per('FROM', hr(dep) - 3 * H, hr(dep) + 8 * H, i === 'KSJC' ? low : clear)]));
+            activeMinsProfile = { name: 'SOLO', minCeil: 1500, minVis: 5, maxSteady: 12, maxPeak: 18, maxGust: 8, maxXW: 8 };
+            const brief = buildRouteBrief(_route.stops, etas, activeMinsProfile);
+            const text = routeSummaryText();
+            _routeRenderPanel();
+            const panel = document.getElementById('routePanel');
+            const noMins = (activeMinsProfile = null, buildRouteBrief(_route.stops, etas, null));
+            return { err: etas.map((e, i) => Math.abs(e - exp[i])), legs: _route.legs, total: _route.total,
+                     verdicts: brief.rows.map(x => x.verdict), sources: brief.rows.map(x => x.source), overall: brief.overall, reason: brief.reason,
+                     text, etaStr: etas.map(e => _mapZ(e)), noMins: noMins.overall, noMinsRow: noMins.rows[0].verdict,
+                     panelOpen: getComputedStyle(panel).display !== 'none', panelW: panel.scrollWidth, panelCW: panel.clientWidth,
+                     scrollW: document.documentElement.scrollWidth, vw: innerWidth, saved: JSON.parse(localStorage.getItem('efb_route_last')) };
+        });
+        r.err.forEach(e => assert.ok(e <= 60000, `ETA within 1 min of the distance split (off by ${e} ms)`));
+        assert.equal(r.legs.reduce((a, b) => a + b, 0), 180);
+        assert.deepEqual(r.verdicts, ['GO', 'GO', 'NOGO']);
+        assert.deepEqual(r.sources, ['TAF', 'TAF', 'TAF']);
+        assert.equal(r.overall, 'NOGO');
+        assert.match(r.reason, /^KSJC: Ceiling 800ft < 1500ft/);
+        ['KSFO', 'KOAK', 'KSJC', ...r.etaStr].forEach(s => assert.ok(r.text.includes(s), `summary text contains ${s}`));
+        assert.match(r.text, /ROUTE NO-GO/);
+        assert.match(r.text, /Planning aid only/);
+        assert.equal(r.noMins, 'MINS');
+        assert.equal(r.noMinsRow, 'MINS', 'no profile -> "set minimums"');
+        assert.deepEqual(r.saved.stops, ['KSFO', 'KOAK', 'KSJC'], 'last route kept on the device');
+        assert.ok(r.panelOpen);
+        assert.ok(r.panelW <= r.panelCW, 'route panel has no horizontal overflow');
+        assert.ok(r.scrollW <= r.vw, 'no horizontal page scroll with slider and route panel open');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

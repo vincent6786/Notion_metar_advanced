@@ -4,9 +4,31 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.27",
+  "v": "5.7.28",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "6143d33",
+  "summary": "v5.7.28: map forecast slider and route briefing",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺️",
+    "title": "Forecast Slider & Route Briefing",
+    "desc": "Slide the dashboard map through the next 12 hours to see VFR/IFR changes from each TAF (model estimate for airports without one), and plan a 2–5 stop route with each airport checked at its ETA."
+   }
+  ],
+  "notes": [
+   "Dashboard map: time slider NOW to +12 h in 30-minute steps (mapCategoryAt: METAR at NOW, then TAF base state, then Open-Meteo model, else no data); TEMPO/INTER/PROB groups that are worse show a ring and a T",
+   "Model estimates come from one Open-Meteo multi-location request (cached 30 min per airport set) and only for airports whose TAF does not cover the range; missing TAFs are fetched lazily when the slider first moves; moving the slider never refetches METARs or recentres the map",
+   "Route briefing: 2-5 stops, departure + total time split by great-circle distance (legs editable), each stop coloured and judged at its own ETA against your minimums; last route kept on the device (efb_route_last)",
+   "core.js: TAF period field extraction and inheritance factored out of buildGoNoGoTimeline (_tafOwn/_tafMerge) and reused by the new tafStateAt"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.27",
+  "date": "2026-12-03",
+  "sha": "6143d33",
   "prev": "b8bf2aa",
   "summary": "v5.7.27: iPad top bar clears the status bar",
   "commits": 1,
