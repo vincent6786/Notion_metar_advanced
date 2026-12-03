@@ -1918,7 +1918,7 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         await page.setViewportSize({ width: 390, height: 844 });
         await page.evaluate(() => setDashView('map'));
         await page.setViewportSize({ width: 1024, height: 1366 });
-        await page.waitForTimeout(200);
+        await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 }).catch(() => {});  // WebKit delivers resize late
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getDashView()]), [false, 'map'], 'widening keeps the map inline');
     } finally {
         await browser.close();
