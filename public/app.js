@@ -4531,6 +4531,7 @@
         let _routeMode  = false;
         let _routeLayer = null;
         let _route = { stops: [], depart: '', total: 0, legs: [], userTotal: false };
+        let _routeCollapsed = false;   // route sheet folded to a slim bar so the map can be browsed
         const ROUTE_MAX_STOPS = 5, ROUTE_CRUISE_KT = 100, ROUTE_KEY = 'efb_route_last';
 
         function _gcDistNm(a, b) {
@@ -4801,6 +4802,23 @@
         function _routeRenderPanel() {
             const el = document.getElementById('routePanel');
             if (!el) return;
+            el.classList.toggle('route-collapsed', _routeCollapsed);
+            if (_routeCollapsed) {
+                const st = _route.stops;
+                let verdict = '';
+                if (st.length >= 2) {
+                    const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
+                    const b = buildRouteBrief(st, routeEtaList(), mins);
+                    verdict = { GO: 'ROUTE GO ✅', MARGINAL: 'MARGINAL ⚠️', NOGO: 'NO-GO ⛔', MINS: 'set minimums' }[b.overall] || '';
+                }
+                const vColor = /NO-GO/.test(verdict) ? 'var(--danger)' : /MARGINAL/.test(verdict) ? 'var(--warn, #ff9f0a)' : /GO/.test(verdict) ? 'var(--success)' : 'var(--sub-text)';
+                el.innerHTML = `<div class="route-mini" data-r="expand" role="button" aria-label="Expand route briefing">
+                    <span class="route-mini-route">🧭 ${st.length ? st.map(escHtml).join(' → ') : 'Route: tap pins to add stops'}</span>
+                    ${verdict ? `<span class="route-mini-verdict" style="color:${vColor};">${escHtml(verdict)}</span>` : ''}
+                    <span class="route-mini-actions"><button data-r="expand" aria-label="Expand">▴</button><button data-r="close" aria-label="Close route">✕</button></span>
+                </div>`;
+                return;
+            }
             const stops = _route.stops, etas = routeEtaList();
             const dist = routeLegDistances(stops);
             const chips = multiAirports.filter(i => getAirportCoords(i) && !stops.includes(i))
@@ -4815,7 +4833,7 @@
                 }
             });
             el.innerHTML = `
-                <div class="route-head"><b>🧭 Route briefing</b><button data-r="close" aria-label="Close route panel">✕</button></div>
+                <div class="route-head"><b>🧭 Route briefing</b><span><button data-r="collapse" aria-label="Collapse to browse the map" title="Collapse to browse the map">▾</button> <button data-r="close" aria-label="Close route panel">✕</button></span></div>
                 <div class="route-hint">Tap pins on the map or pick below (2–5 stops).</div>
                 ${chips ? `<div class="route-chips">${chips}</div>` : ''}
                 <ol class="route-stops">${list || '<li class="route-hint">No stops yet.</li>'}</ol>
@@ -4835,6 +4853,8 @@
             else if (a === 'up') routeMoveStop(i, -1);
             else if (a === 'down') routeMoveStop(i, 1);
             else if (a === 'close') routeExit();
+            else if (a === 'collapse') { _routeCollapsed = true; _routeRenderPanel(); }
+            else if (a === 'expand') { _routeCollapsed = false; _routeRenderPanel(); }
             else if (a === 'copy') routeCopySummary();
         }
         function _routePanelChange(e) {
@@ -4870,6 +4890,7 @@
 
         function routeEnter() {
             if (_routeMode) return;
+            _routeCollapsed = false;          // always open the full sheet
             mapStopPlay();
             // The route panel is a bottom sheet: collapse the forecast overlay (and return to NOW)
             _mapForecastOpen = false;

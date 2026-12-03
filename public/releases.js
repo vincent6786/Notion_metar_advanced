@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.29",
+  "v": "5.7.30",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "3206235",
+  "summary": "v5.7.30: collapsible route briefing",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🧭",
+    "title": "Fold Away the Route Panel",
+    "desc": "Tap ▾ on the route briefing to shrink it to a slim bar showing the route and its verdict, so you can move around the map. Tap the bar to open it again."
+   }
+  ],
+  "notes": [
+   "Route sheet ▾ collapses to a one-line bar (stops + overall verdict, ▴ expand, ✕ close); the route stays drawn and active",
+   "A new route always opens expanded"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.29",
+  "date": "2026-12-03",
+  "sha": "3206235",
   "prev": "92c8787",
   "summary": "v5.7.29: map opens on your airport, forecast slider on top, how-to guides",
   "commits": 1,

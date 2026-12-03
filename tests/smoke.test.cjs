@@ -1480,12 +1480,19 @@ test('route briefing: proportional ETAs, NO-GO from a low ceiling at its ETA, co
             const text = routeSummaryText();
             _routeRenderPanel();
             const panel = document.getElementById('routePanel');
+            // Collapse to browse the map, then expand again
+            const fullH = panel.getBoundingClientRect().height;
+            panel.querySelector('[data-r="collapse"]').click();
+            const mini = { h: panel.getBoundingClientRect().height, text: panel.innerText, collapsed: panel.classList.contains('route-collapsed'), routeOn: _routeMode };
+            panel.querySelector('.route-mini [data-r="expand"]').click();
+            const expanded = { collapsed: panel.classList.contains('route-collapsed'), hasSummary: !!document.getElementById('routeSummary') };
             const noMins = (activeMinsProfile = null, buildRouteBrief(_route.stops, etas, null));
             return { err: etas.map((e, i) => Math.abs(e - exp[i])), legs: _route.legs, total: _route.total,
                      verdicts: brief.rows.map(x => x.verdict), sources: brief.rows.map(x => x.source), overall: brief.overall, reason: brief.reason,
                      text, etaStr: etas.map(e => _mapZ(e)), noMins: noMins.overall, noMinsRow: noMins.rows[0].verdict,
                      panelOpen: getComputedStyle(panel).display !== 'none', panelW: panel.scrollWidth, panelCW: panel.clientWidth,
-                     scrollW: document.documentElement.scrollWidth, vw: innerWidth, saved: JSON.parse(localStorage.getItem('efb_route_last')) };
+                     scrollW: document.documentElement.scrollWidth, vw: innerWidth, saved: JSON.parse(localStorage.getItem('efb_route_last')),
+                     fullH, mini, expanded };
         });
         r.err.forEach(e => assert.ok(e <= 60000, `ETA within 1 min of the distance split (off by ${e} ms)`));
         assert.equal(r.legs.reduce((a, b) => a + b, 0), 180);
@@ -1498,6 +1505,11 @@ test('route briefing: proportional ETAs, NO-GO from a low ceiling at its ETA, co
         assert.match(r.text, /Planning aid only/);
         assert.equal(r.noMins, 'MINS');
         assert.equal(r.noMinsRow, 'MINS', 'no profile -> "set minimums"');
+        assert.ok(r.mini.collapsed && r.mini.h < 80 && r.mini.h < r.fullH / 2, `collapsed bar is slim (${Math.round(r.mini.h)} px vs ${Math.round(r.fullH)} px)`);
+        assert.match(r.mini.text, /KSFO → KOAK → KSJC/);
+        assert.match(r.mini.text, /NO-GO/);
+        assert.ok(r.mini.routeOn, 'route stays active while collapsed');
+        assert.ok(!r.expanded.collapsed && r.expanded.hasSummary, 'expand restores the full sheet');
         assert.deepEqual(r.saved.stops, ['KSFO', 'KOAK', 'KSJC'], 'last route kept on the device');
         assert.ok(r.panelOpen);
         assert.ok(r.panelW <= r.panelCW, 'route panel has no horizontal overflow');
