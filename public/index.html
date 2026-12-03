@@ -895,6 +895,10 @@
                         <div class="help-a">METAR GO no longer shows NOTAM data in-app. The <b>🔍 FAA NOTAM Search ↗</b> button copies the current ICAO to your clipboard and opens the official FAA NOTAM Search — paste it in to look up NOTAMs.</div>
                     </div>
                     <div class="help-item">
+                        <div class="help-q">⤢ Full-screen dashboard map</div>
+                        <div class="help-a">On a phone, switch the Dashboard to <b>Map</b> and tap <b>⤢ Full</b>. The map fills the screen with its buttons in a bar at the top; Forecast and Route still work. Tap <b>✕ Close</b> (or switch to Grid or another tab) to go back. On iPad the map is already large, so the button is hidden.</div>
+                    </div>
+                    <div class="help-item">
                         <div class="help-q">🌐 AWC quick links</div>
                         <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly. The <b>🌐 AWC</b> button on the METAR tab (next to Copy) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
                     </div>
@@ -1375,12 +1379,13 @@
             </div>
             
             <!-- View toggle: Grid (default) ⇄ Map; map-only controls sit in the same row -->
-            <div class="map-ctl-row">
+            <div class="map-ctl-row" id="mapCtlRow">
                 <div id="multiViewToggle" style="display:flex; gap:2px; background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:8px; padding:3px; width:fit-content;">
                     <button id="dashViewGrid" class="unit-pill active-unit" onclick="setDashView('grid')">▦ Grid</button>
                     <button id="dashViewMap"  class="unit-pill"             onclick="setDashView('map')">🗺 Map</button>
                 </div>
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
+                <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" onclick="mapFullscreen()" aria-pressed="false" aria-label="Full-screen map">⤢ Full</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
                 <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️ AWC GFA ↗</a>
@@ -1392,9 +1397,9 @@
             <div id="multiMap" class="multi-map" style="display:none;">
                 <div id="mapTimeBar" class="map-timebar" style="display:none;">
                     <div class="map-timebar-row">
-                        <button type="button" id="mapStepPrev" class="map-tb-btn" aria-label="Back 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2.5v11L3.5 8z"/></svg></button>
+                        <button type="button" id="mapStepPrev" class="map-tb-btn" aria-label="Back 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="2.2" height="11" rx="0.5"/><path d="M13.5 2.5v11L6 8z"/></svg></button>
                         <button type="button" id="mapPlayBtn" class="map-tb-btn" aria-label="Play forecast"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11L13 8z"/></svg></button>
-                        <button type="button" id="mapStepNext" class="map-tb-btn" aria-label="Forward 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5v11L12.5 8z"/></svg></button>
+                        <button type="button" id="mapStepNext" class="map-tb-btn" aria-label="Forward 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5v11L10 8z"/><rect x="11.3" y="2.5" width="2.2" height="11" rx="0.5"/></svg></button>
                         <input type="range" id="mapTimeRange" min="0" max="24" step="1" value="0" aria-label="Forecast time, now to plus 12 hours">
                     </div>
                     <div class="map-timebar-row">

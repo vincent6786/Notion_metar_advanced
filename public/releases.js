@@ -8,17 +8,30 @@ window.RELEASES = [
   "date": "2026-12-03",
   "sha": null,
   "prev": "423d951",
-  "summary": "v5.7.33: 24H trend 'Model cat' renamed 'Est. category'",
-  "commits": 1,
+  "summary": "v5.7.33: full-screen dashboard map, 'Est. category' trend label, UTC badge fix",
+  "commits": 2,
   "items": [
    {
     "icon": "🏷️",
     "title": "Clearer Trend Label",
     "desc": "In the 24H trend, the Model cat strip is now called Est. category, because it is an estimate from a computer model, not a forecast. The flag now reads ⚠ worse than TAF."
+   },
+   {
+    "icon": "⤢",
+    "title": "Full-Screen Dashboard Map",
+    "desc": "On iPhone, tap ⤢ Full on the dashboard map to fill the screen — no more scrolling to see the whole map. Forecast and Route still work. Tap ✕ Close to go back."
+   },
+   {
+    "icon": "🕒",
+    "title": "Tidier Header",
+    "desc": "The UTC clock badge no longer wraps its time-zone label (e.g. UTC−8) onto two lines, and the forecast step buttons now have distinct ⏮ ▶ ⏭ icons."
    }
   ],
   "notes": [
-   "Strip label, hour-detail line ('Est. VFR'), and the trend guide / Help text renamed"
+   "Strip label, hour-detail line ('Est. VFR'), and the trend guide / Help text renamed",
+   "mapFullscreen(): toolbar becomes a fixed top bar, #multiMap fixed below it (position:fixed !important beats Leaflet's inline position:relative); exits on ✕, Grid, tab change, Escape, or width ≥820px; button hidden at ≥820px",
+   "Full screen lifts contain/transform on #tab-dashboard and its slide-in animation on children (both would trap position:fixed)",
+   ".badge-time-offset nowrap 10px; badge flex-shrink:0; prev/next time-bar icons are bar+triangle SVGs"
   ],
   "stats": null
  },

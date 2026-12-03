@@ -534,6 +534,8 @@
             min-width: 60px;
         }
         .badge-time {
+            flex-shrink: 0;               /* keep room for the time; the search field shrinks instead */
+            justify-content: center;
             background: var(--card-bg);
             border: 1px solid var(--border);
             color: var(--text);
@@ -552,11 +554,15 @@
             background: rgba(10,132,255,0.1);
         }
         .badge-time-main {
+            white-space: nowrap;
+            line-height: 1.1;
             font-size: 15px;
             font-weight: 700;
         }
         .badge-time-offset {
-            font-size: 11px;
+            font-size: 10px;
+            white-space: nowrap;          /* "UTC−8" must never break onto two lines */
+            line-height: 1.1;
             color: var(--sub-text);
             font-weight: 600;
             letter-spacing: 0.3px;
@@ -2720,6 +2726,23 @@
         .map-ctl-btn { white-space: nowrap; font-size: 11px; padding-left: 7px; padding-right: 7px; }
         .map-ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 5px; margin-bottom: 10px; }  /* wraps on phones: AWC drops to a 2nd row in map view */
         .map-ctl-row .unit-pill { white-space: nowrap; }
+        /* Full-screen dashboard map */
+        #tab-dashboard.map-fs-host { contain: none !important; transform: none !important; }
+        #tab-dashboard.map-fs-host > * { animation: none !important; transform: none !important; opacity: 1 !important; }  /* slide-in transform would trap the fixed bar/map */
+        .map-ctl-row.map-fs-bar {
+            position: fixed; z-index: 1401; margin: 0;
+            top: 0; left: 0; right: 0;
+            padding: calc(env(safe-area-inset-top) + var(--top-gap, 0px) + 6px) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+            background: var(--bg, #000); border-bottom: 1px solid var(--border);
+        }
+        .map-ctl-row.map-fs-bar #multiViewToggle { display: none !important; }
+        body.has-staging-banner .map-ctl-row.map-fs-bar { top: 28px; }  /* preview builds only: keep the bar below the STAGING strip */
+        .multi-map.map-fs {
+            position: fixed !important; z-index: 1400;  /* !important: Leaflet sets an inline position:relative */ left: 0; right: 0; bottom: 0; top: 60px;
+            width: auto; height: auto !important; min-height: 0; border-radius: 0; border: none;
+        }
+        #mapFsBtn[aria-pressed="true"] { color: var(--danger); }
+        @media (min-width: 820px) { #mapFsBtn { display: none !important; } }  /* iPad/desktop: the inline map is already large; full screen is a phone feature */
         a.unit-pill { text-decoration: none; display: inline-flex; align-items: center; }
         .map-legend-btn {
             flex: 0 0 auto; background: none; border: none; color: var(--sub-text);

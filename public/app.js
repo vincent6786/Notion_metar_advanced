@@ -1793,6 +1793,7 @@
         window.addEventListener('resize', _setWindyHeight);
 
         function setTab(name) {
+                    if (typeof mapFullscreen === 'function' && name !== 'dashboard') mapFullscreen(false);
                     // Scroll content area back to top on every tab switch
                     const scroller = document.getElementById('content-scroll');
                     if (scroller) scroller.scrollTop = 0;
@@ -3046,6 +3047,7 @@
                        t.closest('.map-layer-bar') ||          // horizontally scrollable map controls
                        t.closest('.map-level-bar') ||
                        t.closest('#multiMap') ||               // dashboard map — Leaflet handles pan
+                       document.body.classList.contains('map-fs-on') || // full-screen map: no tab swipes
                        t.closest('.dash-taf-block') ||        // per-card forecast text — don't swipe
                        t.closest('.leaflet-container') ||      // any other Leaflet map
                        (t.tagName === 'INPUT' && t.type === 'range') || // sliders are horizontal too
@@ -4522,12 +4524,42 @@
             _mapBarReady = true;
             _mapUpdateBar();
         }
+        // ── Full-screen dashboard map (phones especially: no scrolling to see the whole map) ──
+        // The toolbar row becomes a fixed bar at the top and the map fills the rest of the
+        // screen. The dashboard tab's `contain`/`transform` would trap position:fixed, so
+        // the host gets .map-fs-host while full screen is on.
+        let _mapFs = false;
+        function _mapFsLayout() {
+            const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
+            if (!_mapFs || !bar || !map) return;
+            map.style.top = Math.floor(bar.getBoundingClientRect().bottom) + 'px';
+            if (_multiMapInstance) _multiMapInstance.invalidateSize();
+        }
+        function mapFullscreen(on) {
+            on = (on === undefined) ? !_mapFs : !!on;
+            if (on === _mapFs) return;
+            const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
+            const host = document.getElementById('tab-dashboard'), btn = document.getElementById('mapFsBtn');
+            if (!bar || !map) return;
+            _mapFs = on;
+            host?.classList.toggle('map-fs-host', on);
+            document.body.classList.toggle('map-fs-on', on);
+            bar.classList.toggle('map-fs-bar', on);
+            map.classList.toggle('map-fs', on);
+            if (btn) { btn.textContent = on ? '✕ Close' : '⤢ Full'; btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-label', on ? 'Close full-screen map' : 'Full-screen map'); }
+            if (!on) map.style.top = '';
+            requestAnimationFrame(() => { _mapFsLayout(); setTimeout(_mapFsLayout, 120); });
+        }
+        window.addEventListener('resize', () => { if (!_mapFs) return; if (innerWidth >= 820) mapFullscreen(false); else _mapFsLayout(); });
+        document.addEventListener('keydown', e => { if (_mapFs && e.key === 'Escape') mapFullscreen(false); });
+
         // Called by setDashView: show the bar with the map, tidy up when leaving it.
         function mapBarToggle(show) {
             if (show) {
                 _mapBarInit();
                 _mapForecastOpen = _mapForecastStored() && !_routeMode;
             } else {
+                mapFullscreen(false);
                 mapStopPlay(); if (_routeMode) routeExit();
                 _mapForecastOpen = false;
             }

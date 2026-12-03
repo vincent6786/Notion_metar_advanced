@@ -1847,3 +1847,62 @@ test('AWC quick links: buttons on METAR tab, dashboard and route panel open one 
         server.close();
     }
 });
+
+test('full-screen dashboard map: fills the screen under a fixed bar, Forecast/Route still work, closes on ✕, Grid and tab change', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = {}; setTab('dashboard'); setDashView('map'); });
+        const geo = () => page.evaluate(() => {
+            const bar = document.getElementById('mapCtlRow').getBoundingClientRect(), m = document.getElementById('multiMap').getBoundingClientRect();
+            const lm = document.querySelector('#multiMap.leaflet-container');
+            return { barTop: Math.round(bar.top), barBottom: Math.round(bar.bottom), mapTop: Math.round(m.top), mapBottom: Math.round(m.bottom),
+                     mapLeft: Math.round(m.left), mapRight: Math.round(m.right), vw: innerWidth, vh: innerHeight,
+                     btn: document.getElementById('mapFsBtn').textContent, toggle: getComputedStyle(document.getElementById('multiViewToggle')).display,
+                     leafletW: lm ? lm.clientWidth : 0, scrollW: document.documentElement.scrollWidth };
+        });
+        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('mapFsBtn')).display !== 'none'), true, 'Full button shown in Map view');
+        await page.evaluate(() => { document.getElementById('multiMap').style.position = 'relative'; /* real Leaflet sets this inline */ window.__inv = 0; const f = _multiMapInstance.invalidateSize; _multiMapInstance.invalidateSize = function () { window.__inv++; return f && f.apply(this, arguments); }; document.getElementById('mapFsBtn').click(); });
+        await page.waitForTimeout(300);
+        const g = await geo();
+        assert.ok(await page.evaluate(() => window.__inv) >= 1, 'Leaflet told to resize');
+        const topOff = await page.evaluate(() => document.body.classList.contains('has-staging-banner') ? 28 : 0);
+        assert.equal(g.barTop, topOff, 'toolbar pinned to the top of the screen (below the STAGING strip on previews)');
+        assert.ok(g.mapTop >= g.barBottom && g.mapTop - g.barBottom <= 12, `map starts under the bar (${g.mapTop} vs ${g.barBottom})`);
+        assert.equal(g.mapBottom, g.vh, 'map reaches the bottom of the screen');
+        assert.deepEqual([g.mapLeft, g.mapRight], [0, g.vw], 'map spans the full width');
+        assert.equal(g.btn, '✕ Close');
+        assert.equal(g.toggle, 'none', 'Grid/Map toggle hidden in full screen');
+        assert.ok(g.scrollW <= g.vw);
+        // Forecast overlay still opens inside the full-screen map; Route panel sits above the map
+        await page.evaluate(() => document.getElementById('mapForecastBtn').click());
+        const fc = await page.evaluate(() => { const b = document.getElementById('mapTimeBar').getBoundingClientRect(), m = document.getElementById('multiMap').getBoundingClientRect();
+            return { shown: getComputedStyle(document.getElementById('mapTimeBar')).display !== 'none', top: Math.round(b.top - m.top) }; });
+        assert.equal(fc.shown, true); assert.ok(fc.top >= 0 && fc.top <= 20);
+        await page.evaluate(() => { document.getElementById('mapForecastBtn').click(); document.getElementById('mapRouteBtn').click(); });
+        const zr = await page.evaluate(() => [+getComputedStyle(document.getElementById('routePanel')).zIndex, +getComputedStyle(document.getElementById('multiMap')).zIndex]);
+        assert.ok(zr[0] > zr[1], 'route panel above the full-screen map');
+        await page.evaluate(() => routeExit());
+        // ✕ closes and restores the inline map
+        await page.evaluate(() => document.getElementById('mapFsBtn').click());
+        await page.waitForTimeout(200);
+        const off = await page.evaluate(() => ({ cls: document.getElementById('multiMap').className, host: document.getElementById('tab-dashboard').classList.contains('map-fs-host'),
+            top: document.getElementById('multiMap').style.top, btn: document.getElementById('mapFsBtn').textContent, body: document.body.classList.contains('map-fs-on') }));
+        assert.ok(!/map-fs/.test(off.cls) && !off.host && !off.body && off.top === '' && off.btn === '⤢ Full');
+        // switching to Grid or to another tab also leaves full screen
+        await page.evaluate(() => { mapFullscreen(true); setDashView('grid'); });
+        assert.equal(await page.evaluate(() => document.body.classList.contains('map-fs-on')), false, 'Grid closes full screen');
+        await page.evaluate(() => { setDashView('map'); mapFullscreen(true); setTab('weather'); });
+        assert.equal(await page.evaluate(() => document.body.classList.contains('map-fs-on')), false, 'tab change closes full screen');
+        // iPad/desktop width: no Full button, and growing the window exits full screen
+        await page.evaluate(() => { setTab('dashboard'); setDashView('map'); mapFullscreen(true); });
+        await page.setViewportSize({ width: 1024, height: 1366 });
+        await page.waitForTimeout(200);
+        assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getComputedStyle(document.getElementById('mapFsBtn')).display]), [false, 'none'], 'iPad width: full screen off, button hidden');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
