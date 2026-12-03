@@ -4197,7 +4197,8 @@
                 <div class="wa-foot">${unitTxt}<br>Model forecast (Open-Meteo), interpolated from pressure levels · blank = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}</div>`;
             const sc = box.querySelector('.wa-scroll');
             if (sc) sc.scrollLeft = keepX;
-            requestAnimationFrame(_windsGridEdges);
+            _windsGridEdges();                          // now (layout is readable right away) …
+            requestAnimationFrame(_windsGridEdges);     // … and once more after the first paint
         }
 
         // ‹ › buttons: scroll the time columns by one screenful (the altitude column stays put).
