@@ -4146,8 +4146,37 @@
             html += '</tbody></table>';
             const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true`;
             const ageMin = Math.round((Date.now() - _waAt) / 60000);
-            box.innerHTML = `<div class="wa-scroll">${html}</div>
+            const keepX = box.querySelector('.wa-scroll')?.scrollLeft || 0;   // keep the user's place on re-render
+            box.innerHTML = `<div class="wa-nav"><button type="button" class="wa-nav-btn" onclick="windsGridScroll(-1)" aria-label="Earlier times">‹</button>
+                <span class="wa-nav-lbl">Swipe the table or tap ‹ › for other times</span>
+                <button type="button" class="wa-nav-btn" onclick="windsGridScroll(1)" aria-label="Later times">›</button></div>
+                <div class="wa-frame"><div class="wa-scroll" onscroll="_windsGridEdges()">${html}</div></div>
                 <div class="wa-foot">${unitTxt}<br>Model forecast (Open-Meteo), interpolated from pressure levels · blank = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}</div>`;
+            const sc = box.querySelector('.wa-scroll');
+            if (sc) sc.scrollLeft = keepX;
+            requestAnimationFrame(_windsGridEdges);
+        }
+
+        // ‹ › buttons: scroll the time columns by one screenful (the altitude column stays put).
+        function windsGridScroll(dir) {
+            const sc = document.querySelector('#windsGrid .wa-scroll');
+            if (!sc) return;
+            const alt = sc.querySelector('th.wa-alt')?.offsetWidth || 0;
+            sc.scrollBy({ left: dir * Math.max(80, sc.clientWidth - alt - 20), behavior: 'smooth' });
+        }
+        // Grey out ‹ or › at the ends and show a fade on the side that has more columns.
+        function _windsGridEdges() {
+            const sc = document.querySelector('#windsGrid .wa-scroll');
+            if (!sc) return;
+            const atL = sc.scrollLeft <= 2, atR = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+            const [l, r] = document.querySelectorAll('#windsGrid .wa-nav-btn');
+            if (l) l.disabled = atL;
+            if (r) r.disabled = atR;
+            const nav = document.querySelector('#windsGrid .wa-nav');
+            if (nav) nav.style.display = (atL && atR) ? 'none' : '';   // everything fits: no arrows needed
+            const fr = sc.parentElement;
+            fr.classList.toggle('wa-more-l', !atL);
+            fr.classList.toggle('wa-more-r', !atR);
         }
 
         // Column tap → the existing hour-detail sheet for that time (needs the 24H trend data).

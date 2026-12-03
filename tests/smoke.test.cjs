@@ -1995,3 +1995,65 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         server.close();
     }
 });
+
+test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › buttons move the time columns', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: ENGINE !== 'webkit' });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_multi_dashboard_enabled', 'true'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        await ctx.route('https://api.open-meteo.com/**', r => {
+            if (!/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'x' });
+            const t0 = Math.floor(Date.now() / 3600000) * 3600, h = { time: Array.from({ length: 25 }, (_, i) => t0 + i * 3600) };
+            [[1000, 110], [925, 760], [850, 1460], [700, 3010], [500, 5570], [300, 9160], [250, 10360], [200, 11780], [150, 13610]].forEach(([p, gh], k) => {
+                h[`geopotential_height_${p}hPa`] = h.time.map(() => gh); h[`wind_speed_${p}hPa`] = h.time.map(() => 10 + k * 8);
+                h[`wind_direction_${p}hPa`] = h.time.map(() => 270); h[`temperature_${p}hPa`] = h.time.map(() => 15 - k * 9); });
+            return r.fulfill({ json: { utc_offset_seconds: 0, hourly: h } });
+        });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof ensureWindsGrid === 'function', null, { timeout: 30000 });
+        await page.evaluate(() => { document.querySelectorAll('.modal-overlay.active,.modal.active').forEach(m => m.classList.remove('active'));
+            stationData = { icao: 'KSFO', latitude: 37.62, longitude: -122.38, elevation_ft: 13 }; _meteoLast = { lat: 37.62, lon: -122.38, icao: 'KSFO' };
+            const tg = document.getElementById('toggleMultiDashboard'); if (tg) tg.checked = true;   // Dashboard layout: swipe order includes WEATHER
+            setTab('weather'); switchWeatherPane('winds'); });
+        await page.waitForSelector('#windsGrid .wa-table', { timeout: 10000 });
+        await page.waitForTimeout(200);
+        const st = () => page.evaluate(() => { const sc = document.querySelector('#windsGrid .wa-scroll'), [l, r] = document.querySelectorAll('#windsGrid .wa-nav-btn');
+            return { x: Math.round(sc.scrollLeft), more: sc.scrollWidth > sc.clientWidth, lDis: l.disabled, rDis: r.disabled, tab: document.getElementById('tab-weather').classList.contains('active'),
+                     fadeR: sc.parentElement.classList.contains('wa-more-r') }; });
+        const s0 = await st();
+        assert.equal(s0.more, true, 'table wider than an iPhone screen');
+        assert.deepEqual([s0.x, s0.lDis, s0.rDis, s0.fadeR], [0, true, false, true], 'at the start: ‹ greyed, › live, fade on the right');
+        // a right-to-left swipe on the table must not move to the next tab
+        const swiped = await page.evaluate(async () => {
+            if (typeof Touch !== 'function') return 'no-touch-api';
+            const el = document.querySelector('#windsGrid .wa-table tbody td'), r = el.getBoundingClientRect();
+            const pt = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: r.top + 10, pageX: x, pageY: r.top + 10 });
+            const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [pt(x)], changedTouches: [pt(x)] }));
+            fire('touchstart', 300); for (let x = 290; x >= 100; x -= 20) { fire('touchmove', x); await new Promise(res => setTimeout(res, 10)); } fire('touchend', 100);
+            await new Promise(res => setTimeout(res, 400));
+            return document.getElementById('tab-weather').classList.contains('active') ? 'stayed' : 'changed tab';
+        });
+        assert.ok(swiped === 'stayed' || swiped === 'no-touch-api', `swipe on the table changed the tab (${swiped})`);
+        // › scrolls to later times, ‹ comes back
+        await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[1].click());
+        await page.waitForTimeout(700);
+        const s1 = await st();
+        assert.ok(s1.x > 100 && s1.lDis === false, `› moved the columns (${s1.x})`);
+        for (let i = 0; i < 4; i++) { await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[1].click()); await page.waitForTimeout(500); }
+        assert.equal((await st()).rDis, true, '› greyed at the last column');
+        // a re-render (e.g. unit change) keeps the place
+        const before = (await st()).x; await page.evaluate(() => renderWindsGrid()); await page.waitForTimeout(100);
+        assert.equal((await st()).x, before, 're-render keeps the scroll position');
+        await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[0].click());
+        await page.waitForTimeout(700);
+        assert.ok((await st()).x < before, '‹ goes back');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

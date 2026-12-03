@@ -3048,6 +3048,7 @@
                        t.closest('#windsAloftModal') ||        // modal content — don't swipe
                        t.closest('.map-layer-bar') ||          // horizontally scrollable map controls
                        t.closest('.map-level-bar') ||
+                       t.closest('.wa-scroll') ||              // WINDS table scrolls sideways
                        t.closest('#multiMap') ||               // dashboard map — Leaflet handles pan
                        document.body.classList.contains('map-fs-on') || // full-screen map: no tab swipes
                        t.closest('.dash-taf-block') ||        // per-card forecast text — don't swipe
