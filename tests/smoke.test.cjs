@@ -1939,7 +1939,7 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
     }
 });
 
-test('WINDS pane: winds-aloft grid loads only when opened, interpolates to standard altitudes, blanks near the field, caches, retries', { timeout: 90000 }, async () => {
+test('WINDS pane: winds-aloft grid loads only when opened, interpolates to standard altitudes, blanks near the field, caches, retries; model switch, disagreement flag, freezing level, icing', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -1950,15 +1950,23 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         const SPD = [6, 8, 10, 12, 14, 18, 22, 28, 35, 45, 60, 78, 92, 75, 55];
         const DIR = [200, 210, 215, 220, 225, 235, 245, 255, 260, 265, 270, 275, 280, 280, 275];
         const TMP = [14, 12, 10.5, 9, 7.5, 5, 2, -4, -11, -20, -33, -48, -54, -57, -58];
-        const waData = () => { const t0 = Math.floor(Date.now() / 3600000) * 3600, h = { time: Array.from({ length: 25 }, (_, i) => t0 + i * 3600) };
-            HPA.forEach((p, k) => { h[`geopotential_height_${p}hPa`] = h.time.map(() => GH[k]); h[`wind_speed_${p}hPa`] = h.time.map(() => SPD[k]);
-                h[`wind_direction_${p}hPa`] = h.time.map(() => DIR[k]); h[`temperature_${p}hPa`] = h.time.map(() => TMP[k]); });
+        // ECMWF is 20 kt stronger at 900 hPa and below (3,000 ft row) → the models disagree there; humidity 90% everywhere
+        const waData = (model, rh) => { const t0 = Math.floor(Date.now() / 3600000) * 3600, h = { time: Array.from({ length: 25 }, (_, i) => t0 + i * 3600) };
+            HPA.forEach((p, k) => { h[`geopotential_height_${p}hPa`] = h.time.map(() => GH[k]); h[`wind_speed_${p}hPa`] = h.time.map(() => SPD[k] + (model === 'ecmwf_ifs025' && p >= 900 ? 20 : 0));
+                h[`wind_direction_${p}hPa`] = h.time.map(() => DIR[k]); h[`temperature_${p}hPa`] = h.time.map(() => TMP[k]);
+                if (rh) h[`relative_humidity_${p}hPa`] = h.time.map(() => 90); });
             return { utc_offset_seconds: 0, hourly: h }; };
-        let waCalls = 0, fail = false;
+        let waCalls = 0, fail = false, rh400 = false;
+        const byModel = {};
         await ctx.route('https://api.open-meteo.com/**', r => {
-            if (!/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'trend not needed here' });
-            waCalls++;
-            return fail ? r.fulfill({ status: 503, body: 'down' }) : r.fulfill({ json: waData() });
+            const u = r.request().url();
+            if (!/geopotential_height_/.test(u)) return r.fulfill({ status: 503, body: 'trend not needed here' });
+            const model = new URL(u).searchParams.get('models'), rh = /relative_humidity_/.test(u);
+            byModel[model] = (byModel[model] || 0) + 1;
+            if (model === 'best_match') waCalls++;
+            if (fail) return r.fulfill({ status: 503, body: 'down' });
+            if (rh && rh400) return r.fulfill({ status: 400, json: { error: true, reason: 'unknown variable' } });
+            return r.fulfill({ json: waData(model, rh) });
         });
         await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
             ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
@@ -1971,13 +1979,16 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         await page.evaluate(() => { setTab('weather'); switchWeatherPane('winds'); });
         await page.waitForSelector('#windsGrid .wa-table', { timeout: 10000 });
         const grid = await page.evaluate(() => { const t = document.querySelector('#windsGrid .wa-table');
-            return { head: t.tHead.rows[0].cells.length, rows: [...t.tBodies[0].rows].map(r => r.cells[0].innerText + '|' + r.cells[1].innerText.replace(/\s+/g, ' ').trim()),
+            return { head: t.tHead.rows[0].cells.length, rows: [...t.tBodies[0].rows].filter(r => !r.classList.contains('wa-frz')).map(r => r.cells[0].innerText + '|' + r.cells[1].innerText.replace(/\s+/g, ' ').trim()),
+                     frz: [...t.querySelector('tr.wa-frz').cells].slice(0, 2).map(c => c.innerText.trim()),
                      pill: document.getElementById('pillWinds').classList.contains('active'), scrollW: document.documentElement.scrollWidth, vw: innerWidth }; });
         assert.equal(waCalls, 1);
         assert.equal(grid.pill, true);
         assert.equal(grid.head, 10, 'altitude column + NOW + 8 three-hourly columns');
         // 3,000 ft = 914 m, 2/3 of the way from 925 hPa (760 m: 220°/12 kt/9°) to 900 hPa (990 m: 225°/14 kt/7.5°)
         assert.equal(grid.rows[0], '3,000|220° 13 8°');
+        // freezing level: +2 °C at 1,950 m, −4 °C at 3,010 m → 0 °C one third of the way up = 2,303 m = 7,600 ft
+        assert.deepEqual(grid.frz, ['0°C LVL', '7,600']);
         assert.equal(grid.rows[7], 'FL340|280° 92 -54°', 'FL340 sits on the 250 hPa level');
         assert.deepEqual(grid.rows.map(r => r.split('|')[0]), ['3,000', '6,000', '9,000', '12,000', 'FL180', 'FL240', 'FL300', 'FL340', 'FL390']);
         assert.ok(grid.scrollW <= grid.vw, 'wide table scrolls inside its box, not the page');
@@ -1991,10 +2002,42 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         assert.equal(pure.north.dir, 360, '350° and 010° average to 360°, not 180°');
         assert.equal(pure.lv, true, 'under 5 kt = light and variable');
         assert.equal(pure.above, null, 'above the top level: no value');
+        // the other three models load in the background; ECMWF disagrees at 3,000 ft only → dashed boxes on that row
+        await page.waitForFunction(() => /All 4|the 4 models/.test(document.querySelector('#windsGrid .wa-foot')?.innerText || ''), null, { timeout: 10000 });
+        const cmp = await page.evaluate(() => { const rows = [...document.querySelectorAll('#windsGrid .wa-table tbody tr:not(.wa-frz)')];
+            return { unc: rows.map(r => r.querySelectorAll('td.wa-unc').length), ice: rows.map(r => r.querySelectorAll('.wa-icing').length),
+                     foot: document.querySelector('#windsGrid .wa-foot').innerText, btns: [...document.querySelectorAll('#windsGrid .wa-model-btn')].map(b => b.textContent + (b.classList.contains('active') ? '*' : '')),
+                     src: !!document.querySelector('#windsGrid details.wa-src summary'), tip: rows[0].cells[1].title }; });
+        assert.deepEqual(byModel, { best_match: 1, gfs_global: 1, ecmwf_ifs025: 1, icon_seamless: 1 }, 'one request per model');
+        assert.deepEqual(cmp.btns, ['Auto*', 'GFS', 'ECMWF', 'ICON']);
+        assert.deepEqual(cmp.unc, [9, 0, 0, 0, 0, 0, 0, 0, 0], 'only the 3,000 ft row is flagged');
+        assert.match(cmp.tip, /Models differ by 20 kt \(4 models\)/);
+        assert.match(cmp.foot, /dashed = the 4 models differ by more than 15 kt \(9 boxes\)/);
+        assert.deepEqual(cmp.ice, [0, 0, 9, 9, 9, 0, 0, 0, 0], '❄ where 0 to −20 °C and humid: 9,000 ft, 12,000 ft, FL180');
+        assert.ok(cmp.src, 'Sources & method section present');
+        // switching model uses the data already loaded (no new request) and is remembered
+        await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-model-btn')[2].click());
+        const ec = await page.evaluate(() => ({ r0: document.querySelector('#windsGrid .wa-table tbody tr:not(.wa-frz)').cells[1].innerText.replace(/\s+/g, ' ').trim(),
+            active: document.querySelector('#windsGrid .wa-model-btn.active').textContent, saved: localStorage.getItem('efb_wa_model'), foot: document.querySelector('#windsGrid .wa-foot').innerText }));
+        assert.equal(ec.r0, '220° 33 8°', 'ECMWF values shown (20 kt stronger at 3,000 ft)');
+        assert.equal(ec.active, 'ECMWF');
+        assert.equal(ec.saved, 'ecmwf_ifs025');
+        assert.match(ec.foot, /ECMWF model via Open-Meteo/);
+        assert.equal(byModel.ecmwf_ifs025, 1, 'no new request on switch');
+        await page.evaluate(() => setWindsModel('best_match'));
         // reopening uses the cached table
         await page.evaluate(() => { switchWeatherPane('metar'); switchWeatherPane('winds'); });
         await page.waitForTimeout(300);
         assert.equal(waCalls, 1, 'reopen within 30 min: no new request');
+        assert.equal(Object.values(byModel).reduce((a, b) => a + b, 0), 4, 'reopen: no request for any model');
+        // humidity fields refused (HTTP 400) → asked again without them; table still shows, no ❄
+        rh400 = true;
+        await page.evaluate(() => { _meteoLast = { lat: 37.5, lon: -122.3, icao: 'KSQL' }; ensureWindsGrid(); });
+        await page.waitForFunction(() => _waKey.startsWith('KSQL') && !!document.querySelector('#windsGrid .wa-table'), null, { timeout: 10000 });
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-icing').length), 0);
+        assert.equal(waCalls, 3, 'one refused + one without humidity');
+        rh400 = false;
         // a new airport with the model down: Retry, then the table
         fail = true;
         await page.evaluate(() => { stationData = { icao: 'KOAK', latitude: 37.72, longitude: -122.22, elevation_ft: 9 }; _meteoLast = { lat: 37.72, lon: -122.22, icao: 'KOAK' }; ensureWindsGrid(); });
@@ -2002,7 +2045,7 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         fail = false;
         await page.evaluate(() => document.querySelector('#windsGrid .wa-retry').click());   // pane may be hidden in this default (non-dashboard) layout
         await page.waitForSelector('#windsGrid .wa-table', { timeout: 10000 });
-        assert.equal(waCalls, 3);
+        assert.equal(waCalls, 5);
     } finally {
         await browser.close();
         server.close();

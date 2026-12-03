@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.0",
+  "title": "Winds Aloft You Can Check: Model Switch, Freezing Level & Icing",
+  "date": "2026-12-03",
+  "sha": null,
+  "prev": "16c7934",
+  "summary": "v5.10.0: WINDS model switch (Auto/GFS/ECMWF/ICON) with a disagreement flag, 0°C freezing-level row, ❄ moist-icing marker, Sources & method notes",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔀",
+    "title": "Compare Forecast Models",
+    "desc": "Buttons above the WINDS table switch between Auto (in the US the 3 km HRRR, then GFS), GFS, ECMWF and ICON. All four load together, and a dashed box marks any altitude and time where they disagree by more than 15 kt."
+   },
+   {
+    "icon": "🧊",
+    "title": "Freezing Level & Icing",
+    "desc": "A new 0°C LVL row shows the freezing level for each time. ❄ marks boxes between 0 and −20 °C where the air is also moist (humidity 85%+), so icing is possible. A rough guide, not an icing forecast."
+   },
+   {
+    "icon": "📖",
+    "title": "Sources & Method",
+    "desc": "Under the table: where the numbers come from, which model is showing, when it was downloaded, how it is calculated, and why other apps such as ForeFlight can show different values."
+   }
+  ],
+  "notes": [
+   "One Open-Meteo request per model (models=<id>, single-model key format); chosen model first, the other three in the background; per-model 30-min cache; switch is instant once loaded; choice saved in localStorage efb_wa_model",
+   "Agreement = largest pairwise u/v vector difference across loaded models at the same time/altitude; > 15 kt → td.wa-unc (dashed) with a tooltip",
+   "relative_humidity_XhPa added; on HTTP 400 the request is repeated without humidity (no ❄)",
+   "freezingLevelAt(): lowest 0 °C crossing above the field from the level temperatures, nearest 100 ft; SFC when the lowest level above the field is ≤ 0 °C"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.1",
   "title": "Scrollable Winds Table, Webcams Link & Tidier History",
   "date": "2026-12-03",
-  "sha": null,
+  "sha": "16c7934",
   "prev": "edab6df",
   "summary": "v5.9.1: WINDS table scrolls sideways (‹ › buttons); Version History grouped by version with plain titles; webcams moved to the dashboard map bar",
   "commits": 5,
@@ -1757,6 +1790,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.10": {
+  "title": "Winds Aloft You Can Check",
+  "highlights": [
+   "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
+   "0°C freezing-level row and ❄ moist-icing marker",
+   "Sources & method notes under the table"
+  ]
+ },
  "5.9": {
   "title": "Winds Aloft",
   "highlights": [

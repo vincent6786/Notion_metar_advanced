@@ -3778,4 +3778,17 @@
         .wa-t { font-size: 11px; color: #aaa; margin-top: 2px; }
         .wa-t.wa-ice { color: var(--warn); }
         .wa-foot { font-size: 10px; color: #777; line-height: 1.5; margin-top: 8px; text-align: center; }
+        .wa-models { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+        .wa-model-btn { flex: 1 1 0; min-width: 60px; height: 32px; border-radius: 8px; border: 1px solid var(--border, #333); background: rgba(255,255,255,0.06);
+            color: #ccc; font-size: 12px; font-weight: 800; letter-spacing: .3px; cursor: pointer; }
+        .wa-model-btn.active { background: var(--accent, #0a84ff); border-color: var(--accent, #0a84ff); color: #fff; }
+        .wa-table tr.wa-frz th.wa-alt { color: #5ac8fa; font-size: 10px; }
+        .wa-table tr.wa-frz td { background: #101820 !important; color: #5ac8fa; font-size: 12px; font-weight: 800; min-width: 74px; }
+        .wa-table td.wa-unc { outline: 1px dashed rgba(255,255,255,0.5); outline-offset: -4px; }
+        .wa-unc-key { display: inline-block; width: 14px; height: 9px; border: 1px dashed rgba(255,255,255,0.6); vertical-align: -1px; margin-right: 2px; }
+        .wa-icing { color: #5ac8fa; margin-right: 3px; font-size: 10px; }
+        .wa-src { text-align: left; margin: 8px auto 0; max-width: 640px; }
+        .wa-src summary { cursor: pointer; color: var(--accent, #0a84ff); font-weight: 700; font-size: 11px; text-align: center; list-style-position: inside; padding: 4px 0; }
+        .wa-src ul { margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: #999; line-height: 1.5; }
+        .wa-src li { margin-bottom: 4px; }
         .wa-retry { margin-top: 8px; background: var(--accent, #0a84ff); border: none; color: #fff; padding: 6px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }

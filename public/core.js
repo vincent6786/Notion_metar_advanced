@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.1',  // ← set once in index.html
-            title: 'METAR GO — v5.9.1'
+            version: window.APP_VERSION || '5.10.0',  // ← set once in index.html
+            title: 'METAR GO — v5.10.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -120,12 +120,14 @@
                 bullets: [
                     'Rows are altitudes: <b>3,000–12,000 ft</b> above sea level, then flight levels <b>FL180–FL390</b>. Columns are times: <b>NOW</b>, then every 3 hours to +24 h (Z = UTC, L = local).',
                     'Each box shows the wind <b>direction (true) and speed</b>, with an arrow, and the <b>temperature</b> below. <b>LT VAR</b> = light and variable (under 5 kt).',
-                    'Shading shows wind strength (kt): <b style="color:#64b5f6;">25–49</b>, <b style="color:#ff9f0a;">50–74</b>, <b style="color:#ff453a;">75+</b>. Temperatures from 0 to −20° are shown in amber: <b>icing is possible in cloud</b>.',
+                    'Shading shows wind strength (kt): <b style="color:#64b5f6;">25–49</b>, <b style="color:#ff9f0a;">50–74</b>, <b style="color:#ff453a;">75+</b>. Temperatures from 0 to −20° are shown in amber: <b>icing is possible in cloud</b>. <b>❄</b> marks those boxes where the air is also moist (humidity 85%+).',
+                    'The <b>0°C LVL</b> row at the top is the freezing level for each time (<b>SFC</b> = already freezing at the airport).',
+                    'Buttons at the top pick the forecast model: <b>Auto</b> (best for the area; in the US the 3 km HRRR, then GFS), <b>GFS</b> (US), <b>ECMWF</b> (European), <b>ICON</b> (German). The other models load in the background: a <b>dashed box</b> means they disagree by more than 15 kt there, so treat that value with caution.',
                     '<b>—</b> = no value: below the lowest model level, or within 1,500 ft of the airport (as on the official winds-aloft forecast).',
                     'Tap a time at the top for the hour-by-hour detail sheet.'
                 ],
                 more: [
-                    'Values come from the Open-Meteo computer model and are interpolated between pressure levels. They are not the official winds-aloft forecast. <b>Advisory only.</b>'
+                    'Values come from computer-model forecasts delivered by Open-Meteo and are interpolated between pressure levels. They are not the official winds-aloft forecast. Other apps (ForeFlight, Garmin) may use a different model, an older run, a different time or the nearest forecast point, so low-level winds especially can differ. Open <b>Sources &amp; method</b> under the table for details. <b>Advisory only.</b>'
                 ]
             }
         };
@@ -4092,18 +4094,39 @@
 
         // ══ WINDS pane: ForeFlight-style winds & temps aloft grid ═════════════════════════
         // Rows = standard winds-aloft altitudes, columns = now … +24 h every 3 h. Data: Open-Meteo
-        // pressure levels (wind, temp, geopotential height), fetched only when the pane is opened,
+        // pressure levels (wind, temp, humidity, geopotential height), fetched only when the pane is opened,
         // interpolated in height to each altitude (wind as u/v vectors so direction averages correctly).
+        // The chosen model is shown; the other models load in the background so cells where the models
+        // disagree can be flagged (a quick credibility check against any single forecast).
         const WA_HPA   = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150];
         const WA_ALTS  = [3000, 6000, 9000, 12000, 18000, 24000, 30000, 34000, 39000];
         const WA_STEP  = 3, WA_COLS = 9, WA_TTL_MS = 30 * 60 * 1000;
-        let _waData = null, _waKey = '', _waAt = 0, _waReq = 0, _waErr = false;
+        const WA_SPREAD_KT = 15;      // models more than this far apart (vector difference) → dashed cell
+        const WA_ICE_RH    = 85;      // 0 to −20 °C with relative humidity ≥ this → ❄ (moist layer: icing possible)
+        const WA_MODELS = [
+            { id: 'best_match',    label: 'Auto',  name: 'Auto (Open-Meteo best match; in the US: NOAA HRRR, then GFS)' },
+            { id: 'gfs_global',    label: 'GFS',   name: 'NOAA GFS (global, about 25 km)' },
+            { id: 'ecmwf_ifs025',  label: 'ECMWF', name: 'ECMWF IFS (European centre, about 25 km)' },
+            { id: 'icon_seamless', label: 'ICON',  name: 'DWD ICON (German weather service)' }
+        ];
+        let _waSets = {}, _waKey = '', _waReq = 0, _waErr = false, _waSrcOpen = false;
+        const _waPending = new Set();
+        let _waModel = (() => { try { const m = localStorage.getItem('efb_wa_model'); return WA_MODELS.some(x => x.id === m) ? m : 'best_match'; } catch (e) { return 'best_match'; } })();
+        function _waCur() { return _waSets[_waModel] || null; }
+        function _waModelInfo(id) { return WA_MODELS.find(m => m.id === id) || WA_MODELS[0]; }
 
-        function _waUrl(lat, lon) {
+        function _waUrl(lat, lon, model, rh) {
             const v = [];
-            WA_HPA.forEach(p => v.push(`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `geopotential_height_${p}hPa`));
+            WA_HPA.forEach(p => { v.push(`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `geopotential_height_${p}hPa`); if (rh !== false) v.push(`relative_humidity_${p}hPa`); });
             return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${v.join(',')}` +
-                   `&wind_speed_unit=kn&forecast_hours=${WA_STEP * (WA_COLS - 1) + 1}&timeformat=unixtime&timezone=auto`;
+                   `&wind_speed_unit=kn&forecast_hours=${WA_STEP * (WA_COLS - 1) + 1}&timeformat=unixtime&timezone=auto` +
+                   `&models=${encodeURIComponent(model || 'best_match')}`;
+        }
+        // One model's data. If the humidity fields are refused (HTTP 400), ask again without them (no ❄ then).
+        function _waFetch(a, model) {
+            const go = rh => fetchWithTimeout(_waUrl(a.lat, a.lon, model, rh), {}, 10000)
+                .then(r => (r.status === 400 && rh) ? go(false) : (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+            return go(true).then(d => { if (!d || !d.hourly || !Array.isArray(d.hourly.time)) throw new Error('no data'); return d; });
         }
 
         /** Wind/temp at altFt (MSL) for hourly index i, or null below the lowest usable level.
@@ -4111,13 +4134,14 @@
          *  as on the official winds-aloft forecast. Speed < 5 kt → lv (light and variable). */
         function windsAloftAt(h, i, altFt, elevFt) {
             const pts = [];
+            const num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
             WA_HPA.forEach(p => {
-                const gh = h[`geopotential_height_${p}hPa`]?.[i], s = h[`wind_speed_${p}hPa`]?.[i], d = h[`wind_direction_${p}hPa`]?.[i], t = h[`temperature_${p}hPa`]?.[i];
+                const gh = h[`geopotential_height_${p}hPa`]?.[i], s = h[`wind_speed_${p}hPa`]?.[i], d = h[`wind_direction_${p}hPa`]?.[i];
                 if (![gh, s, d].every(x => typeof x === 'number' && isFinite(x))) return;
                 const ft = gh * 3.28084;
                 if (ft < (elevFt || 0)) return;
                 const r = d * Math.PI / 180;
-                pts.push({ ft, u: -s * Math.sin(r), v: -s * Math.cos(r), t: (typeof t === 'number' && isFinite(t)) ? t : null });
+                pts.push({ ft, u: -s * Math.sin(r), v: -s * Math.cos(r), t: num(h[`temperature_${p}hPa`]?.[i]), rh: num(h[`relative_humidity_${p}hPa`]?.[i]) });
             });
             if (altFt < (elevFt || 0) + 1500 || pts.length < 2) return null;
             pts.sort((a, b) => a.ft - b.ft);
@@ -4125,11 +4149,34 @@
             if (k < 0) return null;                              // above the top level
             if (k === 0) { if (pts[0].ft - altFt > 500) return null; k = 1; }   // just under the lowest level: use it
             const a = pts[k - 1], b = pts[k], f = Math.max(0, Math.min(1, (altFt - a.ft) / ((b.ft - a.ft) || 1)));
+            const lerp = key => (a[key] != null && b[key] != null) ? a[key] + (b[key] - a[key]) * f : (a[key] ?? b[key]);
             const u = a.u + (b.u - a.u) * f, v = a.v + (b.v - a.v) * f;
             const spd = Math.hypot(u, v);
             const dir = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
-            const t = (a.t != null && b.t != null) ? a.t + (b.t - a.t) * f : (a.t ?? b.t);
-            return { dir: Math.round(dir / 10) * 10 % 360 || 360, spd: Math.round(spd), t, lv: spd < 5 };
+            return { dir: Math.round(dir / 10) * 10 % 360 || 360, spd: Math.round(spd), t: lerp('t'), rh: lerp('rh'), u, v, lv: spd < 5 };
+        }
+
+        /** Lowest altitude (ft MSL, nearest 100) where the temperature falls to 0 °C, for hourly index i.
+         *  { sfc: true } when it is already at or below 0 °C at the lowest level above the field; null if
+         *  no level is at or below 0 °C (or no data). */
+        function freezingLevelAt(h, i, elevFt) {
+            const pts = [];
+            WA_HPA.forEach(p => {
+                const gh = h[`geopotential_height_${p}hPa`]?.[i], t = h[`temperature_${p}hPa`]?.[i];
+                if (typeof gh !== 'number' || typeof t !== 'number' || !isFinite(gh) || !isFinite(t)) return;
+                const ft = gh * 3.28084;
+                if (ft >= (elevFt || 0)) pts.push({ ft, t });
+            });
+            if (!pts.length) return null;
+            pts.sort((a, b) => a.ft - b.ft);
+            if (pts[0].t <= 0) return { sfc: true };
+            for (let k = 1; k < pts.length; k++) {
+                if (pts[k].t <= 0) {
+                    const a = pts[k - 1], b = pts[k], ft = a.ft + (b.ft - a.ft) * (a.t / (a.t - b.t));
+                    return { ft: Math.round(ft / 100) * 100 };
+                }
+            }
+            return null;
         }
 
         function ensureWindsGrid(force) {
@@ -4139,27 +4186,49 @@
             if (!box) return;
             if (!a) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
             const key = `${a.icao}|${(+a.lat).toFixed(2)}|${(+a.lon).toFixed(2)}`;
-            if (!force && key === _waKey && _waData && Date.now() - _waAt < WA_TTL_MS) { renderWindsGrid(); return; }
-            if (key !== _waKey) { _waData = null; _waErr = false; }
-            _waKey = key;
-            if (!_waData) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
+            if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; }
+            const model = _waModel, s = _waSets[model];
+            if (!force && s && Date.now() - s.at < WA_TTL_MS) { renderWindsGrid(); _waLoadOthers(a, key); return; }
+            if (!s) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
             const my = ++_waReq;
-            fetchWithTimeout(_waUrl(a.lat, a.lon), {}, 10000).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(d => {
-                if (my !== _waReq) return;
-                if (!d || !d.hourly || !Array.isArray(d.hourly.time)) throw new Error('no data');
-                _waData = d; _waAt = Date.now(); _waErr = false; renderWindsGrid();
+            _waFetch(a, model).then(d => {
+                if (my !== _waReq || key !== _waKey) return;
+                _waSets[model] = { d, at: Date.now() }; _waErr = false; renderWindsGrid();
+                _waLoadOthers(a, key);
             }).catch(e => {
-                if (my !== _waReq) return;
+                if (my !== _waReq || key !== _waKey) return;
                 console.warn('[winds aloft]', e);
                 _waErr = true;
-                if (_waData) { renderWindsGrid(); return; }       // keep the older table, flagged in the footer
+                if (_waCur()) { renderWindsGrid(); return; }       // keep the older table, flagged in the footer
                 box.innerHTML = '<div class="sky-no-data" style="padding:20px 0;text-align:center;">⚠️ Winds aloft unavailable<br><button type="button" onclick="ensureWindsGrid(true)" class="wa-retry">Retry</button></div>';
             });
+        }
+        // The other models, in the background, for the agreement check (and an instant model switch).
+        let _waRenderT = 0;
+        function _waLoadOthers(a, key) {
+            WA_MODELS.forEach(m => {
+                const s = _waSets[m.id], tag = key + '|' + m.id;
+                if (m.id === _waModel || _waPending.has(tag) || (s && Date.now() - s.at < WA_TTL_MS)) return;
+                _waPending.add(tag);
+                _waFetch(a, m.id).then(d => {
+                    if (key !== _waKey) return;
+                    _waSets[m.id] = { d, at: Date.now() };
+                    clearTimeout(_waRenderT);
+                    _waRenderT = setTimeout(() => { if (_waCur()) renderWindsGrid(); }, 60);
+                }).catch(e => console.warn('[winds aloft] ' + m.id, e)).finally(() => _waPending.delete(tag));
+            });
+        }
+        function setWindsModel(id) {
+            if (!WA_MODELS.some(m => m.id === id) || id === _waModel) return;
+            _waModel = id;
+            try { localStorage.setItem('efb_wa_model', id); } catch (e) {}
+            _waErr = false;
+            ensureWindsGrid();
         }
 
         function renderWindsGrid() {
             const box = document.getElementById('windsGrid');
-            const d = _waData;
+            const cur = _waCur(), d = cur && cur.d;
             if (!box || !d || !d.hourly) return;
             const h = d.hourly, off = (d.utc_offset_seconds || 0) * 1000;
             const elev = _stationElevFt();
@@ -4168,33 +4237,74 @@
             for (let c = 0; c < WA_COLS; c++) { const i = c * WA_STEP; if (h.time[i] != null) cols.push(i); }
             const spdCls = s => s >= 75 ? 'wa-s75' : s >= 50 ? 'wa-s50' : s >= 25 ? 'wa-s25' : '';
             const altTxt = ft => getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : (ft >= 18000 ? 'FL' + ft / 100 : ft.toLocaleString('en-US'));
+            const frzTxt = ft => getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : ft.toLocaleString('en-US');
             const arrow = (dir) => `<svg class="wa-arr" viewBox="0 0 14 14" aria-hidden="true"><g transform="translate(7,7) rotate(${dir})"><line x1="0" y1="5" x2="0" y2="-5"/><polygon points="0,-6.5 -2.4,-2.6 2.4,-2.6"/></g></svg>`;
+            // the other loaded models, indexed by time, for the agreement check
+            const others = WA_MODELS.filter(m => m.id !== _waModel && _waSets[m.id]).map(m => {
+                const oh = _waSets[m.id].d.hourly, at = new Map();
+                oh.time.forEach((t, j) => at.set(t, j));
+                return { h: oh, at };
+            });
+            const hasRh = WA_HPA.some(p => Array.isArray(h[`relative_humidity_${p}hPa`]));
+            let nUnc = 0, nIce = 0;
             let html = '<table class="wa-table"><thead><tr><th class="wa-alt">ALT</th>';
             cols.forEach((i, c) => {
                 const t = h.time[i] * 1000, z = new Date(t), l = new Date(t + off);
                 html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${p2(z.getUTCHours())}Z</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i) + 'h'} · ${p2(l.getUTCHours())}L</div></th>`;
             });
             html += '</tr></thead><tbody>';
+            // freezing level (0 °C) for each time
+            html += '<tr class="wa-frz"><th class="wa-alt" title="Freezing level: lowest altitude where the temperature reaches 0 °C">0°C LVL</th>';
+            cols.forEach(i => {
+                const fz = freezingLevelAt(h, i, elev);
+                html += `<td>${fz ? (fz.sfc ? 'SFC' : escHtml(frzTxt(fz.ft))) : '—'}</td>`;
+            });
+            html += '</tr>';
             WA_ALTS.forEach(ft => {
                 html += `<tr><th class="wa-alt">${escHtml(altTxt(ft))}</th>`;
                 cols.forEach(i => {
                     const w = windsAloftAt(h, i, ft, elev);
                     if (!w) { html += '<td class="wa-na">—</td>'; return; }
+                    // spread = largest vector difference between any two models at this altitude and time
+                    const vs = [w];
+                    others.forEach(o => { const j = o.at.get(h.time[i]); if (j == null) return; const x = windsAloftAt(o.h, j, ft, elev); if (x) vs.push(x); });
+                    let spread = 0;
+                    for (let p = 0; p < vs.length; p++) for (let q = p + 1; q < vs.length; q++) spread = Math.max(spread, Math.hypot(vs[p].u - vs[q].u, vs[p].v - vs[q].v));
+                    const unc = vs.length >= 2 && spread > WA_SPREAD_KT;
+                    if (unc) nUnc++;
                     const wind = w.lv ? '<span class="wa-w">LT VAR</span>' : `${arrow(w.dir)}<span class="wa-w">${String(w.dir).padStart(3, '0')}° ${escHtml(String(windSpeedNum(w.spd)))}</span>`;
                     const icing = w.t != null && w.t <= 0 && w.t > -20;
-                    html += `<td class="${w.lv ? '' : spdCls(w.spd)}"><div class="wa-cell">${wind}</div><div class="wa-t${icing ? ' wa-ice' : ''}">${w.t != null ? escHtml(String(tempNum(w.t))) + '°' : '—'}</div></td>`;
+                    const ice = icing && w.rh != null && w.rh >= WA_ICE_RH;
+                    if (ice) nIce++;
+                    const tip = [unc ? `Models differ by ${Math.round(spread)} kt (${vs.length} models)` : vs.length >= 2 ? `${vs.length} models agree within ${Math.round(spread)} kt` : '',
+                                 ice ? `Icing possible: ${Math.round(w.t)} °C, humidity ${Math.round(w.rh)}%` : ''].filter(Boolean).join(' · ');
+                    html += `<td class="${[w.lv ? '' : spdCls(w.spd), unc ? 'wa-unc' : ''].filter(Boolean).join(' ')}"${tip ? ` title="${escHtml(tip)}"` : ''}><div class="wa-cell">${wind}</div>` +
+                            `<div class="wa-t${icing ? ' wa-ice' : ''}">${ice ? '<span class="wa-icing" aria-label="icing possible">❄</span>' : ''}${w.t != null ? escHtml(String(tempNum(w.t))) + '°' : '—'}</div></td>`;
                 });
                 html += '</tr>';
             });
             html += '</tbody></table>';
-            const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true`;
-            const ageMin = Math.round((Date.now() - _waAt) / 60000);
+            const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true · times Z (L = local)`;
+            const ageMin = Math.round((Date.now() - cur.at) / 60000);
+            const fetchedZ = (() => { const t = new Date(cur.at); return p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + 'Z'; })();
+            const nModels = 1 + others.length, info = _waModelInfo(_waModel);
+            const models = `<div class="wa-models" role="group" aria-label="Forecast model">` + WA_MODELS.map(m =>
+                `<button type="button" class="wa-model-btn${m.id === _waModel ? ' active' : ''}" aria-pressed="${m.id === _waModel}" onclick="setWindsModel('${m.id}')" title="${escHtml(m.name)}">${m.label}</button>`).join('') + '</div>';
+            const agree = nModels < 2 ? 'Comparing with the other models…'
+                : nUnc ? `<span class="wa-unc-key"></span> dashed = the ${nModels} models differ by more than ${WA_SPREAD_KT} kt (${nUnc} box${nUnc === 1 ? '' : 'es'}): treat with caution`
+                : `All ${nModels} models agree within ${WA_SPREAD_KT} kt`;
+            const src = `<details class="wa-src"${_waSrcOpen ? ' open' : ''} ontoggle="_waSrcOpen = this.open"><summary>Sources &amp; method</summary><ul>
+                <li><b>Data:</b> computer-model forecasts from national weather services, delivered by Open-Meteo (open-meteo.com). Showing: <b>${escHtml(info.name)}</b>, downloaded ${fetchedZ}, refreshed every 30 min. Pick another model above to compare.</li>
+                <li><b>Method:</b> each model gives wind, temperature and humidity at standard pressure levels (1000–150 hPa) and the height of each level. Values are interpolated to each altitude above sea level; wind is averaged as a vector so directions stay correct. Directions are true, rounded to 10°.</li>
+                <li><b>0°C LVL:</b> lowest altitude where the temperature reaches 0 °C (SFC = at or below 0 °C at the airport). <b>❄</b> = 0 to −20 °C with humidity of ${WA_ICE_RH}% or more: a moist layer where icing is possible. A rough guide, not an icing forecast.</li>
+                <li><b>Why other apps can show different numbers:</b> they may use another model or an older model run (check how long ago theirs was issued), a different time, or the nearest forecast point instead of this airport. Low altitudes (below about 6,000 ft), mountains and valleys differ most. The dashed boxes show where the models here disagree.</li>
+                <li>Not an official FAA or National Weather Service product. <b>Advisory only:</b> check an official briefing before flight.</li></ul></details>`;
             const keepX = box.querySelector('.wa-scroll')?.scrollLeft || 0;   // keep the user's place on re-render
-            box.innerHTML = `<div class="wa-nav"><button type="button" class="wa-nav-btn" onclick="windsGridScroll(-1)" aria-label="Earlier times">‹</button>
+            box.innerHTML = `${models}<div class="wa-nav"><button type="button" class="wa-nav-btn" onclick="windsGridScroll(-1)" aria-label="Earlier times">‹</button>
                 <span class="wa-nav-lbl">Swipe the table or tap ‹ › for other times</span>
                 <button type="button" class="wa-nav-btn" onclick="windsGridScroll(1)" aria-label="Later times">›</button></div>
                 <div class="wa-frame"><div class="wa-scroll" onscroll="_windsGridEdges()">${html}</div></div>
-                <div class="wa-foot">${unitTxt}<br>Model forecast (Open-Meteo), interpolated from pressure levels · blank = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}</div>`;
+                <div class="wa-foot">${unitTxt}<br><b>${escHtml(info.label)}</b> model via Open-Meteo · updated ${fetchedZ} · ${agree}${hasRh ? ` · ❄ icing possible${nIce ? '' : ' (none in this table)'}` : ''}<br>— = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}${src}</div>`;
             const sc = box.querySelector('.wa-scroll');
             if (sc) sc.scrollLeft = keepX;
             _windsGridEdges();                          // now (layout is readable right away) …
