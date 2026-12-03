@@ -1389,20 +1389,40 @@
                     </label>
                 </div>`;
 
-            const cells = slots.map(s => {
+            // Fit-to-width strip: every TAF hour is visible without sideways scrolling.
+            // Colour bars only; hour labels every 3 h (6 h for long TAFs), a day marker
+            // at local midnight, and a bracket under the planned window.
+            const N = slots.length;
+            const step = N > 24 ? 6 : 3;
+            const cols = `repeat(${N},minmax(0,1fr))`;
+            const dayFmt = d => d.toLocaleDateString('en-GB', { weekday: 'short' });
+            let hrLbls = '', bars = '', bracket = '';
+            slots.forEach((s, i) => {
                 const ms = s.start.getTime();
+                const h = s.start.getHours();
                 const inW = s.end.getTime() > wS && s.start.getTime() < wE;
                 const sel = gngSelected === ms;
-                const outline = sel ? '2px solid #fff' : (inW ? '2px solid var(--accent, #0a84ff)' : '2px solid transparent');
-                return `<div onclick="gngSelect(${ms})" title="${escHtml(s.status)}" style="flex:0 0 34px;height:38px;border-radius:6px;background:${colors[s.status]};color:${fg[s.status]};font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;outline:${outline};outline-offset:${inW || sel ? '1px' : '0'};">${gngPad(s.start.getHours())}</div>`;
-            }).join('');
+                const midnight = h === 0 && i > 0;
+                const lbl = midnight ? dayFmt(s.start) : (i % step === 0 ? gngPad(h) : '');
+                hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? '#fff' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
+                bars += `<div onclick="gngSelect(${ms})" title="${gngPad(h)}:00 ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;
+                bracket += `<div style="height:4px;margin-top:3px;background:${inW ? 'var(--accent, #0a84ff)' : 'transparent'};"></div>`;
+            });
             let nowCell = '';
             if (nowEv) {
                 const st = nowEv.violations.length ? 'NOGO' : 'GO';
                 const selN = gngSelected === 'now';
-                nowCell = `<div onclick="gngSelect('now')" title="NOW (METAR): ${st === 'NOGO' ? 'NO-GO' : 'GO'}" style="flex:0 0 44px;height:38px;border-radius:6px;background:${colors[st]};color:${fg[st]};font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;outline:${selN ? '2px solid #fff' : '2px solid transparent'};outline-offset:${selN ? '1px' : '0'};">NOW</div>`;
+                nowCell = `<div onclick="gngSelect('now')" title="NOW (METAR): ${st === 'NOGO' ? 'NO-GO' : 'GO'}" style="flex:0 0 38px;height:26px;margin-top:11px;border-radius:5px;background:${colors[st]};color:${fg[st]};font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;${selN ? 'outline:2px solid #fff;outline-offset:1px;' : ''}">NOW</div>`;
             }
-            const strip = `<div style="display:flex;gap:3px;overflow-x:auto;padding:3px 2px 6px;max-width:100%;-webkit-overflow-scrolling:touch;">${nowCell}${cells}</div>`;
+            const strip = `<div style="display:flex;gap:6px;align-items:flex-start;padding:2px 0 4px;">
+                ${nowCell}
+                <div style="flex:1;min-width:0;">
+                    <div style="display:grid;grid-template-columns:${cols};">${hrLbls}</div>
+                    <div style="display:grid;grid-template-columns:${cols};gap:1px;border-radius:5px;overflow:hidden;">${bars}</div>
+                    <div style="display:grid;grid-template-columns:${cols};">${bracket}</div>
+                </div>
+            </div>
+            <div style="font-size:9px;color:#8e8e93;margin-top:2px;">Hours in your device's time · <span style="color:var(--accent, #0a84ff);">▬</span> planned window · tap a bar for details</div>`;
 
             let detail = '';
             const selSlot = slots.find(s => s.start.getTime() === gngSelected);

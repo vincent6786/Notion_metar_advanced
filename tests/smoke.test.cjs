@@ -1219,3 +1219,34 @@ test('AWC user: dashboard refresh makes one metar_batch request and no per-airpo
         server.close();
     }
 });
+
+test('Go/No-Go strip fits the card width (no hours cut off) at phone size', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderGoNoGo === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });
+            const base = { wind_direction: { value: 140 }, wind_speed: { value: 7 }, visibility: { value: 10 }, clouds: [] };
+            tafDataCache = [Object.assign({ type: 'FROM', start_time: T(t0 - h), end_time: T(t0 + 30 * h) }, base)];
+            tafUnitsCache = { visibility: 'sm' };
+            activeMinsProfile = { name: 'DUAL', minCeil: 1500, minVis: 3, maxSteady: 25, maxPeak: 30, maxGust: 10, maxXW: 17 };
+            setTab('tools'); renderGoNoGo();
+            const card = document.getElementById('gngTool');
+            const bars = [...card.querySelectorAll('[onclick^="gngSelect("]')].filter(e => !/now/.test(e.getAttribute('onclick')));
+            const cr = card.getBoundingClientRect();
+            return { n: bars.length, overflow: bars.filter(b => b.getBoundingClientRect().right > cr.right + 0.5).length, scrollW: document.documentElement.scrollWidth, vw: innerWidth };
+        });
+        assert.ok(r.n >= 24, `expected a full TAF of hourly bars, got ${r.n}`);
+        assert.equal(r.overflow, 0, 'no hour bar may extend past the card');
+        assert.ok(r.scrollW <= r.vw, 'no horizontal page scroll');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

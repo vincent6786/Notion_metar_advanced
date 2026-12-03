@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
+  "v": "5.7.24",
+  "date": "2026-12-03",
+  "sha": null,
+  "prev": "c1bd6f2",
+  "summary": "v5.7.24: Go/No-Go strip fits the screen",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🚦",
+    "title": "Whole Forecast at a Glance",
+    "desc": "The Go / No-Go timeline now fits every forecast hour across the screen — no more hours cut off on the right — with hour labels, a day marker and a bracket under your planned window."
+   }
+  ],
+  "notes": [
+   "Hour tiles (34 px each, horizontal scroll) replaced by a fit-to-width grid of colour bars; labels every 3 h (6 h for TAFs over 24 h); white day marker at local midnight; accent bracket under the planned window",
+   "Smoke test: 30-hour TAF renders with no bar past the card and no horizontal page scroll"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.7.23",
   "date": "2026-12-02",
-  "sha": null,
+  "sha": "c1bd6f2",
   "prev": "d1538fa",
   "summary": "v5.7.23: AWC data source beta (per user)",
   "commits": 1,
