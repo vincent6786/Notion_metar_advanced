@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.22',  // ← set once in index.html
-            title: 'METAR GO — v5.7.22'
+            version: window.APP_VERSION || '5.7.23',  // ← set once in index.html
+            title: 'METAR GO — v5.7.23'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -992,6 +992,11 @@
             try { return localStorage.getItem('efb_access_code') || ''; } catch (e) { return ''; }
         }
 
+        // Remember which weather source this account uses (read by refreshMultiData to batch METARs).
+        function _noteDataSource(u) {
+            try { if (u && u.authenticated) window._efbDataSource = (u.data_source === 'awc') ? 'awc' : 'avwx'; } catch (e) {}
+        }
+
         function _fmtInt(n) { return (Number(n) || 0).toLocaleString(); }
 
         function renderMyUsageSheet(u, st) {
@@ -1012,6 +1017,7 @@
                 const col = pct >= 85 ? 'var(--danger)' : pct >= 60 ? 'var(--warn)' : 'var(--success)';
                 const d = u.daily || {};
                 const hasSplit = d.cached != null || d.avwx != null;
+                const isAwc = u.data_source === 'awc';
                 const mins = u.hourly?.resets_in_ms != null ? Math.max(1, Math.ceil(u.hourly.resets_in_ms / 60000)) : null;
                 html += `
                     <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:16px;margin-bottom:14px;">
@@ -1021,8 +1027,10 @@
                         <div style="font-size:11px;color:#8e8e93;">${pct}% of your hourly limit${mins != null ? ` · resets in ${mins} min` : ''}</div>
                     </div>
                     <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:4px 16px;margin-bottom:14px;">
+                        <div id="myUsageSource">${row('Data source', isAwc ? 'AWC (beta)' : 'AVWX')}</div>
                         <div id="myUsageToday">${row('Served today', _fmtInt(d.used))}</div>
                         ${hasSplit ? row('From cache', _fmtInt(d.cached)) + row('From AVWX', _fmtInt(d.avwx)) : ''}
+                        ${d.awc != null && (isAwc || d.awc > 0) ? `<div id="myUsageAwc">${row('From AWC today', _fmtInt(d.awc))}</div>` : ''}
                         ${d.blocked != null ? `<div id="myUsageBlocked">${row('Blocked today', _fmtInt(d.blocked))}</div>` : ''}
                     </div>
                     <div style="font-size:11px;color:#555;margin-bottom:14px;">Counters are UTC-based and reset daily${u.error ? ' · usage temporarily unavailable' : ''}.</div>`;
@@ -1044,6 +1052,7 @@
                      : Promise.resolve(null),
                 fetch('/api/status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
             ]);
+            _noteDataSource(u);
             renderMyUsageSheet(u, st);
         }
 
@@ -1125,9 +1134,12 @@
                 const accessCode = localStorage.getItem('efb_access_code');
                 const headers = {};
                 if (accessCode) headers['x-access-code'] = accessCode;
-                const res  = await fetch('/api/my-usage', { headers, cache: 'no-store' });
+                const pr   = fetch('/api/my-usage', { headers, cache: 'no-store' });
+                window._efbDataSourcePromise = pr.catch(() => null);
+                const res  = await pr;
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
+                _noteDataSource(data);
                 if (!data.authenticated) { chip.style.display = 'none'; return; }
                 const used  = data.hourly?.used  ?? 0;
                 const limit = data.hourly?.limit ?? 1000;
@@ -1168,6 +1180,7 @@
                 if (!code) { set('Sign-in needed', 'var(--sub-text)'); return; }
                 const ur = await fetch('/api/my-usage', { headers: { 'x-access-code': code }, cache: 'no-store' });
                 const u = ur.ok ? await ur.json() : null;
+                _noteDataSource(u);
                 if (!u || !u.authenticated) { set('Sign-in needed', 'var(--sub-text)'); return; }
                 const used = Number(u.hourly?.used) || 0, limit = Number(u.hourly?.limit) || 0;
                 const pct = Number(u.hourly?.pct) || 0;
@@ -1246,6 +1259,35 @@
         }
 
         /**
+         * Runway heading for one runway end, in the frame evaluateAgainstMins / the wind rose use
+         * (magnetic = true - magVar, magVar east-positive).
+         * Uses the station's real true heading (AWC data: true_heading1/2) only when it agrees with the
+         * runway number within 15 deg; otherwise falls back to number x 10 ('estimate').
+         * @returns {{magnetic:number, trueHdg:number, source:'data'|'estimate'}}
+         */
+        function runwayHeadingFor(ident) {
+            const id  = String(ident == null ? '' : ident);
+            const est = parseInt(id.replace(/\D/g, '')) * 10;
+            const mv  = (typeof getMagVar === 'function') ? getMagVar().value : 0;
+            const sd  = (typeof stationData !== 'undefined' && stationData) ? stationData : null;
+            if (sd && Array.isArray(sd.runways) && id) {
+                const up = id.toUpperCase();
+                for (const r of sd.runways) {
+                    if (!r) continue;
+                    const t = String(r.ident1 || '').toUpperCase() === up ? r.true_heading1
+                            : String(r.ident2 || '').toUpperCase() === up ? r.true_heading2 : undefined;
+                    if (t == null || t === '' || !isFinite(Number(t))) continue;
+                    const th = ((Number(t) % 360) + 360) % 360;
+                    let d = Math.abs((th - mv) - est) % 360;
+                    if (d > 180) d = 360 - d;
+                    if (d <= 15) return { magnetic: th - mv, trueHdg: th, source: 'data' };
+                    break;
+                }
+            }
+            return { magnetic: est, trueHdg: est + mv, source: 'estimate' };
+        }
+
+        /**
          * Evaluate one set of conditions against a personal-minimums profile.
          * cond = {ceilFt, visSM, steady, gust, dirTrue (number | 'VRB' | null)}
          * Returns {violations: [string], xw}. Strings match what checkMins always showed.
@@ -1264,7 +1306,7 @@
             if (rwyIdent) {
                 if (typeof c.dirTrue === 'number' && isFinite(c.dirTrue)) {
                     const mv = getMagVar().value;
-                    const rwyHdg = parseInt(String(rwyIdent).replace(/\D/g, '')) * 10;
+                    const rwyHdg = runwayHeadingFor(rwyIdent).magnetic;
                     const diff = (c.dirTrue - mv - rwyHdg) * (Math.PI / 180);
                     xw = Math.abs(Math.sin(diff) * (gust > 0 ? gust : steady));
                 } else if (c.dirTrue === 'VRB' && peak > 0 && opts && opts.vrbConservative) {
@@ -2145,10 +2187,10 @@
                         const windMag = safeDir - mv;
                         let bestRwy = null, maxHW = -999;
                         (isVrb ? [] : (stationData.runways || [])).forEach(r => { // VRB: no bogus best runway
-                            const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
+                            const h1  = runwayHeadingFor(r.ident1).magnetic;
                             const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
                             if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
-                            const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
+                            const h2  = runwayHeadingFor(r.ident2).magnetic;
                             const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
                             if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
                         });

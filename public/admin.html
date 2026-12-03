@@ -414,6 +414,11 @@
         <input type="number" id="drawerLimit" min="10" max="100000" step="1" placeholder="Hourly limit" title="Hourly limit (blank = default)" style="width:120px;flex:none;">
         <button class="btn btn-ghost btn-sm" onclick="saveDrawerName()" id="drawerSaveBtn" style="white-space:nowrap;">Save</button>
       </div>
+      <div class="drawer-lbl" style="margin-top:8px;">Data source</div>
+      <select id="drawerSource" title="Weather data source for this user" style="width:100%;margin-bottom:4px;">
+        <option value="avwx">AVWX</option>
+        <option value="awc">AWC (beta)</option>
+      </select>
       <div class="msg" id="drawerMsg"></div>
 
       <!-- Share actions -->
@@ -486,6 +491,12 @@
         </div>
         <div class="form-row">
           <input type="number" id="newLimit" min="10" max="100000" step="1" placeholder="Hourly limit (blank = default)">
+        </div>
+        <div class="form-row">
+          <select id="newSource" title="Weather data source">
+            <option value="avwx">Data source: AVWX</option>
+            <option value="awc">Data source: AWC (beta)</option>
+          </select>
         </div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="randomCode()" style="white-space:nowrap;">🎲 Random</button>
@@ -811,7 +822,7 @@ function renderFilteredUsers(users, q) {
     const created   = u.created ? new Date(u.created).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '—';
     const callsHot  = (u.calls_today || 0) > 10;
     const callsHtml = (u.calls_today > 0)
-      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${u.calls_today} served</span>`
+      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${Number(u.calls_today) || 0} served</span>`
       : '';
     return `
       <div class="user-row ${u.active ? '' : 'revoked'}" onclick="openDrawer('${esc(u.code)}')">
@@ -819,9 +830,9 @@ function renderFilteredUsers(users, q) {
           <div class="user-code">${esc(u.code)}</div>
           <div class="user-name">${esc(u.name || '—')} · ${esc(created)}</div>
           <div class="user-name" style="font-size:11px;">
-            Served ${u.calls_today || 0} (cache ${u.cached_today || 0} / AVWX ${u.avwx_today || 0})
-            · Blocked ${u.blocked_today || 0}
-            · This hour ${u.used_this_hour || 0} / ${u.hourly_limit ? u.hourly_limit : `<span style="opacity:.5;">default ${_defaultHourlyLimit}</span>`}
+            Served ${Number(u.calls_today) || 0} (cache ${Number(u.cached_today) || 0} / AVWX ${Number(u.avwx_today) || 0}${u.data_source === 'awc' || u.awc_today ? ` / AWC ${Number(u.awc_today) || 0}` : ''})${u.data_source === 'awc' ? ' · <b>AWC beta</b>' : ''}
+            · Blocked ${Number(u.blocked_today) || 0}
+            · This hour ${Number(u.used_this_hour) || 0} / ${u.hourly_limit ? Number(u.hourly_limit) : `<span style="opacity:.5;">default ${Number(_defaultHourlyLimit) || 0}</span>`}
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
@@ -856,7 +867,7 @@ async function createCode() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'create', code, name, hourly_limit: (document.getElementById('newLimit').value.trim() || null), password: _password })
+      body: JSON.stringify({ action: 'create', code, name, hourly_limit: (document.getElementById('newLimit').value.trim() || null), data_source: document.getElementById('newSource').value, password: _password })
     });
     const data = await res.json();
 
@@ -867,6 +878,7 @@ async function createCode() {
       document.getElementById('newName').value = '';
       document.getElementById('newCode').value = '';
       document.getElementById('newLimit').value = '';
+      document.getElementById('newSource').value = 'avwx';
       await loadUsers();
       openDrawer(data.code);
     } else {
@@ -938,6 +950,7 @@ function openDrawer(code) {
   document.getElementById('drawerCode').textContent = code;
   document.getElementById('drawerName').value = u.name || '';
   document.getElementById('drawerLimit').value = u.hourly_limit || '';
+  document.getElementById('drawerSource').value = u.data_source === 'awc' ? 'awc' : 'avwx';
   document.getElementById('drawerMsg').textContent = '';
   document.getElementById('drawerCopyCodeBtn').textContent = '📋 Copy Code';
   document.getElementById('drawerCopyMsgBtn').textContent = '💬 Copy Message';
@@ -977,7 +990,7 @@ async function saveDrawerName() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', code: _drawerCode, name, hourly_limit: (document.getElementById('drawerLimit').value.trim() || null), password: _password })
+      body: JSON.stringify({ action: 'update', code: _drawerCode, name, hourly_limit: (document.getElementById('drawerLimit').value.trim() || null), data_source: document.getElementById('drawerSource').value, password: _password })
     });
     const data = await res.json();
     if (data.success) {

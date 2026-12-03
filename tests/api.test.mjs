@@ -481,3 +481,298 @@ function kv_sadd(code) {
     if (!e.v.includes(code)) e.v.push(code);
     redis.store.set('efb:users:_registry', e);
 }
+
+// ── AWC data source ───────────────────────────────────────────────────────
+import fs from 'node:fs';
+const fx = n => JSON.parse(fs.readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
+const FX = { metar: fx('awc-metar'), taf: fx('awc-taf'), airport: fx('awc-airport') };
+const byId = (arr, id) => arr.find(x => x.icaoId === id);
+const loadConv = () => import(`../api/weather.js?t=conv${++n}`);
+
+test('awc converters: METAR → AVWX shape', async () => {
+    const { awcMetarToAvwx: conv } = await loadConv();
+    const k = conv(byId(FX.metar, 'KMHR'));
+    assert.equal(k.station, 'KMHR');
+    assert.ok(k.raw.startsWith('KMHR 022255Z'), 'METAR prefix stripped');
+    assert.equal(k.wind_direction.value, 130);
+    assert.equal(k.wind_speed.value, 8);
+    assert.equal(k.wind_gust, null);
+    assert.equal(k.visibility.value, 10);
+    assert.equal(k.units.visibility, 'sm');
+    assert.equal(k.altimeter.value, 29.78, 'US altimeter kept in inHg from the A2978 group');
+    assert.equal(k.altimeter.repr, 'A2978');
+    assert.equal(k.units.altimeter, 'inHg');
+    assert.equal(k.flight_rules, 'VFR');
+    assert.deepEqual(k.clouds, []);
+    assert.equal(k.temperature.value, 15.9);
+    assert.equal(k.dewpoint.value, 8.7);
+    assert.equal(k.time.dt, '2026-12-02T22:55:00.000Z');
+    assert.equal(k.remarks, 'AO2 T01590087 $');
+
+    const t = conv(byId(FX.metar, 'RCTP'));
+    assert.equal(t.flight_rules, 'MVFR');
+    assert.deepEqual(t.clouds.map(c => [c.type, c.altitude]), [['FEW', 15], ['BKN', 150]]);
+    assert.equal(t.visibility.value, 7000, 'metric visibility kept in metres (raw 7000), past the 130V200 group');
+    assert.equal(t.units.visibility, 'm');
+    assert.equal(t.altimeter.value, 1022);
+    assert.equal(t.units.altimeter, 'hPa');
+    assert.deepEqual(t.wind_variable_direction.map(x => x.value), [130, 200]);
+
+    const e = conv(byId(FX.metar, 'EDDM'));
+    assert.equal(e.flight_rules, 'LIFR');
+    assert.deepEqual(e.clouds.map(c => [c.type, c.altitude]), [['VV', 3]], 'OVX / vertical visibility → VV003');
+    assert.equal(e.visibility.value, 750, 'EDDM 0750 → 750 m');
+    assert.equal(e.units.visibility, 'm');
+    assert.deepEqual(e.wx_codes.map(w => w.repr), ['FZFG']);
+    assert.equal(e.temperature.value, -2);
+
+    const s = conv(byId(FX.metar, 'RCSS'));
+    assert.deepEqual(s.wind_direction, { value: null, repr: 'VRB' });
+    assert.equal(s.wind_speed.value, 2);
+    assert.equal(s.visibility.value, 9999);   // "6+" with 9999 in the raw report
+    assert.equal(s.units.visibility, 'm');
+});
+
+test('awc converters: TAF → AVWX shape', async () => {
+    const { awcTafToAvwx: conv } = await loadConv();
+    const t = conv(byId(FX.taf, 'EDDM'));
+    assert.ok(t.raw.startsWith('EDDM 021700Z'));
+    assert.equal(t.time.dt, '2026-12-02T17:00:00.000Z');
+    assert.equal(t.forecast[0].type, 'FROM');
+    assert.equal(t.forecast[0].start_time.dt, '2026-12-02T18:00:00.000Z');
+    assert.ok(t.forecast.some(f => f.type === 'TEMPO'));
+    assert.ok(t.forecast.some(f => f.type === 'BECMG'));
+    for (const f of t.forecast) {
+        assert.match(f.start_time.dt, /^\d{4}-\d\d-\d\dT.*Z$/);
+        assert.match(f.end_time.dt, /^\d{4}-\d\d-\d\dT.*Z$/);
+        assert.ok(['VFR', 'MVFR', 'IFR', 'LIFR'].includes(f.flight_rules), 'flight_rules per period');
+    }
+    assert.equal(t.forecast[0].flight_rules, 'LIFR');                 // 1.86 SM but OVC002 → LIFR by ceiling
+    const temp = t.forecast.find(f => f.type === 'TEMPO');
+    assert.equal(temp.flight_rules, 'LIFR');
+    assert.equal(t.forecast[0].clouds[0].type, 'OVC');
+    assert.equal(t.forecast[0].clouds[0].altitude, 2);
+    assert.equal(t.units.visibility, 'sm');
+
+    // FM → FROM
+    const synth = conv({ icaoId: 'XXXX', rawTAF: 'TAF XXXX', issueTime: '2026-12-02T00:00:00.000Z', validTimeFrom: 1796169600, validTimeTo: 1796256000, fcsts: [
+        { fcstChange: null, timeFrom: 1796169600, timeTo: 1796256000, wdir: 'VRB', wspd: 3, visib: '6+', clouds: [] },
+        { fcstChange: 'FM', timeFrom: 1796190000, timeTo: 1796256000, wdir: 270, wspd: 10, wgst: 20, visib: 2, clouds: [{ cover: 'BKN', base: 800 }] },
+        { fcstChange: 'PROB', probability: 30, timeFrom: 1796200000, timeTo: 1796210000, visib: 0.5, clouds: [] },
+    ] });
+    assert.deepEqual(synth.forecast.map(f => f.type), ['FROM', 'FROM', 'PROB']);
+    assert.deepEqual(synth.forecast[0].wind_direction, { value: null, repr: 'VRB' });
+    assert.equal(synth.forecast[0].visibility.value, 10);
+    assert.equal(synth.forecast[0].end_time.dt, '2026-12-02T05:40:00.000Z', 'initial period ends where the FM starts');
+    assert.equal(synth.forecast[1].wind_gust.value, 20);
+    assert.equal(synth.forecast[1].flight_rules, 'IFR');
+    assert.equal(synth.forecast[2].probability.value, 30);
+    assert.equal(synth.forecast[2].flight_rules, 'LIFR');
+});
+
+test('awc converters: airport → AVWX station shape', async () => {
+    const { awcAirportToAvwx: conv } = await loadConv();
+    const tp = conv(byId(FX.airport, 'RCTP')), mh = conv(byId(FX.airport, 'KMHR')), ss = conv(byId(FX.airport, 'RCSS'));
+    assert.equal(tp.magnetic_variation, -4);
+    assert.equal(mh.magnetic_variation, 13);
+    assert.equal(ss.magnetic_variation, null);
+    assert.equal(mh.icao, 'KMHR'); assert.equal(mh.iata, 'MHR'); assert.equal(mh.country, 'US');
+    assert.equal(mh.latitude, 38.5553); assert.equal(mh.longitude, -121.2972);
+    assert.equal(mh.elevation_ft, 98);
+    const r = mh.runways.find(x => x.ident1 === '04L');
+    assert.equal(r.ident2, '22R');
+    assert.equal(r.bearing1, 54); assert.equal(r.bearing2, 234);
+    assert.equal(r.true_heading1, 54); assert.equal(r.true_heading2, 234);
+    assert.equal(r.length_ft, 6081); assert.equal(r.width_ft, 150);
+    assert.equal(mh.runways.length, 2, 'helipads dropped');
+    assert.equal(ss.runways[0].bearing2, 276);
+});
+
+// ── AWC handler ───────────────────────────────────────────────────────────
+async function withAwc(fn, { awc, avwx } = {}) {
+    process.env.AVWX_KEY_1 = 'dummy';
+    process.env.ACCESS_GATE_ENABLED = 'true';
+    const origFetch = globalThis.fetch;
+    const calls = { awc: [], avwx: 0 };
+    globalThis.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.startsWith(redis.url)) return origFetch(url, opts);
+        if (u.startsWith('https://aviationweather.gov/api/data/')) {
+            calls.awc.push({ url: u, ua: opts?.headers?.['User-Agent'] });
+            if (awc) return awc(u);
+            const m = /data\/(metar|taf|airport)\?ids=([A-Z0-9,]+)&format=json/.exec(u);
+            const ids = m[2].split(',');
+            const arr = FX[m[1]].filter(x => ids.includes(x.icaoId));
+            return arr.length ? new Response(JSON.stringify(arr), { status: 200 }) : new Response(null, { status: 204 });
+        }
+        if (u.startsWith('https://avwx.rest/')) {
+            calls.avwx++;
+            return avwx ? avwx(u) : new Response(JSON.stringify({ raw: 'AVWX-RAW', flight_rules: 'IFR' }), { status: 200 });
+        }
+        throw new Error('unexpected fetch ' + u);
+    };
+    try { await fn(calls); }
+    finally {
+        globalThis.fetch = origFetch;
+        delete process.env.AVWX_KEY_1; delete process.env.ACCESS_GATE_ENABLED;
+    }
+}
+const wxq = (code, query, ipAddr = '198.51.100.9') =>
+    call('weather', { query, headers: { 'x-access-code': code, 'x-forwarded-for': ipAddr } });
+
+test('weather awc: awc user gets AWC data (converted, cached, counted); default user stays on AVWX', async () => {
+    await withAwc(async calls => {
+        addUser('AWCA-01', { data_source: 'awc' });
+        addUser('AWCB-01');
+        let r = await wxq('AWCA-01', { station: 'KMHR', type: 'metar' });
+        assert.equal(r.code, 200);
+        assert.equal(r.headers['x-wx-source'], 'awc');
+        assert.equal(r.headers['x-wx-cache'], 'MISS');
+        assert.equal(r.body.wind_direction.value, 130);
+        assert.equal(calls.awc.length, 1);
+        assert.match(calls.awc[0].ua, /^METAR-GO\/\d+\.\d+\.\d+ \(\+https:\/\/metar-advanced\.vercel\.app\)$/);
+        assert.equal(calls.avwx, 0);
+        await settle();
+        const d = today();
+        assert.equal(val(`efb:users:AWCA-01:calls:${d}`), 1);
+        assert.equal(val(`efb:users:AWCA-01:awc:${d}`), 1);
+        assert.equal(val(`efb:users:AWCA-01:avwx:${d}`), 0);
+        const ttl = redis.store.get('efb:awc:metar:KMHR');
+        assert.ok(ttl && ttl.exp - Date.now() <= 120000);
+
+        // second call: shared cache, no AWC fetch, no hourly unit
+        const hourKey = rlKeys('efb:ratelimit:user:AWCA-01:')[0];
+        const before = val(hourKey);
+        r = await wxq('AWCA-01', { station: 'KMHR', type: 'metar' });
+        assert.equal(r.headers['x-wx-cache'], 'HIT');
+        assert.equal(r.headers['x-wx-source'], 'awc');
+        assert.equal(calls.awc.length, 1);
+        assert.equal(val(hourKey), before);
+        await settle();
+        assert.equal(val(`efb:users:AWCA-01:cached:${d}`), 1);
+
+        // taf + station
+        r = await wxq('AWCA-01', { station: 'RCTP', type: 'taf' });
+        assert.equal(r.headers['x-wx-source'], 'awc');
+        assert.ok(Array.isArray(r.body.forecast) && r.body.forecast.length > 0);
+        r = await wxq('AWCA-01', { station: 'RCTP', type: 'station' });
+        assert.equal(r.body.magnetic_variation, -4);
+        const sttl = redis.store.get('efb:awc:station:RCTP');
+        assert.ok(sttl.exp - Date.now() > 6 * 86400000);
+
+        // default user: AVWX only
+        r = await wxq('AWCB-01', { station: 'KMHR', type: 'metar' });
+        assert.equal(r.headers['x-wx-source'], 'avwx');
+        assert.equal(r.body.raw, 'AVWX-RAW');
+        assert.equal(calls.avwx, 1);
+        assert.equal(calls.awc.length, 3);
+    });
+});
+
+test('weather awc: 204, error, timeout-style failure and unknown station fall back to AVWX', async () => {
+    const failures = [
+        () => new Response(null, { status: 204 }),
+        () => new Response('boom', { status: 500 }),
+        () => { throw new Error('network down'); },
+        () => new Response('[]', { status: 200 }),
+    ];
+    for (const [i, awc] of failures.entries()) {
+        await withAwc(async calls => {
+            addUser('AWCC-01', { data_source: 'awc' });
+            // Distinct station per case: a repeated one would be served from the
+            // previous case's shared cache (no AVWX call) — that made this test flaky.
+            const st = 'KFB' + (i + 1);
+            const r = await wxq('AWCC-01', { station: st, type: 'metar' }, '198.51.100.20');
+            assert.equal(r.code, 200);
+            assert.equal(r.headers['x-wx-source'], 'avwx');
+            assert.equal(r.body.raw, 'AVWX-RAW');
+            assert.equal(calls.awc.length, 1);
+            assert.equal(calls.avwx, 1);
+        }, { awc });
+    }
+    // the hourly unit is charged once even when AWC fails first
+    await withAwc(async () => {
+        addUser('AWCD-01', { data_source: 'awc' });
+        const r = await wxq('AWCD-01', { station: 'KQQ1', type: 'metar' }, '198.51.100.21');
+        assert.equal(r.headers['x-wx-source'], 'avwx');
+        const k = rlKeys('efb:ratelimit:user:AWCD-01:');
+        assert.equal(k.length, 1);
+        assert.equal(val(k[0]), 1);
+    }, { awc: () => new Response(null, { status: 204 }) });
+});
+
+test('weather awc: metar_batch — one AWC request, cached afterwards, 400 for non-awc users', async () => {
+    await withAwc(async calls => {
+        addUser('AWCE-01', { data_source: 'awc' });
+        addUser('AWCF-01');
+        let r = await wxq('AWCE-01', { station: 'KMHR,RCTP,EDDM,rcss', type: 'metar_batch' });
+        assert.equal(r.code, 200);
+        assert.deepEqual(Object.keys(r.body).sort(), ['EDDM', 'KMHR', 'RCSS', 'RCTP']);
+        assert.equal(r.body.KMHR.flight_rules, 'VFR');
+        assert.equal(r.body.RCTP.wind_direction.value, 150);
+        assert.equal(calls.awc.length, 1);
+        assert.match(calls.awc[0].url, /metar\?ids=(KMHR,)?RCTP,EDDM,RCSS&format=json/);   // KMHR may already be cached by an earlier test
+        await settle();
+        const d = today();
+        assert.equal(val(`efb:users:AWCE-01:calls:${d}`), 1);
+        assert.equal(val(`efb:users:AWCE-01:awc:${d}`), 1);
+        const k = rlKeys('efb:ratelimit:user:AWCE-01:');
+        assert.equal(val(k[0]), 1, 'one hourly-limit unit for the whole batch');
+
+        r = await wxq('AWCE-01', { station: 'KMHR,RCTP,EDDM,RCSS', type: 'metar_batch' });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.EDDM.station, 'EDDM');
+        assert.equal(calls.awc.length, 1, 'second batch served from cache');
+        assert.equal(val(k[0]), 1);
+
+        // unknown station → null, others filled
+        r = await wxq('AWCE-01', { station: 'KMHR,ZZZZ', type: 'metar_batch' });
+        assert.equal(r.body.KMHR.station, 'KMHR');
+        assert.equal(r.body.ZZZZ, null);
+        assert.equal(calls.awc.length, 2);
+
+        // validation + non-awc user
+        assert.equal((await wxq('AWCE-01', { station: 'KMHR,BAD', type: 'metar_batch' })).code, 400);
+        const many = Array.from({ length: 41 }, (_, i) => 'K' + String(i).padStart(3, '0')).join(',');
+        assert.equal((await wxq('AWCE-01', { station: many, type: 'metar_batch' })).code, 400);
+        r = await wxq('AWCF-01', { station: 'KMHR,RCTP', type: 'metar_batch' });
+        assert.equal(r.code, 400);
+        assert.equal(calls.awc.length, 2);
+    });
+});
+
+test('weather awc: metar_batch AWC failure → 502 (client falls back to per-airport)', async () => {
+    await withAwc(async () => {
+        addUser('AWCG-01', { data_source: 'awc' });
+        const r = await wxq('AWCG-01', { station: 'KAAA,KBBB', type: 'metar_batch' }, '198.51.100.30');
+        assert.equal(r.code, 502);
+    }, { awc: () => new Response('x', { status: 503 }) });
+});
+
+test('access: data_source validated on create/update, listed; my-usage reports it', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    try {
+        const adm = (body, k) => call('access', { method: 'POST', headers: ip(k), body: { password: 'pw', ...body } });
+        let r = await adm({ action: 'create', code: 'DSRC-01', name: 'DS', data_source: 'xyz' }, 30);
+        assert.equal(r.code, 400);
+        r = await adm({ action: 'create', code: 'DSRC-01', name: 'DS' }, 31);
+        assert.equal(r.code, 200);
+        assert.equal(JSON.parse(redis.store.get('efb:users:DSRC-01').v).data_source, 'avwx');
+        r = await adm({ action: 'update', code: 'DSRC-01', data_source: 'xyz' }, 32);
+        assert.equal(r.code, 400);
+        r = await adm({ action: 'update', code: 'DSRC-01', data_source: 'awc' }, 33);
+        assert.equal(r.code, 200);
+        r = await adm({ action: 'update', code: 'DSRC-01', name: 'Renamed' }, 34);   // absent → unchanged
+        assert.equal(JSON.parse(redis.store.get('efb:users:DSRC-01').v).data_source, 'awc');
+        redis.store.set(`efb:users:DSRC-01:awc:${today()}`, { v: '7', exp: 0 });
+        r = await adm({ action: 'list' }, 35);
+        const u = r.body.users.find(x => x.code === 'DSRC-01');
+        assert.equal(u.data_source, 'awc');
+        assert.equal(u.awc_today, 7);
+        r = await call('my-usage', { headers: { 'x-access-code': 'DSRC-01' } });
+        assert.equal(r.body.data_source, 'awc');
+        assert.equal(r.body.daily.awc, 7);
+        r = await call('my-usage', { headers: { 'x-access-code': 'USRE-01' } });
+        assert.equal(r.body.data_source, 'avwx');
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});

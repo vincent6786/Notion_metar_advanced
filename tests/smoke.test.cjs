@@ -1071,3 +1071,151 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
         server.close();
     }
 });
+
+test('runwayHeadingFor: real heading when consistent, number x 10 when not; estimate crosswind unchanged', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2000);
+        const r = await page.evaluate(() => {
+            const out = {};
+            // KMHR-like: variation 13E, true heading 54 → magnetic 41 (≈ 04)
+            stationData = { magnetic_variation: 13, runways: [
+                { ident1: '04L', ident2: '22R', true_heading1: 54, true_heading2: 234 },
+                { ident1: '09', ident2: '27', true_heading1: 130, true_heading2: 310 },       // 40° off the number → ignored
+                { ident1: '18', ident2: '36' },                                                // no data at all
+            ] };
+            out.data = runwayHeadingFor('04L');
+            out.data2 = runwayHeadingFor('22R');
+            out.far = runwayHeadingFor('09');
+            out.far2 = runwayHeadingFor('27');
+            out.none = runwayHeadingFor('18');
+            out.unknownRwy = runwayHeadingFor('15');
+            // no magnetic variation known: true heading compared with the number directly
+            stationData = { runways: [{ ident1: '05', ident2: '23', true_heading1: 58, true_heading2: 238 }] };
+            out.noMv = runwayHeadingFor('05');
+
+            // crosswind on the estimate path equals the old formula (parseInt(ident)*10)
+            const old = (dir, spd, mv, ident) => Math.abs(Math.sin((dir - mv - parseInt(ident.replace(/\D/g, '')) * 10) * Math.PI / 180) * spd);
+            const mins = { minCeil: 0, minVis: 0, maxSteady: 99, maxPeak: 99, maxGust: 99, maxXW: 99 };
+            const cmp = [];
+            for (const [mv, dir, spd, ident] of [[0, 270, 15, '09'], [-4, 150, 12, '05L'], [13, 20, 20, '27']]) {
+                stationData = mv ? { magnetic_variation: mv, runways: [{ ident1: ident, ident2: '99' }] } : { runways: [] };
+                const xw = evaluateAgainstMins({ steady: spd, gust: 0, dirTrue: dir }, mins, ident).xw;
+                cmp.push([xw, old(dir, spd, mv, ident)]);
+            }
+            out.cmp = cmp;
+            // with real data the crosswind uses the true heading: wind 054 true on a 054 true runway → 0
+            stationData = { magnetic_variation: 13, runways: [{ ident1: '04L', ident2: '22R', true_heading1: 54, true_heading2: 234 }] };
+            out.xwData = evaluateAgainstMins({ steady: 10, gust: 0, dirTrue: 54 }, mins, '04L').xw;
+            stationData = null;
+            return out;
+        });
+        assert.deepEqual([r.data.magnetic, r.data.trueHdg, r.data.source], [41, 54, 'data']);
+        assert.deepEqual([r.data2.magnetic, r.data2.trueHdg, r.data2.source], [221, 234, 'data']);
+        assert.equal(r.far.source, 'estimate');
+        assert.equal(r.far.magnetic, 90);
+        assert.equal(r.far.trueHdg, 103);
+        assert.equal(r.far2.source, 'estimate');
+        assert.equal(r.far2.magnetic, 270);
+        assert.deepEqual([r.none.magnetic, r.none.source], [180, 'estimate']);
+        assert.deepEqual([r.unknownRwy.magnetic, r.unknownRwy.source], [150, 'estimate']);
+        assert.deepEqual([r.noMv.magnetic, r.noMv.trueHdg, r.noMv.source], [58, 58, 'data']);
+        for (const [a, b] of r.cmp) assert.ok(Math.abs(a - b) < 1e-9, `estimate crosswind ${a} vs old ${b}`);
+        assert.ok(r.xwData < 1e-9, `crosswind with real heading: ${r.xwData}`);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('AWC user: dashboard refresh makes one metar_batch request and no per-airport METAR requests', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        const seen = { batch: [], metar: 0, usage: 0 };
+        let batchMode = 'ok';
+        const mk = (icao) => ({ station: icao, raw: `${icao} 021256Z 27010KT 10SM SKC 15/05 Q1015`, flight_rules: 'VFR',
+            time: { dt: new Date().toISOString() }, wind_direction: { value: 270 }, wind_speed: { value: 10 }, wind_gust: null,
+            visibility: { value: 10 }, clouds: [], temperature: { value: 15 }, dewpoint: { value: 5 }, altimeter: { value: 1015 },
+            units: { visibility: 'sm', altimeter: 'hPa', wind_speed: 'kt' } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            if (u.pathname === '/api/my-usage') { seen.usage++; return route.fulfill({ json: { authenticated: true, data_source: 'awc', hourly: { used: 1, limit: 1000, pct: 0 }, daily: { used: 1 } } }); }
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type');
+                if (t === 'metar_batch') {
+                    seen.batch.push(u.searchParams.get('station'));
+                    if (batchMode === 'fail') return route.fulfill({ status: 502, json: { error: 'x' } });
+                    const out = {}; for (const c of u.searchParams.get('station').split(',')) out[c] = mk(c);
+                    return route.fulfill({ json: out });
+                }
+                if (t === 'metar') { seen.metar++; return route.fulfill({ json: mk(u.searchParams.get('station')) }); }
+                if (t === 'taf') return route.fulfill({ json: { raw: 'TAF X 021100Z 0212/0318 27010KT P6SM SKC', forecast: [] } });
+                return route.fulfill({ json: { name: 'Test', icao: u.searchParams.get('station'), runways: [] } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.addInitScript(() => {
+            localStorage.setItem('efb_multi_airports', JSON.stringify(['RCTP', 'RCSS', 'KMHR']));
+            localStorage.setItem('efb_default_station', JSON.stringify('RCTP'));
+            localStorage.setItem('efb_multi_dashboard_enabled', JSON.stringify(true));
+            localStorage.setItem('efb_storage_mode', 'local');
+            localStorage.setItem('efb_access_code', 'TEST-01');
+        });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(4000);
+        await page.evaluate(() => { window._efbDataSource = 'awc'; multiAirports = ['RCTP', 'RCSS', 'KMHR']; });
+
+        // forced refresh: METAR cache entries removed, so only the batch can fill them
+        seen.batch.length = 0; seen.metar = 0;
+        await page.evaluate(() => forceRefreshDashboard());
+        assert.equal(seen.batch.length, 1, 'exactly one batch request');
+        assert.deepEqual(seen.batch[0].split(',').sort(), ['KMHR', 'RCSS', 'RCTP']);
+        assert.equal(seen.metar, 0, 'no per-airport METAR requests for batched stations');
+        const cached = await page.evaluate(() => ['RCTP', 'RCSS', 'KMHR'].map(c => JSON.parse(localStorage.getItem(`cache_/api/weather?type=metar&station=${c}`) || 'null')?.data?.station));
+        assert.deepEqual(cached, ['RCTP', 'RCSS', 'KMHR']);
+        assert.equal(await page.evaluate(() => localStorage.getItem('cache_/api/weather?type=metar_batch&station=RCTP,RCSS,KMHR')), null);
+
+        // batch failure → silently continues with the per-airport path
+        batchMode = 'fail'; seen.batch.length = 0; seen.metar = 0;
+        await page.evaluate(() => forceRefreshDashboard());
+        assert.equal(seen.batch.length, 1);
+        assert.equal(seen.metar, 3, 'falls back to per-airport METAR requests');
+
+        // a non-AWC account never calls the batch endpoint
+        await page.evaluate(() => { window._efbDataSource = 'avwx'; });
+        seen.batch.length = 0;
+        await page.evaluate(() => forceRefreshDashboard());
+        assert.equal(seen.batch.length, 0);
+
+        // usage sheet shows the data source
+        await page.evaluate(() => { localStorage.setItem('efb_access_code', 'TEST-01'); window._efbDataSource = 'awc'; return openApiStatsModal(); });
+        await page.waitForSelector('#myUsageSource', { state: 'attached' });
+        assert.match(await page.textContent('#myUsageSource'), /AWC \(beta\)/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

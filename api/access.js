@@ -86,6 +86,12 @@ function parseHourlyLimit(v) {
     return n;
 }
 
+// undefined → field absent (keep / default); 'avwx' | 'awc' → set; anything else → false (invalid)
+function parseDataSource(v) {
+    if (v === undefined) return undefined;
+    return (v === 'avwx' || v === 'awc') ? v : false;
+}
+
 async function checkValidateRateLimit(ip) {
     const key = `efb:validatelimit:${ip}:${getHourKey()}`;
     try {
@@ -102,7 +108,7 @@ export default async function handler(req, res) {
     if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-    const { action, code, name, password, hourly_limit } = req.body || {};
+    const { action, code, name, password, hourly_limit, data_source } = req.body || {};
 
     // ── VALIDATE — called on every app launch & before API calls ─────────
     if (action === 'validate') {
@@ -154,6 +160,9 @@ export default async function handler(req, res) {
         const hl = parseHourlyLimit(hourly_limit);
         if (hl === false) return res.status(400).json({ error: 'hourly_limit must be an integer between 10 and 100000' });
 
+        const ds = parseDataSource(data_source);
+        if (ds === false) return res.status(400).json({ error: "data_source must be 'avwx' or 'awc'" });
+
         const existing = await kv.get(`efb:users:${key}`);
         if (existing) return res.status(409).json({ error: 'Code already exists' });
 
@@ -163,6 +172,7 @@ export default async function handler(req, res) {
             active: true
         };
         if (hl) userData.hourly_limit = hl;
+        userData.data_source = ds || 'avwx';
         await kv.set(`efb:users:${key}`, userData);
         await kv.sadd('efb:users:_registry', key);
         return res.json({ success: true, code: key });
@@ -179,10 +189,11 @@ export default async function handler(req, res) {
             // Use allSettled so one corrupt record doesn't break the whole list
             const settled = await Promise.allSettled(codes.map(async (c) => {
                 const user = await kv.get(`efb:users:${c}`);
-                const [calls, cached, avwx, blocked, hourUsed] = await Promise.all([
+                const [calls, cached, avwx, awc, blocked, hourUsed] = await Promise.all([
                     kv.get(`efb:users:${c}:calls:${today}`),
                     kv.get(`efb:users:${c}:cached:${today}`),
                     kv.get(`efb:users:${c}:avwx:${today}`),
+                    kv.get(`efb:users:${c}:awc:${today}`),
                     kv.get(`efb:users:${c}:blocked:${today}`),
                     kv.get(`efb:ratelimit:user:${c}:${hourKey}`),
                 ]);
@@ -197,6 +208,8 @@ export default async function handler(req, res) {
                     calls_today: callsNum,
                     cached_today: num(cached),
                     avwx_today: num(avwx),
+                    awc_today: num(awc),
+                    data_source: userObj.data_source === 'awc' ? 'awc' : 'avwx',
                     blocked_today: num(blocked),
                     used_this_hour: num(hourUsed),
                     hourly_limit: (Number.isInteger(hl) && hl > 0) ? hl : null,
@@ -222,7 +235,10 @@ export default async function handler(req, res) {
         if (!user) return res.status(404).json({ error: 'User not found' });
         const hl = parseHourlyLimit(hourly_limit);
         if (hl === false) return res.status(400).json({ error: 'hourly_limit must be an integer between 10 and 100000' });
+        const ds = parseDataSource(data_source);
+        if (ds === false) return res.status(400).json({ error: "data_source must be 'avwx' or 'awc'" });
         const updates = {};
+        if (ds !== undefined) updates.data_source = ds;
         if (name !== undefined) updates.name = (name || '').toString().slice(0, 40);
         const merged = { ...user, ...updates };
         if (hl === null) delete merged.hourly_limit;
@@ -259,7 +275,7 @@ export default async function handler(req, res) {
         await kv.srem('efb:users:_registry', key);
         // Also clean up usage keys (best effort)
         const today = getTodayKey();
-        for (const f of ['calls', 'cached', 'avwx', 'blocked']) kv.del(`efb:users:${key}:${f}:${today}`).catch(e => console.error('[Access] Cleanup failed:', e.message));
+        for (const f of ['calls', 'cached', 'avwx', 'awc', 'blocked']) kv.del(`efb:users:${key}:${f}:${today}`).catch(e => console.error('[Access] Cleanup failed:', e.message));
         return res.json({ success: true });
     }
 

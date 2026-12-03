@@ -1,0 +1,121 @@
+[
+ {
+  "icaoId": "KMHR",
+  "iataId": "MHR",
+  "faaId": "MHR",
+  "name": "SACRAMENTO/SACRAMENTO MATHER ",
+  "state": "CA",
+  "country": "US",
+  "source": "FAA",
+  "type": "ARP",
+  "lat": 38.5553,
+  "lon": -121.2972,
+  "elev": 30,
+  "magdec": "13E",
+  "owner": "P",
+  "rwyNum": "4",
+  "rwyLength": "L",
+  "rwyType": "A",
+  "services": "S",
+  "tower": "T",
+  "beacon": "B",
+  "operations": "0",
+  "freqs": "ATIS,118.325;LCL/P,120.65",
+  "priority": "4",
+  "runways": [
+   {
+    "id": "04L/22R",
+    "dimension": "6081x150",
+    "surface": "A",
+    "alignment": 54
+   },
+   {
+    "id": "04R/22L",
+    "dimension": "11301x150",
+    "surface": "A",
+    "alignment": 54
+   },
+   {
+    "id": "H1",
+    "dimension": "30x30",
+    "surface": "A",
+    "alignment": null
+   },
+   {
+    "id": "H2",
+    "dimension": "100x100",
+    "surface": "A",
+    "alignment": null
+   }
+  ]
+ },
+ {
+  "icaoId": "RCSS",
+  "iataId": "TSA",
+  "faaId": null,
+  "name": "TAIPEI/SONGSHAN AIRPORT",
+  "state": "TP",
+  "country": "TW",
+  "source": "Intl",
+  "type": "ARP",
+  "lat": 25.0695,
+  "lon": 121.5516,
+  "elev": 8,
+  "magdec": "--",
+  "owner": "P",
+  "rwyNum": "1",
+  "rwyLength": "L",
+  "rwyType": "H",
+  "services": "S",
+  "tower": "T",
+  "beacon": null,
+  "freqs": "ATIS,127.4;TWR,118.1",
+  "priority": "4",
+  "runways": [
+   {
+    "id": "10/28",
+    "dimension": "8547x197",
+    "surface": "H",
+    "alignment": 96
+   }
+  ]
+ },
+ {
+  "icaoId": "RCTP",
+  "iataId": "TPE",
+  "faaId": null,
+  "name": "TAIPEI TAOYUAN AIRPORT",
+  "state": "TA",
+  "country": "TW",
+  "source": "Intl",
+  "type": "ARP",
+  "lat": 25.0779,
+  "lon": 121.233,
+  "elev": 33,
+  "magdec": "4W",
+  "owner": "P",
+  "rwyNum": "2",
+  "rwyLength": "L",
+  "rwyType": "H",
+  "services": "S",
+  "tower": "T",
+  "beacon": "B",
+  "passengers": "5340",
+  "freqs": "ATIS,127.6;TWR,118.7",
+  "priority": "2",
+  "runways": [
+   {
+    "id": "05L/23R",
+    "dimension": "12008x197",
+    "surface": "H",
+    "alignment": 54
+   },
+   {
+    "id": "05R/23L",
+    "dimension": "10991x197",
+    "surface": "H",
+    "alignment": 54
+   }
+  ]
+ }
+]

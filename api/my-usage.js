@@ -52,12 +52,13 @@ export default async function handler(req, res) {
     try {
         const today    = getTodayKey();
         const hourKey  = getHourKey();
-        const [user, hourly, daily, cached, avwx, blocked] = await Promise.all([
+        const [user, hourly, daily, cached, avwx, awc, blocked] = await Promise.all([
             kv.get(`efb:users:${code}`),
             kv.get(`efb:ratelimit:user:${code}:${hourKey}`),
             kv.get(`efb:users:${code}:calls:${today}`),
             kv.get(`efb:users:${code}:cached:${today}`),
             kv.get(`efb:users:${code}:avwx:${today}`),
+            kv.get(`efb:users:${code}:awc:${today}`),
             kv.get(`efb:users:${code}:blocked:${today}`),
         ]);
         const hl = user && typeof user === 'object' ? Number(user.hourly_limit) : 0;
@@ -71,6 +72,7 @@ export default async function handler(req, res) {
             now.getUTCHours() + 1, 0, 0));
         return res.status(200).json({
             authenticated: true,
+            data_source: (user && typeof user === 'object' && user.data_source === 'awc') ? 'awc' : 'avwx',
             hourly: {
                 used:      hourlyUsed,
                 limit:     hourlyLimit,
@@ -83,6 +85,7 @@ export default async function handler(req, res) {
                 date: today,
                 cached:  parseInt(cached,  10) || 0,
                 avwx:    parseInt(avwx,    10) || 0,
+                awc:     parseInt(awc,     10) || 0,
                 blocked: parseInt(blocked, 10) || 0,
             },
         });

@@ -4,9 +4,32 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.22",
+  "v": "5.7.23",
   "date": "2026-12-02",
   "sha": null,
+  "prev": "d1538fa",
+  "summary": "v5.7.23: AWC data source beta (per user)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🧪",
+    "title": "AWC Data Beta",
+    "desc": "Selected users can get METAR, TAF and airport data from aviationweather.gov instead of AVWX — one request for the whole dashboard and real runway headings. Falls back to AVWX automatically."
+   }
+  ],
+  "notes": [
+   "api/weather.js: per-user data_source 'awc' serves metar/taf/station from aviationweather.gov, converted to the AVWX JSON shape by awcMetarToAvwx / awcTafToAvwx / awcAirportToAvwx; shared cache efb:awc:{type}:{ICAO} (METAR 120 s, TAF 300 s, station 7 d); any AWC error, timeout or empty result falls back to AVWX; X-Wx-Source header; global AWC budget of 80 requests/min",
+   "New type=metar_batch (up to 40 ICAOs, AWC users only): one AWC request and one hourly-limit unit for the whole dashboard",
+   "api/access.js and admin.html: per-user Data source (AVWX / AWC beta) on create and edit, AWC call count in the user list; api/my-usage.js returns data_source and daily.awc",
+   "runwayHeadingFor(): uses the real true runway heading from station data when it agrees with the runway number within 15 deg, otherwise number x 10 as before; wind rose, runway list, best-runway pick and minimums now share it",
+   "refreshMultiData() pre-fills the per-airport METAR cache from one metar_batch call for AWC users; My API Usage shows the data source and AWC calls"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.22",
+  "date": "2026-12-02",
+  "sha": "d1538fa",
   "prev": "ecbe064",
   "summary": "v5.7.22: one admin console",
   "commits": 1,

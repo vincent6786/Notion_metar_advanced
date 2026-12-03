@@ -21,10 +21,10 @@
                 sel.add(new Option(`RWY ${r.ident1}`, r.ident1));
                 sel.add(new Option(`RWY ${r.ident2}`, r.ident2));
                 if (isVrb && currentWind.spd > 0) return; // VRB: no bogus "best" runway
-                const h1  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
+                const h1  = runwayHeadingFor(r.ident1).magnetic;
                 const hw1 = Math.cos((windMag - h1) * (Math.PI / 180)) * currentWind.spd;
                 if (hw1 > maxHW) { maxHW = hw1; bestRwy = r.ident1; }
-                const h2  = parseInt(r.ident2.replace(/\D/g, '')) * 10;
+                const h2  = runwayHeadingFor(r.ident2).magnetic;
                 const hw2 = Math.cos((windMag - h2) * (Math.PI / 180)) * currentWind.spd;
                 if (hw2 > maxHW) { maxHW = hw2; bestRwy = r.ident2; }
             });
@@ -100,7 +100,7 @@
 
             // Runway strip
             if (rwyIdent) {
-                const rwyHdg = parseInt(rwyIdent.replace(/\D/g, '')) * 10;
+                const rwyHdg = runwayHeadingFor(rwyIdent).magnetic;
                 const rwyRad = (rwyHdg - 90) * (Math.PI / 180);
                 ctx.save(); ctx.translate(cx, cy); ctx.rotate(rwyRad);
                 const rwyLen = r * 1.7, rwyW = 22;
@@ -217,7 +217,7 @@
 
             d.runways.forEach((r) => {
                 const dimStr   = useMetric ? `${Math.round(r.length_ft * 0.3048)}m` : `${r.length_ft}'`;
-                const rwy1Hdg  = parseInt(r.ident1.replace(/\D/g, '')) * 10;
+                const rwy1Hdg  = runwayHeadingFor(r.ident1).magnetic;
                 const diffRad  = (windMagDir - rwy1Hdg) * (Math.PI / 180);
                 const hw       = Math.round(Math.cos(diffRad) * currentWind.spd);
                 const xw       = Math.round(Math.sin(diffRad) * currentWind.spd);
@@ -3460,8 +3460,37 @@
             await Promise.all(workers);
         }
 
+        // AWC users: fetch every tracked airport's METAR in one request (chunks of 40)
+        // and drop each result into the normal per-airport cache entry, so the
+        // per-airport flow below is served from cache. Any failure is ignored.
+        async function _prefetchMetarBatch() {
+            try {
+                if (window._efbDataSource === undefined && window._efbDataSourcePromise) {
+                    await Promise.race([window._efbDataSourcePromise, new Promise(r => setTimeout(r, 3000))]);
+                }
+                if (window._efbDataSource !== 'awc') return;
+                const list = [...new Set(multiAirports.map(c => String(c || '').toUpperCase()))].filter(c => /^[A-Z0-9]{4}$/.test(c));
+                for (let i = 0; i < list.length; i += 40) {
+                    const chunk = list.slice(i, i + 40);
+                    let res = null;
+                    const ep = '/api/weather?type=metar_batch&station=' + chunk.join(',');
+                    // Never serve (or keep) a saved copy of the batch itself: the per-airport entries are the cache.
+                    try { localStorage.removeItem('cache_' + ep); } catch (e) {}
+                    try { res = await secureFetch(ep); } catch (e) { continue; }
+                    try { localStorage.removeItem('cache_' + ep); } catch (e) {}
+                    if (!res || typeof res !== 'object' || res.error) continue;
+                    chunk.forEach(icao => {
+                        const m = res[icao];
+                        if (!m || typeof m !== 'object' || !m.raw) return;
+                        try { localStorage.setItem(`cache_/api/weather?type=metar&station=${icao}`, JSON.stringify({ ts: Date.now(), data: m })); } catch (e) {}
+                    });
+                }
+            } catch (e) { console.warn('[Multi] batch METAR skipped:', e && e.message); }
+        }
+
         async function refreshMultiData() {
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
+            await _prefetchMetarBatch();
             await _runPooled(multiAirports, 2, fetchMultiAirportData);
             // Update last-refreshed stamp
             const now = new Date();

@@ -29,7 +29,7 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
 
-const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search'];
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch'];
 
 // Shared response cache (seconds). Access checks and rate limits still run on
 // every request; a hit only skips the AVWX call, saving quota across users.
@@ -74,7 +74,7 @@ async function validateAccessCode(code) {
     }
 }
 
-// Per-user daily counters (fire and forget). field: calls | cached | avwx | blocked
+// Per-user daily counters (fire and forget). field: calls | cached | avwx | awc | blocked
 // Awaited before responding: Vercel may freeze the function once the response
 // is sent, so fire-and-forget increments could be lost (under-counting).
 async function countUsage(code, ...fields) {
@@ -275,6 +275,390 @@ async function fetchWithRotation(url, station) {
     }
 }
 
+
+// ── AWC (aviationweather.gov) data source ─────────────────────────────────
+// Users whose access-code record has data_source: 'awc' get METAR / TAF /
+// station data from AWC (free, keyless), converted below to the same JSON
+// shape AVWX returns so the frontend works unchanged. Any AWC failure or empty
+// result falls back to the AVWX path.
+const AWC_BASE = 'https://aviationweather.gov/api/data';
+const AWC_UA = 'METAR-GO/5.7.23 (+https://metar-advanced.vercel.app)';
+const AWC_TIMEOUT_MS = 8000;
+// AWC allows 100 requests/min before blocking; stay well under it across all users.
+const AWC_MINUTE_LIMIT = parseInt(process.env.AWC_MINUTE_LIMIT || '80', 10);
+const AWC_CACHE_TTL = { metar: 120, taf: 300, station: 604800 };
+const AWC_TYPES = ['metar', 'taf', 'station'];
+const AWC_BATCH_MAX = 40;
+const AWC_PATH = { metar: 'metar', taf: 'taf', station: 'airport' };
+
+const _num = v => {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v))) return Number(v);
+    return null;
+};
+const _pad = (n, w) => String(Math.abs(Math.round(n))).padStart(w, '0');
+const _iso = sec => (typeof sec === 'number' && isFinite(sec)) ? new Date(sec * 1000).toISOString() : null;
+const _ddhhmm = iso => {
+    const d = iso ? new Date(iso) : null;
+    return d && !isNaN(d) ? `${_pad(d.getUTCDate(), 2)}${_pad(d.getUTCHours(), 2)}${_pad(d.getUTCMinutes(), 2)}Z` : null;
+};
+const _ddhh = iso => {
+    const d = iso ? new Date(iso) : null;
+    return d && !isNaN(d) ? `${_pad(d.getUTCDate(), 2)}${_pad(d.getUTCHours(), 2)}` : null;
+};
+const _tempRepr = t => (t < 0 ? 'M' : '') + _pad(t, 2);
+
+const AWC_UNITS = { altimeter: 'hPa', altitude: 'ft', temperature: 'C', visibility: 'sm', wind_speed: 'kt' };
+const _CLOUD_COVER = { FEW: 'FEW', SCT: 'SCT', BKN: 'BKN', OVC: 'OVC', OVX: 'VV', VV: 'VV' };
+
+// AWC cloud list -> AVWX clouds ([{type, altitude (hundreds of ft), repr}]). CLR/SKC/NSC drop out.
+function _awcClouds(list, vertVis) {
+    const out = [];
+    for (const c of Array.isArray(list) ? list : []) {
+        const type = _CLOUD_COVER[String(c && c.cover || '').toUpperCase()];
+        const base = _num(c && c.base);
+        if (!type || base == null) continue;
+        const alt = Math.round(base / 100);
+        const layer = { type, altitude: alt, modifier: c.type || null, repr: `${type}${_pad(alt, 3)}${c.type || ''}` };
+        out.push(layer);
+    }
+    const vv = _num(vertVis);
+    if (vv != null && !out.some(l => l.type === 'VV')) out.push({ type: 'VV', altitude: vv, modifier: null, repr: `VV${_pad(vv, 3)}` });
+    return out;
+}
+
+function _awcWx(str) {
+    return String(str || '').split(/\s+/).filter(Boolean).map(w => ({ repr: w, value: w }));
+}
+
+function _ceilingFt(clouds) {
+    const l = (clouds || []).filter(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null).map(c => c.altitude * 100);
+    return l.length ? Math.min(...l) : null;
+}
+
+// FAA categories. visSM / ceilFt may be null (= not limiting).
+export function awcFlightRules(visSM, ceilFt) {
+    const v = visSM == null ? 99 : visSM, c = ceilFt == null ? 99999 : ceilFt;
+    if (v < 1 || c < 500) return 'LIFR';
+    if (v < 3 || c < 1000) return 'IFR';
+    if (v <= 5 || c <= 3000) return 'MVFR';
+    return 'VFR';
+}
+
+// visib: number (SM) or "10+"/"6+" (more than N SM).
+function _awcVis(v) {
+    if (typeof v === 'string' && /\+$/.test(v.trim())) {
+        const n = _num(v.trim().slice(0, -1));
+        if (n == null) return null;
+        return n <= 6 ? 10 : n;   // "6+" = 9999 / P6SM: above every threshold, display as P6SM
+    }
+    return _num(v);
+}
+
+function _awcWind(wdir, wspd, wgst) {
+    let dir = null;
+    if (typeof wdir === 'string' && wdir.toUpperCase() === 'VRB') dir = { value: null, repr: 'VRB' };
+    else { const d = _num(wdir); if (d != null) dir = { value: d, repr: _pad(d, 3) }; }
+    const s = _num(wspd), g = _num(wgst);
+    return {
+        wind_direction: dir,
+        wind_speed: s != null ? { value: s, repr: _pad(s, 2) } : null,
+        wind_gust: g != null ? { value: g, repr: _pad(g, 2) } : null,
+    };
+}
+
+export function awcMetarToAvwx(o) {
+    if (!o || typeof o !== 'object') return null;
+    const raw = String(o.rawOb || '').replace(/^\s*METAR\s+/, '').trim();
+    const dt = _iso(_num(o.obsTime)) || (o.reportTime ? new Date(o.reportTime).toISOString() : null);
+    const clouds = _awcClouds(o.clouds, o.vertVis);
+    let vis = _awcVis(o.visib), visUnit = 'sm';
+    // Match AVWX: take visibility and altimeter units from the report itself, so a
+    // metric METAR (e.g. RCTP '7000') stays in metres and a US one keeps inHg.
+    const rv = _rawVisAltim(raw);
+    if (rv.visM != null) { vis = rv.visM; visUnit = 'm'; }
+    const w = _awcWind(o.wdir, o.wspd, o.wgst);
+    const vr = /\s(\d{3})V(\d{3})(\s|$)/.exec(raw);
+    const t = _num(o.temp), d = _num(o.dewp), q = _num(o.altim);
+    const fltCat = String(o.fltCat || '').toUpperCase();
+    const rmk = raw.indexOf(' RMK ');
+    return {
+        station: o.icaoId || null,
+        raw,
+        sanitized: raw,
+        time: { repr: _ddhhmm(dt), dt },
+        remarks: rmk >= 0 ? raw.slice(rmk + 5) : '',
+        ...w,
+        wind_variable_direction: vr ? [{ value: +vr[1], repr: vr[1] }, { value: +vr[2], repr: vr[2] }] : [],
+        visibility: vis != null ? { value: vis, repr: String(vis), spoken: String(vis) } : null,
+        altimeter: rv.altInHg != null ? { value: rv.altInHg, repr: rv.altRepr }
+                 : rv.altHpa != null ? { value: rv.altHpa, repr: rv.altRepr }
+                 : q != null ? { value: Math.round(q), repr: `Q${Math.round(q)}` } : null,
+        temperature: t != null ? { value: t, repr: _tempRepr(t) } : null,
+        dewpoint: d != null ? { value: d, repr: _tempRepr(d) } : null,
+        clouds,
+        wx_codes: _awcWx(o.wxString),
+        flight_rules: ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(fltCat) ? fltCat
+            : awcFlightRules(visUnit === 'm' ? vis / 1609.34 : vis, _ceilingFt(clouds)),
+        units: { ...AWC_UNITS, visibility: visUnit, altimeter: rv.altInHg != null ? 'inHg' : 'hPa' },
+    };
+}
+
+// Visibility (metres) and altimeter group straight from the raw METAR body.
+// Returns {visM, altInHg, altHpa, altRepr}; nulls when the group isn't there.
+function _rawVisAltim(raw) {
+    const body = String(raw || '').split(' RMK ')[0];
+    const toks = body.split(/\s+/);
+    const out = { visM: null, altInHg: null, altHpa: null, altRepr: null };
+    const wi = toks.findIndex(t => /^(\d{3}|VRB)\d{2,3}(G\d{2,3})?(KT|MPS|KMH)$/.test(t));
+    for (let i = wi >= 0 ? wi + 1 : 0; i < toks.length; i++) {
+        const t = toks[i];
+        if (/^\d{3}V\d{3}$/.test(t)) continue;                // variable wind direction
+        if (t === 'CAVOK') { out.visM = 9999; break; }
+        const m = /^(\d{4})(NDV)?$/.exec(t);
+        if (m) { out.visM = parseInt(m[1], 10); }
+        break;                                               // visibility is the group right after wind
+    }
+    const a = /\bA(\d{4})\b/.exec(body), qq = /\bQ(\d{3,4})\b/.exec(body);
+    if (a) { out.altInHg = parseInt(a[1], 10) / 100; out.altRepr = 'A' + a[1]; }
+    else if (qq) { out.altHpa = parseInt(qq[1], 10); out.altRepr = 'Q' + qq[1]; }
+    return out;
+}
+
+export function awcTafToAvwx(o) {
+    if (!o || typeof o !== 'object') return null;
+    const raw = String(o.rawTAF || '').replace(/^\s*TAF\s+(?=(AMD|COR)\s|[A-Z0-9]{4}\s)/, '').trim();
+    const fcsts = Array.isArray(o.fcsts) ? o.fcsts : [];
+    const issue = o.issueTime ? new Date(o.issueTime).toISOString() : null;
+    const validTo = _num(o.validTimeTo);
+    // Initial period: AWC ends it at the end of the TAF; AVWX-style = until the next FM/BECMG.
+    const nextBase = i => {
+        let best = null;
+        for (let j = i + 1; j < fcsts.length; j++) {
+            const ch = fcsts[j].fcstChange;
+            const tf = _num(fcsts[j].timeFrom);
+            if ((ch === 'FM' || ch === 'BECMG') && tf != null && tf > _num(fcsts[i].timeFrom) && (best == null || tf < best)) best = tf;
+        }
+        return best;
+    };
+    let base = { vis: null, ceil: null };
+    const forecast = fcsts.map((f, i) => {
+        const ch = f.fcstChange == null ? null : String(f.fcstChange).toUpperCase();
+        const type = (ch == null || ch === 'FM') ? 'FROM' : ch;
+        const isTemp = type === 'TEMPO' || type === 'PROB' || type === 'INTER';
+        let to = _num(f.timeTo);
+        if (ch == null) { const nb = nextBase(i); if (nb != null) to = nb; }
+        const startIso = _iso(_num(f.timeFrom)), endIso = _iso(to);
+        const clouds = _awcClouds(f.clouds, f.vertVis);
+        const vis = _awcVis(f.visib);
+        const w = _awcWind(f.wdir, f.wspd, f.wgst);
+        const p = _num(f.probability);
+        // Missing elements inherit from the running base (FROM/BECMG) state, as in a TAF.
+        const st = {
+            vis: vis != null ? vis : base.vis,
+            ceil: (clouds.length || type === 'FROM') ? _ceilingFt(clouds) : base.ceil,
+        };
+        if (!isTemp) base = st;
+        return {
+            type,
+            start_time: { repr: _ddhh(startIso), dt: startIso },
+            end_time: { repr: _ddhh(endIso), dt: endIso },
+            probability: p != null ? { value: p, repr: `PROB${_pad(p, 2)}` } : null,
+            ...w,
+            visibility: vis != null ? { value: vis, repr: String(vis), spoken: String(vis) } : null,
+            clouds,
+            wx_codes: _awcWx(f.wxString),
+            flight_rules: awcFlightRules(st.vis, st.ceil),
+        };
+    });
+    const from = _iso(_num(o.validTimeFrom)), toIso = _iso(validTo);
+    return {
+        station: o.icaoId || null,
+        raw,
+        sanitized: raw,
+        time: { repr: _ddhhmm(issue), dt: issue },
+        start_time: { repr: _ddhh(from), dt: from },
+        end_time: { repr: _ddhh(toIso), dt: toIso },
+        remarks: o.remarks || '',
+        forecast,
+        units: { ...AWC_UNITS },
+    };
+}
+
+const _SURFACE = { A: 'asphalt', H: 'hard', C: 'concrete', T: 'turf', G: 'gravel', D: 'dirt', S: 'sand', W: 'water', U: 'unknown' };
+const _RWY_ID = /^(\d{1,2}[LRCW]?)\/(\d{1,2}[LRCW]?)$/i;
+
+// '13E' -> 13, '4W' -> -4, '--' / missing -> null (east positive, as the app expects)
+function _magdec(m) {
+    const x = /^\s*(\d+(?:\.\d+)?)\s*([EW])\s*$/i.exec(String(m == null ? '' : m));
+    if (!x) return null;
+    return (x[2].toUpperCase() === 'W' ? -1 : 1) * Number(x[1]);
+}
+
+export function awcAirportToAvwx(o) {
+    if (!o || typeof o !== 'object') return null;
+    const name = String(o.name || '').trim();
+    const city = name.split('/')[0].trim().toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
+    const elev = _num(o.elev);
+    const runways = [];
+    for (const r of Array.isArray(o.runways) ? o.runways : []) {
+        const m = _RWY_ID.exec(String(r && r.id || '').trim());
+        if (!m) continue;   // helipads, water lanes etc. have no numbered ends
+        const dim = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/i.exec(String(r.dimension || ''));
+        const al = _num(r.alignment);
+        const b1 = al == null ? null : ((al % 360) + 360) % 360;
+        const b2 = b1 == null ? null : (b1 + 180) % 360;
+        runways.push({
+            ident1: m[1].toUpperCase(), ident2: m[2].toUpperCase(),
+            length_ft: dim ? Number(dim[1]) : null, width_ft: dim ? Number(dim[2]) : null,
+            surface: _SURFACE[String(r.surface || '').toUpperCase()] || r.surface || null,
+            bearing1: b1, bearing2: b2, true_heading1: b1, true_heading2: b2,
+        });
+    }
+    return {
+        icao: o.icaoId || null,
+        iata: o.iataId || null,
+        name,
+        city: city || null,
+        country: o.country || null,
+        state: o.state || null,
+        latitude: _num(o.lat),
+        longitude: _num(o.lon),
+        elevation_m: elev,
+        elevation_ft: elev == null ? null : Math.round(elev * 3.28084),
+        magnetic_variation: _magdec(o.magdec),
+        runways,
+    };
+}
+
+const AWC_CONVERT = { metar: awcMetarToAvwx, taf: awcTafToAvwx, station: awcAirportToAvwx };
+
+// Global (all users) per-minute budget for AWC calls; false -> use AVWX instead.
+async function awcBudgetOk() {
+    try {
+        const d = new Date();
+        const key = `efb:awc:rl:${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
+        const n = await kv.incr(key);
+        if (n === 1) await kv.expire(key, 180);
+        return n <= AWC_MINUTE_LIMIT;
+    } catch (e) { return true; }
+}
+
+// Fetch from AWC. Returns the JSON array ([] for 204 / empty); throws on any error.
+async function awcFetch(type, ids) {
+    const url = `${AWC_BASE}/${AWC_PATH[type]}?ids=${ids.join(',')}&format=json`;
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
+    try {
+        const r = await fetch(url, { headers: { 'User-Agent': AWC_UA, 'Accept': 'application/json' }, signal: ctrl.signal });
+        if (r.status === 204) return [];
+        if (!r.ok) throw new Error(`AWC HTTP ${r.status}`);
+        const text = await r.text();
+        if (!text || !text.trim()) return [];
+        const data = JSON.parse(text);
+        return Array.isArray(data) ? data : [];
+    } catch (err) {
+        throw err && err.name === 'AbortError' ? new Error('AWC request timed out') : err;
+    } finally { clearTimeout(tId); }
+}
+
+function _awcPick(arr, icao) {
+    return arr.find(x => x && String(x.icaoId || '').toUpperCase() === icao) || null;
+}
+
+
+// Serve one METAR / TAF / station from AWC. Returns {done:true} once a response
+// was sent; {done:false, rl} to let the AVWX path continue (rl = the rate-limit
+// result if it was already counted, so it is not charged twice).
+async function serveAwc(res, type, station, usageCode, accessCode, clientIp, user) {
+    const cacheKey = `efb:awc:${type}:${station}`;
+    try {
+        const hit = await kv.get(cacheKey);
+        if (hit && typeof hit === 'object') {
+            await countUsage(usageCode, 'calls', 'cached');
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('X-Wx-Cache', 'HIT');
+            res.setHeader('X-Wx-Source', 'awc');
+            res.status(200).json(hit);
+            return { done: true };
+        }
+    } catch (e) { console.error('[AwcCache] read failed:', e.message); }
+
+    const rl = await checkRateLimit(accessCode, clientIp, user);
+    if (!rl.allowed) {
+        await countUsage(usageCode, 'blocked');
+        console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
+        res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
+        return { done: true };
+    }
+    if (!(await awcBudgetOk())) { console.warn('[AWC] global per-minute budget used, using AVWX'); return { done: false, rl }; }
+
+    const t0 = Date.now();
+    try {
+        const arr = await awcFetch(type, [station]);
+        const rec = _awcPick(arr, station);
+        const data = rec ? AWC_CONVERT[type](rec) : null;
+        if (!data) { console.warn(`[AWC] No ${type} for ${station}, falling back to AVWX`); return { done: false, rl }; }
+        await countUsage(usageCode, 'calls', 'awc');
+        try { await kv.set(cacheKey, data, { ex: AWC_CACHE_TTL[type] }); }
+        catch (e) { console.error('[AwcCache] write failed:', e.message); }
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Wx-Cache', 'MISS');
+        res.setHeader('X-Wx-Source', 'awc');
+        res.status(200).json(data);
+        return { done: true };
+    } catch (e) {
+        console.error(`[AWC] ${type} ${station} failed, falling back to AVWX:`, e.message);
+        await logApiEvent('error', null, station, Date.now() - t0, `AWC ${type}: ${e.message}`);
+        return { done: false, rl };
+    }
+}
+
+// Dashboard: METARs for up to 40 stations in one request / one hourly-limit unit.
+async function handleAwcBatch(req, res, icaos, usageCode, accessCode, clientIp, user) {
+    const keys = icaos.map(c => `efb:awc:metar:${c}`);
+    const out = {};
+    let cached = [];
+    try { cached = await kv.mget(...keys); } catch (e) { console.error('[AwcCache] mget failed:', e.message); }
+    const misses = [];
+    icaos.forEach((c, i) => {
+        const hit = Array.isArray(cached) ? cached[i] : null;
+        if (hit && typeof hit === 'object') out[c] = hit; else { out[c] = null; misses.push(c); }
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Source', 'awc');
+    if (misses.length === 0) {
+        await countUsage(usageCode, 'calls', 'cached');
+        res.setHeader('X-Wx-Cache', 'HIT');
+        return res.status(200).json(out);
+    }
+    const rl = await checkRateLimit(accessCode, clientIp, user);
+    if (!rl.allowed) {
+        await countUsage(usageCode, 'blocked');
+        return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
+    }
+    if (!(await awcBudgetOk())) return res.status(503).json({ error: 'Weather source busy, try again shortly' });
+    const t0 = Date.now();
+    try {
+        const arr = await awcFetch('metar', misses);
+        await Promise.all(misses.map(async c => {
+            const rec = _awcPick(arr, c);
+            const data = rec ? awcMetarToAvwx(rec) : null;
+            if (!data) return;
+            out[c] = data;
+            try { await kv.set(`efb:awc:metar:${c}`, data, { ex: AWC_CACHE_TTL.metar }); }
+            catch (e) { console.error('[AwcCache] write failed:', e.message); }
+        }));
+        await countUsage(usageCode, 'calls', 'awc');
+        res.setHeader('X-Wx-Cache', misses.length === icaos.length ? 'MISS' : 'PARTIAL');
+        return res.status(200).json(out);
+    } catch (e) {
+        console.error('[AWC] batch failed:', e.message);
+        await logApiEvent('error', null, `batch(${misses.length})`, Date.now() - t0, `AWC metar_batch: ${e.message}`);
+        return res.status(502).json({ error: 'Weather source unavailable' });
+    }
+}
+
 // ── Main Handler ──────────────────────────────────────────────────────────
 export default async function handler(req, res) {
     setCors(res);
@@ -297,6 +681,13 @@ export default async function handler(req, res) {
         if (!/^-?\d{1,3}(\.\d{1,10})?,-?\d{1,3}(\.\d{1,10})?$/.test(station)) {
             return res.status(400).json({ error: 'Invalid station' });
         }
+    } else if (type === 'metar_batch') {
+        // "A,B,C": up to 40 distinct 4-char ICAO codes
+        const list = [...new Set(station.toUpperCase().split(',').map(x => x.trim()).filter(Boolean))];
+        if (list.length === 0 || list.length > AWC_BATCH_MAX || !list.every(c => /^[A-Z0-9]{4}$/.test(c))) {
+            return res.status(400).json({ error: 'Invalid station' });
+        }
+        station = list.join(',');
     } else if (type === 'search') {
         // Free-text city/airport/IATA search
         // Value is encodeURIComponent'd before use; only reject control chars and length abuse
@@ -328,6 +719,21 @@ export default async function handler(req, res) {
         usageCode = normaliseCode(accessCode);
     }
 
+    const clientIp = getClientIp(req);
+    const awcUser  = !!(user && user.data_source === 'awc');
+
+    // ── AWC users: batch (dashboard) and single METAR / TAF / station ─────
+    if (type === 'metar_batch') {
+        if (!awcUser) return res.status(400).json({ error: 'Batch METAR requires the AWC data source' });
+        return handleAwcBatch(req, res, station.split(','), usageCode, accessCode, clientIp, user);
+    }
+    let rateDone = null;   // rate-limit result when the AWC attempt already counted this request
+    if (awcUser && AWC_TYPES.includes(type) && station.length === 4) {
+        const out = await serveAwc(res, type, station, usageCode, accessCode, clientIp, user);
+        if (out.done) return;
+        rateDone = out.rl || null;
+    }
+
     // ── 2a. Shared cache: a hit costs no AVWX call, so it is served before the
     //        hourly limit and does not use up anyone's budget. ────────────────
     {
@@ -338,14 +744,14 @@ export default async function handler(req, res) {
                 await countUsage(usageCode, 'calls', 'cached');
                 res.setHeader('Cache-Control', 'no-store');
                 res.setHeader('X-Wx-Cache', 'HIT');
+                res.setHeader('X-Wx-Source', 'avwx');
                 return res.status(200).json(hit);
             }
         } catch (e) { console.error('[WxCache] read failed:', e.message); }
     }
 
     // ── 2. Hourly Rate Limit (per access code, with per-IP backstop) ──────
-    const clientIp = getClientIp(req);
-    const rl       = await checkRateLimit(accessCode, clientIp, user);
+    const rl       = rateDone || await checkRateLimit(accessCode, clientIp, user);
     if (!rl.allowed) {
         await countUsage(usageCode, 'blocked');
         console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
@@ -376,6 +782,7 @@ export default async function handler(req, res) {
         }
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Wx-Cache', 'MISS');
+        res.setHeader('X-Wx-Source', 'avwx');
         return res.status(200).json(data);
     } catch (error) {
         console.error('[AVWX] Error:', error);
