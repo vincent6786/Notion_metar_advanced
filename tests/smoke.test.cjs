@@ -1870,7 +1870,7 @@ test('full-screen dashboard map: fills the screen under a fixed bar, Forecast/Ro
         assert.ok(await page.evaluate(() => window.__inv) >= 1, 'Leaflet told to resize');
         const topOff = await page.evaluate(() => document.body.classList.contains('has-staging-banner') ? 28 : 0);
         assert.equal(g.barTop, topOff, 'toolbar pinned to the top of the screen (below the STAGING strip on previews)');
-        assert.ok(g.mapTop >= g.barBottom && g.mapTop - g.barBottom <= 12, `map starts under the bar (${g.mapTop} vs ${g.barBottom})`);
+        assert.ok(g.mapTop >= g.barBottom - 1 && g.mapTop - g.barBottom <= 2, `map starts right under the bar, no gap (${g.mapTop} vs ${g.barBottom}; 1px rounding allowed)`);
         assert.equal(g.mapBottom, g.vh, 'map reaches the bottom of the screen');
         assert.deepEqual([g.mapLeft, g.mapRight], [0, g.vw], 'map spans the full width');
         assert.equal(g.btn, '✕ Close');
