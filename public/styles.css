@@ -1146,18 +1146,7 @@
             border: 1px solid var(--border);
             overflow-x: auto;
         }
-        /* Tap hint that fades in on first load */
-        .meteogram-container::after {
-            content: '👆 Tap for detail';
-            position: absolute;
-            bottom: 14px;
-            right: 12px;
-            font-size: 9px;
-            font-weight: 700;
-            color: rgba(255,255,255,0.22);
-            letter-spacing: 0.4px;
-            pointer-events: none;
-        }
+        /* (The old '👆 Tap for detail' overlay sat on the wind labels; the strips' "Tap an hour for details." line covers it.) */
         #meteoCanvas:active, #meteoCanvas2:active {
             opacity: 0.82;
         }
@@ -2729,7 +2718,7 @@
         }
         @media (min-width: 820px) { .map-timebar { max-width: 520px; right: auto; } }
         .map-ctl-btn { white-space: nowrap; font-size: 11px; padding-left: 7px; padding-right: 7px; }
-        .map-ctl-row { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; }
+        .map-ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 5px; margin-bottom: 10px; }  /* wraps on phones: AWC drops to a 2nd row in map view */
         .map-ctl-row .unit-pill { white-space: nowrap; }
         .map-legend-btn {
             flex: 0 0 auto; background: none; border: none; color: var(--sub-text);
@@ -2857,6 +2846,24 @@
         .route-row-v { font-weight: 800; }
         .v-go { color: #32d74b; } .v-marginal, .v-nodata { color: #ff9f0a; } .v-nogo { color: #ff453a; } .v-mins { color: var(--sub-text); }
         .route-overall { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.06); font-size: 13px; font-weight: 800; word-break: break-word; }
+        .route-awc {
+            width: 100%; margin-top: 6px; background: transparent; color: var(--accent);
+            border: 1px solid var(--accent); border-radius: 8px; padding: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .copy-btn.awc-btn { background: rgba(90,200,250,0.1); border-color: #5ac8fa; color: #5ac8fa; }
+        .awc-links { display: flex; flex-direction: column; gap: 8px; }
+        .awc-link {
+            display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px;
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 12px;
+            color: var(--text); text-decoration: none;
+        }
+        .awc-link:active { background: rgba(10,132,255,0.15); }
+        .awc-ic { font-size: 20px; line-height: 1; flex-shrink: 0; }
+        .awc-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .awc-tx b { font-size: 15px; }
+        .awc-tx span { font-size: 12px; color: var(--sub-text); }
+        .awc-go { color: var(--accent); font-weight: 800; font-size: 16px; }
+        .awc-note { margin-top: 10px; font-size: 11px; color: var(--sub-text); text-align: center; }
         .route-copy { width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 9px; font-size: 13px; font-weight: 700; cursor: pointer; }
 
         /* Make Leaflet popup background match dark theme */

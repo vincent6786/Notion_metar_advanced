@@ -4,9 +4,37 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.30",
+  "v": "5.7.31",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "bcff818",
+  "summary": "v5.7.31: AWC quick links, clear errors for unknown codes, bigger small text",
+  "commits": 3,
+  "items": [
+   {
+    "icon": "🌐",
+    "title": "AWC Quick Links",
+    "desc": "A new 🌐 AWC button on the METAR tab, the dashboard and the route briefing opens aviationweather.gov: the airport's METAR & TAF, the SIGMET / AIRMET map and Graphical Forecasts."
+   },
+   {
+    "icon": "❓",
+    "title": "Clear Message for Unknown Codes",
+    "desc": "A code that isn't found now shows one clear message, and the previous airport's weather no longer stays on screen. Small labels are bigger and easier to read."
+   }
+  ],
+  "notes": [
+   "Unknown station: every pane cleared (runway wind shows 'No wind data', not calm), one banner on METAR/WEATHER, code removed from history, last good airport restored",
+   "Station with no METAR: METAR panes cleared, station info kept",
+   "iPad route panel bottom-anchored, sized to content (max 60vh)",
+   "Text: trend rows 8→10px (wind value every 2nd hour), chart labels 11px, category bar labels 7→10px, UTC badge and card age 9→11px; chart 'Tap for detail' overlay removed",
+   "Tools card shows the real tool count; no What's New over the welcome guide for new users; METAR wraps between groups; one SVG icon set for the forecast controls"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.30",
+  "date": "2026-12-03",
+  "sha": "bcff818",
   "prev": "3206235",
   "summary": "v5.7.30: collapsible route briefing",
   "commits": 1,

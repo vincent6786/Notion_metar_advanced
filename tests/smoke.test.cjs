@@ -658,7 +658,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, `What's new in v${LATEST}`);
-        assert.equal(p.items, 1);
+        assert.equal(p.items, Math.max(1, (RELEASES[0].items || []).length));
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         // (b2) brand-new user (not onboarded, no airport): no popup on top of the welcome guide
         const fresh = await page.evaluate(() => {
@@ -1782,6 +1782,61 @@ test('bad airport code: previous airport data cleared, one banner, code not save
         assert.match(nom.banner[0] || '', /No METAR for KSFO/);
         assert.deepEqual(nom.rwy, ['No wind data'], 'unknown wind is not shown as calm');
         assert.ok(nom.history.includes('KSFO'));
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('AWC quick links: buttons on METAR tab, dashboard and route panel open one sheet with the airport link', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof openAwcSheet === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            document.querySelectorAll('#whatsNewModal,#onboardingModal').forEach(m => m.classList.remove('active'));
+            document.getElementById('icao').value = 'rctp';
+            const btns = ['#tab-metar .awc-btn', '#tab-weather .awc-btn', '#dashAwcBtn'].map(s => !!document.querySelector(s));
+            document.querySelector('#tab-metar .awc-btn').click();
+            const links = [...document.querySelectorAll('#guideBody .awc-link')].map(a => [a.querySelector('b').textContent, a.getAttribute('href'), a.target]);
+            const out = { btns, links, title: document.getElementById('guideTitle').textContent,
+                open: document.getElementById('guideModal').style.display, more: document.getElementById('guideMore').style.display };
+            closeGuide(); openGuide('map');
+            out.moreAfterGuide = document.getElementById('guideMore').style.display;
+            closeGuide();
+            openAwcSheet('<x>');
+            out.badCodeLinks = document.querySelectorAll('#guideBody .awc-link').length;
+            closeGuide();
+            // route panel carries the button too
+            routeEnter(); routeAddStop('RCTP'); routeAddStop('RJTT');
+            out.routeBtn = !!document.querySelector('.route-panel .route-awc');
+            routeExit();
+            return out;
+        });
+        assert.deepEqual(r.btns, [true, true, true], 'METAR, WEATHER and dashboard buttons');
+        assert.equal(r.title, 'Aviation Weather Center');
+        assert.equal(r.open, 'block');
+        assert.equal(r.more, 'none', 'no "More in Help" on the AWC sheet');
+        assert.equal(r.moreAfterGuide, '', 'guide sheets still show "More in Help"');
+        assert.equal(r.links.length, 4);
+        assert.match(r.links[0][0], /RCTP METAR & TAF/);
+        assert.equal(r.links[0][1], 'https://aviationweather.gov/data/metar/?id=RCTP&hours=6&include_taf=yes');
+        assert.deepEqual(r.links.slice(1).map(l => l[1]), ['https://aviationweather.gov/sigmet/', 'https://aviationweather.gov/gfa/', 'https://aviationweather.gov/']);
+        assert.ok(r.links.every(l => l[2] === '_blank'));
+        assert.equal(r.badCodeLinks, 3, 'invalid code: no airport link, general links only');
+        assert.equal(r.routeBtn, true);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

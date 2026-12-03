@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.30',  // ← set once in index.html
-            title: 'METAR GO — v5.7.30'
+            version: window.APP_VERSION || '5.7.31',  // ← set once in index.html
+            title: 'METAR GO — v5.7.31'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -131,7 +131,39 @@
             if (!g || !modal) return;
             document.getElementById('guideTitle').textContent = g.title;
             document.getElementById('guideBody').innerHTML = '<ul class="guide-list">' + g.bullets.map(t => `<li>${t}</li>`).join('') + '</ul>';
-            document.getElementById('guideMore').onclick = () => openHelpEntry(g.help);
+            const more = document.getElementById('guideMore');
+            more.style.display = '';
+            more.onclick = () => openHelpEntry(g.help);
+            modal.style.display = 'block';
+        }
+
+        // ── Quick links to the Aviation Weather Center (aviationweather.gov) ──
+        // One sheet (re-uses the guide sheet), opened from the METAR tab, the
+        // dashboard toolbar and the route panel.
+        const AWC_SITE = 'https://aviationweather.gov';
+        function awcCurrentIcao() {
+            const v = (document.getElementById('icao')?.value || '').trim();
+            if (v) return v;
+            try { return (typeof _dashDefaultAirport === 'function' && _dashDefaultAirport()) || localStorage.getItem('efb_last_icao') || ''; } catch (e) { return ''; }
+        }
+        function openAwcSheet(icao) {
+            const modal = document.getElementById('guideModal');
+            if (!modal) return;
+            icao = String(icao || '').trim().toUpperCase();
+            if (!/^[A-Z0-9]{3,4}$/.test(icao)) icao = '';
+            const links = [];
+            if (icao) links.push(['📄', `${icao} METAR & TAF`, 'Latest reports, last 6 hours and the TAF',
+                `${AWC_SITE}/data/metar/?id=${encodeURIComponent(icao)}&hours=6&include_taf=yes`]);
+            links.push(
+                ['⚡', 'SIGMET / AIRMET', 'Active SIGMET and AIRMET areas on a map', `${AWC_SITE}/sigmet/`],
+                ['🗺️', 'Graphical forecasts (GFA)', 'Clouds, weather and G-AIRMETs (US coverage)', `${AWC_SITE}/gfa/`],
+                ['🌐', 'aviationweather.gov', 'All AWC products', `${AWC_SITE}/`]);
+            document.getElementById('guideTitle').textContent = 'Aviation Weather Center';
+            document.getElementById('guideBody').innerHTML = '<div class="awc-links">' + links.map(([ic, t, d, u]) =>
+                `<a class="awc-link" href="${escHtml(u)}" target="_blank" rel="noopener" onclick="closeGuide()">` +
+                `<span class="awc-ic">${ic}</span><span class="awc-tx"><b>${escHtml(t)}</b><span>${escHtml(d)}</span></span><span class="awc-go">↗</span></a>`).join('') +
+                '</div><div class="awc-note">Opens aviationweather.gov in your browser.</div>';
+            document.getElementById('guideMore').style.display = 'none';
             modal.style.display = 'block';
         }
         function closeGuide() {
@@ -3674,7 +3706,8 @@
                     else { bg = '#32d74b'; fg = '#000'; }
                 }
                 const wt = windSpeedNum(w.gust > 0 ? w.gust : w.steady);
-                winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:10px;line-height:16px;text-align:center;letter-spacing:-0.3px;">${wt}</div>`;
+                // Number on every 2nd hour so two-digit values never touch (colour still shows every hour)
+                winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(wt, fg) : ''}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
                 clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
 

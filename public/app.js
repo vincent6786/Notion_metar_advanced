@@ -4805,6 +4805,7 @@
             el.innerHTML = `${rows}
                 <div class="route-overall v-${b.overall.toLowerCase()}">${escHtml(_ROUTE_OVERALL[b.overall])}${b.reason ? ' — ' + escHtml(b.reason) : ''}</div>
                 <button class="route-copy" data-r="copy">📋 Copy summary</button>
+                <button class="route-awc" type="button" onclick="openAwcSheet(_route.stops[0] || awcCurrentIcao())">🌐 AWC SIGMET / AIRMET &amp; more ↗</button>
                 <div class="route-hint">${escHtml(_ROUTE_DISCLAIMER)}</div>`;
         }
         function _routeRenderPanel() {
