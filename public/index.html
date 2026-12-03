@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.8.2">
+    <link rel="stylesheet" href="/styles.css?v=5.9.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.8.2';</script>
+    <script>window.APP_VERSION = '5.9.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.8.2"></script>
+<script src="/init.js?v=5.9.0"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.8.2</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -493,6 +493,7 @@
             <button id="pillMetar" class="pill-btn active" onclick="switchWeatherPane('metar')">METAR</button>
             <button id="pillTaf"   class="pill-btn"        onclick="switchWeatherPane('taf')">TAF</button>
             <button id="pillTrend" class="pill-btn"        onclick="switchWeatherPane('trend')">24H TREND</button>
+            <button id="pillWinds" class="pill-btn"        onclick="switchWeatherPane('winds')">WINDS</button>
         </div>
     
         <!-- METAR pane -->
@@ -709,6 +710,18 @@
         </div>
         <!-- /weather-taf-pane -->
 
+        <!-- WINDS pane: winds & temps aloft grid, altitudes × next 24 h (Open-Meteo pressure levels) -->
+        <div id="weather-winds-pane" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px;">
+                <span>Winds &amp; Temps Aloft</span>
+                <span style="display:inline-flex; align-items:center; gap:6px;">
+                    <span style="background:var(--warn); color:#000; padding:2px 6px; border-radius:4px; font-weight:800; font-size:10px;">⚠️ ADVISORY only</span>
+                    <button type="button" class="guide-q" onclick="openGuide('winds')" aria-label="How to read the winds aloft table" title="How to read the winds aloft table">?</button>
+                </span>
+            </div>
+            <div id="windsGrid"><div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div></div>
+        </div>
+
         <!-- 24H TREND pane (Open-Meteo model; replaces the D-ATIS pane) -->
         <div id="weather-trend-pane" style="display:none;">
             <div style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px;">
@@ -798,7 +811,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">METAR / TAF Pill Toggle</div>
-                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b> or <b>24H TREND</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and winds aloft.</div>
+                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b>, <b>24H TREND</b> or <b>WINDS</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and winds aloft; WINDS a table of winds and temperatures aloft from 3,000 ft to FL390 for the next 24 hours.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Smart Default Tab</div>
@@ -874,6 +887,10 @@
 
                 <div class="help-section">
                     <div class="help-section-title">📅 TAF Tab</div>
+                    <div class="help-item" id="helpWinds">
+                        <div class="help-q">Winds aloft (Weather tab → <b>WINDS</b>; tap <b>?</b> for a short guide)</div>
+                        <div class="help-a" data-guide="winds"></div>
+                    </div>
                     <div class="help-item" id="helpTrend">
                         <div class="help-q">24H Trend (tap <b>?</b> in its header for a short guide)</div>
                         <div class="help-a" data-guide="trend"></div>
@@ -4049,14 +4066,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.8.2"></script>
-<script src="/core.js?v=5.8.2"></script>
-<script src="/app.js?v=5.8.2"></script>
+<script src="/releases.js?v=5.9.0"></script>
+<script src="/core.js?v=5.9.0"></script>
+<script src="/app.js?v=5.9.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.8.2"></script>
-<script src="/airportfrequencies.js?v=5.8.2"></script>
-<script src="/metar-db.js?v=5.8.2"></script>
-<script src="/tools-extension.js?v=5.8.2"></script>
+<script src="/airport-db.js?v=5.9.0"></script>
+<script src="/airportfrequencies.js?v=5.9.0"></script>
+<script src="/metar-db.js?v=5.9.0"></script>
+<script src="/tools-extension.js?v=5.9.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

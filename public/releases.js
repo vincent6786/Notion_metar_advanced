@@ -4,9 +4,30 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.8.2",
+  "v": "5.9.0",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "241862f",
+  "summary": "v5.9.0: WINDS pane — winds & temps aloft table, 3,000 ft to FL390, next 24 h",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🌬️",
+    "title": "Winds Aloft Table",
+    "desc": "New WINDS button in the Weather tab: wind and temperature from 3,000 ft to FL390, now and every 3 hours for the next 24 hours — like the ForeFlight winds table. Shading shows strong winds; amber temperatures mean icing is possible in cloud. Tap a time for the hour detail."
+   }
+  ],
+  "notes": [
+   "Open-Meteo pressure levels 1000–150 hPa (wind, temp, geopotential height), fetched only when WINDS opens, cached 30 min per airport",
+   "Interpolated in height to 3/6/9/12k ft and FL180/240/300/340/390; wind as u/v vectors; blank below the lowest level or within 1,500 ft of the field; under 5 kt = LT VAR; direction rounded to 10°",
+   "Follows the Settings units (speed, temperature, altitude); guide (?) and Help entry"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.8.2",
+  "date": "2026-12-03",
+  "sha": "241862f",
   "prev": "db07a7d",
   "summary": "v5.8.2: phone map window no longer covered by the header on the home-screen app",
   "commits": 1,

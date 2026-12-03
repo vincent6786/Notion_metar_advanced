@@ -3762,3 +3762,30 @@
 .vh-link { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; margin-top: 4px; }
 .vh-more { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--accent); padding: 10px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .vh-empty { font-size: 12px; color: var(--sub-text); padding: 12px 0; }
+
+        /* ── WINDS pane: winds & temps aloft grid (altitude rows × 3-hourly columns) ── */
+        #tab-weather, #weather-winds-pane, #windsGrid { min-width: 0; }   /* let the wide table scroll inside its box instead of widening the page */
+        .wa-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border, #222); border-radius: 10px; }
+        .wa-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-family: 'SF Mono', ui-monospace, monospace; }
+        .wa-table th, .wa-table td { padding: 6px 8px; text-align: center; border-bottom: 1px solid #1e1e1e; white-space: nowrap; }
+        .wa-table thead th { background: #111; color: #aaa; font-weight: 800; cursor: pointer; position: sticky; top: 0; }
+        .wa-table thead th:hover { color: #fff; }
+        .wa-z { font-size: 12px; color: #fff; }
+        .wa-l { font-size: 10px; color: #8e8e93; font-weight: 600; margin-top: 1px; }
+        .wa-table th.wa-alt { position: sticky; left: 0; z-index: 1; background: #111; color: var(--accent); font-size: 12px; font-weight: 800; text-align: left; border-right: 1px solid #222; cursor: default; }
+        .wa-table thead th.wa-alt { z-index: 2; color: #666; font-size: 10px; }
+        .wa-table td { background: #141414; min-width: 74px; }
+        .wa-table tbody tr:nth-child(even) td { background: #181818; }
+        .wa-table td.wa-s25 { background: rgba(10, 132, 255, 0.13) !important; }
+        .wa-table td.wa-s50 { background: rgba(255, 159, 10, 0.15) !important; }
+        .wa-table td.wa-s75 { background: rgba(255, 69, 58, 0.17) !important; }
+        .wa-table td.wa-na { color: #444; }
+        .wa-cell { display: inline-flex; align-items: center; gap: 3px; }
+        .wa-w { font-size: 12px; font-weight: 700; color: #fff; }
+        .wa-arr { width: 12px; height: 12px; flex-shrink: 0; }
+        .wa-arr line { stroke: #8ab4ff; stroke-width: 1.6; stroke-linecap: round; }
+        .wa-arr polygon { fill: #8ab4ff; }
+        .wa-t { font-size: 11px; color: #aaa; margin-top: 2px; }
+        .wa-t.wa-ice { color: var(--warn); }
+        .wa-foot { font-size: 10px; color: #777; line-height: 1.5; margin-top: 8px; text-align: center; }
+        .wa-retry { margin-top: 8px; background: var(--accent, #0a84ff); border: none; color: #fff; padding: 6px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }

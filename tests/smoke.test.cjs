@@ -167,7 +167,7 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         assert.deepEqual(zl.tpe, ['16z', '01z']);
         assert.equal(zl.kmhr, '01z');
         assert.equal(zl.ind, '00:30z');
-        assert.deepEqual(zl.panes, ['METAR', 'TAF', '24H TREND']);
+        assert.deepEqual(zl.panes, ['METAR', 'TAF', '24H TREND', 'WINDS']);
 
         // Departing now: a NO-GO METAR must outrank a GO forecast in the summary
         const soon = await page.evaluate(() => {
@@ -1920,6 +1920,76 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         await page.setViewportSize({ width: 1024, height: 1366 });
         await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 }).catch(() => {});  // WebKit delivers resize late
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getDashView()]), [false, 'map'], 'widening keeps the map inline');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('WINDS pane: winds-aloft grid loads only when opened, interpolates to standard altitudes, blanks near the field, caches, retries', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const HPA = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150];
+        const GH  = [110, 320, 540, 760, 990, 1460, 1950, 3010, 4210, 5570, 7180, 9160, 10360, 11780, 13610];
+        const SPD = [6, 8, 10, 12, 14, 18, 22, 28, 35, 45, 60, 78, 92, 75, 55];
+        const DIR = [200, 210, 215, 220, 225, 235, 245, 255, 260, 265, 270, 275, 280, 280, 275];
+        const TMP = [14, 12, 10.5, 9, 7.5, 5, 2, -4, -11, -20, -33, -48, -54, -57, -58];
+        const waData = () => { const t0 = Math.floor(Date.now() / 3600000) * 3600, h = { time: Array.from({ length: 25 }, (_, i) => t0 + i * 3600) };
+            HPA.forEach((p, k) => { h[`geopotential_height_${p}hPa`] = h.time.map(() => GH[k]); h[`wind_speed_${p}hPa`] = h.time.map(() => SPD[k]);
+                h[`wind_direction_${p}hPa`] = h.time.map(() => DIR[k]); h[`temperature_${p}hPa`] = h.time.map(() => TMP[k]); });
+            return { utc_offset_seconds: 0, hourly: h }; };
+        let waCalls = 0, fail = false;
+        await ctx.route('https://api.open-meteo.com/**', r => {
+            if (!/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'trend not needed here' });
+            waCalls++;
+            return fail ? r.fulfill({ status: 503, body: 'down' }) : r.fulfill({ json: waData() });
+        });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof ensureWindsGrid === 'function' && typeof switchWeatherPane === 'function', null, { timeout: 30000 });
+        await page.evaluate(() => { stationData = { icao: 'KSFO', latitude: 37.62, longitude: -122.38, elevation_ft: 13 }; _meteoLast = { lat: 37.62, lon: -122.38, icao: 'KSFO' }; });
+        await page.waitForTimeout(300);
+        assert.equal(waCalls, 0, 'nothing fetched until the WINDS pane opens');
+        await page.evaluate(() => { setTab('weather'); switchWeatherPane('winds'); });
+        await page.waitForSelector('#windsGrid .wa-table', { timeout: 10000 });
+        const grid = await page.evaluate(() => { const t = document.querySelector('#windsGrid .wa-table');
+            return { head: t.tHead.rows[0].cells.length, rows: [...t.tBodies[0].rows].map(r => r.cells[0].innerText + '|' + r.cells[1].innerText.replace(/\s+/g, ' ').trim()),
+                     pill: document.getElementById('pillWinds').classList.contains('active'), scrollW: document.documentElement.scrollWidth, vw: innerWidth }; });
+        assert.equal(waCalls, 1);
+        assert.equal(grid.pill, true);
+        assert.equal(grid.head, 10, 'altitude column + NOW + 8 three-hourly columns');
+        // 3,000 ft = 914 m, 2/3 of the way from 925 hPa (760 m: 220°/12 kt/9°) to 900 hPa (990 m: 225°/14 kt/7.5°)
+        assert.equal(grid.rows[0], '3,000|220° 13 8°');
+        assert.equal(grid.rows[7], 'FL340|280° 92 -54°', 'FL340 sits on the 250 hPa level');
+        assert.deepEqual(grid.rows.map(r => r.split('|')[0]), ['3,000', '6,000', '9,000', '12,000', 'FL180', 'FL240', 'FL300', 'FL340', 'FL390']);
+        assert.ok(grid.scrollW <= grid.vw, 'wide table scrolls inside its box, not the page');
+        // pure helper: blanks within 1,500 ft of the field, light & variable under 5 kt, direction averaged across north
+        const pure = await page.evaluate(() => {
+            const mk = (lv) => { const h = {}; lv.forEach(([p, gh, s, d, t]) => { h[`geopotential_height_${p}hPa`] = [gh]; h[`wind_speed_${p}hPa`] = [s]; h[`wind_direction_${p}hPa`] = [d]; h[`temperature_${p}hPa`] = [t]; }); return h; };
+            const h = mk([[925, 760, 20, 350, 9], [900, 990, 20, 10, 7], [850, 1460, 3, 90, 5], [800, 1950, 3, 100, 2]]);
+            return { nearField: windsAloftAt(h, 0, 3000, 2000), north: windsAloftAt(h, 0, 2875, 0), lv: windsAloftAt(h, 0, 5500, 0).lv, above: windsAloftAt(h, 0, 9000, 0) };
+        });
+        assert.equal(pure.nearField, null, 'within 1,500 ft of a 2,000 ft field: no value');
+        assert.equal(pure.north.dir, 360, '350° and 010° average to 360°, not 180°');
+        assert.equal(pure.lv, true, 'under 5 kt = light and variable');
+        assert.equal(pure.above, null, 'above the top level: no value');
+        // reopening uses the cached table
+        await page.evaluate(() => { switchWeatherPane('metar'); switchWeatherPane('winds'); });
+        await page.waitForTimeout(300);
+        assert.equal(waCalls, 1, 'reopen within 30 min: no new request');
+        // a new airport with the model down: Retry, then the table
+        fail = true;
+        await page.evaluate(() => { stationData = { icao: 'KOAK', latitude: 37.72, longitude: -122.22, elevation_ft: 9 }; _meteoLast = { lat: 37.72, lon: -122.22, icao: 'KOAK' }; ensureWindsGrid(); });
+        await page.waitForSelector('#windsGrid .wa-retry', { timeout: 10000 });
+        fail = false;
+        await page.evaluate(() => document.querySelector('#windsGrid .wa-retry').click());   // pane may be hidden in this default (non-dashboard) layout
+        await page.waitForSelector('#windsGrid .wa-table', { timeout: 10000 });
+        assert.equal(waCalls, 3);
     } finally {
         await browser.close();
         server.close();

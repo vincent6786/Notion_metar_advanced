@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.8.2',  // ← set once in index.html
-            title: 'METAR GO — v5.8.2'
+            version: window.APP_VERSION || '5.9.0',  // ← set once in index.html
+            title: 'METAR GO — v5.9.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -112,6 +112,20 @@
                 ],
                 more: [
                     'Open-Meteo is a computer model, not an official forecast. <b>Advisory only: use the METAR and TAF for decisions.</b>'
+                ]
+            },
+            winds: {
+                title: 'How to read the winds aloft',
+                help: 'helpWinds',
+                bullets: [
+                    'Rows are altitudes: <b>3,000–12,000 ft</b> above sea level, then flight levels <b>FL180–FL390</b>. Columns are times: <b>NOW</b>, then every 3 hours to +24 h (Z = UTC, L = local).',
+                    'Each box shows the wind <b>direction (true) and speed</b>, with an arrow, and the <b>temperature</b> below. <b>LT VAR</b> = light and variable (under 5 kt).',
+                    'Shading shows wind strength (kt): <b style="color:#64b5f6;">25–49</b>, <b style="color:#ff9f0a;">50–74</b>, <b style="color:#ff453a;">75+</b>. Temperatures from 0 to −20° are shown in amber: <b>icing is possible in cloud</b>.',
+                    '<b>—</b> = no value: below the lowest model level, or within 1,500 ft of the airport (as on the official winds-aloft forecast).',
+                    'Tap a time at the top for the hour-by-hour detail sheet.'
+                ],
+                more: [
+                    'Values come from the Open-Meteo computer model and are interpolated between pressure levels. They are not the official winds-aloft forecast. <b>Advisory only.</b>'
                 ]
             }
         };
@@ -1699,6 +1713,7 @@
                 }
                 renderTrendStrips();
                 renderWindsAloftTable();
+                renderWindsGrid();
                 const m = document.getElementById('windsAloftModal');
                 if (m && m.style.display === 'flex' && meteoDataCache) showWindsAloftModal(_windsAloftHour);
             } catch (e) { console.warn('[units] trend', e); }
@@ -3265,6 +3280,7 @@
             const my = ++_meteoReq;
             if (!_meteoLast || _meteoLast.icao !== icao) _meteoRetried = false;
             _meteoLast = { lat, lon, icao };
+            if (document.getElementById('weather-winds-pane')?.style.display === '') ensureWindsGrid();   // WINDS pane open: follow the new airport
             const loader = document.getElementById('meteoLoading');
             meteoDataCache = null;
             fetchObsHistory(icao);                              // in parallel with the model data
@@ -4029,6 +4045,116 @@
             const sheet = document.getElementById('windsAloftModalSheet');
             if (sheet) sheet.style.transform = 'translateY(100%)';
             setTimeout(() => { if (modal) modal.style.display = 'none'; }, 320);
+        }
+
+        // ══ WINDS pane: ForeFlight-style winds & temps aloft grid ═════════════════════════
+        // Rows = standard winds-aloft altitudes, columns = now … +24 h every 3 h. Data: Open-Meteo
+        // pressure levels (wind, temp, geopotential height), fetched only when the pane is opened,
+        // interpolated in height to each altitude (wind as u/v vectors so direction averages correctly).
+        const WA_HPA   = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150];
+        const WA_ALTS  = [3000, 6000, 9000, 12000, 18000, 24000, 30000, 34000, 39000];
+        const WA_STEP  = 3, WA_COLS = 9, WA_TTL_MS = 30 * 60 * 1000;
+        let _waData = null, _waKey = '', _waAt = 0, _waReq = 0, _waErr = false;
+
+        function _waUrl(lat, lon) {
+            const v = [];
+            WA_HPA.forEach(p => v.push(`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `geopotential_height_${p}hPa`));
+            return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${v.join(',')}` +
+                   `&wind_speed_unit=kn&forecast_hours=${WA_STEP * (WA_COLS - 1) + 1}&timeformat=unixtime&timezone=auto`;
+        }
+
+        /** Wind/temp at altFt (MSL) for hourly index i, or null below the lowest usable level.
+         *  Levels below the ground (model extrapolation) and within 1,500 ft of the field are skipped,
+         *  as on the official winds-aloft forecast. Speed < 5 kt → lv (light and variable). */
+        function windsAloftAt(h, i, altFt, elevFt) {
+            const pts = [];
+            WA_HPA.forEach(p => {
+                const gh = h[`geopotential_height_${p}hPa`]?.[i], s = h[`wind_speed_${p}hPa`]?.[i], d = h[`wind_direction_${p}hPa`]?.[i], t = h[`temperature_${p}hPa`]?.[i];
+                if (![gh, s, d].every(x => typeof x === 'number' && isFinite(x))) return;
+                const ft = gh * 3.28084;
+                if (ft < (elevFt || 0)) return;
+                const r = d * Math.PI / 180;
+                pts.push({ ft, u: -s * Math.sin(r), v: -s * Math.cos(r), t: (typeof t === 'number' && isFinite(t)) ? t : null });
+            });
+            if (altFt < (elevFt || 0) + 1500 || pts.length < 2) return null;
+            pts.sort((a, b) => a.ft - b.ft);
+            let k = pts.findIndex(p => p.ft >= altFt);
+            if (k < 0) return null;                              // above the top level
+            if (k === 0) { if (pts[0].ft - altFt > 500) return null; k = 1; }   // just under the lowest level: use it
+            const a = pts[k - 1], b = pts[k], f = Math.max(0, Math.min(1, (altFt - a.ft) / ((b.ft - a.ft) || 1)));
+            const u = a.u + (b.u - a.u) * f, v = a.v + (b.v - a.v) * f;
+            const spd = Math.hypot(u, v);
+            const dir = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+            const t = (a.t != null && b.t != null) ? a.t + (b.t - a.t) * f : (a.t ?? b.t);
+            return { dir: Math.round(dir / 10) * 10 % 360 || 360, spd: Math.round(spd), t, lv: spd < 5 };
+        }
+
+        function ensureWindsGrid(force) {
+            const a = (typeof _meteoLast !== 'undefined' && _meteoLast) ||
+                      (typeof stationData !== 'undefined' && stationData && stationData.latitude != null ? { lat: stationData.latitude, lon: stationData.longitude, icao: stationData.icao } : null);
+            const box = document.getElementById('windsGrid');
+            if (!box) return;
+            if (!a) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
+            const key = `${a.icao}|${(+a.lat).toFixed(2)}|${(+a.lon).toFixed(2)}`;
+            if (!force && key === _waKey && _waData && Date.now() - _waAt < WA_TTL_MS) { renderWindsGrid(); return; }
+            if (key !== _waKey) { _waData = null; _waErr = false; }
+            _waKey = key;
+            if (!_waData) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
+            const my = ++_waReq;
+            fetchWithTimeout(_waUrl(a.lat, a.lon), {}, 10000).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(d => {
+                if (my !== _waReq) return;
+                if (!d || !d.hourly || !Array.isArray(d.hourly.time)) throw new Error('no data');
+                _waData = d; _waAt = Date.now(); _waErr = false; renderWindsGrid();
+            }).catch(e => {
+                if (my !== _waReq) return;
+                console.warn('[winds aloft]', e);
+                _waErr = true;
+                if (_waData) { renderWindsGrid(); return; }       // keep the older table, flagged in the footer
+                box.innerHTML = '<div class="sky-no-data" style="padding:20px 0;text-align:center;">⚠️ Winds aloft unavailable<br><button type="button" onclick="ensureWindsGrid(true)" class="wa-retry">Retry</button></div>';
+            });
+        }
+
+        function renderWindsGrid() {
+            const box = document.getElementById('windsGrid');
+            const d = _waData;
+            if (!box || !d || !d.hourly) return;
+            const h = d.hourly, off = (d.utc_offset_seconds || 0) * 1000;
+            const elev = _stationElevFt();
+            const p2 = n => String(n).padStart(2, '0');
+            const cols = [];
+            for (let c = 0; c < WA_COLS; c++) { const i = c * WA_STEP; if (h.time[i] != null) cols.push(i); }
+            const spdCls = s => s >= 75 ? 'wa-s75' : s >= 50 ? 'wa-s50' : s >= 25 ? 'wa-s25' : '';
+            const altTxt = ft => getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : (ft >= 18000 ? 'FL' + ft / 100 : ft.toLocaleString('en-US'));
+            const arrow = (dir) => `<svg class="wa-arr" viewBox="0 0 14 14" aria-hidden="true"><g transform="translate(7,7) rotate(${dir})"><line x1="0" y1="5" x2="0" y2="-5"/><polygon points="0,-6.5 -2.4,-2.6 2.4,-2.6"/></g></svg>`;
+            let html = '<table class="wa-table"><thead><tr><th class="wa-alt">ALT</th>';
+            cols.forEach((i, c) => {
+                const t = h.time[i] * 1000, z = new Date(t), l = new Date(t + off);
+                html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${p2(z.getUTCHours())}Z</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i) + 'h'} · ${p2(l.getUTCHours())}L</div></th>`;
+            });
+            html += '</tr></thead><tbody>';
+            WA_ALTS.forEach(ft => {
+                html += `<tr><th class="wa-alt">${escHtml(altTxt(ft))}</th>`;
+                cols.forEach(i => {
+                    const w = windsAloftAt(h, i, ft, elev);
+                    if (!w) { html += '<td class="wa-na">—</td>'; return; }
+                    const wind = w.lv ? '<span class="wa-w">LT VAR</span>' : `${arrow(w.dir)}<span class="wa-w">${String(w.dir).padStart(3, '0')}° ${escHtml(String(windSpeedNum(w.spd)))}</span>`;
+                    const icing = w.t != null && w.t <= 0 && w.t > -20;
+                    html += `<td class="${w.lv ? '' : spdCls(w.spd)}"><div class="wa-cell">${wind}</div><div class="wa-t${icing ? ' wa-ice' : ''}">${w.t != null ? escHtml(String(tempNum(w.t))) + '°' : '—'}</div></td>`;
+                });
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+            const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true`;
+            const ageMin = Math.round((Date.now() - _waAt) / 60000);
+            box.innerHTML = `<div class="wa-scroll">${html}</div>
+                <div class="wa-foot">${unitTxt}<br>Model forecast (Open-Meteo), interpolated from pressure levels · blank = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}</div>`;
+        }
+
+        // Column tap → the existing hour-detail sheet for that time (needs the 24H trend data).
+        function windsGridHour(unixSec) {
+            const h = (typeof meteoDataCache !== 'undefined') ? meteoDataCache : null;
+            if (!h || typeof meteoIndexAt !== 'function') return;
+            showWindsAloftModal(meteoIndexAt(h, unixSec * 1000));
         }
     
         function storeMetarForTrend(icao, metar) {

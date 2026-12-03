@@ -1952,6 +1952,7 @@
                 metar: [document.getElementById('weather-metar-pane'), document.getElementById('pillMetar')],
                 taf:   [document.getElementById('weather-taf-pane'),   document.getElementById('pillTaf')],
                 trend: [document.getElementById('weather-trend-pane'), document.getElementById('pillTrend')],
+                winds: [document.getElementById('weather-winds-pane'), document.getElementById('pillWinds')],
             };
             if (!panes.metar[0] || !panes.taf[0]) return;
             if (!panes[pane]) pane = 'metar';
@@ -1963,6 +1964,7 @@
             try { renderTrendStrips(); } catch (e) {}
             if (pane === 'trend' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache, 'meteoCanvas2'), 120);
             if (pane === 'trend' && !meteoDataCache && typeof ensureMeteogram === 'function') ensureMeteogram();
+            if (pane === 'winds' && typeof ensureWindsGrid === 'function') ensureWindsGrid();
         }
 
         // D-ATIS pane removed (v5.7.13); the Weather tab now shows 24H TREND in its place.
