@@ -1961,6 +1961,7 @@
             // The canvas has no size while hidden; redraw once it's visible.
             try { renderTrendStrips(); } catch (e) {}
             if (pane === 'trend' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache, 'meteoCanvas2'), 120);
+            if (pane === 'trend' && !meteoDataCache && typeof ensureMeteogram === 'function') ensureMeteogram();
         }
 
         // D-ATIS pane removed (v5.7.13); the Weather tab now shows 24H TREND in its place.

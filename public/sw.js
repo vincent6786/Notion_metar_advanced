@@ -4,12 +4,14 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.7.25';
-const CACHE_VERSION = 'metar-go-v5.7.25';
+const APP_VER       = '5.7.26';
+const CACHE_VERSION = 'metar-go-v5.7.26';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
 const TILE_CACHE    = 'metar-go-tiles-v1';
+// Versioned third-party libraries that are safe to cache (Leaflet etc.)
+const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const TILE_HOSTS    = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
 const TILE_MAX      = 3000;
 const TILE_TRIM     = 300;
@@ -102,6 +104,11 @@ self.addEventListener('fetch', event => {
     // Skip non-GET requests and chrome-extension / devtools
     if (request.method !== 'GET') return;
     if (!url.protocol.startsWith('http')) return;
+
+    // Live data from other sites (Open-Meteo, aviationweather.gov, …) is never
+    // intercepted: caching it here served the same model run until the next app
+    // version. Only same-origin files, map tiles and the pinned CDN libraries are handled.
+    if (url.origin !== self.location.origin && !TILE_HOSTS.includes(url.hostname) && !STATIC_CDN_HOSTS.includes(url.hostname)) return;
 
     // ── Map tiles: cache-first in their own long-lived cache ──
     if (TILE_HOSTS.includes(url.hostname)) {

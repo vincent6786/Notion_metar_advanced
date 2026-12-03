@@ -1291,3 +1291,45 @@ test('24H trend starts before slow station data and reopens from the device cach
         server.close();
     }
 });
+
+test('24H trend: auto-retry after a failed first request, visible error + Retry when it keeps failing', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        let mode = 'fail-once', calls = 0;
+        const hourly = (() => { const t = [], v = []; const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
+            for (let i = -6; i < 24; i++) { t.push(new Date(t0 + i * h).toISOString().slice(0, 13) + ':00'); v.push(20); } return { time: t, temperature_2m: v, dewpoint_2m: v }; })();
+        await ctx.route('https://api.open-meteo.com/**', r => {
+            calls++;
+            if (mode === 'down' || (mode === 'fail-once' && calls === 1)) return r.abort('failed');
+            return r.fulfill({ json: { utc_offset_seconds: 0, hourly } });
+        });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof fetchMeteogram === 'function', null, { timeout: 30000 });
+
+        // (1) first request fails → automatic retry fills the chart, no user action
+        await page.evaluate(() => { localStorage.clear(); meteoDataCache = null; fetchMeteogram(10.11, 20.22, 'ZZA1'); });
+        await page.waitForFunction(() => !!meteoDataCache, null, { timeout: 8000 });
+        assert.equal(calls, 2, 'one failure + one automatic retry');
+
+        // (2) source down → both chart areas show an error with Retry (not "Select Airport")
+        mode = 'down';
+        await page.evaluate(() => { meteoDataCache = null; fetchMeteogram(30.33, 40.44, 'ZZB2'); });
+        await page.waitForFunction(() => /Trend data unavailable/.test(document.getElementById('meteoLoading2')?.innerText || ''), null, { timeout: 8000 });
+        const ui = await page.evaluate(() => ({ t2: document.getElementById('meteoLoading2').innerText, btn: !!document.querySelector('#meteoLoading2 button') }));
+        assert.ok(ui.btn, 'Retry button shown in the 24H TREND pane');
+        assert.ok(!/Select Airport/.test(ui.t2));
+
+        // (3) source back → Retry loads it
+        mode = 'ok';
+        await page.click('#meteoLoading2 button').catch(() => page.evaluate(() => retryMeteogram()));
+        await page.waitForFunction(() => !!meteoDataCache, null, { timeout: 8000 });
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

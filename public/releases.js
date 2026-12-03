@@ -4,9 +4,30 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.25",
+  "v": "5.7.26",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "3b5407a",
+  "summary": "v5.7.26: 24H trend never gets stuck; always fresh model data",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔁",
+    "title": "24H Trend Recovers on Its Own",
+    "desc": "If the trend can't load (for example right after opening the app), it now retries automatically and shows a Retry button instead of staying on \"Select Airport\". Model data is also always fresh instead of being reused until the next update."
+   }
+  ],
+  "notes": [
+   "Failure path showed its message only in the TAF tab's chart; the 24H TREND pane stayed on 'Select Airport' with no retry",
+   "One automatic retry after 2 s, then an error with a Retry button in both chart areas; opening the 24H TREND pane retries when no data is loaded",
+   "Service worker no longer intercepts cross-origin live data (Open-Meteo, aviationweather.gov): it had stored Open-Meteo responses in the static cache and could serve the same model run until the next app version (verified)"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.25",
+  "date": "2026-12-03",
+  "sha": "3b5407a",
   "prev": "691fadf",
   "summary": "v5.7.25: faster 24H trend",
   "commits": 1,

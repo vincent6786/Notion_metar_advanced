@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.25',  // ← set once in index.html
-            title: 'METAR GO — v5.7.25'
+            version: window.APP_VERSION || '5.7.26',  // ← set once in index.html
+            title: 'METAR GO — v5.7.26'
         };
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
@@ -3056,8 +3056,29 @@
             return true;
         }
 
+        let _meteoRetried = false, _meteoLast = null;
+        // Failure state in BOTH chart areas (TAF tab and 24H TREND pane) with a Retry button.
+        function _meteoShowError() {
+            ['meteoLoading', 'meteoLoading2'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.style.display = 'block';
+                el.innerHTML = '⚠️ Trend data unavailable<br><button onclick="retryMeteogram()" style="margin-top:8px;background:var(--accent,#0a84ff);border:none;color:#fff;padding:6px 14px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;">↻ Retry</button>';
+            });
+        }
+        function retryMeteogram() {
+            const a = _meteoLast || (stationData && stationData.latitude != null ? { lat: stationData.latitude, lon: stationData.longitude, icao: stationData.icao } : null);
+            if (!a) return;
+            _meteoRetried = false;
+            fetchMeteogram(a.lat, a.lon, a.icao);
+        }
+        // Called when the 24H TREND pane opens: try again if nothing has loaded yet.
+        function ensureMeteogram() { if (!meteoDataCache && (_meteoLast || stationData)) retryMeteogram(); }
+
         async function fetchMeteogram(lat, lon, icao) {
             const my = ++_meteoReq;
+            if (!_meteoLast || _meteoLast.icao !== icao) _meteoRetried = false;
+            _meteoLast = { lat, lon, icao };
             const loader = document.getElementById('meteoLoading');
             meteoDataCache = null;
             fetchObsHistory(icao);                              // in parallel with the model data
@@ -3065,7 +3086,9 @@
             const age = cached ? Date.now() - cached.ts : Infinity;
             if (cached && age < METEO_STALE_MS) _meteoApply(cached.data, icao);   // instant chart
             if (cached && age < METEO_FRESH_MS) return;         // fresh enough: no network call
-            if (!meteoDataCache) { loader.style.display = 'block'; loader.innerText = 'Loading...'; }
+            if (!meteoDataCache) {
+                ['meteoLoading', 'meteoLoading2'].forEach(id => { const el = document.getElementById(id); if (el) { el.style.display = 'block'; el.innerText = 'Loading…'; } });
+            }
             try {
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dewpoint_2m,precipitation_probability,lifted_index,freezing_level_height,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,temperature_925hPa,windspeed_925hPa,winddirection_925hPa,temperature_850hPa,windspeed_850hPa,winddirection_850hPa,temperature_700hPa,windspeed_700hPa,winddirection_700hPa,temperature_500hPa,windspeed_500hPa,winddirection_500hPa,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,cape,precipitation,visibility,windspeed_250hPa,winddirection_250hPa,temperature_250hPa&wind_speed_unit=kn&past_hours=6&forecast_hours=24&timezone=auto`;
                 const res  = await fetchWithTimeout(url, {}, 10000);
@@ -3074,7 +3097,13 @@
                 if (data.hourly) { _meteoCachePut(lat, lon, data); _meteoApply(data, icao); }
             } catch(e) {
                 console.error("Meteo Error:", e);
-                if (my === _meteoReq && !meteoDataCache) { loader.style.display = 'block'; loader.innerText = "⚠️ Model Data Unavailable"; }
+                if (my !== _meteoReq || meteoDataCache) return;
+                if (!_meteoRetried) {                           // one automatic retry (cold start / network warm-up)
+                    _meteoRetried = true;
+                    setTimeout(() => { if (my === _meteoReq && !meteoDataCache) fetchMeteogram(lat, lon, icao); }, 2000);
+                    return;
+                }
+                _meteoShowError();
             }
         }
 
