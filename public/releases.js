@@ -7,12 +7,12 @@
 window.RELEASES = [
  {
   "v": "5.9.1",
-  "title": "Scrollable Winds Table & Tidier History",
+  "title": "Scrollable Winds Table, Webcams Link & Tidier History",
   "date": "2026-12-03",
   "sha": null,
   "prev": "edab6df",
-  "summary": "v5.9.1: WINDS table scrolls sideways (‹ › buttons); Version History grouped by version with plain titles",
-  "commits": 2,
+  "summary": "v5.9.1: WINDS table scrolls sideways (‹ › buttons); Version History grouped by version with plain titles; webcams moved to the dashboard map bar",
+  "commits": 5,
   "items": [
    {
     "icon": "↔️",
@@ -23,11 +23,17 @@ window.RELEASES = [
     "icon": "🗂️",
     "title": "Tidier Version History",
     "desc": "Version History in Help is now grouped by version (5.9, 5.8, 5.7 …), each with a short name and highlights. Tap a version to see its individual updates."
+   },
+   {
+    "icon": "📷",
+    "title": "Webcams on the Dashboard Map",
+    "desc": "The WEBCAMS mode is gone from the Map tab. Instead, 📷 Webcams ↗ sits next to AWC GFA on the Dashboard and opens the FAA Weather Cams map centred on the area your dashboard map shows."
    }
   ],
   "notes": [
    "Tab-swipe handler ignores touches on .wa-scroll; ‹ › scroll one screenful, disabled at the ends; scroll position kept on re-render",
-   "releases.js: plain-English title per release + RELEASE_GROUPS (name + highlights per minor); grouped view, flat list when searching; developer summary moved under technical notes"
+   "releases.js: plain-English title per release + RELEASE_GROUPS (name + highlights per minor); grouped view, flat list when searching; developer summary moved under technical notes",
+   "Map tab WEBCAMS mode + #mapCamsPanel removed (setMapMode('cams') falls back to weather); #dashCamsBtn link builds weathercams.faa.gov/map/<bbox> from the dashboard map bounds, else the loaded airport ±0.6°/0.3°, else the US map"
   ],
   "stats": null
  },
@@ -1755,7 +1761,8 @@ window.RELEASE_GROUPS = {
   "title": "Winds Aloft",
   "highlights": [
    "WINDS table in the Weather tab: wind and temperature from 3,000 ft to FL390 for the next 24 hours",
-   "Tidier Version History, grouped by version"
+   "Tidier Version History, grouped by version",
+   "📷 Webcams link on the dashboard map (moved from the Map tab)"
   ]
  },
  "5.8": {

@@ -1734,7 +1734,6 @@
         function initWindyMap() {
             const iframe = document.getElementById('windyMap');
             if (!iframe) return;
-            if (_windyMode === 'cams') return;   // cams shows a static panel, no iframe to load
             _setWindyHeight();
             const lat = stationData?.latitude  ?? 20;
             const lon = stationData?.longitude ?? 0;
@@ -1746,16 +1745,14 @@
         function recenterWindyMap() { initWindyMap(); }
 
         function setMapMode(mode) {
+            if (mode !== 'traffic') mode = 'weather';   // WEBCAMS mode moved to the Dashboard map bar (v5.9.1)
             _windyMode = mode;
             document.querySelectorAll('.map-mode-btn').forEach(b =>
                 b.classList.toggle('active', b.id === 'modeBtn-' + mode));
             const ctrls  = document.getElementById('mapWeatherCtrls');
             const iframe = document.getElementById('windyMap');
-            const cams   = document.getElementById('mapCamsPanel');
-            const isCams = mode === 'cams';
             if (ctrls)  ctrls.style.display  = (mode === 'weather') ? '' : 'none';
-            if (iframe) iframe.style.display = isCams ? 'none' : 'block';
-            if (cams)   cams.style.display   = isCams ? 'flex' : 'none';
+            if (iframe) iframe.style.display = 'block';
             initWindyMap();
         }
 
@@ -4531,6 +4528,28 @@
         // The toolbar row becomes a fixed bar at the top and the map fills the rest of the
         // screen. The dashboard tab's `contain`/`transform` would trap position:fixed, so
         // the host gets .map-fs-host while full screen is on.
+        // 📷 Webcams ↗ (dashboard map bar): FAA Weather Cams centred on what the dashboard map shows,
+        // or on the loaded airport; falls back to the whole US map.
+        function dashCamsHref(a) {
+            const base = 'https://weathercams.faa.gov/map/';
+            let box = null;
+            try {
+                const m = (typeof _multiMapInstance !== 'undefined') ? _multiMapInstance : null;
+                const el = document.getElementById('multiMap');
+                if (m && el && el.style.display === 'block') {
+                    const b = m.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
+                    if (ne.lat - sw.lat < 30 && ne.lng - sw.lng < 60) box = [sw.lng, sw.lat, ne.lng, ne.lat];   // a whole-world view is useless here
+                }
+                if (!box && typeof stationData !== 'undefined' && stationData && stationData.latitude != null) {
+                    const la = +stationData.latitude, lo = +stationData.longitude;
+                    box = [lo - 0.6, la - 0.3, lo + 0.6, la + 0.3];
+                }
+            } catch (e) { box = null; }
+            const url = box && box.every(isFinite) ? base + box.map(v => v.toFixed(5)).join(',') : base;
+            if (a) a.href = url;
+            return url;
+        }
+
         let _mapFs = false;
         function mapFsOpen() { return _mapFs; }
         // While the map window is open its bar, map and route panel live directly under <body>,

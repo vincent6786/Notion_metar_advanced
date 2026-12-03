@@ -2071,3 +2071,36 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
         server.close();
     }
 });
+
+test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a 📷 Webcams link centred on the area', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const r = await page.evaluate(() => {
+            const modes = [...document.querySelectorAll('.map-mode-btn')].map(b => b.textContent.trim());
+            setMapMode('cams');   // an old saved/linked mode falls back to the weather map
+            const a = document.getElementById('dashCamsBtn');
+            const bare = (stationData = null, dashCamsHref(null));
+            stationData = { icao: 'KSFO', latitude: 37.62, longitude: -122.38 };
+            const near = dashCamsHref(null);
+            return { modes, panel: !!document.getElementById('mapCamsPanel'), fallback: document.getElementById('modeBtn-weather').classList.contains('active'),
+                     tag: a && a.tagName, target: a && a.target, rel: a && a.rel, text: a && a.textContent.trim(), bare, near };
+        });
+        assert.deepEqual(r.modes, ['⛅ WEATHER', '✈︎ LIVE TRAFFIC'], 'Map tab: WEBCAMS mode removed');
+        assert.equal(r.panel, false);
+        assert.equal(r.fallback, true);
+        assert.deepEqual([r.tag, r.target, r.rel, r.text], ['A', '_blank', 'noopener', '📷 Webcams ↗']);
+        assert.equal(r.bare, 'https://weathercams.faa.gov/map/', 'no airport and no map view: whole US map');
+        assert.equal(r.near, 'https://weathercams.faa.gov/map/-122.98000,37.32000,-121.78000,37.92000', 'centred on the loaded airport');
+        // the link also sits in the phone map window bar
+        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO']; multiDataCache = {}; setTab('dashboard'); setDashView('map'); });
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => { const a = document.getElementById('dashCamsBtn'); return a.parentElement === document.getElementById('mapCtlRow') && getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 0; }), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -3582,40 +3582,6 @@
             white-space: nowrap;
         }
 
-        /* FAA Weather Cams panel (map WEBCAMS mode) */
-        #mapCamsPanel {
-            min-height: 62vh;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
-            background: #0c0c0e;
-        }
-        .cams-card {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            gap: 12px;
-            max-width: 320px;
-        }
-        .cams-icon { font-size: 46px; line-height: 1; }
-        .cams-title { font-size: 18px; font-weight: 800; color: #fff; }
-        .cams-desc { font-size: 13px; color: var(--sub-text); line-height: 1.6; }
-        .cams-open-btn {
-            margin-top: 6px;
-            background: var(--accent, #0a84ff);
-            color: #fff;
-            text-decoration: none;
-            font-size: 14px;
-            font-weight: 700;
-            padding: 11px 24px;
-            border: none;
-            border-radius: 10px;
-            cursor: pointer;
-            box-shadow: 0 2px 12px rgba(10,132,255,0.35);
-        }
-        .cams-open-btn:hover { filter: brightness(1.08); }
-
         .map-mode-bar {
             display: flex;
             gap: 6px;

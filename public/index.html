@@ -913,11 +913,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🗺 Dashboard map window</div>
-                        <div class="help-a">On a phone, tap <b>🗺 Map</b> on the Dashboard and the map opens as a full-screen window, with <b>⏱ Forecast</b>, <b>🧭 Route</b>, <b>?</b> and <b>🗺️ AWC GFA</b> in the bar at the top. Tap <b>✕ Close</b> (or another tab) to go back to the Grid. On iPad the map shows inside the Dashboard instead.</div>
+                        <div class="help-a">On a phone, tap <b>🗺 Map</b> on the Dashboard and the map opens as a full-screen window, with <b>⏱ Forecast</b>, <b>🧭 Route</b>, <b>?</b>, <b>🗺️ AWC GFA</b> and <b>📷 Webcams</b> in the bar at the top. Tap <b>✕ Close</b> (or another tab) to go back to the Grid. On iPad the map shows inside the Dashboard instead.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌐 AWC quick links</div>
-                        <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly. The <b>🌐 AWC</b> button on the METAR tab (next to Copy) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
+                        <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly, and <b>📷 Webcams ↗</b> opens the FAA Weather Cams map (US &amp; Alaska) centred on the area your dashboard map shows. The <b>🌐 AWC</b> button on the METAR tab (next to Copy) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌩️ SIGMET / AIRMET</div>
@@ -1406,6 +1406,7 @@
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
                 <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️ AWC GFA ↗</a>
+                <a id="dashCamsBtn" class="unit-pill map-ctl-btn" href="https://weathercams.faa.gov/map/" target="_blank" rel="noopener" onclick="dashCamsHref(this)" aria-label="Open FAA Weather Cams for this map area">📷 Webcams ↗</a>
             </div>
 
             <div id="multiGrid" class="multi-grid">
@@ -2174,25 +2175,11 @@
         <div class="map-mode-bar">
             <button class="map-mode-btn active" id="modeBtn-weather" onclick="setMapMode('weather')">⛅ WEATHER</button>
             <button class="map-mode-btn"         id="modeBtn-traffic" onclick="setMapMode('traffic')">✈︎ LIVE TRAFFIC</button>
-            <button class="map-mode-btn"         id="modeBtn-cams"    onclick="setMapMode('cams')">📷 WEBCAMS</button>
         </div>
 
         <!-- Map iframe -->
         <iframe id="windyMap" src="" frameborder="0" allowfullscreen
                 style="width:100%;border:none;display:block;"></iframe>
-
-        <!-- FAA Weather Cams panel — opens in the in-app browser (same viewer My
-             Resources uses; it frame-checks and embeds, falling back if blocked) -->
-        <div id="mapCamsPanel" style="display:none;">
-            <div class="cams-card">
-                <div class="cams-icon">📷</div>
-                <div class="cams-title">FAA Weather Cameras</div>
-                <span class="region-badge">🇺🇸 US &amp; Alaska</span>
-                <div class="cams-desc">Live aviation weather-camera imagery across the US and Alaska.</div>
-                <button onclick="openInAppBrowser('https://weathercams.faa.gov/map/', 'FAA Weather Cams')"
-                        class="cams-open-btn">Open FAA Weather Cams</button>
-            </div>
-        </div>
 
         <!-- Weather controls (hidden in traffic mode) -->
         <div id="mapWeatherCtrls">
