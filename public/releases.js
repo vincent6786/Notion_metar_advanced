@@ -2,11 +2,40 @@
 // (scripts in the session scratchpad); add one entry at the top for each release.
 // items = what users see in the update popup; notes = technical change log;
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
+// title = short plain-English name shown in Version History (no version number).
+// RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
-  "v": "5.9.0",
+  "v": "5.9.1",
+  "title": "Scrollable Winds Table & Tidier History",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "edab6df",
+  "summary": "v5.9.1: WINDS table scrolls sideways (‹ › buttons); Version History grouped by version with plain titles",
+  "commits": 2,
+  "items": [
+   {
+    "icon": "↔️",
+    "title": "Scroll the Winds Table",
+    "desc": "Swiping on the WINDS table now scrolls to later times instead of switching tabs. Use the ‹ › buttons above it too; a fade shows when there are more columns."
+   },
+   {
+    "icon": "🗂️",
+    "title": "Tidier Version History",
+    "desc": "Version History in Help is now grouped by version (5.9, 5.8, 5.7 …), each with a short name and highlights. Tap a version to see its individual updates."
+   }
+  ],
+  "notes": [
+   "Tab-swipe handler ignores touches on .wa-scroll; ‹ › scroll one screenful, disabled at the ends; scroll position kept on re-render",
+   "releases.js: plain-English title per release + RELEASE_GROUPS (name + highlights per minor); grouped view, flat list when searching; developer summary moved under technical notes"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.9.0",
+  "title": "Winds Aloft Table",
+  "date": "2026-12-03",
+  "sha": "edab6df",
   "prev": "241862f",
   "summary": "v5.9.0: WINDS pane — winds & temps aloft table, 3,000 ft to FL390, next 24 h",
   "commits": 1,
@@ -26,6 +55,7 @@ window.RELEASES = [
  },
  {
   "v": "5.8.2",
+  "title": "Map Window Fix",
   "date": "2026-12-03",
   "sha": "241862f",
   "prev": "db07a7d",
@@ -46,6 +76,7 @@ window.RELEASES = [
  },
  {
   "v": "5.8.1",
+  "title": "Map Opens in Its Own Window",
   "date": "2026-12-03",
   "sha": "db07a7d",
   "prev": "45001ba",
@@ -66,6 +97,7 @@ window.RELEASES = [
  },
  {
   "v": "5.8.0",
+  "title": "Full-Screen Map & Est. Category",
   "date": "2026-12-03",
   "sha": "45001ba",
   "prev": "423d951",
@@ -98,6 +130,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.32",
+  "title": "One Tap to AWC Graphical Forecasts",
   "date": "2026-12-03",
   "sha": "423d951",
   "prev": "9f1e73c",
@@ -117,6 +150,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.31",
+  "title": "AWC Quick Links",
   "date": "2026-12-03",
   "sha": "9f1e73c",
   "prev": "bcff818",
@@ -145,6 +179,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.30",
+  "title": "Fold Away the Route Panel",
   "date": "2026-12-03",
   "sha": "bcff818",
   "prev": "3206235",
@@ -165,6 +200,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.29",
+  "title": "Map Opens on Your Airport",
   "date": "2026-12-03",
   "sha": "3206235",
   "prev": "92c8787",
@@ -187,6 +223,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.28",
+  "title": "Forecast Slider & Route Briefing",
   "date": "2026-12-03",
   "sha": "92c8787",
   "prev": "6143d33",
@@ -209,6 +246,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.27",
+  "title": "Clearer Top Bar on iPad",
   "date": "2026-12-03",
   "sha": "6143d33",
   "prev": "b8bf2aa",
@@ -229,6 +267,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.26",
+  "title": "24H Trend Recovers on Its Own",
   "date": "2026-12-03",
   "sha": "b8bf2aa",
   "prev": "3b5407a",
@@ -250,6 +289,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.25",
+  "title": "Faster 24H Trend",
   "date": "2026-12-03",
   "sha": "3b5407a",
   "prev": "691fadf",
@@ -273,6 +313,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.24",
+  "title": "Whole Forecast at a Glance",
   "date": "2026-12-03",
   "sha": "691fadf",
   "prev": "c1bd6f2",
@@ -293,6 +334,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.23",
+  "title": "AWC Data Beta",
   "date": "2026-12-02",
   "sha": "c1bd6f2",
   "prev": "d1538fa",
@@ -316,6 +358,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.22",
+  "title": "One Admin Console",
   "date": "2026-12-02",
   "sha": "d1538fa",
   "prev": "ecbe064",
@@ -338,6 +381,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.21",
+  "title": "Clearer Top Bar on iPhone",
   "date": "2026-12-02",
   "sha": "ecbe064",
   "prev": "82f06ad",
@@ -358,6 +402,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.20",
+  "title": "Settings Sync Across Devices",
   "date": "2026-12-02",
   "sha": "82f06ad",
   "prev": "1274daf",
@@ -381,6 +426,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.19",
+  "title": "Reliable Updates",
   "date": "2026-12-02",
   "sha": "1274daf",
   "prev": "f575ca6",
@@ -403,6 +449,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.18",
+  "title": "Version History",
   "date": "2026-12-02",
   "sha": "f575ca6",
   "prev": "a1c4185",
@@ -424,6 +471,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.17",
+  "title": "Clearer Hour Detail & More Units",
   "date": "2026-12-02",
   "sha": "a1c4185",
   "prev": "d4f4721",
@@ -449,6 +497,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.16",
+  "title": "One-Tap Updates & Go/No-Go in Tools",
   "date": "2026-12-02",
   "sha": "d4f4721",
   "prev": "7c2625e",
@@ -474,6 +523,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.15",
+  "title": "Rain, Storms, Icing & Pressure in the Trend",
   "date": "2026-12-02",
   "sha": "7c2625e",
   "prev": "2d94186",
@@ -501,6 +551,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.14",
+  "title": "Smarter 24H Trend",
   "date": "2026-12-02",
   "sha": "2d94186",
   "prev": "ccb0cde",
@@ -528,6 +579,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.13",
+  "title": "24H Trend Gets Its Own Tab",
   "date": "2026-12-02",
   "sha": "ccb0cde",
   "prev": "03e797d",
@@ -554,6 +606,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.12",
+  "title": "Go / No-Go Shows Current Weather",
   "date": "2026-12-02",
   "sha": "03e797d",
   "prev": "f525731",
@@ -581,6 +634,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.11",
+  "title": "Accurate Usage Counts",
   "date": "2026-12-02",
   "sha": "f525731",
   "prev": "9750d03",
@@ -608,6 +662,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.10",
+  "title": "Dashboard & Weather Share Data",
   "date": "2026-12-02",
   "sha": "9750d03",
   "prev": "2630e83",
@@ -636,6 +691,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.9",
+  "title": "No More Background Data Use",
   "date": "2026-12-02",
   "sha": "2630e83",
   "prev": "f025bd1",
@@ -663,6 +719,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.8",
+  "title": "Go / No-Go Timeline",
   "date": "2026-12-02",
   "sha": "f025bd1",
   "prev": "2a90498",
@@ -689,6 +746,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.7",
+  "title": "Faster, More Reliable Loading",
   "date": "2026-12-02",
   "sha": "2a90498",
   "prev": "75e33cb",
@@ -714,6 +772,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.6",
+  "title": "Taiwan Virtual ATC Link Fixed",
   "date": "2026-12-02",
   "sha": "75e33cb",
   "prev": "c205630",
@@ -740,6 +799,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.5",
+  "title": "Live AWOS for More Airports",
   "date": "2026-12-02",
   "sha": "c205630",
   "prev": "47b1858",
@@ -765,6 +825,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.4",
+  "title": "New Map Tiles & Link-Outs",
   "date": "2026-12-02",
   "sha": "47b1858",
   "prev": "1ab52e9",
@@ -796,6 +857,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.3",
+  "title": "Audit Fixes",
   "date": "2026-12-02",
   "sha": "1ab52e9",
   "prev": "20c9e6a",
@@ -832,6 +894,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.1",
+  "title": "Stability Fixes",
   "date": "2026-12-01",
   "sha": "20c9e6a",
   "prev": "1ad57aa",
@@ -854,6 +917,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.2",
+  "title": "Rolled Back",
   "date": "2026-12-01",
   "sha": "1ad57aa",
   "prev": "9f3a4d7",
@@ -876,6 +940,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.1",
+  "title": "Stability Fixes",
   "date": "2026-10-22",
   "sha": "9f3a4d7",
   "prev": "2f3fdc5",
@@ -903,6 +968,7 @@ window.RELEASES = [
  },
  {
   "v": "5.7.0",
+  "title": "Pre-Flight Briefing",
   "date": "2026-07-24",
   "sha": "2f3fdc5",
   "prev": "601c52e",
@@ -929,6 +995,7 @@ window.RELEASES = [
  },
  {
   "v": "5.6.3",
+  "title": "My Resources Box",
   "date": "2026-07-24",
   "sha": "601c52e",
   "prev": "3f05e1a",
@@ -953,6 +1020,7 @@ window.RELEASES = [
  },
  {
   "v": "5.6.2",
+  "title": "Tap-to-Update",
   "date": "2026-07-24",
   "sha": "3f05e1a",
   "prev": "3d95362",
@@ -978,6 +1046,7 @@ window.RELEASES = [
  },
  {
   "v": "5.6.1",
+  "title": "My Resources Under the Tools",
   "date": "2026-07-24",
   "sha": "3d95362",
   "prev": "39060a4",
@@ -996,6 +1065,7 @@ window.RELEASES = [
  },
  {
   "v": "5.6.0",
+  "title": "FAA Weather Cams & Live AWOS",
   "date": "2026-07-24",
   "sha": "39060a4",
   "prev": "1f79c5d",
@@ -1031,6 +1101,7 @@ window.RELEASES = [
  },
  {
   "v": "5.5.3",
+  "title": "SIGMET / AIRMET Fix",
   "date": "2026-07-24",
   "sha": "1f79c5d",
   "prev": "4b48640",
@@ -1050,6 +1121,7 @@ window.RELEASES = [
  },
  {
   "v": "5.5.2",
+  "title": "Accurate Country Grouping",
   "date": "2026-07-22",
   "sha": "4b48640",
   "prev": "f345582",
@@ -1075,6 +1147,7 @@ window.RELEASES = [
  },
  {
   "v": "5.5.1",
+  "title": "Forecast on Every Card & CLOCK Tab",
   "date": "2026-07-22",
   "sha": "f345582",
   "prev": "0248bd2",
@@ -1104,6 +1177,7 @@ window.RELEASES = [
  },
  {
   "v": "5.5.0",
+  "title": "Instant Dashboard Load",
   "date": "2026-07-22",
   "sha": "0248bd2",
   "prev": "64468bd",
@@ -1140,6 +1214,7 @@ window.RELEASES = [
  },
  {
   "v": "5.4.3",
+  "title": "Update Notes",
   "date": "2026-07-04",
   "sha": "64468bd",
   "prev": "00b1945",
@@ -1155,6 +1230,7 @@ window.RELEASES = [
  },
  {
   "v": "5.4.1",
+  "title": "Tidier Settings on iPhone",
   "date": "2026-07-04",
   "sha": "00b1945",
   "prev": "5be7e5b",
@@ -1176,6 +1252,7 @@ window.RELEASES = [
  },
  {
   "v": "5.4.0",
+  "title": "Opens on Your Dashboard",
   "date": "2026-06-26",
   "sha": "5be7e5b",
   "prev": "8f1c617",
@@ -1191,6 +1268,7 @@ window.RELEASES = [
  },
  {
   "v": "5.3.0",
+  "title": "US D-ATIS from atis.info",
   "date": "2026-06-26",
   "sha": "8f1c617",
   "prev": "4c11a2e",
@@ -1213,6 +1291,7 @@ window.RELEASES = [
  },
  {
   "v": "5.2.3",
+  "title": "Compact Voice ATIS",
   "date": "2026-06-26",
   "sha": "4c11a2e",
   "prev": "13b2d6f",
@@ -1232,6 +1311,7 @@ window.RELEASES = [
  },
  {
   "v": "5.2.2",
+  "title": "Tighter D-ATIS Layout",
   "date": "2026-06-26",
   "sha": "13b2d6f",
   "prev": "913292e",
@@ -1247,6 +1327,7 @@ window.RELEASES = [
  },
  {
   "v": "5.2.1",
+  "title": "Compact D-ATIS",
   "date": "2026-06-26",
   "sha": "913292e",
   "prev": "9c1c83c",
@@ -1271,6 +1352,7 @@ window.RELEASES = [
  },
  {
   "v": "5.2.0",
+  "title": "D-ATIS Pop-Up Buttons",
   "date": "2026-06-26",
   "sha": "9c1c83c",
   "prev": "3029260",
@@ -1286,6 +1368,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.6",
+  "title": "More D-ATIS Sources",
   "date": "2026-06-26",
   "sha": "3029260",
   "prev": "d11f3ea",
@@ -1306,6 +1389,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.5",
+  "title": "More Reliable D-ATIS",
   "date": "2026-06-26",
   "sha": "d11f3ea",
   "prev": "6759fc1",
@@ -1327,6 +1411,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.4",
+  "title": "Voice ATIS Frequency Shown",
   "date": "2026-06-26",
   "sha": "6759fc1",
   "prev": "07cdc75",
@@ -1347,6 +1432,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.3",
+  "title": "D-ATIS Loads with the Airport",
   "date": "2026-06-26",
   "sha": "07cdc75",
   "prev": "28f57a6",
@@ -1370,6 +1456,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.2",
+  "title": "Arrival / Departure ATIS",
   "date": "2026-06-26",
   "sha": "28f57a6",
   "prev": "f6fab2d",
@@ -1393,6 +1480,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.1",
+  "title": "D-ATIS Preview",
   "date": "2026-06-26",
   "sha": "f6fab2d",
   "prev": "335bd16",
@@ -1413,6 +1501,7 @@ window.RELEASES = [
  },
  {
   "v": "5.1.0",
+  "title": "Fairer Usage Limits",
   "date": "2026-06-26",
   "sha": "335bd16",
   "prev": "30ca5cc",
@@ -1428,6 +1517,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.6",
+  "title": "Gentler Dashboard Refresh",
   "date": "2026-06-26",
   "sha": "30ca5cc",
   "prev": "5c00d09",
@@ -1447,6 +1537,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.5",
+  "title": "Fewer Rate-Limit Errors",
   "date": "2026-06-26",
   "sha": "5c00d09",
   "prev": "a6af2a5",
@@ -1462,6 +1553,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.4",
+  "title": "Smoother Dashboard Loading",
   "date": "2026-06-26",
   "sha": "a6af2a5",
   "prev": "fc8c6c7",
@@ -1477,6 +1569,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.3",
+  "title": "Dashboard Map Pans Properly",
   "date": "2026-06-26",
   "sha": "fc8c6c7",
   "prev": "60b5f27",
@@ -1492,6 +1585,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.2",
+  "title": "Update Popup Scrolls",
   "date": "2026-06-26",
   "sha": "60b5f27",
   "prev": "bafa649",
@@ -1507,6 +1601,7 @@ window.RELEASES = [
  },
  {
   "v": "5.0.1",
+  "title": "Dashboard Grouping",
   "date": "2026-06-26",
   "sha": "bafa649",
   "prev": "c5503e1",
@@ -1531,6 +1626,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.8",
+  "title": "Favourites Layout Fix",
   "date": "2026-06-26",
   "sha": "c5503e1",
   "prev": "3596531",
@@ -1546,6 +1642,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.7",
+  "title": "Clear Dashboard Errors",
   "date": "2026-06-26",
   "sha": "3596531",
   "prev": "1d5b5ff",
@@ -1561,6 +1658,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.6",
+  "title": "Radar on Dashboard Cards",
   "date": "2026-06-26",
   "sha": "1d5b5ff",
   "prev": "1cfdca7",
@@ -1581,6 +1679,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.5",
+  "title": "Custom Dashboard Groups",
   "date": "2026-06-26",
   "sha": "1cfdca7",
   "prev": "5640c6e",
@@ -1601,6 +1700,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.4",
+  "title": "Dashboard Map View",
   "date": "2026-06-26",
   "sha": "5640c6e",
   "prev": "d3dc865",
@@ -1616,6 +1716,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.3",
+  "title": "Group by Continent",
   "date": "2026-06-26",
   "sha": "d3dc865",
   "prev": "c420f0a",
@@ -1631,6 +1732,7 @@ window.RELEASES = [
  },
  {
   "v": "4.9.2",
+  "title": "Collapsible Country Sections",
   "date": "2026-06-26",
   "sha": "c420f0a",
   "prev": null,
@@ -1646,3 +1748,93 @@ window.RELEASES = [
   "stats": null
  }
 ];
+
+// Version History groups: one per minor version, newest first.
+window.RELEASE_GROUPS = {
+ "5.9": {
+  "title": "Winds Aloft",
+  "highlights": [
+   "WINDS table in the Weather tab: wind and temperature from 3,000 ft to FL390 for the next 24 hours",
+   "Tidier Version History, grouped by version"
+  ]
+ },
+ "5.8": {
+  "title": "Full-Screen Map",
+  "highlights": [
+   "Dashboard map opens in its own window on iPhone",
+   "24H trend: “Est. category” label",
+   "Tidier UTC clock badge and forecast step buttons"
+  ]
+ },
+ "5.7": {
+  "title": "Trend, Route & AWC",
+  "highlights": [
+   "24H Trend tab with rain, storms, icing and pressure",
+   "Map forecast slider and route briefing",
+   "Go / No-Go timeline and pre-flight briefing",
+   "AWC quick links, settings sync, one-tap updates"
+  ]
+ },
+ "5.6": {
+  "title": "Weather Cams & My Resources",
+  "highlights": [
+   "FAA weather cams in the app",
+   "Live AWOS fixes",
+   "My Resources box and tap-to-update"
+  ]
+ },
+ "5.5": {
+  "title": "Faster Dashboard",
+  "highlights": [
+   "Instant dashboard load",
+   "Forecast on every card and a CLOCK tab",
+   "SIGMET / AIRMET fix"
+  ]
+ },
+ "5.4": {
+  "title": "Dashboard on Launch",
+  "highlights": [
+   "Opens on your dashboard",
+   "Per-user usage counter",
+   "Tidier settings on iPhone"
+  ]
+ },
+ "5.3": {
+  "title": "US D-ATIS Source",
+  "highlights": [
+   "atis.info as the main US D-ATIS source"
+  ]
+ },
+ "5.2": {
+  "title": "Compact D-ATIS",
+  "highlights": [
+   "D-ATIS pop-up buttons",
+   "Tighter D-ATIS and voice ATIS layout"
+  ]
+ },
+ "5.1": {
+  "title": "D-ATIS Arrives",
+  "highlights": [
+   "D-ATIS preview in the Weather tab",
+   "Arrival / departure split and more sources",
+   "Voice ATIS frequency when there is no D-ATIS",
+   "Fairer usage limits"
+  ]
+ },
+ "5.0": {
+  "title": "Dashboard Grouping",
+  "highlights": [
+   "Group the dashboard by country, continent or your own groups",
+   "Fewer rate-limit errors, gentler refresh",
+   "Dashboard map pans properly"
+  ]
+ },
+ "4.9": {
+  "title": "Dashboard Map & Groups",
+  "highlights": [
+   "Dashboard map view",
+   "Custom groups and collapsible sections",
+   "Radar on dashboard cards"
+  ]
+ }
+};

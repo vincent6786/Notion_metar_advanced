@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.0',  // ← set once in index.html
-            title: 'METAR GO — v5.9.0'
+            version: window.APP_VERSION || '5.9.1',  // ← set once in index.html
+            title: 'METAR GO — v5.9.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -311,8 +311,45 @@
         }
 
         // ---------------- Version History (Help tab) ----------------
-        const _vh = { filter: '', tech: false, showAll: false, open: new Set() };
-        const VH_FIRST_BATCH = 15;
+        const _vh = { filter: '', tech: false, open: new Set(), groupsOpen: null };
+
+        // Releases grouped by minor version (5.9, 5.8 …), newest first; names/highlights from RELEASE_GROUPS.
+        function _relMinor(v) { return String(v).split('.').slice(0, 2).join('.'); }
+        function _releaseGroups() {
+            const all = window.RELEASES || [], meta = window.RELEASE_GROUPS || {}, groups = [], at = {};
+            all.forEach((r, i) => {
+                const m = _relMinor(r.v);
+                if (!(m in at)) { at[m] = groups.length; groups.push({ m, meta: meta[m] || {}, list: [] }); }
+                groups[at[m]].list.push({ r, i });
+            });
+            return groups;
+        }
+        function _groupHtml(g, open) {
+            const n = g.list.length, newest = g.list[0].r, oldest = g.list[n - 1].r;
+            const d1 = _fmtReleaseDate(oldest.date), d2 = _fmtReleaseDate(newest.date);
+            const when = d1 === d2 ? d2 : `${d1} – ${d2}`;
+            const hl = (g.meta.highlights || []).map(t => `<li>${escHtml(t)}</li>`).join('');
+            const cards = g.list.map(({ r, i }) => _releaseCardHtml(r, i, i === 0 || _vh.open.has(_releaseKey(r, i)))).join('');
+            return `
+            <div class="vh-group${open ? ' open' : ''}" data-group="${escHtml(g.m)}">
+                <div class="vh-group-head" onclick="toggleVersionGroup(this.parentNode)">
+                    <div class="vh-group-ver">v${escHtml(g.m)}</div>
+                    <div class="vh-group-main">
+                        <div class="vh-group-title">${escHtml(g.meta.title || 'Version ' + g.m)}</div>
+                        <div class="vh-group-date">${escHtml(when)} · ${n} update${n === 1 ? '' : 's'}</div>
+                    </div>
+                    <span class="vh-chev">▾</span>
+                </div>
+                ${hl ? `<ul class="vh-group-hl">${hl}</ul>` : ''}
+                <div class="vh-group-body">${cards}</div>
+            </div>`;
+        }
+        function toggleVersionGroup(el) {
+            const open = el.classList.toggle('open');
+            if (!_vh.groupsOpen) _vh.groupsOpen = new Set();
+            const m = el.getAttribute('data-group');
+            if (open) _vh.groupsOpen.add(m); else _vh.groupsOpen.delete(m);
+        }
 
         function _releaseKey(r, i) { return r.v + (r.status ? ':' + r.status : '') + '#' + i; }
 
@@ -339,15 +376,16 @@
             const items = (r.items || []).map(c => `
                 <div class="vh-item"><div class="vh-item-icon">${escHtml(c.icon)}</div>
                     <div><div class="vh-item-title">${escHtml(c.title)}</div><div class="vh-item-desc">${escHtml(c.desc)}</div></div></div>`).join('');
-            const notes = (r.notes || []).length
-                ? `<ul class="vh-notes">${r.notes.map(n => `<li>${escHtml(n)}</li>`).join('')}</ul>` : '';
+            const tech = [r.summary ? _stripVerPrefix(r.summary) : null].concat(r.notes || []).filter(Boolean);   // developer wording, shown with "technical notes"
+            const notes = tech.length
+                ? `<ul class="vh-notes">${tech.map(n => `<li>${escHtml(n)}</li>`).join('')}</ul>` : '';
             const link = _releaseLinks(r);
             return `
             <div class="vh-card${expanded ? ' open' : ''}" data-key="${escHtml(_releaseKey(r, i))}">
                 <div class="vh-head" onclick="toggleVersionCard(this.parentNode)">
                     <div class="vh-head-main">
                         <div class="vh-title">v${escHtml(r.v)} <span class="vh-date">· ${escHtml(_fmtReleaseDate(r.date))}</span>${badge}</div>
-                        <div class="vh-summary">${escHtml(_stripVerPrefix(r.summary))}</div>
+                        <div class="vh-summary">${escHtml(r.title || _stripVerPrefix(r.summary))}</div>
                     </div>
                     <span class="vh-chev">▾</span>
                 </div>
@@ -369,29 +407,34 @@
         function _versionHistorySummary() {
             const rel = window.RELEASES || [];
             const versions = new Set(rel.map(r => r.v));
+            const minors = new Set(rel.map(r => _relMinor(r.v)));
             const commits = rel.reduce((n, r) => n + (r.commits || 0), 0);
             const oldest = rel[rel.length - 1];
             if (!oldest) return '';
-            return `${versions.size} releases · since v${oldest.v} (${_fmtReleaseDate(oldest.date)}) · ${commits} commits`;
+            return `${versions.size} releases in ${minors.size} versions · since v${oldest.v} (${_fmtReleaseDate(oldest.date)}) · ${commits} commits`;
         }
 
         function renderVersionHistoryList() {
             const listEl = document.getElementById('helpWhatsNewList');
             if (!listEl) return;
             const q = _vh.filter.trim().toLowerCase();
-            const all = window.RELEASES || [];
-            const matches = all.map((r, i) => ({ r, i })).filter(({ r }) => {
-                if (!q) return true;
-                const hay = ['v' + r.v, r.summary, (r.items || []).map(c => c.title + ' ' + c.desc).join(' '),
-                             (r.notes || []).join(' ')].join(' ').toLowerCase();
-                return hay.includes(q);
-            });
-            const limit = (_vh.showAll || q) ? matches.length : VH_FIRST_BATCH;
-            const shown = matches.slice(0, limit);
-            let html = shown.map(({ r, i }) => _releaseCardHtml(r, i, i === 0 || _vh.open.has(_releaseKey(r, i)))).join('');
-            if (!shown.length) html = '<div class="vh-empty">No releases match.</div>';
-            if (shown.length < matches.length) {
-                html += `<button class="vh-more" onclick="_vh.showAll=true; renderVersionHistoryList()">Show older releases (${matches.length - shown.length})</button>`;
+            const all = window.RELEASES || [], meta = window.RELEASE_GROUPS || {};
+            let html;
+            if (!q) {
+                // grouped view: newest version open, the rest folded to their name + highlights
+                const groups = _releaseGroups();
+                if (!_vh.groupsOpen) _vh.groupsOpen = new Set(groups.length ? [groups[0].m] : []);
+                html = groups.map(g => _groupHtml(g, _vh.groupsOpen.has(g.m))).join('');
+            } else {
+                // search: a flat list of matching releases, each labelled with its version group
+                const matches = all.map((r, i) => ({ r, i })).filter(({ r }) => {
+                    const g = meta[_relMinor(r.v)] || {};
+                    const hay = ['v' + r.v, r.title, r.summary, g.title, (r.items || []).map(c => c.title + ' ' + c.desc).join(' '),
+                                 (r.notes || []).join(' ')].join(' ').toLowerCase();
+                    return hay.includes(q);
+                });
+                html = matches.map(({ r, i }) => _releaseCardHtml(r, i, _vh.open.has(_releaseKey(r, i)))).join('');
+                if (!matches.length) html = '<div class="vh-empty">No releases match.</div>';
             }
             listEl.innerHTML = html;
             listEl.classList.toggle('vh-tech-on', _vh.tech);

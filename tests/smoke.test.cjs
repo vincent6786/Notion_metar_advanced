@@ -681,34 +681,47 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         await page.evaluate(() => setTab('help'));
         await page.waitForTimeout(400);
         const h = await page.evaluate(() => {
-            const cards = [...document.querySelectorAll('#helpWhatsNewList .vh-card')];
-            const find = v => cards.find(c => c.querySelector('.vh-title').innerText.startsWith('v' + v));
-            const card2 = find('5.7.2');
+            const groups = [...document.querySelectorAll('#helpWhatsNewList .vh-group')];
+            const vis = el => !!el && el.getBoundingClientRect().height > 0;
+            const g0cards = [...groups[0].querySelectorAll('.vh-card')];
             return {
                 summary: document.getElementById('vhSummaryLine').innerText,
-                n: cards.length,
-                firstOpen: cards[0].classList.contains('open'),
-                secondOpen: cards[1].classList.contains('open'),
+                groups: groups.map(g => g.dataset.group),
+                titles: groups.map(g => g.querySelector('.vh-group-title').innerText),
+                hl: groups.map(g => g.querySelectorAll('.vh-group-hl li').length),
+                firstGroupOpen: groups[0].classList.contains('open'), secondGroupOpen: groups[1].classList.contains('open'),
+                firstCardShown: vis(g0cards[0]), firstCardOpen: g0cards[0].classList.contains('open'),
+                secondGroupCardHidden: !vis(groups[1].querySelector('.vh-card')),
+                cardTitle: g0cards[0].querySelector('.vh-summary').innerText,
+                cards: document.querySelectorAll('#helpWhatsNewList .vh-card').length,
                 links: [...document.querySelectorAll('#helpWhatsNewList a.vh-link')].map(a => a.href),
-                hasMore: !!document.querySelector('.vh-more'),
-                badge: card2 ? card2.querySelector('.vh-badge') && card2.querySelector('.vh-badge').innerText : null,
                 scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth
             };
         });
-        assert.match(h.summary, /^\d+ releases · since v4\.9\.2 \(.+\) · \d+ commits$/);
-        assert.equal(h.n, 15);
-        assert.equal(h.hasMore, true);
-        assert.equal(h.firstOpen, true);
-        assert.equal(h.secondOpen, false);
+        const minors = [...new Set(RELEASES.map(r => r.v.split('.').slice(0, 2).join('.')))];
+        assert.match(h.summary, /^\d+ releases in \d+ versions · since v4\.9\.2 \(.+\) · \d+ commits$/);
+        assert.deepEqual(h.groups, minors, 'one group per minor version, newest first');
+        assert.ok(h.titles.every(t => t && !/^Version /.test(t)), 'every group has a name');
+        assert.ok(h.hl.every(n => n >= 1), 'every group has highlights');
+        assert.deepEqual([h.firstGroupOpen, h.secondGroupOpen, h.firstCardShown, h.firstCardOpen, h.secondGroupCardHidden], [true, false, true, true, true]);
+        assert.equal(h.cardTitle, RELEASES[0].title, 'release cards show the plain title');
+        assert.ok(RELEASES.every(r => r.title && !/^v\d/.test(r.title)), 'every release has a plain title');
+        assert.equal(h.cards, RELEASES.length);
         const withSha = RELEASES.find(r => r.sha && r.prev);   // newest released entry: compare link prev...sha
         assert.ok(h.links.includes(`https://github.com/vincent6786/Notion_metar_advanced/compare/${withSha.prev}...${withSha.sha}`));
         assert.ok(h.links[0].endsWith(`/compare/${RELEASES[0].prev}...main`));
         assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
-        await page.$eval('.vh-more', e => e.click());
+        // open the 5.7 group: the rolled-back 5.7.2 shows its badge
+        await page.$eval('.vh-group[data-group="5.7"] .vh-group-head', e => e.click());
         const h2 = await page.evaluate(() => {
-            const c = [...document.querySelectorAll('#helpWhatsNewList .vh-card')].find(c => /^v5\.7\.2(?!\d)/.test(c.querySelector('.vh-title').innerText));
-            return { badge: c.querySelector('.vh-badge').innerText, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth };
+            const c = [...document.querySelectorAll('.vh-group[data-group="5.7"] .vh-card')].find(c => /^v5\.7\.2(?!\d)/.test(c.querySelector('.vh-title').innerText));
+            return { badge: c.querySelector('.vh-badge').innerText, shown: c.getBoundingClientRect().height > 0, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth };
         });
+        assert.equal(h2.shown, true);
+        // search: flat list of matches
+        await page.fill('#vhSearch', 'winds');
+        const h3 = await page.evaluate(() => ({ groups: document.querySelectorAll('#helpWhatsNewList .vh-group').length, cards: [...document.querySelectorAll('#helpWhatsNewList .vh-card')].map(c => c.querySelector('.vh-title').innerText.split(/\s/)[0]) }));
+        assert.equal(h3.groups, 0); assert.ok(h3.cards.includes('v5.9.0') && h3.cards.length < RELEASES.length, 'search shows matching releases only');
         assert.equal(h2.badge, 'Rolled back');
         assert.ok(h2.scrollW <= h2.clientW, 'no horizontal scroll with all cards');
         assert.deepEqual(errors, []);
