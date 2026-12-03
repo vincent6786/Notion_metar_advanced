@@ -612,7 +612,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -660,6 +660,15 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.equal(p.sub, `What's new in v${LATEST}`);
         assert.equal(p.items, 1);
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
+        // (b2) brand-new user (not onboarded, no airport): no popup on top of the welcome guide
+        const fresh = await page.evaluate(() => {
+            localStorage.removeItem('efb_onboarded'); localStorage.removeItem('efb_seen_version');
+            document.getElementById('icao').value = '';
+            document.getElementById('whatsNewModal').classList.remove('active');
+            checkWhatsNew();
+            return [document.getElementById('whatsNewModal').classList.contains('active'), localStorage.getItem('efb_seen_version')];
+        });
+        assert.deepEqual(fresh, [false, LATEST]);
         await ctx.close();
 
         // (c) current version already seen: no popup
@@ -1433,12 +1442,12 @@ test('map slider: 25 stops, Zulu + relative label, zero METAR requests and at mo
         const play = await page.evaluate(async () => {
             mapSetStep(22); document.getElementById('mapPlayBtn').click();
             await new Promise(r => setTimeout(r, 2500));
-            const at = +document.getElementById('mapTimeRange').value, btn = document.getElementById('mapPlayBtn').textContent;
+            const at = +document.getElementById('mapTimeRange').value, btn = document.getElementById('mapPlayBtn').getAttribute('aria-label');
             mapSetStep(0);
             return { at, btn, now: document.getElementById('mapTimeLabel').textContent };
         });
         assert.equal(play.at, 24, 'play ends at +12 h');
-        assert.equal(play.btn, '⏵', 'play button back to idle');
+        assert.equal(play.btn, 'Play forecast', 'play button back to idle');
         assert.match(play.now, /^NOW/);
     } finally {
         await browser.close();
@@ -1686,6 +1695,94 @@ test('forecast overlay + how-to guides: map-only buttons, overlay inside the map
         // Help entries are filled from the same GUIDES object
         const helpTxt = await page.evaluate(() => ['helpMapForecast', 'helpRouteBriefing', 'helpTrend'].map(id => document.getElementById(id).querySelector('[data-guide]').textContent.length));
         helpTxt.forEach(n => assert.ok(n > 100, 'Help entry rendered from GUIDES ' + helpTxt));
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('bad airport code: previous airport data cleared, one banner, code not saved; no-METAR station keeps station info', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const station = {
+            RCTP: { icao: 'RCTP', name: 'Taoyuan', latitude: 25.0777, longitude: 121.2328, elevation_ft: 106,
+                    runways: [{ ident1: '05L', ident2: '23R', bearing1: 53, bearing2: 233, length_ft: 12467, width_ft: 200 }] },
+            KSFO: { icao: 'KSFO', name: 'San Francisco', latitude: 37.619, longitude: -122.375, elevation_ft: 13,
+                    runways: [{ ident1: '28L', ident2: '10R', bearing1: 284, bearing2: 104, length_ft: 11870, width_ft: 200 }] },
+        };
+        const raw = 'RCTP 031200Z 05008KT 9999 FEW020 BKN040 24/20 Q1014';
+        const metar = { raw, sanitized: raw, station: 'RCTP', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 1800000).toISOString(), repr: '031200Z' },
+            wind_direction: { value: 50, repr: '050' }, wind_speed: { value: 8 }, wind_gust: null, visibility: { value: 9999, repr: '9999' },
+            temperature: { value: 24 }, dewpoint: { value: 20 }, altimeter: { value: 1014 }, wx_codes: [], remarks: '',
+            clouds: [{ type: 'FEW', altitude: 20 }, { type: 'BKN', altitude: 40 }],
+            units: { visibility: 'm', altitude: 'ft', altimeter: 'hPa', temperature: 'C', wind_speed: 'kt' } };
+        await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const t = u.searchParams.get('type'), s = u.searchParams.get('station');
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return station[s] ? route.fulfill({ json: station[s] }) : route.fulfill({ status: 404, json: { error: 'Station not found' } });
+            if (u.pathname === '/api/weather' && t === 'metar' && s === 'RCTP') return route.fulfill({ json: metar });
+            if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ status: 404, json: { error: 'Station not found' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof loadData === 'function' && typeof showStationFailure === 'function', null, { timeout: 30000 });
+        const load = code => page.evaluate(async c => {
+            document.getElementById('icao').value = c; loadData();
+            const t0 = performance.now();
+            while (performance.now() - t0 < 8000) {
+                if (document.querySelector('.load-err-banner') || [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text))) break;
+                await new Promise(r => setTimeout(r, 50));
+            }
+            await new Promise(r => setTimeout(r, 300));
+            return {
+                banner: [...document.querySelectorAll('.load-err-banner')].map(b => b.innerText.replace(/\s+/g, ' ').trim()),
+                retry: !!document.querySelector('#tab-metar > .load-err-banner button'),
+                rwy: [...document.getElementById('rwySelect').options].map(o => o.text),
+                hw: document.getElementById('valHW').innerText,
+                raw: document.getElementById('rawMetar').innerText,
+                history: JSON.parse(localStorage.getItem('efb_history') || '[]'),
+                last: localStorage.getItem('efb_last_icao'),
+                trend: document.getElementById('meteoLoading').innerText,
+                infoName: (document.getElementById('infoName') || {}).innerText || '',
+                left: ['mWx', 'mTempF', 'mAge', 'mSpread', 'mHumidity', 'mWx2', 'mAge2'].map(id => (document.getElementById(id) || {}).innerText || '').join('|'),
+                near: document.getElementById('nearList').innerText,
+            };
+        }, code);
+
+        const ok = await load('RCTP');
+        assert.deepEqual(ok.banner, [], 'no banner on a good load');
+        assert.ok(ok.rwy.includes('RWY 05L'), 'RCTP runways listed: ' + ok.rwy);
+
+        const bad = await load('ZZZZ');
+        assert.equal(bad.banner.length, 2, 'one banner each on the METAR and WEATHER tabs');
+        assert.match(bad.banner[0], /ZZZZ: station not found/);
+        assert.equal(bad.retry, false, 'no Retry for an unknown code');
+        assert.deepEqual(bad.rwy, ['No wind data'], 'RCTP runways must not stay under ZZZZ');
+        assert.equal(bad.hw, '--');
+        assert.doesNotMatch(bad.raw, /RCTP/);
+        assert.ok(!bad.history.includes('ZZZZ'), 'unknown code not saved as a quick-select chip');
+        assert.equal(bad.last, 'RCTP', 'next app start reopens the last good airport');
+        assert.equal(bad.trend, 'No trend data');
+        assert.equal(bad.left, '--|||||--|', 'present weather / temp F / age / spread / RH from RCTP cleared');
+        assert.match(bad.near, /No nearby stations/);
+
+        const back = await load('RCTP');
+        assert.deepEqual(back.banner, [], 'banner removed on the next good load');
+
+        // Station exists but no METAR: METAR panes cleared, station info kept, code stays in history
+        const nom = await load('KSFO');
+        assert.match(nom.banner[0] || '', /No METAR for KSFO/);
+        assert.deepEqual(nom.rwy, ['No wind data'], 'unknown wind is not shown as calm');
+        assert.ok(nom.history.includes('KSFO'));
+        assert.deepEqual(errors, []);
     } finally {
         await browser.close();
         server.close();

@@ -2103,8 +2103,8 @@
                 line-height: 1.6;
                 margin-top: 8px;
                 padding: 10px;
-                overflow-wrap: break-word;
-                word-break: break-all;
+                overflow-wrap: anywhere;   /* wrap between groups, not mid-group */
+                word-break: normal;
                 align-self: start;
                 max-height: 300px;
                 overflow-y: auto;
@@ -2230,8 +2230,8 @@
                 font-size: 11px;
                 line-height: 1.6;
                 padding: 10px;
-                overflow-wrap: break-word;
-                word-break: break-all;
+                overflow-wrap: anywhere;   /* wrap between groups, not mid-group */
+                word-break: normal;
                 align-self: start;
                 max-height: 300px;
                 overflow-y: auto;
@@ -2760,6 +2760,8 @@
             font-size: 13px; font-weight: 700; cursor: pointer;
         }
         .map-tb-btn:disabled { opacity: 0.35; cursor: default; }
+        .map-tb-btn { display: inline-flex; align-items: center; justify-content: center; }
+        .map-tb-btn .tb-ico { width: 14px; height: 14px; fill: currentColor; pointer-events: none; }
         .map-route-btn { font-size: 12px; }
         .map-time-label { font-family: 'SF Mono', monospace; font-size: 12px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 10px; color: var(--sub-text); }
@@ -2785,12 +2787,38 @@
         }
         @media (min-width: 820px) {
             .route-panel {
-                left: auto; top: 76px; bottom: 16px; right: 16px; width: 340px; max-height: none;
+                /* bottom-anchored and only as tall as its content, so the map
+                   controls (+ Add, Route, Forecast) above it stay reachable */
+                left: auto; top: auto; bottom: 16px; right: 16px; width: 340px; max-height: 60vh;
                 border: 1px solid var(--border); border-radius: 14px;
             }
         }
         .route-panel.route-collapsed { max-height: none; padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
         @media (min-width: 820px) { .route-panel.route-collapsed { top: auto; bottom: 16px; } }
+        /* Failed airport load: one message at the top of the METAR / WEATHER tabs */
+        .load-err-banner {
+            display: flex; align-items: center; gap: 12px; margin: 0 0 12px;
+            padding: 12px 14px; border-radius: 12px;
+            background: rgba(255,69,58,0.12); border: 1px solid rgba(255,69,58,0.55);
+        }
+        /* Tablet: #tab-metar is an explicit 2-column grid, so keep the banner out of
+           the grid flow (pinned to the top) and push the content down instead. */
+        @media (min-width: 820px) {
+            #tab-metar { position: relative; }
+            #tab-metar:has(> .load-err-banner) { padding-top: 88px; }
+            #tab-metar > .load-err-banner {
+                position: absolute; top: 0; left: 0; right: 0; margin: 0;
+                min-height: 76px; box-sizing: border-box;
+            }
+        }
+        .load-err-banner .leb-icon { font-size: 24px; line-height: 1; }
+        .load-err-banner .leb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .load-err-banner .leb-text b { color: var(--danger); font-size: 15px; font-weight: 800; }
+        .load-err-banner .leb-text span { color: var(--sub-text); font-size: 13px; line-height: 1.4; }
+        .load-err-banner button {
+            background: var(--accent); color: #fff; border: none; border-radius: 10px;
+            min-height: 44px; padding: 0 16px; font-weight: 700; font-size: 14px; cursor: pointer;
+        }
         .route-mini { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 32px; }
         .route-mini-route { flex: 1; min-width: 0; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .route-mini-verdict { font-weight: 800; font-size: 12px; white-space: nowrap; }

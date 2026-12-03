@@ -4458,7 +4458,15 @@
             const play = document.getElementById('mapPlayBtn');
             if (rng) { rng.value = String(_mapStep); rng.disabled = _routeMode; }
             if (lbl) lbl.textContent = _routeMode ? 'Route mode: each stop at its ETA' : mapStepLabel(_mapStep);
-            if (play) { play.textContent = _mapPlayTimer ? '⏸' : '⏵'; play.disabled = _routeMode; }
+            if (play) {
+                const want = _mapPlayTimer ? 'pause' : 'play';
+                if (play.dataset.ico !== want) {   // same SVG set as ◀ ▶ so the three buttons match
+                    play.innerHTML = want === 'pause' ? '<svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="0.6"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="0.6"/></svg>' : '<svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11L13 8z"/></svg>';
+                    play.dataset.ico = want;
+                    play.setAttribute('aria-label', want === 'pause' ? 'Pause forecast' : 'Play forecast');
+                }
+                play.disabled = _routeMode;
+            }
             ['mapStepPrev', 'mapStepNext'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = _routeMode; });
             const rb = document.getElementById('mapRouteBtn');
             if (rb) rb.classList.toggle('active-unit', _routeMode);
@@ -5088,7 +5096,7 @@
                             <div class="multi-remove" onclick="event.stopPropagation();removeMultiAirport('${icao}')">×</div>
                         </div>
                     </div>
-                    <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:break-all;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
+                    <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:normal;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
                     <div class="multi-age" style="color:${ageColor};margin-top:6px;">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->

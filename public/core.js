@@ -205,6 +205,14 @@
             let seenVersion = null;
             try { seenVersion = localStorage.getItem('efb_seen_version'); } catch (e) {}
             if (seenVersion === WHATS_NEW.version) return;   // already seen this version
+            // Brand-new user: the welcome guide is already on screen, so don't stack
+            // a second popup on top of it. They start "up to date".
+            try {
+                if (!seenVersion && !localStorage.getItem('efb_onboarded') && !document.getElementById('icao')?.value) {
+                    localStorage.setItem('efb_seen_version', WHATS_NEW.version);
+                    return;
+                }
+            } catch (e) {}
             const rels = selectWhatsNewReleases(seenVersion);
             if (!rels.length) return;
 
@@ -2566,9 +2574,78 @@
                     <div class="skeleton" style="height:40px;flex:1;margin-right:4px;"></div>
                     <div class="skeleton" style="height:40px;flex:1;"></div>`;
             });
-        
+            document.querySelectorAll('.load-err-banner').forEach(b => b.remove());
         }
-    
+
+        // A failed load must not leave the previous airport's numbers on screen.
+        // kind: 'notfound' | 'offline' | 'down' (station request failed — clear everything)
+        //       'nometar' | 'metardown' (station found, METAR missing — clear the METAR panes only)
+        function showStationFailure(icao, kind) {
+            const ic = escHtml(String(icao || '').toUpperCase());
+            const T = {
+                notfound:  ['❓', `${ic}: station not found`, 'Check the ICAO or IATA code and try again.', false],
+                offline:   ['📡', 'No network', 'Weather data needs an internet connection. The calculators in Tools work offline.', true],
+                down:      ['🛰', 'Weather service unavailable', 'The data provider is not responding. Try again in a minute.', true],
+                nometar:   ['🛰', `No METAR for ${ic}`, 'This station has no current report. Station info and TAF are shown if available.', true],
+                metardown: ['🛰', `METAR unavailable for ${ic}`, 'The data provider did not return a report. Try again in a minute.', true],
+            }[kind] || ['⚠️', 'Data unavailable', '', true];
+            const banner = `<div class="load-err-banner" role="alert"><span class="leb-icon">${T[0]}</span>` +
+                `<div class="leb-text"><b>${T[1]}</b><span>${T[2]}</span></div>` +
+                (T[3] ? '<button type="button" onclick="loadData(true)">↺ Retry</button>' : '') + '</div>';
+            document.querySelectorAll('.load-err-banner').forEach(b => b.remove());
+            ['tab-metar', 'tab-weather'].forEach(id => document.getElementById(id)?.insertAdjacentHTML('afterbegin', banner));
+
+            const none = '<div style="color:#666;font-size:12px;padding:6px 0;">No data</div>';
+            const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+            const metarOnly = (kind === 'nometar' || kind === 'metardown');
+            ['rawMetar', 'rawMetar2'].forEach(id => set(id, `<div style="color:#888;font-size:12px;padding:8px 0;">${T[1]}</div>`));
+            ['skyLayersContainer', 'skyLayersContainer2'].forEach(id => set(id, none));
+            ['', '2'].forEach(s => {
+                const t = (id, v) => { const el = document.getElementById(id + s); if (el) el.innerText = v; };
+                t('labelCeilVal', '--'); t('labelVisVal', '--'); t('frMessage', 'No data');
+                ['gaugeCeil', 'gaugeVis'].forEach(g => { const el = document.getElementById(g + s); if (el) el.style.width = '0%'; });
+                t('valHW', '--'); t('valXW', '--');
+            });
+            ['mWind', 'mVis', 'mCeil', 'mAlt', 'mTempC', 'mWx'].forEach(b => { set(b, '--'); set(b + '2', '--'); });
+            ['mTempF', 'mAge', 'mSpread', 'mHumidity', 'mSpeciBadge'].forEach(b => { set(b, ''); set(b + '2', ''); });
+            // Runway list and wind rose: wind is unknown, which is not the same as calm
+            ['rwySelect', 'rwySelect2'].forEach(id => set(id, '<option value="">No wind data</option>'));
+            ['windRose', 'windRose2'].forEach(id => {
+                const c = document.getElementById(id);
+                if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+            });
+            if (metarOnly) return;
+
+            ['nearList', 'nearList2'].forEach(id => set(id, '<span style="color:#555;font-size:12px;">No nearby stations.</span>'));
+            ['rawTaf', 'rawTaf2'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = 'No TAF.'; });
+            ['tafBar', 'tafBar2'].forEach(id => set(id, ''));
+            // 24H trend: keep it only if it was started for THIS airport (known coordinates)
+            if (_meteoStartedFor !== String(icao || '').toUpperCase()) {
+                _meteoReq++;
+                meteoDataCache = null;
+                ['meteoCanvas', 'meteoCanvas2'].forEach(id => {
+                    const c = document.getElementById(id);
+                    if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+                });
+                ['trendStrips', 'trendStrips2'].forEach(id => set(id, ''));
+                ['meteoLoading', 'meteoLoading2'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) { el.style.display = 'block'; el.innerText = 'No trend data'; }
+                });
+            }
+        }
+
+        // Undo addToHistory/efb_last_icao for a code the provider does not know.
+        function forgetBadStation(icao, prevLast) {
+            try {
+                const h = JSON.parse(localStorage.getItem('efb_history') || '[]');
+                if (Array.isArray(h)) localStorage.setItem('efb_history', JSON.stringify(h.filter(x => x !== icao)));
+                if (prevLast && prevLast !== icao) localStorage.setItem('efb_last_icao', prevLast);
+                else localStorage.removeItem('efb_last_icao');
+            } catch (e) {}
+            if (typeof renderHistory === 'function') renderHistory();
+        }
+
 // ================================================================
         // 12. MAIN DATA LOADER
         // ================================================================
@@ -2598,6 +2675,7 @@
             }
             
             const icao = icaoVal.toUpperCase();
+            const prevLastIcao = localStorage.getItem('efb_last_icao');
             addToHistory(icao);
             localStorage.setItem('efb_last_icao', icao);
             document.getElementById('icao').blur();
@@ -2731,13 +2809,8 @@
                         updateAwosLiveButton(icao);
                     } else {
                         updateHeaderCat('N/A', 'cat-ifr');
-                        document.getElementById('rawMetar').innerHTML = `
-                            <div style="text-align:center;padding:24px 16px;">
-                                <div style="font-size:28px;margin-bottom:10px;">🛰</div>
-                                <div style="color:var(--warn);font-weight:800;font-size:14px;margin-bottom:6px;">Weather Service Unavailable</div>
-                                <div style="color:#888;font-size:11px;line-height:1.7;">Our data provider is temporarily unreachable.<br>Station data will be restored once the provider is back online.</div>
-                                <button onclick="loadData(true)" style="margin-top:14px;background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:12px;">↺ Retry</button>
-                            </div>`;
+                        const why = metarRes.status === 'rejected' ? String(metarRes.reason?.message || '') : String(metarRes.value?.error || '');
+                        showStationFailure(icao, /API Error: 40[04]|not found/i.test(why) ? 'nometar' : 'metardown');
                     }
                     
                     // TAF
@@ -2763,42 +2836,13 @@
             } catch(e) {
                 console.error('[loadData] Error:', e);
                 updateHeaderCat('N/A', 'cat-ifr');
-                const ic = document.getElementById('icao').value.toUpperCase();
+                const ic = icao;
                 const msg = e?.message?.toLowerCase() || '';
                 const isOffline    = !navigator.onLine || msg.includes('fetch') || msg.includes('network');
-                const isApiDown    = !isOffline && (msg.includes('500') || msg.includes('504') || msg.includes('timed out') || msg.includes('exhausted') || msg.includes('failed to fetch weather') || msg.includes('unavailable'));
 
-                document.getElementById('rawMetar').innerHTML = isOffline ? `
-                    <div style="text-align:center;padding:24px 16px;">
-                        <div style="font-size:32px;margin-bottom:12px;">📡</div>
-                        <div style="color:var(--danger);font-weight:800;margin-bottom:8px;">NO NETWORK</div>
-                        <div style="color:#aaa;font-size:12px;line-height:1.7;margin-bottom:16px;">
-                            Weather data requires an internet connection.<br>
-                            Open the <b style="color:#fff;">Aviation Tools</b> tab — all calculators work offline.
-                        </div>
-                    </div>` : isApiDown ? `
-                    <div style="text-align:center;padding:24px 16px;">
-                        <div style="font-size:32px;margin-bottom:12px;">🛰</div>
-                        <div style="color:var(--warn);font-weight:800;font-size:15px;margin-bottom:8px;">Weather Service Unavailable</div>
-                        <div style="color:#aaa;font-size:12px;line-height:1.8;margin-bottom:16px;">
-                            Our weather data provider is temporarily unreachable.<br>
-                            We're aware of the issue — <b style="color:#fff;">station data will be restored</b> once the provider is back online.
-                        </div>
-                        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-                            <button onclick="loadData(true)" style="background:var(--accent);border:none;color:#fff;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">↺ Retry</button>
-                            <a href="https://metar-taf.com/${ic}" target="_blank" class="atc-btn"
-                               style="justify-content:center;background:#333;border:1px solid #555;color:#fff;text-decoration:none;padding:9px 18px;border-radius:8px;font-weight:700;font-size:13px;">
-                                View on Metar-Taf.com ↗
-                            </a>
-                        </div>
-                    </div>` : `
-                    <div style="text-align:center;padding:20px 10px;">
-                        <div style="color:var(--danger);font-weight:800;margin-bottom:15px;">STATION DATA UNAVAILABLE</div>
-                        <a href="https://metar-taf.com/${ic}" target="_blank" class="atc-btn"
-                           style="justify-content:center;background:var(--accent);border:none;color:#fff;">
-                            <span>View on Metar-Taf.com ↗</span>
-                        </a>
-                    </div>`;
+                const notFound = !isOffline && /api error: 40[04]|station not found|invalid station/.test(msg);
+                showStationFailure(ic, isOffline ? 'offline' : notFound ? 'notfound' : 'down');
+                if (notFound) forgetBadStation(ic, prevLastIcao);
 
                 if (isOffline && window.__efbOffline) window.__efbOffline.showBanner(null);
             }

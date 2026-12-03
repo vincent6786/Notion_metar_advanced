@@ -1385,9 +1385,9 @@
             <div id="multiMap" class="multi-map" style="display:none;">
                 <div id="mapTimeBar" class="map-timebar" style="display:none;">
                     <div class="map-timebar-row">
-                        <button type="button" id="mapStepPrev" class="map-tb-btn" aria-label="Back 30 minutes">◀</button>
-                        <button type="button" id="mapPlayBtn" class="map-tb-btn" aria-label="Play forecast">⏵</button>
-                        <button type="button" id="mapStepNext" class="map-tb-btn" aria-label="Forward 30 minutes">▶</button>
+                        <button type="button" id="mapStepPrev" class="map-tb-btn" aria-label="Back 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2.5v11L3.5 8z"/></svg></button>
+                        <button type="button" id="mapPlayBtn" class="map-tb-btn" aria-label="Play forecast"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v11L13 8z"/></svg></button>
+                        <button type="button" id="mapStepNext" class="map-tb-btn" aria-label="Forward 30 minutes"><svg class="tb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5v11L12.5 8z"/></svg></button>
                         <input type="range" id="mapTimeRange" min="0" max="24" step="1" value="0" aria-label="Forecast time, now to plus 12 hours">
                     </div>
                     <div class="map-timebar-row">
@@ -1762,16 +1762,18 @@
                         <div style="font-size:28px;">🛠️</div>
                         <div>
                             <div style="font-size:15px; font-weight:800; color:#fff;">Aviation Tools Collection</div>
-                            <div style="font-size:11px; color:var(--sub-text);">6 essential tools for pilots - tap to explore</div>
+                            <div style="font-size:11px; color:var(--sub-text);"><span id="toolsCardCount">11</span> tools for pilots - tap to explore</div>
                         </div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">CONVERTER</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">E6B</span>
+                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">CROSSWIND</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">DISTANCE</span>
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">TRAINER</span>
+                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">DECODER</span>
+                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">AIRSPACE</span>
+                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">CONVERTER</span>
+                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">TRAINERS</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">WX TERMS</span>
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">ABBREV</span>
                     </div>
                 </div>
                 <div style="font-size:20px; color:var(--accent); margin-left:12px;">→</div>

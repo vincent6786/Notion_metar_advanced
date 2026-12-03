@@ -4723,7 +4723,10 @@ async function fetchToolVisibility() {
 }
 
 function applyToolVisibility() {
-    document.querySelectorAll('.tool-card[data-tool-id]').forEach(card => {
+    const cards = document.querySelectorAll('.tool-card[data-tool-id]');
+    const countEl = document.getElementById('toolsCardCount');   // "N tools for pilots" on the Tools tab
+    if (countEl) countEl.textContent = [...cards].filter(c => window._isAdminSession || !window._hiddenTools.includes(c.dataset.toolId)).length;
+    cards.forEach(card => {
         const id = card.dataset.toolId;
         const isHidden = window._hiddenTools.includes(id);
         if (isHidden && !window._isAdminSession) {
