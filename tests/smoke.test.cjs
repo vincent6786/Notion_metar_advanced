@@ -2045,6 +2045,7 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
         const swiped = await page.evaluate(async () => {
             if (typeof Touch !== 'function') return 'no-touch-api';
             const el = document.querySelector('#windsGrid .wa-table tbody td'), r = el.getBoundingClientRect();
+            try { new Touch({ identifier: 0, target: el, clientX: 0, clientY: 0 }); } catch (e) { return 'no-touch-api'; }   // WebKit: Touch is not constructible
             const pt = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: r.top + 10, pageX: x, pageY: r.top + 10 });
             const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [pt(x)], changedTouches: [pt(x)] }));
             fire('touchstart', 300); for (let x = 290; x >= 100; x -= 20) { fire('touchmove', x); await new Promise(res => setTimeout(res, 10)); } fire('touchend', 100);
