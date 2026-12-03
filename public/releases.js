@@ -4,9 +4,31 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.28",
+  "v": "5.7.29",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "92c8787",
+  "summary": "v5.7.29: map opens on your airport, forecast slider on top, how-to guides",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📍",
+    "title": "Map Opens on Your Airport",
+    "desc": "The dashboard map now centres on your default airport. The forecast slider sits on top of the map behind a ⏱ Forecast button next to Grid/Map, and new ? buttons explain the map and the 24H trend."
+   }
+  ],
+  "notes": [
+   "Dashboard map: _dashDefaultAirport() falls back to the saved efb_default_station when the settings input is not filled yet; _centerMultiMap resolves coordinates with getAirportCoords (built-in DB, saved coordinates, loaded station) at zoom 7",
+   "If the default airport's coordinates arrive after the map opened (station lookup, loadData), the map centres on it once unless the user already panned or zoomed (Leaflet dragstart/zoomstart outside programmatic moves)",
+   "Forecast slider is a translucent overlay at the top of the map, toggled by a ⏱ Forecast button next to Grid/Map (state kept in efb_map_forecast_open); closing it returns the map to NOW; the Route button moved next to it and opening Route collapses the overlay",
+   "New GUIDES object in core.js holds the how-to texts used by both the ? sheets (map, 24H trend) and the Help entries (Map forecast slider, Route briefing, 24H Trend)"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.28",
+  "date": "2026-12-03",
+  "sha": "92c8787",
   "prev": "6143d33",
   "summary": "v5.7.28: map forecast slider and route briefing",
   "commits": 1,

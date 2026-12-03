@@ -1413,7 +1413,7 @@ test('map slider: 25 stops, Zulu + relative label, zero METAR requests and at mo
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => typeof mapBarToggle === 'function', null, { timeout: 30000 });
         await page.waitForTimeout(1500);
-        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = { KSFO: { metar: { flight_rules: 'IFR' } } }; setTab('dashboard'); setDashView('map'); });
+        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = { KSFO: { metar: { flight_rules: 'IFR' } } }; setTab('dashboard'); setDashView('map'); document.getElementById('mapForecastBtn').click(); });
         const bar = await page.evaluate(() => { const r = document.getElementById('mapTimeRange'); return { min: +r.min, max: +r.max, step: +r.step, vis: getComputedStyle(document.getElementById('mapTimeBar')).display !== 'none', label: document.getElementById('mapTimeLabel').textContent }; });
         assert.equal((bar.max - bar.min) / bar.step + 1, 25, '25 slider stops');
         assert.ok(bar.vis, 'time bar visible in map view');
@@ -1502,6 +1502,178 @@ test('route briefing: proportional ETAs, NO-GO from a low ceiling at its ETA, co
         assert.ok(r.panelOpen);
         assert.ok(r.panelW <= r.panelCW, 'route panel has no horizontal overflow');
         assert.ok(r.scrollW <= r.vw, 'no horizontal page scroll with slider and route panel open');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+// Minimal Leaflet stand-in (the CDN script is blocked in tests): records setView/fitBounds and
+// fires the same zoomstart events Leaflet fires for a programmatic move.
+const LEAFLET_STUB = () => {
+    window.__calls = []; window.__h = {};
+    const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive || k === 'then') ? undefined : any(), apply: () => any() });
+    const fire = ev => { (window.__h[ev] || []).forEach(f => f()); };
+    window.L = new Proxy({
+        marker() { const mk = { on() { return mk; }, bindPopup() { return mk; }, addTo() { return mk; }, setIcon() {}, setPopupContent() {} }; return mk; },
+        divIcon: o => o,
+        map() {
+            const m = new Proxy({
+                setView(c, z) { window.__calls.push(['setView', c[0], c[1], z]); fire('zoomstart'); return m; },
+                fitBounds() { window.__calls.push(['fitBounds']); fire('zoomstart'); return m; },
+                on(ev, f) { ev.split(' ').forEach(e => (window.__h[e] = window.__h[e] || []).push(f)); return m; },
+                invalidateSize() {}, removeLayer() {},
+            }, { get: (t, k) => k in t ? t[k] : any() });
+            return m;
+        },
+    }, { get: (t, k) => k in t ? t[k] : any() });
+};
+async function leafletPage(browser, base) {
+    const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+    await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+    await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ json: [] }));
+    await ctx.route(/leaflet/, r => r.request().url().endsWith('.css') ? r.fulfill({ contentType: 'text/css', body: '' }) : r.fulfill({ contentType: 'application/javascript', body: '' }));
+    await ctx.addInitScript(`(${LEAFLET_STUB})()`);
+    const page = await ctx.newPage();
+    await page.goto(base + '/', { waitUntil: 'load' });
+    await page.waitForFunction(() => typeof _centerMultiMap === 'function' && typeof mapBarToggle === 'function', null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    return page;
+}
+
+test('map opens on the default airport: saved-value fallback, saved coords, deferred centre unless the user moved', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const r = await page.evaluate(async () => {
+            const out = {};
+            const last = () => window.__calls.filter(c => c[0] === 'setView').pop();
+            const reset = () => { _multiMapInstance = null; _multiMapCentered = false; _multiMapPending = null; _multiMapUserMoved = false; window.__calls = []; window.__h = {}; document.getElementById('multiMap').className = 'multi-map'; };
+            localStorage.clear();
+            document.getElementById('defaultIcaoInput').value = '';
+            // 1) input empty -> JSON-encoded saved value
+            localStorage.setItem('efb_default_station', JSON.stringify('zzzz'));
+            out.fallback = _dashDefaultAirport();
+            localStorage.setItem('efb_default_station', 'ZZZY');   // plain string must not throw
+            out.plain = _dashDefaultAirport();
+            localStorage.setItem('efb_default_station', '{oops');
+            out.broken = _dashDefaultAirport();
+            document.getElementById('defaultIcaoInput').value = 'kjfk';
+            out.input = _dashDefaultAirport();
+            document.getElementById('defaultIcaoInput').value = '';
+            // 2) not in the built-in DB, but coordinates saved -> centred there at zoom 7
+            localStorage.setItem('efb_default_station', JSON.stringify('ZZZZ'));
+            localStorage.setItem('efb_coords_v1', JSON.stringify({ ZZZZ: { lat: 12.5, lon: 34.5, t: Date.now() } }));
+            multiAirports = ['KSFO', 'KSJC']; multiDataCache = {};
+            setTab('dashboard'); setDashView('map');
+            out.saved = last();
+            // 3) unknown at first, coordinates arrive later, user has not moved -> exactly one deferred centre
+            reset();
+            localStorage.setItem('efb_default_station', JSON.stringify('ZZZY'));
+            setDashView('map');
+            await new Promise(r => setTimeout(r, 600));          // lookup attempt fails (API 503)
+            out.pendingSet = _multiMapPending;
+            out.beforeCalls = window.__calls.length; out.beforeKinds = window.__calls.map(c => c[0]);
+            _storeCoords('ZZZY', 1.25, 2.5); _multiMapApplyPending(); _multiMapApplyPending();
+            out.deferred = window.__calls.filter(c => c[0] === 'setView' && c[1] === 1.25);
+            out.pendingAfter = _multiMapPending;
+            // 4) user moved first -> no deferred centre
+            reset();
+            localStorage.setItem('efb_default_station', JSON.stringify('ZZZX'));
+            setDashView('map');
+            await new Promise(r => setTimeout(r, 600));
+            window.__h.dragstart[0]();
+            _storeCoords('ZZZX', 7.5, 8.5); _multiMapApplyPending();
+            out.moved = window.__calls.filter(c => c[0] === 'setView' && c[1] === 7.5).length;
+            // 5) re-entering the map view centres again on the default
+            setDashView('grid'); setDashView('map');
+            out.reenter = window.__calls.filter(c => c[0] === 'setView' && c[1] === 7.5).length;
+            // 6) no default set -> fit all pins
+            reset(); localStorage.removeItem('efb_default_station');
+            multiAirports = ['KSFO', 'KSJC']; setDashView('grid'); setDashView('map');
+            out.noDefault = window.__calls.map(c => c[0]);
+            return out;
+        });
+        assert.equal(r.fallback, 'ZZZZ');
+        assert.equal(r.plain, 'ZZZY');
+        assert.equal(r.broken, null);
+        assert.equal(r.input, 'KJFK');
+        assert.deepEqual(r.saved, ['setView', 12.5, 34.5, 7]);
+        assert.equal(r.pendingSet, 'ZZZY', 'unknown default is remembered');
+        assert.equal(r.deferred.length, 1, 'one deferred centre');
+        assert.deepEqual(r.deferred[0], ['setView', 1.25, 2.5, 7]);
+        assert.equal(r.pendingAfter, null);
+        assert.equal(r.moved, 0, 'no deferred centre after the user moved the map');
+        assert.equal(r.reenter, 1, 'entering the map view centres on the default again');
+        assert.ok(r.noDefault.includes('fitBounds'), 'no default -> fit all pins');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('forecast overlay + how-to guides: map-only buttons, overlay inside the map, collapse returns to NOW, ? sheets link to Help', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const click = sel => page.evaluate(sel => document.querySelector(sel).click(), sel);
+        const vis = id => page.evaluate(id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none' && e.offsetWidth > 0; }, id);
+        await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = {}; setTab('dashboard'); setDashView('grid'); });
+        for (const id of ['mapForecastBtn', 'mapRouteBtn', 'mapGuideBtn']) assert.equal(await vis(id), false, `${id} hidden in Grid view`);
+        await page.evaluate(() => setDashView('map'));
+        for (const id of ['mapForecastBtn', 'mapRouteBtn', 'mapGuideBtn']) assert.equal(await vis(id), true, `${id} visible in Map view`);
+        assert.equal(await vis('mapTimeBar'), false, 'overlay starts collapsed');
+        await click('#mapForecastBtn');
+        assert.equal(await vis('mapTimeBar'), true);
+        const geo = await page.evaluate(() => {
+            const b = document.getElementById('mapTimeBar'), m = document.getElementById('multiMap');
+            const br = b.getBoundingClientRect(), mr = m.getBoundingClientRect();
+            return { inside: m.contains(b), top: br.top - mr.top, left: br.left - mr.left, right: mr.right - br.right,
+                     scrollW: document.documentElement.scrollWidth, vw: innerWidth, stored: localStorage.getItem('efb_map_forecast_open') };
+        });
+        assert.ok(geo.inside, 'overlay is inside the map container');
+        assert.ok(geo.top >= 0 && geo.top <= 80, `overlay pinned to the top of the map (top ${geo.top})`);
+        assert.ok(geo.left >= 0 && geo.right >= 0, 'overlay fits the map width');
+        assert.ok(geo.scrollW <= geo.vw, 'no horizontal page scroll with the overlay open at 390 px');
+        assert.equal(geo.stored, '1');
+        await page.evaluate(() => mapSetStep(7));
+        await click('#mapForecastBtn');
+        const closed = await page.evaluate(() => ({ step: _mapStep, range: document.getElementById('mapTimeRange').value, stored: localStorage.getItem('efb_map_forecast_open') }));
+        assert.equal(await vis('mapTimeBar'), false, 'tapping again collapses the overlay');
+        assert.deepEqual(closed, { step: 0, range: '0', stored: '0' }, 'collapse returns to NOW');
+        // opening Route collapses the overlay
+        await click('#mapForecastBtn');
+        await click('#mapRouteBtn');
+        assert.equal(await vis('mapTimeBar'), false, 'Route collapses the forecast overlay');
+        await page.evaluate(() => routeExit());
+        // map "?" guide -> sheet -> More in Help
+        await click('#mapGuideBtn');
+        assert.equal(await vis('guideModal'), true);
+        const g = await page.evaluate(() => ({ title: document.getElementById('guideTitle').textContent, n: document.querySelectorAll('#guideBody li').length }));
+        assert.match(g.title, /map/i);
+        assert.ok(g.n >= 5 && g.n <= 8, `5-8 bullets (got ${g.n})`);
+        await click('#guideMore');
+        await page.waitForTimeout(400);
+        const h = await page.evaluate(() => ({ help: document.getElementById('tab-help').classList.contains('active'), open: document.getElementById('helpMapForecast').closest('.help-section').classList.contains('open'), sheet: getComputedStyle(document.getElementById('guideModal')).display }));
+        assert.deepEqual(h, { help: true, open: true, sheet: 'none' });
+        // trend "?" in both headers
+        for (const sel of ['#tab-taf .guide-q', '#weather-trend-pane .guide-q']) {
+            await page.evaluate(sel => document.querySelector(sel).click(), sel);
+            const t = await page.evaluate(() => ({ title: document.getElementById('guideTitle').textContent, shown: getComputedStyle(document.getElementById('guideModal')).display, n: document.querySelectorAll('#guideBody li').length }));
+            assert.match(t.title, /24H trend/i);
+            assert.equal(t.shown, 'block');
+            assert.ok(t.n >= 5 && t.n <= 8);
+            await page.evaluate(() => document.getElementById('guideMore').click());
+            await page.waitForTimeout(300);
+            assert.ok(await page.evaluate(() => document.getElementById('tab-help').classList.contains('active') && document.getElementById('helpTrend').closest('.help-section').classList.contains('open')));
+        }
+        // Help entries are filled from the same GUIDES object
+        const helpTxt = await page.evaluate(() => ['helpMapForecast', 'helpRouteBriefing', 'helpTrend'].map(id => document.getElementById(id).querySelector('[data-guide]').textContent.length));
+        helpTxt.forEach(n => assert.ok(n > 100, 'Help entry rendered from GUIDES ' + helpTxt));
     } finally {
         await browser.close();
         server.close();

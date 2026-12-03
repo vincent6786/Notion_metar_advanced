@@ -57,9 +57,104 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.7.28',  // ← set once in index.html
-            title: 'METAR GO — v5.7.28'
+            version: window.APP_VERSION || '5.7.29',  // ← set once in index.html
+            title: 'METAR GO — v5.7.29'
         };
+
+        // ── How-to guide texts (static, one place) ─────────────────────────
+        // Used by the small "?" sheets (openGuide) AND the matching Help entries
+        // (renderHelpGuides fills every [data-guide] element), so they cannot drift.
+        // bullets = shown in the sheet and in Help; more = extra lines for Help only.
+        const GUIDES = {
+            map: {
+                title: 'How to read the map',
+                help: 'helpMapForecast',
+                bullets: [
+                    'Each pin is one airport. <b>Green</b> = VFR, <b>blue</b> = MVFR, <b>red</b> = IFR, <b>purple</b> = LIFR.',
+                    'Tap <b>⏱ Forecast</b> and slide forward in <b>30-minute steps</b>, up to <b>+12 h</b>. Times are Zulu (UTC).',
+                    '<b>NOW</b> shows the latest METAR. Later steps use the TAF.',
+                    '<b>Solid pin</b> = from a METAR or TAF.',
+                    '<b>Faded pin, dashed edge, M</b> = no TAF covers that time, so it is a computer-model estimate.',
+                    '<b>Grey pin</b> = no data for that time.',
+                    '<b>Ring and T</b> = a TEMPO or PROB group could make it worse for a while.',
+                    'Tap a pin for details. Tap <b>⏱ Forecast</b> again to close and return to NOW. Advisory only.'
+                ],
+                more: [
+                    'The slider adds no extra data cost: it re-uses the TAFs already on your device. At most one small model request is made for airports without a TAF, and METARs are never re-fetched.',
+                    'The 📍 button on the map centres on your phone\'s GPS position.'
+                ]
+            },
+            route: {
+                title: 'Route briefing',
+                help: 'helpRouteBriefing',
+                bullets: [
+                    'Tap <b>🧭 Route</b>, then pick <b>2 to 5 stops</b> by tapping pins on the map or the airport chips.',
+                    'Enter the <b>departure time (Z)</b> and the <b>total flight time</b>. The time is split between legs by distance. You can edit each leg.',
+                    'Each stop is checked at <b>its own ETA</b> against <b>your personal minimums</b> (Tools).',
+                    '<b>GO</b> = every stop is within your minimums at its ETA. <b>MARGINAL</b> = a stop is only marginal (for example a TEMPO/PROB group) or has no data. <b>NO-GO</b> = a stop is below your minimums at its ETA. <b>Set minimums</b> = no minimums profile chosen yet.',
+                    'Tap <b>Copy summary</b> to paste the briefing into a message.'
+                ],
+                more: [
+                    'Limits: it checks <b>airports only</b>, not en-route weather, and uses TAF where it exists, otherwise a model estimate. Planning aid only: get an official briefing.'
+                ]
+            },
+            trend: {
+                title: 'How to read the 24H trend',
+                help: 'helpTrend',
+                bullets: [
+                    'The chart shows <b style="color:#ff453a;">temperature (red)</b> and <b style="color:#0a84ff;">dew point (blue)</b>. When they meet, fog is likely.',
+                    'The <b>NOW</b> line marks the current time. Dots are real METAR observations for past hours. The past is drawn darker.',
+                    '<b>OBS</b> strip = what the METARs reported. <b>MODEL CAT</b> strip = flight category from the model, compared with the TAF. <b>⚠ model worse</b> means the model expects worse than the TAF. <b>Model disagrees with METAR</b> means the model is off right now, so trust the METAR.',
+                    '<b>WIND</b> strip = wind against your minimums.',
+                    '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms.',
+                    '<b>FREEZING LVL</b> = height of 0°C. <b>QNH / DA</b> = pressure and density altitude.',
+                    'Tap the chart for an hour-by-hour detail sheet. Change units in Settings (<b>Units ⚙</b>).'
+                ],
+                more: [
+                    'Open-Meteo is a computer model, not an official forecast. <b>Advisory only: use the METAR and TAF for decisions.</b>'
+                ]
+            }
+        };
+
+        function renderHelpGuides() {
+            document.querySelectorAll('[data-guide]').forEach(el => {
+                const g = GUIDES[el.dataset.guide];
+                if (!g) return;
+                el.innerHTML = '<ul class="guide-list">' + g.bullets.concat(g.more || []).map(t => `<li>${t}</li>`).join('') + '</ul>';
+            });
+        }
+
+        renderHelpGuides();   // scripts load at the end of <body>, so the Help entries already exist
+
+        function openGuide(key) {
+            const g = GUIDES[key], modal = document.getElementById('guideModal');
+            if (!g || !modal) return;
+            document.getElementById('guideTitle').textContent = g.title;
+            document.getElementById('guideBody').innerHTML = '<ul class="guide-list">' + g.bullets.map(t => `<li>${t}</li>`).join('') + '</ul>';
+            document.getElementById('guideMore').onclick = () => openHelpEntry(g.help);
+            modal.style.display = 'block';
+        }
+        function closeGuide() {
+            const modal = document.getElementById('guideModal');
+            if (modal) modal.style.display = 'none';
+        }
+        /** Switch to the Help tab and open (and scroll to) one entry. */
+        function openHelpEntry(id) {
+            closeGuide();
+            setTab('help');
+            setTimeout(() => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const sec = el.closest('.help-section');
+                if (sec) {
+                    document.querySelectorAll('.help-section.open').forEach(s => { if (s !== sec) s.classList.remove('open'); });
+                    sec.classList.add('open');
+                }
+                el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                el.classList.add('help-flash');
+                setTimeout(() => el.classList.remove('help-flash'), 2000);
+            }, 80);
+        }
 
         const WHATS_NEW_MAX_RELEASES = 5;   // popup: at most this many releases
         const WHATS_NEW_ITEM_BUDGET  = 8;   // popup: full items before switching to one-line rows
@@ -269,6 +364,7 @@
         }
 
         function initHelpAccordion() {
+            renderHelpGuides();
             document.querySelectorAll('.help-section').forEach(section => {
                 const titleEl = section.querySelector('.help-section-title');
                 if (!titleEl) return;
@@ -385,7 +481,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_dash_group_collapsed, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -1596,6 +1692,7 @@
             // Hide group/reorder controls in map view
             const reorderBtn = document.getElementById('btnReorderDashboard');
             if (reorderBtn) reorderBtn.style.visibility = view === 'map' ? 'hidden' : '';
+            document.querySelectorAll('.map-only-btn').forEach(b => { b.style.display = view === 'map' ? '' : 'none'; });
             if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
             if (view === 'map' && typeof renderMultiMap === 'function') {
                 renderMultiMap({ recenter: true });
@@ -2566,6 +2663,7 @@
                     if (stationData._meta) console.log(`%c[AVWX] Station - Key #${stationData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                     renderInfo(stationData);
                     updateAudioSection(icao);
+                    if (typeof _multiMapApplyPending === 'function') _multiMapApplyPending();   // dashboard map waiting for the default airport's position
                     // Populate frequencies directly — not via renderInfo to avoid timing issues
                     const fc = document.getElementById('freqContainer');
                     if (fc) renderInfoFrequencies(stationData, fc);

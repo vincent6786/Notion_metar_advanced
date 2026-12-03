@@ -3854,14 +3854,28 @@
         let _multiMapMarkers   = [];
         let _multiMapCentered  = false;   // only auto-center on first open / explicit recenter
         let _multiMapMeMarker  = null;    // "you are here" dot from the locate button
+        let _multiMapPending   = null;    // default airport whose coordinates were unknown when the map opened
+        let _multiMapUserMoved = false;   // user panned/zoomed since the map was last (re)centred
+        let _multiMapProg      = 0;       // >0 while WE move the map (ignore those moves)
 
         // The user's saved home airport, read synchronously from the settings input
         // (it's hydrated there at startup). Used to open the dashboard map centered
         // on somewhere meaningful instead of a zoomed-out whole-world view.
         function _dashDefaultAirport() {
             const el = document.getElementById('defaultIcaoInput');
-            const v  = (el && el.value ? el.value : '').trim().toUpperCase();
-            return v || null;
+            let v = (el && el.value ? el.value : '').trim().toUpperCase();
+            if (!v) {
+                // The input is filled asynchronously at startup; the saved value is JSON-encoded
+                try {
+                    const raw = localStorage.getItem('efb_default_station');
+                    if (raw) {
+                        let o = raw;
+                        try { o = JSON.parse(raw); } catch (e) { /* plain string */ }
+                        v = (typeof o === 'string' ? o : '').trim().toUpperCase();
+                    }
+                } catch (e) { v = ''; }
+            }
+            return /^[A-Z0-9]{3,5}$/.test(v) ? v : null;
         }
 
         function _flightRulesColor(rules) {
@@ -3970,6 +3984,7 @@
                 _coordsResolving = false;
             }
             if (gotAny) renderMultiMap();
+            else _multiMapApplyPending();
         }
 
         // opts.recenter — snap the view back to the home airport / all pins.
@@ -3989,14 +4004,28 @@
                     center: [20, 0],
                     zoom: 2,
                     minZoom: 2,
-                    zoomControl: true,
+                    zoomControl: false,   // re-added bottom-right so the forecast overlay never covers it
                     attributionControl: true,
                     maxBounds: [[-85, -180], [85, 180]],
                     maxBoundsViscosity: 1.0,
                 });
                 addBaseTiles(_multiMapInstance);
+                if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomright' }).addTo(_multiMapInstance);
                 _addMultiMapLocateControl();
+                _multiMapInstance.on('dragstart zoomstart', () => { if (!_multiMapProg) _multiMapUserMoved = true; });
+                // The forecast overlay sits on top of the map: taps/drags on it must not move the map
+                const bar = document.getElementById('mapTimeBar');
+                if (bar && L.DomEvent) { L.DomEvent.disableClickPropagation(bar); L.DomEvent.disableScrollPropagation(bar); }
+                // A popup opening under the forecast overlay is scrolled into view below it.
+                _multiMapInstance.on('popupopen', e => setTimeout(() => {
+                    const ov = document.getElementById('mapTimeBar');
+                    const pc = e.popup && e.popup.getElement && e.popup.getElement();
+                    if (!ov || !pc || getComputedStyle(ov).display === 'none') return;
+                    const overlap = ov.getBoundingClientRect().bottom + 8 - pc.getBoundingClientRect().top;
+                    if (overlap > 0) _multiMapMove(() => _multiMapInstance.panBy([0, -overlap], { animate: false }));
+                }, 60));
             }
+            if (opts.recenter) _multiMapUserMoved = false;
 
             const shouldCenter = opts.recenter || !_multiMapCentered;
 
@@ -4006,9 +4035,10 @@
 
             if (multiAirports.length === 0) {
                 if (shouldCenter) {
-                    _multiMapInstance.setView([20, 0], 2);
+                    _centerMultiMap([]);
                     _multiMapCentered = true;
                 }
+                _multiMapApplyPending();
                 setTimeout(() => _multiMapInstance.invalidateSize(), 50);
                 return;
             }
@@ -4034,6 +4064,7 @@
                 _centerMultiMap(bounds);
                 _multiMapCentered = true;
             }
+            _multiMapApplyPending();
             // Airports with no known coordinates: look them up in the background (once at a time)
             if (missingCoords.length && !_coordsResolving) resolveMissingCoords(missingCoords);
             // Leaflet needs a size recalc after the parent becomes visible
@@ -4049,21 +4080,49 @@
         // airport, otherwise fit all pins — never the zoomed-all-the-way-out globe.
         function _centerMultiMap(bounds) {
             if (!_multiMapInstance) return;
+            bounds = bounds || [];
+            _multiMapPending = null;
             const def = _dashDefaultAirport();
             if (def) {
-                const info = (typeof lookupAirport === 'function') ? lookupAirport(def) : null;
-                if (info && info.lat != null && info.lon != null) {
-                    _multiMapInstance.setView([info.lat, info.lon], 7);
-                    return;
-                }
+                const c = _defaultCoords(def);
+                if (c) { _multiMapMove(() => _multiMapInstance.setView([c.lat, c.lon], 7)); return; }
+                // Coordinates not known yet: centre on it once they arrive (if the user hasn't moved the map)
+                _multiMapPending = def;
+                if (!_coordsResolving && typeof resolveMissingCoords === 'function') resolveMissingCoords([def]);
             }
             if (bounds.length === 1) {
-                _multiMapInstance.setView(bounds[0], 7);
+                _multiMapMove(() => _multiMapInstance.setView(bounds[0], 7));
             } else if (bounds.length > 1) {
-                _multiMapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 7 });
+                _multiMapMove(() => _multiMapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 7 }));
             } else {
-                _multiMapInstance.setView([20, 0], 2);
+                _multiMapMove(() => _multiMapInstance.setView([20, 0], 2));
             }
+        }
+
+        function _defaultCoords(def) {
+            let c = null;
+            try { c = getAirportCoords(def); } catch (e) {}
+            if (!c) {
+                try {
+                    const info = (typeof lookupAirport === 'function') ? lookupAirport(def) : null;
+                    if (info && info.lat != null && info.lon != null) c = { lat: info.lat, lon: info.lon };
+                } catch (e) {}
+            }
+            return c;
+        }
+        // Programmatic moves must not count as the user moving the map.
+        function _multiMapMove(fn) {
+            _multiMapProg++;
+            try { fn(); } finally { _multiMapProg--; }
+        }
+        // Called when coordinates may have become known (render, coordinate lookup, loadData).
+        // Centres on the pending default airport once, unless the user already moved the map.
+        function _multiMapApplyPending() {
+            if (!_multiMapPending || !_multiMapInstance || _multiMapUserMoved || _routeMode) return;
+            const c = _defaultCoords(_multiMapPending);
+            if (!c) return;
+            _multiMapPending = null;
+            _multiMapMove(() => _multiMapInstance.setView([c.lat, c.lon], 7));
         }
 
         // Small "📍" control that centers the map on the phone's GPS position on
@@ -4072,7 +4131,7 @@
         function _addMultiMapLocateControl() {
             if (!_multiMapInstance || typeof L === 'undefined') return;
             const Locate = L.Control.extend({
-                options: { position: 'topright' },
+                options: { position: 'bottomright' },
                 onAdd() {
                     const btn = L.DomUtil.create('button', 'multi-map-locate');
                     btn.type = 'button';
@@ -4095,6 +4154,7 @@
             if (typeof showToast === 'function') showToast('📍 Locating…');
             navigator.geolocation.getCurrentPosition((pos) => {
                 const { latitude, longitude } = pos.coords;
+                _multiMapUserMoved = true; _multiMapPending = null;
                 _multiMapInstance.setView([latitude, longitude], 8);
                 if (_multiMapMeMarker) _multiMapInstance.removeLayer(_multiMapMeMarker);
                 _multiMapMeMarker = L.circleMarker([latitude, longitude], {
@@ -4367,7 +4427,32 @@
         }
 
         // ── Slider controls ───────────────────────────────────────────────
+        // ── Forecast overlay (top of the map, opened by the ⏱ Forecast button) ──
+        function _mapForecastStored() {
+            try { return localStorage.getItem('efb_map_forecast_open') === '1'; } catch (e) { return false; }
+        }
+        let _mapForecastOpen = false;
+        function mapForecastSetOpen(open, opts) {
+            open = !!open;
+            if (open && _routeMode) routeExit();
+            _mapForecastOpen = open;
+            if (!(opts && opts.noStore)) { try { localStorage.setItem('efb_map_forecast_open', open ? '1' : '0'); } catch (e) {} }
+            if (!open) { mapStopPlay(); if (_mapStep > 0) mapSetStep(0); }
+            _mapShowBar();
+            _mapUpdateBar();
+        }
+        function _mapShowBar() {
+            const bar = document.getElementById('mapTimeBar');
+            const mapOn = getDashView() === 'map';
+            if (bar) bar.style.display = (mapOn && _mapForecastOpen) ? '' : 'none';
+        }
         function _mapUpdateBar() {
+            const fb = document.getElementById('mapForecastBtn');
+            if (fb) {
+                fb.classList.toggle('active-unit', _mapForecastOpen);
+                fb.setAttribute('aria-expanded', _mapForecastOpen ? 'true' : 'false');
+                fb.textContent = (!_mapForecastOpen && _mapStep > 0) ? '⏱ ' + _mapZ(mapStepMs(_mapStep)) : '⏱ Forecast';
+            }
             const rng = document.getElementById('mapTimeRange');
             const lbl = document.getElementById('mapTimeLabel');
             const play = document.getElementById('mapPlayBtn');
@@ -4412,6 +4497,15 @@
             on('mapStepNext', 'click', () => { mapStopPlay(); mapSetStep(_mapStep + 1); });
             on('mapPlayBtn', 'click', mapTogglePlay);
             on('mapRouteBtn', 'click', () => { _routeMode ? routeExit() : routeEnter(); });
+            on('mapForecastBtn', 'click', () => mapForecastSetOpen(!_mapForecastOpen));
+            on('mapLegendBtn', 'click', () => {
+                const lg = document.getElementById('mapLegend'), b = document.getElementById('mapLegendBtn');
+                if (!lg || !b) return;
+                const show = lg.style.display === 'none';
+                lg.style.display = show ? '' : 'none';
+                b.textContent = show ? 'Legend ▴' : 'Legend ▾';
+                b.setAttribute('aria-expanded', show ? 'true' : 'false');
+            });
             const panel = document.getElementById('routePanel');
             if (panel) {
                 panel.addEventListener('click', _routePanelClick);
@@ -4422,10 +4516,15 @@
         }
         // Called by setDashView: show the bar with the map, tidy up when leaving it.
         function mapBarToggle(show) {
-            const bar = document.getElementById('mapTimeBar');
-            if (bar) bar.style.display = show ? '' : 'none';
-            if (show) _mapBarInit();
-            else { mapStopPlay(); if (_routeMode) routeExit(); }
+            if (show) {
+                _mapBarInit();
+                _mapForecastOpen = _mapForecastStored() && !_routeMode;
+            } else {
+                mapStopPlay(); if (_routeMode) routeExit();
+                _mapForecastOpen = false;
+            }
+            _mapShowBar();
+            _mapUpdateBar();
         }
 
         // ══ Route briefing ════════════════════════════════════════════════
@@ -4772,6 +4871,11 @@
         function routeEnter() {
             if (_routeMode) return;
             mapStopPlay();
+            // The route panel is a bottom sheet: collapse the forecast overlay (and return to NOW)
+            _mapForecastOpen = false;
+            try { localStorage.setItem('efb_map_forecast_open', '0'); } catch (e) {}
+            if (_mapStep > 0) mapSetStep(0);
+            _mapShowBar();
             _routeMode = true;
             let saved = null;
             try { saved = JSON.parse(localStorage.getItem(ROUTE_KEY) || 'null'); } catch (e) {}

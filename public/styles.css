@@ -2719,13 +2719,39 @@
             font-size: 10px; font-weight: 900; line-height: 13px; text-align: center;
         }
         .map-popup-fc { font-size: 12px; line-height: 1.45; margin-bottom: 8px; word-break: break-word; }
+        /* Forecast slider: translucent overlay pinned to the top of the map (inside #multiMap) */
         .map-timebar {
-            margin-top: 8px; padding: 8px 10px;
-            background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
-            max-width: 100%; overflow: hidden;
+            position: absolute; top: 8px; left: 8px; right: 8px; z-index: 900;
+            padding: 8px 10px; box-sizing: border-box;
+            background: rgba(28,28,30,0.78); border: 1px solid var(--border); border-radius: 10px;
+            -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+            max-width: calc(100% - 16px); overflow: hidden; color: var(--text);
         }
+        @media (min-width: 820px) { .map-timebar { max-width: 520px; right: auto; } }
+        .map-ctl-btn { white-space: nowrap; font-size: 11px; padding-left: 7px; padding-right: 7px; }
+        .map-ctl-row { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; }
+        .map-ctl-row .unit-pill { white-space: nowrap; }
+        .map-legend-btn {
+            flex: 0 0 auto; background: none; border: none; color: var(--sub-text);
+            font-size: 11px; font-weight: 700; cursor: pointer; padding: 4px 2px;
+        }
+        .guide-q {
+            width: 24px; height: 24px; padding: 0; border-radius: 50%; flex: 0 0 auto;
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: #fff;
+            font-size: 12px; font-weight: 800; line-height: 1; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .guide-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--text); }
+        .guide-list li { margin-bottom: 6px; }
+        .help-a .guide-list { font-size: 12px; color: var(--sub-text); line-height: 1.6; }
+        .help-a .guide-list b { color: var(--text); }
+        .guide-more {
+            display: block; margin: 12px 0 0 auto; background: rgba(10,132,255,0.15); color: var(--accent);
+            border: 1px solid var(--accent); border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .help-item.help-flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
         .map-timebar-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-        .map-timebar-row + .map-timebar-row { margin-top: 6px; justify-content: space-between; }
+        .map-timebar-row + .map-timebar-row { margin-top: 4px; justify-content: space-between; }
         .map-timebar input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); height: 28px; }
         .map-tb-btn {
             flex: 0 0 auto; min-width: 36px; height: 32px; padding: 0 8px;
@@ -2736,7 +2762,7 @@
         .map-tb-btn:disabled { opacity: 0.35; cursor: default; }
         .map-route-btn { font-size: 12px; }
         .map-time-label { font-family: 'SF Mono', monospace; font-size: 12px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 10px; color: var(--sub-text); }
+        .map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 10px; color: var(--sub-text); }
         .map-legend i { display: inline-block; width: 12px; height: 8px; border-radius: 4px; margin-right: 4px; vertical-align: middle; box-sizing: border-box; }
         .lg-solid { background: #32d74b; }
         .lg-model { background: #0a84ff; opacity: 0.55; border: 1px dashed #fff; }
