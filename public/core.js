@@ -3391,7 +3391,7 @@
             ctx.strokeStyle = 'rgba(10,132,255,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
             ctx.beginPath(); ctx.moveTo(nowX, padding.top); ctx.lineTo(nowX, H - padding.bottom); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(10,132,255,0.2)'; ctx.fillRect(nowX - 14, padding.top - 18, 28, 14);
-            ctx.fillStyle = '#0a84ff'; ctx.font = '700 9px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
+            ctx.fillStyle = '#0a84ff'; ctx.font = '700 11px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
             ctx.restore();
             if (!window._meteoNowInterval) {
                 window._meteoNowInterval = setInterval(() => {
@@ -3433,7 +3433,7 @@
                 let spdText = `${windSpeedNum(windSpd)}`;
                 if (windGust > windSpd + 5) { spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
                 ctx.fillText(spdText, x, H - 10);
-                ctx.fillStyle = '#666'; ctx.font = '10px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
+                ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
         }
 
@@ -3637,7 +3637,7 @@
             const rwy = document.getElementById('rwySelect')?.value || '';
             const units = (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null;
             const taf = (typeof tafDataCache !== 'undefined') ? tafDataCache : null;
-            const lbl = 'font-size:8px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:6px 0 2px;';
+            const lbl = 'font-size:10px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:6px 0 2px;';
             // Same x-geometry as drawMeteogram (points at 15px + i*(W-30)/(N-1)): cell i is centred on point i.
             const rowCss = `display:grid;grid-template-columns:repeat(${N},minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/${2 * (N - 1)});`;
             const past = i => i < nowIdx ? 'filter:brightness(0.62);' : '';
@@ -3648,7 +3648,7 @@
             const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
             // Values wider than a cell are printed on every Nth cell only (same step as the chart labels) and may spill sideways.
             const lblStep = N > 26 ? 4 : 3;
-            const spill = (txt, color) => txt ? `<span style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:8px;font-weight:700;line-height:16px;color:${color};">${txt}</span>` : '';
+            const spill = (txt, color) => txt ? `<span style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:10px;font-weight:700;line-height:16px;color:${color};">${txt}</span>` : '';
             let obsR = '', cats = '', tafs = '', winds = '', clouds = '', rain = '', frz = '', qnh = '';
             const hasObs = !!(obsHistory && obsHistory.length);
             const check = modelVsMetarCheck(h, (typeof lastMetarObj !== 'undefined') ? lastMetarObj : null);
@@ -3674,7 +3674,7 @@
                     else { bg = '#32d74b'; fg = '#000'; }
                 }
                 const wt = windSpeedNum(w.gust > 0 ? w.gust : w.steady);
-                winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:8px;line-height:16px;text-align:center;">${wt}</div>`;
+                winds += `<div ${cellBase(i)}height:16px;background:${bg};color:${fg};${sel(i)}font-size:10px;line-height:16px;text-align:center;letter-spacing:-0.3px;">${wt}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
                 clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
 
