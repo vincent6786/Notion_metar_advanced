@@ -700,7 +700,8 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.equal(h.hasMore, true);
         assert.equal(h.firstOpen, true);
         assert.equal(h.secondOpen, false);
-        assert.ok(h.links.includes('https://github.com/vincent6786/Notion_metar_advanced/compare/d4f4721...a1c4185'));
+        const withSha = RELEASES.find(r => r.sha && r.prev);   // newest released entry: compare link prev...sha
+        assert.ok(h.links.includes(`https://github.com/vincent6786/Notion_metar_advanced/compare/${withSha.prev}...${withSha.sha}`));
         assert.ok(h.links[0].endsWith(`/compare/${RELEASES[0].prev}...main`));
         assert.ok(h.scrollW <= h.clientW, 'no horizontal scroll');
         await page.$eval('.vh-more', e => e.click());
@@ -1809,9 +1810,11 @@ test('AWC quick links: buttons on METAR tab, dashboard and route panel open one 
             document.querySelectorAll('#whatsNewModal,#onboardingModal').forEach(m => m.classList.remove('active'));
             document.getElementById('icao').value = 'rctp';
             const btns = ['#tab-metar .awc-btn', '#tab-weather .awc-btn', '#dashAwcBtn'].map(s => !!document.querySelector(s));
+            const dash = document.getElementById('dashAwcBtn');
+            const dashLink = [dash.tagName, dash.getAttribute('href'), dash.target];
             document.querySelector('#tab-metar .awc-btn').click();
             const links = [...document.querySelectorAll('#guideBody .awc-link')].map(a => [a.querySelector('b').textContent, a.getAttribute('href'), a.target]);
-            const out = { btns, links, title: document.getElementById('guideTitle').textContent,
+            const out = { btns, dashLink, links, title: document.getElementById('guideTitle').textContent,
                 open: document.getElementById('guideModal').style.display, more: document.getElementById('guideMore').style.display };
             closeGuide(); openGuide('map');
             out.moreAfterGuide = document.getElementById('guideMore').style.display;
@@ -1826,6 +1829,7 @@ test('AWC quick links: buttons on METAR tab, dashboard and route panel open one 
             return out;
         });
         assert.deepEqual(r.btns, [true, true, true], 'METAR, WEATHER and dashboard buttons');
+        assert.deepEqual(r.dashLink, ['A', 'https://aviationweather.gov/gfa/', '_blank'], 'dashboard button goes straight to GFA');
         assert.equal(r.title, 'Aviation Weather Center');
         assert.equal(r.open, 'block');
         assert.equal(r.more, 'none', 'no "More in Help" on the AWC sheet');

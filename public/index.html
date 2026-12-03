@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.7.31">
+    <link rel="stylesheet" href="/styles.css?v=5.7.32">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.7.31';</script>
+    <script>window.APP_VERSION = '5.7.32';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.7.31"></script>
+<script src="/init.js?v=5.7.32"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.31</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.7.32</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -896,7 +896,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌐 AWC quick links</div>
-                        <div class="help-a">The <b>🌐 AWC</b> button (METAR tab next to Copy, the Dashboard toolbar, and the route briefing) opens a short list of Aviation Weather Center pages: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts (US) and the aviationweather.gov home page. They open in your browser.</div>
+                        <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly. The <b>🌐 AWC</b> button on the METAR tab (next to Copy) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌩️ SIGMET / AIRMET</div>
@@ -1383,7 +1383,7 @@
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
-                <button type="button" id="dashAwcBtn" class="unit-pill map-ctl-btn" onclick="openAwcSheet(awcCurrentIcao())" aria-label="Open Aviation Weather Center links">🌐 AWC</button>
+                <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️ AWC GFA ↗</a>
             </div>
 
             <div id="multiGrid" class="multi-grid">
@@ -4044,14 +4044,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.7.31"></script>
-<script src="/core.js?v=5.7.31"></script>
-<script src="/app.js?v=5.7.31"></script>
+<script src="/releases.js?v=5.7.32"></script>
+<script src="/core.js?v=5.7.32"></script>
+<script src="/app.js?v=5.7.32"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.7.31"></script>
-<script src="/airportfrequencies.js?v=5.7.31"></script>
-<script src="/metar-db.js?v=5.7.31"></script>
-<script src="/tools-extension.js?v=5.7.31"></script>
+<script src="/airport-db.js?v=5.7.32"></script>
+<script src="/airportfrequencies.js?v=5.7.32"></script>
+<script src="/metar-db.js?v=5.7.32"></script>
+<script src="/tools-extension.js?v=5.7.32"></script>
 
 <!-- Tool card hover effects -->
 <style>

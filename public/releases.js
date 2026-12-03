@@ -4,9 +4,28 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.7.31",
+  "v": "5.7.32",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "9f1e73c",
+  "summary": "v5.7.32: dashboard AWC button opens Graphical Forecasts directly",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺️",
+    "title": "One Tap to AWC Graphical Forecasts",
+    "desc": "On the dashboard, 🗺️ AWC GFA now opens the Aviation Weather Center Graphical Forecasts directly. The 🌐 AWC list on the METAR tab and route briefing is unchanged."
+   }
+  ],
+  "notes": [
+   "Dashboard toolbar: #dashAwcBtn is a direct link to aviationweather.gov/gfa/ (new tab) instead of the AWC sheet"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.7.31",
+  "date": "2026-12-03",
+  "sha": "9f1e73c",
   "prev": "bcff818",
   "summary": "v5.7.31: AWC quick links, clear errors for unknown codes, bigger small text",
   "commits": 3,
