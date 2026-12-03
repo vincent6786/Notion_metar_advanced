@@ -4,9 +4,29 @@
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 window.RELEASES = [
  {
-  "v": "5.8.1",
+  "v": "5.8.2",
   "date": "2026-12-03",
   "sha": null,
+  "prev": "db07a7d",
+  "summary": "v5.8.2: phone map window no longer covered by the header on the home-screen app",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺",
+    "title": "Map Window Fix",
+    "desc": "On the iPhone home-screen app, the header no longer covers the top of the map window, so Close, Forecast, Route and AWC GFA are always visible and the map reaches the bottom of the screen."
+   }
+  ],
+  "notes": [
+   "While open, #mapCtlRow, #multiMap and #routePanel are moved under <body> (comment placeholders restore them on close), escaping #content-scroll and the glass header's backdrop-filter layers",
+   "Header (.top-bar, .quick-select-row, .tabs) hidden while the window is open"
+  ],
+  "stats": null
+ },
+ {
+  "v": "5.8.1",
+  "date": "2026-12-03",
+  "sha": "db07a7d",
   "prev": "45001ba",
   "summary": "v5.8.1: on phones the dashboard Map pill opens the map as a full-screen window",
   "commits": 1,

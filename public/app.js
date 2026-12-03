@@ -4530,6 +4530,22 @@
         // the host gets .map-fs-host while full screen is on.
         let _mapFs = false;
         function mapFsOpen() { return _mapFs; }
+        // While the map window is open its bar, map and route panel live directly under <body>,
+        // so no ancestor (the scrolling #content-scroll, the tab's contain/transform, the glass
+        // header's blur layers on the iOS home-screen app) can clip or cover them.
+        let _mapFsSlots = null;
+        function _mapFsMove(on) {
+            if (on && !_mapFsSlots) {
+                _mapFsSlots = ['mapCtlRow', 'multiMap', 'routePanel'].map(id => {
+                    const el = document.getElementById(id); if (!el) return null;
+                    const ph = document.createComment('map-fs ' + id); el.before(ph); document.body.appendChild(el);
+                    return [ph, el];
+                });
+            } else if (!on && _mapFsSlots) {
+                _mapFsSlots.forEach(s => { if (s && s[0].parentNode) s[0].replaceWith(s[1]); });
+                _mapFsSlots = null;
+            }
+        }
         function _mapFsLayout() {
             const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
             if (!_mapFs || !bar || !map) return;
@@ -4543,6 +4559,7 @@
             const host = document.getElementById('tab-dashboard');
             if (!bar || !map) return;
             _mapFs = on;
+            _mapFsMove(on);
             host?.classList.toggle('map-fs-host', on);
             document.body.classList.toggle('map-fs-on', on);
             bar.classList.toggle('map-fs-bar', on);

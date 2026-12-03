@@ -1879,6 +1879,9 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         assert.deepEqual([g.mapLeft, g.mapRight], [0, g.vw], 'map spans the full width');
         assert.deepEqual([g.close, g.fc, g.route, g.guide, g.awc, g.toggle], [true, true, true, true, true, false], 'bar: Close, Forecast, Route, ?, AWC GFA; no Grid/Map toggle');
         assert.equal(g.view, 'map'); assert.equal(g.saved, null, 'phone map window is not saved as the dashboard view');
+        // window lives directly under <body> (escapes the scroller / glass header on the iOS home-screen app); header hidden
+        assert.deepEqual(await page.evaluate(() => ['mapCtlRow', 'multiMap', 'routePanel'].map(id => document.getElementById(id).parentElement === document.body)
+            .concat(['.top-bar', '.tabs', '.quick-select-row'].map(q => getComputedStyle(document.querySelector(q)).visibility))), [true, true, true, 'hidden', 'hidden', 'hidden']);
         assert.ok(g.scrollW <= g.vw);
         // Forecast overlay opens inside the window; Route panel sits above it
         await page.evaluate(() => document.getElementById('mapForecastBtn').click());
@@ -1896,6 +1899,9 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         const offCls = await page.evaluate(() => ({ cls: document.getElementById('multiMap').className, host: document.getElementById('tab-dashboard').classList.contains('map-fs-host'), top: document.getElementById('multiMap').style.top }));
         assert.ok(!off.fs && !/map-fs/.test(offCls.cls) && !offCls.host && offCls.top === '');
         assert.deepEqual([off.view, off.grid, off.close], ['grid', true, false], '✕ returns to the Grid view');
+        assert.deepEqual(await page.evaluate(() => { const d = document.getElementById('tab-dashboard'), ids = [...d.children].map(e => e.id).filter(Boolean);
+            return [['mapCtlRow', 'multiGrid', 'multiMap', 'routePanel'].map(id => ids.indexOf(id)).every((v, i, a) => v >= 0 && (i === 0 || v > a[i - 1])), getComputedStyle(document.querySelector('.tabs')).visibility,
+                    [...d.childNodes].some(n => n.nodeType === 8 && /map-fs/.test(n.data))]; }), [true, 'visible', false], 'bar/map/route panel back in place, header visible, no placeholders left');
         // another tab or Escape also closes back to Grid
         await page.evaluate(() => { setDashView('map'); setTab('weather'); setTab('dashboard'); });
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getDashView()]), [false, 'grid'], 'tab change closes the window');

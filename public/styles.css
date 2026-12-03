@@ -2741,6 +2741,8 @@
             position: fixed !important; z-index: 1400;  /* !important: Leaflet sets an inline position:relative */ left: 0; right: 0; bottom: 0; top: 60px;
             width: auto; height: auto !important; min-height: 0; border-radius: 0; border: none;
         }
+        /* Map window open: hide the header so it can't show through or cover the window's bar */
+        body.map-fs-on > .top-bar, body.map-fs-on > .quick-select-row, body.map-fs-on > .tabs { visibility: hidden; }
         #mapFsBtn { display: none; color: var(--danger); }   /* only in the phone map window */
         body.map-fs-on #mapFsBtn { display: inline-flex; align-items: center; order: -1; }
         a.unit-pill { text-decoration: none; display: inline-flex; align-items: center; }
