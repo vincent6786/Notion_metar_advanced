@@ -188,21 +188,15 @@
         // The strip below the page on some iPhones shows the page (html) background: paint it as snow while a snowy ground is shown.
         function snowFloor(on) { document.documentElement.classList.toggle('xm-snowfloor', !!on); }
 
-        // Launch screen: Santa hat on the "M", trees beside the version, snowball fight on a snowy ground at the
+        // Launch screen: Santa hat on the "M", trees and a snowball fight on a snowy ground at the
         // bottom (clear of the runway and aircraft), bells + mistletoe hanging from the top.
         function decorateSplash(ls) {
             var o = opts();
-            ls.querySelectorAll('.xmas-decor,.xm-hang,.xm-ground,.xm-santa,.xm-vtree').forEach(function (n) { n.remove(); });
+            ls.querySelectorAll('.xmas-decor,.xm-hang,.xm-ground,.xm-santa').forEach(function (n) { n.remove(); });
             var t = ls.querySelector('.launch-title');
             if (t && o.hat) {
                 if (!t.querySelector('.xm-m')) t.innerHTML = '<span class="xm-m">M</span>ETAR GO';
                 t.querySelector('.xm-m').appendChild(el('span', 'xm-santa', ART.hat));
-            }
-            var v = ls.querySelector('.launch-version');
-            if (v && o.trees) {
-                var row = v.parentNode.classList.contains('xm-vrow') ? v.parentNode : null;
-                if (!row) { row = el('div', 'xm-vrow'); v.parentNode.insertBefore(row, v); row.appendChild(v); }
-                row.insertBefore(el('span', 'xm-vtree', ART.tree), v); row.appendChild(el('span', 'xm-vtree', ART.tree));
             }
             if (o.trees || o.snowman) {
                 var g = el('div', 'xm-ground');

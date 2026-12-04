@@ -2335,13 +2335,14 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
                 assert.ok(splash.flakes >= 60 && splash.flakes <= 80, 'medium snow by default');
                 await page.waitForFunction(() => document.querySelectorAll('.xm-lights i').length > 0, null, { timeout: 15000 });
                 const d = await page.evaluate(() => { const ac = document.querySelector('.launch-aircraft-wrap').getBoundingClientRect();
-                    const overlapsRunway = [...document.querySelectorAll('#launchScreen .xm-tree, #launchScreen .xm-sm, #launchScreen .xm-vtree')].some(n => { const r = n.getBoundingClientRect(); return r.top < ac.bottom && r.bottom > ac.top; });
-                    return { splashDecor: document.querySelectorAll('#launchScreen .xm-tree, #launchScreen .xm-sm, #launchScreen .xm-hang, #launchScreen .xm-vtree').length,
+                    const overlapsRunway = [...document.querySelectorAll('#launchScreen .xm-tree, #launchScreen .xm-sm')].some(n => { const r = n.getBoundingClientRect(); return r.top < ac.bottom && r.bottom > ac.top; });
+                    return { splashDecor: document.querySelectorAll('#launchScreen .xm-tree, #launchScreen .xm-sm, #launchScreen .xm-hang').length,
                     hat: document.querySelectorAll('#launchScreen .launch-title .xm-m .xm-santa').length, title: document.querySelector('#launchScreen .launch-title').textContent,
-                    version: document.getElementById('launchVersion').textContent, overlapsRunway,
+                    version: document.getElementById('launchVersion').textContent, overlapsRunway, versionTrees: document.querySelectorAll('#launchScreen .xm-vtree, #launchScreen .xm-vrow').length,
                     floor: document.querySelectorAll('body > .xm-floor .xm-f-tree, body > .xm-floor .xm-sm').length, panel: !document.getElementById('xmasOptions').hidden,
                     btns: document.querySelectorAll('#xmasOptions .xm-seg-btn').length, checks: document.querySelectorAll('#xmasOptions .xm-check').length }; });
-                assert.equal(d.splashDecor, 9, '4 ground trees + 2 snowmen + bells/mistletoe + 2 trees beside the version');
+                assert.equal(d.splashDecor, 7, '4 trees + 2 snowmen on the snowy ground + bells/mistletoe');
+                assert.equal(d.versionTrees, 0, 'no trees beside the version label');
                 assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /v\d+\.\d+\.\d+/);
                 assert.equal(d.overlapsRunway, false, 'trees and snowmen keep clear of the aircraft and runway');
                 assert.equal(d.floor, 5, 'snowy ground: 4 trees + snowman'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);

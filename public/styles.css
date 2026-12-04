@@ -410,16 +410,11 @@
         }
         @media (prefers-reduced-motion: reduce) { .snow-layer { display: none; } }
         .snow-layer.snow-ambient { z-index: 1300; }
-        /* Christmas decorations: launch screen. Santa hat on the "M", trees beside the version,
+        /* Christmas decorations: launch screen. Santa hat on the "M"; trees and a
            snowball fight on a snowy ground at the bottom (clear of the runway and aircraft). */
         .xm-m { position: relative; display: inline-block; }
         .xm-santa { position: absolute; width: 0.95em; left: -0.3em; top: -0.56em; line-height: 0; transform: rotate(-16deg); pointer-events: none; }
         .xm-santa svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4)); }
-        .xm-vrow { display: flex; align-items: flex-end; justify-content: center; gap: 10px; margin-top: 20px; }
-        .xm-vrow .launch-version { margin-top: 0; }
-        .xm-vtree { width: 24px; line-height: 0; opacity: 0; animation: titleReveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.8s forwards; }
-        .xm-vtree:last-child { width: 20px; }
-        .xm-vtree svg { width: 100%; height: auto; display: block; }
         .xm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: calc(120px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1; --gb: calc(14px + env(safe-area-inset-bottom, 0px)); }
         .xm-drift { position: absolute; left: 0; right: 0; bottom: 0; height: calc(22px + env(safe-area-inset-bottom, 0px)); line-height: 0; }
         .xm-drift svg { display: block; width: 100%; height: 22px; }
@@ -485,7 +480,7 @@
         @keyframes xmWave { from { transform: rotate(-35deg); } to { transform: rotate(8deg); } }
         @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
         @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
-        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat, .xm-vtree { animation: none; } .xm-vtree { opacity: 1; } .xm-held { display: none; } .xm-throw { display: none; } }
+        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat { animation: none; } .xm-held { display: none; } .xm-throw { display: none; } }
         /* Options panel in Settings */
         .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
         .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }
