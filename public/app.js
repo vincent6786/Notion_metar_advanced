@@ -1693,6 +1693,13 @@
             const swatch = document.getElementById('themeSwatch');
             if (swatch) swatch.style.background = THEME_SWATCH_COLORS[name] || '#0a84ff';
 
+            // Status bar / browser chrome colour follows the theme background
+            try {
+                const tc = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta && tc) meta.setAttribute('content', tc);
+            } catch (e) {}
+
             // Persist
             const was = localStorage.getItem('efb_theme');
             Storage.set('efb_theme', name);

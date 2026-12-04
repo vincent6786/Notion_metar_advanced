@@ -2334,6 +2334,9 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
             assert.equal(r.accent, '#d9b45a');
             assert.match(r.cap, /^url\("data:image\/svg\+xml/, 'snow cap on the cards');
             assert.equal(r.option, true);
+            // opaque status bar (iOS 26 bottom-strip fix) tinted to the theme
+            assert.deepEqual(await page.evaluate(() => [document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
+                document.querySelector('meta[name="theme-color"]').content]), ['default', '#07110d']);
             // snow caps only on the boxes (cards), not on header controls, tabs or the flight-category badge
             const caps = await page.evaluate(() => ['.search-box', '.tabs', '#headerCat'].map(q => getComputedStyle(document.querySelector(q)).backgroundImage.startsWith('url')));
             assert.deepEqual(caps, [false, false, false]);

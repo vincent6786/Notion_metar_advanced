@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.15",
+  "title": "Full-Height Screen on iPhone",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "d885717",
+  "summary": "v5.9.15: opaque status bar in the theme colour so the iPhone home-screen app fills the screen (no empty strip at the bottom)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📱",
+    "title": "No More Empty Strip at the Bottom",
+    "desc": "On recent iPhones the home-screen app left an empty dark strip at the bottom of the screen. The status bar is now solid in your theme colour and the app fills the screen. If you still see the strip, remove METAR GO from your Home Screen and add it again (iOS only picks this up when the app is added)."
+   }
+  ],
+  "notes": [
+   "index.html: apple-mobile-web-app-status-bar-style black-translucent → default (iOS 26 sizes black-translucent home-screen web apps one status-bar height short: WebKit bug 301108, unverified); new meta theme-color, set from the theme --bg in setTheme",
+   "iOS reads the status-bar style when the icon is added: existing installs need to be re-added"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.14",
   "title": "Snowy Ground Fix",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "d885717",
   "prev": "bc1b931",
   "summary": "v5.9.14: snowy ground, trees and snowmen back above the bottom strip on iPhone (they were cut off in 5.9.13)",
   "commits": 1,
@@ -2133,7 +2154,8 @@ window.RELEASE_GROUPS = {
    "Christmas options: snow amount and duration, decorations",
    "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
    "Christmas background fix on iPhone",
-   "A snowman in each corner of the snowy ground"
+   "A snowman in each corner of the snowy ground",
+   "Full-height screen on iPhone (status bar in the theme colour)"
   ]
  },
  "5.8": {
