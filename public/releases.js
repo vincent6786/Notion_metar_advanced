@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.11",
+  "title": "Santa Hat & Snowy Ground",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "6404e8b",
+  "summary": "v5.9.11: Christmas launch screen re-laid (Santa hat on the logo, trees by the version, snowball fight on a snowy ground clear of the aircraft); snowy ground along the bottom of the app; livelier snowmen",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🎅",
+    "title": "Santa Hat on the Logo",
+    "desc": "With the Christmas theme, the M of METAR GO wears a Santa hat on the launch screen. The runway is now clear for the aircraft: the trees stand beside the version label and the snowmen moved down to a snowy ground at the bottom."
+   },
+   {
+    "icon": "⛄",
+    "title": "Livelier Snowball Fight",
+    "desc": "The snowmen wind up and throw, lean into the throw, hop when they score, and get knocked back (hat flying) when they are hit, with a puff of snow."
+   },
+   {
+    "icon": "🌨️",
+    "title": "Snowy Ground in the App",
+    "desc": "The empty strip at the bottom of the screen is now a snowy ground with trees and a waving snowman in the corners. It can overlap the very bottom of the page a little; scroll to see everything. Turn off trees and snowmen in Christmas options to remove it."
+   }
+  ],
+  "notes": [
+   "index.html XMAS engine: new art (hat, drift; snowman with separate .xm-arm/.xm-held/.xm-hat groups); decorateSplash wraps the M in .xm-m, wraps #launchVersion in .xm-vrow with two .xm-vtree, adds .xm-ground (drift + trees + snowmen + throw tracks with .xm-poof) to #launchScreen; new option hat (default on)",
+   "In-app .xm-floor (position fixed, z-index 1200: under ambient snow, the map window and modals) replaces the .xm-scene in the safety footer; body.xm-has-floor adds bottom padding so the last content scrolls clear",
+   "html.xm-snowfloor paints the html background snow-coloured on phones (max-width 819px), for the strip below the layout viewport that some iPhones show",
+   "Snowball cycle 3.2 s: left throws at 0 %, ball lands at 30 %; the right snowman runs the same keyframes mirrored with -1.6 s delay; reduced motion: everything static, no ball"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.10",
   "title": "Christmas Options: Snow & Decorations",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "6404e8b",
   "prev": "f539198",
   "summary": "v5.9.10: Christmas theme options: snow amount and duration, decorations (trees, snowball fight, bells & mistletoe, string lights), launch-screen preview",
   "commits": 1,
@@ -2026,7 +2059,8 @@ window.RELEASE_GROUPS = {
    "Faster winds aloft: loads with the trend and is kept on the device",
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas theme with snow",
-   "Christmas options: snow amount and duration, decorations"
+   "Christmas options: snow amount and duration, decorations",
+   "Santa hat on the logo, snowy ground, livelier snowball fight"
   ]
  },
  "5.8": {

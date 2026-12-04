@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.10">
+    <link rel="stylesheet" href="/styles.css?v=5.9.11">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.10';</script>
+    <script>window.APP_VERSION = '5.9.11';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.10"></script>
+<script src="/init.js?v=5.9.11"></script>
 
     
 
@@ -130,16 +130,16 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.10</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.11</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
     // Christmas theme engine: snow (intensity + duration) and optional decorations.
-    // Options live in localStorage 'efb_xmas' (this device only). Decorations sit only in empty
-    // places (launch screen, header edge, page bottom), never over weather data; pointer-events none.
+    // Options live in localStorage 'efb_xmas' (this device only). Decorations sit on the launch screen,
+    // the header edge and a low snowy ground at the bottom of the screen; all pointer-events none.
     (function () {
         var KEY = 'efb_xmas';
-        var DEF = { snow: 'medium', dur: 'launch', trees: true, snowman: true, bells: true, lights: true };
+        var DEF = { snow: 'medium', dur: 'launch', trees: true, snowman: true, bells: true, lights: true, hat: true };
         var SPLASH_N = { off: 0, light: 30, medium: 70, heavy: 140 }, AMBIENT_N = { off: 0, light: 12, medium: 24, heavy: 44 };
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         // Before setTheme() first runs the saved theme decides (the launch screen); after that, the body class.
@@ -174,31 +174,50 @@
 
         var ART = {
             tree: '<svg viewBox="0 0 40 56" xmlns="http://www.w3.org/2000/svg"><path d="M20 12L31 26H25L34 38H27L37 50H3L13 38H6L15 26H9Z" fill="#1d6b46"/><path d="M20 12L31 26H25L34 38H27L37 50H20Z" fill="#175a3a"/><path d="M14 26.5Q20 29 26 25.5M10 38.5Q20 42 30 37.5" stroke="#e8c766" stroke-width="0.9" fill="none" opacity="0.8"/><circle cx="16" cy="31" r="1.6" fill="#e8c766"/><circle cx="24.5" cy="34" r="1.6" fill="#c8323c"/><circle cx="12.5" cy="45" r="1.6" fill="#c8323c"/><circle cx="27" cy="46" r="1.6" fill="#e8c766"/><circle cx="21" cy="21" r="1.3" fill="#f4efe4"/><rect x="17" y="50" width="6" height="5" rx="1" fill="#6b4226"/><path d="M20 2L22.3 7L27.6 7.5L23.6 11L24.8 16.2L20 13.4L15.2 16.2L16.4 11L12.4 7.5L17.7 7Z" fill="#f0cd6e"/></svg>',
-            snowman: '<svg viewBox="0 0 36 52" xmlns="http://www.w3.org/2000/svg"><path d="M7 33L1 27M29 33L35 26" stroke="#6b4226" stroke-width="1.5" stroke-linecap="round"/><circle cx="18" cy="38" r="12" fill="#f7fbff"/><circle cx="21.5" cy="40.5" r="9" fill="#d6e4ee" opacity="0.35"/><circle cx="18" cy="17" r="8" fill="#f7fbff"/><rect x="11" y="8.6" width="14" height="2.2" rx="1" fill="#1b1b1f"/><rect x="13" y="1" width="10" height="8" rx="1" fill="#1b1b1f"/><rect x="13" y="6" width="10" height="1.7" fill="#b3262e"/><circle cx="15.3" cy="15.6" r="1" fill="#222"/><circle cx="20.7" cy="15.6" r="1" fill="#222"/><path d="M18 17.6L24.5 19.1L18 19.8Z" fill="#f28c28"/><path d="M10.5 23.4Q18 27 25.5 23.4V26.4Q18 30 10.5 26.4Z" fill="#b3262e"/><rect x="21" y="26" width="3.4" height="8" rx="1" fill="#b3262e"/><circle cx="18" cy="33" r="1.1" fill="#222"/><circle cx="18" cy="38" r="1.1" fill="#222"/><circle cx="18" cy="43" r="1.1" fill="#222"/></svg>',
+            // Snowman faces right. .xm-arm (throwing arm + held ball) and .xm-hat are animated separately.
+            snowman: '<svg viewBox="0 0 36 52" overflow="visible" xmlns="http://www.w3.org/2000/svg"><path d="M7 33L1 27" stroke="#6b4226" stroke-width="1.5" stroke-linecap="round"/><g class="xm-arm"><path d="M28 33L35 26M33 28L35.5 29.5" stroke="#6b4226" stroke-width="1.5" stroke-linecap="round" fill="none"/><circle class="xm-held" cx="35.5" cy="25" r="2.6" fill="#fff"/></g><circle cx="18" cy="38" r="12" fill="#f7fbff"/><circle cx="21.5" cy="40.5" r="9" fill="#d6e4ee" opacity="0.35"/><circle cx="18" cy="17" r="8" fill="#f7fbff"/><g class="xm-hat"><rect x="11" y="8.6" width="14" height="2.2" rx="1" fill="#1b1b1f"/><rect x="13" y="1" width="10" height="8" rx="1" fill="#1b1b1f"/><rect x="13" y="6" width="10" height="1.7" fill="#b3262e"/></g><circle cx="15.3" cy="15.6" r="1" fill="#222"/><circle cx="20.7" cy="15.6" r="1" fill="#222"/><path d="M18 17.6L24.5 19.1L18 19.8Z" fill="#f28c28"/><path d="M15.5 20.6Q18 22 20.5 20.6" stroke="#222" stroke-width="0.8" fill="none" stroke-linecap="round"/><path d="M10.5 23.4Q18 27 25.5 23.4V26.4Q18 30 10.5 26.4Z" fill="#b3262e"/><rect x="21" y="26" width="3.4" height="8" rx="1" fill="#b3262e"/><circle cx="18" cy="33" r="1.1" fill="#222"/><circle cx="18" cy="38" r="1.1" fill="#222"/><circle cx="18" cy="43" r="1.1" fill="#222"/></svg>',
+            hat: '<svg viewBox="0 0 44 34" xmlns="http://www.w3.org/2000/svg"><path d="M6 25C9 13 17 4 28 4C35 4 39 10 39 19L34 20C33 14 31 11 28 11C22 12 18 18 17 25Z" fill="#c8323c"/><path d="M28 4C35 4 39 10 39 19L36 19.6C35.6 13 33 9 28 8Z" fill="#9e1f2a"/><path d="M3 24.5Q19 19.5 35 23.5Q36.5 27 35 30Q19 26 3 31Q1.5 28 3 24.5Z" fill="#f7fbff"/><path d="M5 29Q19 25 34 28.6" stroke="#d6e4ee" stroke-width="1.4" fill="none"/><circle cx="37.5" cy="21" r="4.4" fill="#f7fbff"/><circle cx="38.6" cy="22.2" r="2.4" fill="#d6e4ee" opacity="0.6"/></svg>',
+            drift: '<svg viewBox="0 0 400 24" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 14C30 4 60 6 90 11C120 16 150 3 190 6C230 9 250 15 290 10C330 5 360 2 400 9V24H0Z" fill="#b9cad6" opacity="0.5"/><path d="M0 17C35 9 70 10 105 14C140 18 170 8 205 10C240 12 270 18 310 14C345 10 375 8 400 12V24H0Z" fill="#e4ecf1"/></svg>',
             bells: '<svg viewBox="0 0 44 40" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(-10 14 10)"><path d="M14 10C8 10 7 16 7 22C7 26 5 28 4 30H24C23 28 21 26 21 22C21 16 20 10 14 10Z" fill="#d9b45a"/><path d="M10 16C9.6 19 9.6 23 9.7 26" stroke="#f6e7c1" stroke-width="1.2" fill="none" opacity="0.7"/><circle cx="14" cy="31.6" r="2.2" fill="#a8822f"/></g><g transform="rotate(12 30 10)"><path d="M30 10C24 10 23 16 23 22C23 26 21 28 20 30H40C39 28 37 26 37 22C37 16 36 10 30 10Z" fill="#d9b45a"/><path d="M26 16C25.6 19 25.6 23 25.7 26" stroke="#f6e7c1" stroke-width="1.2" fill="none" opacity="0.7"/><circle cx="30" cy="31.6" r="2.2" fill="#a8822f"/></g><path d="M22 9C16 3 13 6 16 10C13 13 17 15 22 11C27 15 31 13 28 10C31 6 28 3 22 9Z" fill="#b3262e"/><circle cx="22" cy="10" r="2" fill="#8e1d24"/></svg>',
             mistletoe: '<svg viewBox="0 0 40 34" xmlns="http://www.w3.org/2000/svg"><path d="M20 0V12" stroke="#b3262e" stroke-width="2"/><ellipse cx="12" cy="15" rx="9" ry="3.8" transform="rotate(-25 12 15)" fill="#3f8f5a"/><ellipse cx="28" cy="15" rx="9" ry="3.8" transform="rotate(25 28 15)" fill="#2e7048"/><ellipse cx="14" cy="23" rx="8" ry="3.3" transform="rotate(22 14 23)" fill="#2e7048"/><ellipse cx="26" cy="23" rx="8" ry="3.3" transform="rotate(-22 26 23)" fill="#3f8f5a"/><circle cx="17.6" cy="18.6" r="2.4" fill="#f7fbff"/><circle cx="22.4" cy="19.2" r="2.4" fill="#f7fbff"/><circle cx="20" cy="15.6" r="2.4" fill="#f7fbff"/></svg>'
         };
         function el(tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; e.setAttribute('aria-hidden', 'true'); return e; }
 
-        // Launch screen: trees by the runway, snowmen with a snowball fight, bells + mistletoe hanging from the top.
+        function snowman(cls) { var w = el('div', 'xm-sm ' + cls); w.appendChild(el('div', 'xm-sm-in', ART.snowman)); return w; }
+        function drift() { var d = el('div', 'xm-drift', ART.drift); d.appendChild(el('div', 'xm-drift-fill')); return d; }
+        // The strip below the page on some iPhones shows the page (html) background: paint it as snow while a snowy ground is shown.
+        function snowFloor(on) { document.documentElement.classList.toggle('xm-snowfloor', !!on); }
+
+        // Launch screen: Santa hat on the "M", trees beside the version, snowball fight on a snowy ground at the
+        // bottom (clear of the runway and aircraft), bells + mistletoe hanging from the top.
         function decorateSplash(ls) {
-            var o = opts(), wrap = ls.querySelector('.launch-aircraft-wrap');
-            ls.querySelectorAll('.xmas-decor,.xm-hang').forEach(function (n) { n.remove(); });
-            if (wrap) {
-                var d = el('div', 'xmas-decor');
-                if (o.trees) {
-                    d.appendChild(el('div', 'xm-item xm-tree xm-l1', ART.tree)); d.appendChild(el('div', 'xm-item xm-tree xm-l2', ART.tree));
-                    d.appendChild(el('div', 'xm-item xm-tree xm-r1', ART.tree)); d.appendChild(el('div', 'xm-item xm-tree xm-r2', ART.tree));
-                }
+            var o = opts();
+            ls.querySelectorAll('.xmas-decor,.xm-hang,.xm-ground,.xm-santa,.xm-vtree').forEach(function (n) { n.remove(); });
+            var t = ls.querySelector('.launch-title');
+            if (t && o.hat) {
+                if (!t.querySelector('.xm-m')) t.innerHTML = '<span class="xm-m">M</span>ETAR GO';
+                t.querySelector('.xm-m').appendChild(el('span', 'xm-santa', ART.hat));
+            }
+            var v = ls.querySelector('.launch-version');
+            if (v && o.trees) {
+                var row = v.parentNode.classList.contains('xm-vrow') ? v.parentNode : null;
+                if (!row) { row = el('div', 'xm-vrow'); v.parentNode.insertBefore(row, v); row.appendChild(v); }
+                row.insertBefore(el('span', 'xm-vtree', ART.tree), v); row.appendChild(el('span', 'xm-vtree', ART.tree));
+            }
+            if (o.trees || o.snowman) {
+                var g = el('div', 'xm-ground');
+                g.appendChild(drift());
+                if (o.trees) { g.appendChild(el('div', 'xm-item xm-tree xm-l1', ART.tree)); g.appendChild(el('div', 'xm-item xm-tree xm-l2', ART.tree));
+                               g.appendChild(el('div', 'xm-item xm-tree xm-r1', ART.tree)); g.appendChild(el('div', 'xm-item xm-tree xm-r2', ART.tree)); }
                 if (o.snowman) {
-                    d.appendChild(el('div', 'xm-item xm-snowman xm-sl', ART.snowman)); d.appendChild(el('div', 'xm-item xm-snowman xm-sr', ART.snowman));
+                    g.appendChild(snowman('xm-sl')); g.appendChild(snowman('xm-sr'));
                     if (!reduced()) {
                         var t1 = el('div', 'xm-throw'), t2 = el('div', 'xm-throw xm-back');
-                        t1.appendChild(el('span', 'xm-ball', '<i></i>')); t2.appendChild(el('span', 'xm-ball', '<i></i>'));
-                        d.appendChild(t1); d.appendChild(t2);
+                        [t1, t2].forEach(function (tr) { tr.appendChild(el('span', 'xm-ball', '<i></i>')); tr.appendChild(el('span', 'xm-poof')); g.appendChild(tr); });
                     }
                 }
-                wrap.insertBefore(d, wrap.firstChild);       // aircraft (later in the DOM) passes in front
+                ls.appendChild(g);
+                snowFloor(true);
             }
             if (o.bells) {
                 var h = el('div', 'xm-hang', '<span class="xm-string"></span>' + '<span class="xm-mist">' + ART.mistletoe + '</span><span class="xm-bells">' + ART.bells + '</span>');
@@ -211,22 +230,24 @@
         // In-app: string lights on the header edge, a small winter scene above the safety footer, optional ongoing snow.
         function applyInApp() {
             document.querySelectorAll('.xmas-inapp').forEach(function (n) { n.remove(); });
-            if (!isXmas()) { stopAmbient(); renderOptions(); return; }
-            var o = opts(), bar = document.querySelector('.top-bar'), foot = document.querySelector('.safety-footer');
+            if (!isXmas()) { stopAmbient(); snowFloor(false); document.body.classList.remove('xm-has-floor'); renderOptions(); return; }
+            var o = opts(), bar = document.querySelector('.top-bar');
             if (o.lights && bar) {
                 var L = el('div', 'xmas-inapp xm-lights'), cols = ['#f6d77a', '#ff6b6b', '#7fd18b', '#fff3c4'];
                 for (var i = 0; i < 48; i++) { var b = document.createElement('i'); b.style.cssText = '--c:' + cols[i % 4] + ';animation-delay:-' + (Math.random() * 3).toFixed(2) + 's;animation-duration:' + (1.6 + Math.random() * 1.8).toFixed(2) + 's'; L.appendChild(b); }
                 bar.appendChild(L);
             }
-            if (foot && (o.trees || o.snowman || o.bells)) {
-                var sc = el('div', 'xmas-inapp xm-scene');
-                if (o.trees) sc.appendChild(el('span', 'xm-s-tree', ART.tree));
-                if (o.bells) sc.appendChild(el('span', 'xm-s-mist', ART.mistletoe));
-                if (o.snowman) sc.appendChild(el('span', 'xm-s-snowman', ART.snowman));
-                if (o.bells) sc.appendChild(el('span', 'xm-s-bells', ART.bells));
-                if (o.trees) { sc.appendChild(el('span', 'xm-s-tree xm-small', ART.tree)); sc.appendChild(el('span', 'xm-s-tree', ART.tree)); }
-                foot.insertBefore(sc, foot.firstChild);      // inside the footer: the tablet grid layout keeps it at the bottom
+            // Snowy ground along the bottom of the screen with trees and a snowman in the corners (may overlap content a little).
+            if (o.trees || o.snowman) {
+                var fl = el('div', 'xmas-inapp xm-floor');
+                fl.appendChild(drift());
+                if (o.trees) { fl.appendChild(el('span', 'xm-f-tree xm-fl1', ART.tree)); fl.appendChild(el('span', 'xm-f-tree xm-small xm-fl2', ART.tree)); }
+                if (o.snowman) fl.appendChild(snowman('xm-f-sm'));
+                if (o.trees) { fl.appendChild(el('span', 'xm-f-tree xm-small xm-fr2', ART.tree)); fl.appendChild(el('span', 'xm-f-tree xm-fr1', ART.tree)); }
+                document.body.appendChild(fl);
             }
+            document.body.classList.toggle('xm-has-floor', !!(o.trees || o.snowman));
+            snowFloor(o.trees || o.snowman);
             if (o.dur === 'always' && o.snow !== 'off') { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
             else stopAmbient();
             renderOptions();
@@ -253,7 +274,7 @@
             box.innerHTML = '<div class="xm-opt-title">🎄 Christmas options</div>' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
-                '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowball fight (launch)') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
+                '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
                 (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>');
         }
@@ -267,7 +288,7 @@
             var old = document.getElementById('launchScreen');
             if (!old) return;
             var ls = old.cloneNode(true);
-            ls.querySelectorAll('.snow-layer,.xmas-decor,.xm-hang').forEach(function (n) { n.remove(); });
+            ls.querySelectorAll('.snow-layer,.xmas-decor,.xm-hang,.xm-ground').forEach(function (n) { n.remove(); });
             ls.classList.remove('fade-out'); ls.classList.add('xmas'); ls.style.display = 'flex';
             old.replaceWith(ls);
             decorateSplash(ls);
@@ -1369,7 +1390,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always), decorations (trees, a snowball fight on the launch screen, bells &amp; mistletoe, string lights along the header) and a Preview button. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -4213,14 +4234,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.10"></script>
-<script src="/core.js?v=5.9.10"></script>
-<script src="/app.js?v=5.9.10"></script>
+<script src="/releases.js?v=5.9.11"></script>
+<script src="/core.js?v=5.9.11"></script>
+<script src="/app.js?v=5.9.11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.10"></script>
-<script src="/airportfrequencies.js?v=5.9.10"></script>
-<script src="/metar-db.js?v=5.9.10"></script>
-<script src="/tools-extension.js?v=5.9.10"></script>
+<script src="/airport-db.js?v=5.9.11"></script>
+<script src="/airportfrequencies.js?v=5.9.11"></script>
+<script src="/metar-db.js?v=5.9.11"></script>
+<script src="/tools-extension.js?v=5.9.11"></script>
 
 <!-- Tool card hover effects -->
 <style>

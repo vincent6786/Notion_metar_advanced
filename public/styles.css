@@ -410,39 +410,82 @@
         }
         @media (prefers-reduced-motion: reduce) { .snow-layer { display: none; } }
         .snow-layer.snow-ambient { z-index: 1300; }
-        /* Christmas decorations: launch screen */
-        .xmas-decor { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
-        .xm-item { position: absolute; bottom: 40px; line-height: 0; }
+        /* Christmas decorations: launch screen. Santa hat on the "M", trees beside the version,
+           snowball fight on a snowy ground at the bottom (clear of the runway and aircraft). */
+        .xm-m { position: relative; display: inline-block; }
+        .xm-santa { position: absolute; width: 0.95em; left: -0.3em; top: -0.56em; line-height: 0; transform: rotate(-16deg); pointer-events: none; }
+        .xm-santa svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4)); }
+        .xm-vrow { display: flex; align-items: flex-end; justify-content: center; gap: 10px; margin-top: 20px; }
+        .xm-vrow .launch-version { margin-top: 0; }
+        .xm-vtree { width: 24px; line-height: 0; opacity: 0; animation: titleReveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.8s forwards; }
+        .xm-vtree:last-child { width: 20px; }
+        .xm-vtree svg { width: 100%; height: auto; display: block; }
+        .xm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: calc(120px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1; --gb: calc(14px + env(safe-area-inset-bottom, 0px)); }
+        .xm-drift { position: absolute; left: 0; right: 0; bottom: 0; height: calc(22px + env(safe-area-inset-bottom, 0px)); line-height: 0; }
+        .xm-drift svg { display: block; width: 100%; height: 22px; }
+        .xm-drift-fill { height: env(safe-area-inset-bottom, 0px); background: #e4ecf1; margin-top: -1px; }
+        @media (max-width: 819px) { html.xm-snowfloor { background: #e4ecf1 !important; } }
+        .xm-item { position: absolute; bottom: var(--gb); line-height: 0; }
         .xm-item svg { width: 100%; height: auto; display: block; }
-        .xm-tree { width: 34px; } .xm-tree.xm-l2, .xm-tree.xm-r2 { width: 25px; }
-        .xm-l1 { left: 2%; } .xm-l2 { left: calc(2% + 30px); } .xm-r1 { right: 2%; } .xm-r2 { right: calc(2% + 30px); }
-        .xm-snowman { width: 28px; bottom: 39px; } .xm-sl { left: 15%; } .xm-sr { right: 15%; transform: scaleX(-1); }
-        .xm-throw { position: absolute; left: calc(15% + 26px); right: calc(15% + 26px); bottom: 70px; height: 0; }
-        .xm-ball { position: absolute; left: 0; top: 0; width: 7px; height: 7px; animation: xmThrowX 2.6s linear infinite; }
-        .xm-ball i { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,0.8); animation: xmThrowY 2.6s infinite; }
-        .xm-throw.xm-back .xm-ball, .xm-throw.xm-back .xm-ball i { animation-delay: 1.3s; }
+        .xm-tree { width: 38px; } .xm-tree.xm-l2, .xm-tree.xm-r2 { width: 27px; }
+        .xm-l1 { left: 3%; } .xm-l2 { left: calc(3% + 34px); } .xm-r1 { right: 3%; } .xm-r2 { right: calc(3% + 34px); }
+        /* Snowmen: the left one throws at 0 %, the right one (mirrored, half a cycle later) at 50 %; each ball lands 30 % later. */
+        .xm-sm { position: absolute; bottom: calc(var(--gb) - 2px); width: 34px; line-height: 0; }
+        .xm-sm svg { width: 100%; height: auto; display: block; overflow: visible; }
+        .xm-sl { left: calc(3% + 74px); } .xm-sr { right: calc(3% + 74px); transform: scaleX(-1); }
+        .xm-sm-in { transform-origin: 50% 100%; animation: xmBody 3.2s ease-in-out infinite; }
+        .xm-arm { transform-box: view-box; transform-origin: 28px 33px; animation: xmArm 3.2s ease-in-out infinite; }
+        .xm-held { animation: xmHeld 3.2s linear infinite; }
+        .xm-hat { transform-box: view-box; transform-origin: 18px 9px; animation: xmHat 3.2s ease-out infinite; }
+        .xm-sr .xm-sm-in, .xm-sr .xm-arm, .xm-sr .xm-held, .xm-sr .xm-hat { animation-delay: -1.6s; }
+        @keyframes xmArm { 0% { transform: rotate(30deg); } 9% { transform: rotate(0); } 84% { transform: rotate(0); } 96% { transform: rotate(-115deg); } 100% { transform: rotate(30deg); } }
+        @keyframes xmHeld { 0%, 85% { opacity: 0; } 86%, 99% { opacity: 1; } 100% { opacity: 0; } }
+        /* lunge on the throw, little hops when its ball hits (30 %), knocked back when hit (80 %), lean back to wind up */
+        @keyframes xmBody { 0% { transform: translateX(3px) rotate(8deg); } 10% { transform: none; }
+                            31% { transform: translateY(0); } 34% { transform: translateY(-5px); } 37% { transform: translateY(0); } 40% { transform: translateY(-3px); } 43%, 79% { transform: none; }
+                            81% { transform: translateX(-4px) rotate(-13deg) scaleY(0.93); } 85% { transform: rotate(6deg); } 89% { transform: rotate(-2deg); } 91% { transform: none; }
+                            97% { transform: translateX(-1px) rotate(-9deg); } 100% { transform: translateX(3px) rotate(8deg); } }
+        @keyframes xmHat { 0%, 79% { transform: none; } 82% { transform: translate(-3px, -6px) rotate(-22deg); } 90%, 100% { transform: none; } }
+        .xm-throw { position: absolute; left: calc(3% + 112px); right: calc(3% + 112px); bottom: calc(var(--gb) + 40px); height: 0; }
+        .xm-ball { position: absolute; left: 0; top: 0; width: 7px; height: 7px; animation: xmThrowX 3.2s linear infinite; }
+        .xm-ball i { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,0.8); animation: xmThrowY 3.2s infinite; }
+        .xm-poof { position: absolute; right: -10px; top: -2px; width: 14px; height: 14px; margin: -4px; border-radius: 50%; opacity: 0;
+                   background: radial-gradient(circle, #fff 0 30%, rgba(255,255,255,0) 62%);
+                   box-shadow: -7px -6px 0 -4px #fff, 7px -7px 0 -4px #fff, -8px 5px 0 -4px #fff, 8px 4px 0 -4px #fff, 0 -10px 0 -4px #fff;
+                   animation: xmPoof 3.2s ease-out infinite; }
+        .xm-throw.xm-back .xm-ball, .xm-throw.xm-back .xm-ball i, .xm-throw.xm-back .xm-poof { animation-delay: -1.6s; }
         .xm-throw.xm-back { transform: scaleX(-1); }
-        @keyframes xmThrowX { 0% { left: 0; opacity: 1; } 42% { left: 100%; opacity: 1; } 43%, 100% { left: 100%; opacity: 0; } }
+        @keyframes xmThrowX { 0% { left: 0; opacity: 1; } 30% { left: calc(100% - 4px); opacity: 1; } 30.5%, 100% { left: calc(100% - 4px); opacity: 0; } }
         @keyframes xmThrowY { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
-                              21% { transform: translateY(-70px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
-                              42%, 100% { transform: translateY(0); } }
+                              15% { transform: translateY(-58px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
+                              30%, 100% { transform: translateY(0); } }
+        @keyframes xmPoof { 0%, 29.5% { opacity: 0; transform: scale(0.2); } 31% { opacity: 1; transform: scale(0.7); } 42%, 100% { opacity: 0; transform: scale(1.9); } }
         .xm-hang { position: absolute; top: 0; left: 50%; width: 60px; margin-left: -30px; pointer-events: none; z-index: 2;
                    display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: xmSwing 3.2s ease-in-out infinite alternate; }
         .xm-string { width: 1px; height: calc(8vh + env(safe-area-inset-top, 0px)); background: linear-gradient(#d9b45a00, #d9b45a); }
         .xm-mist { width: 40px; line-height: 0; margin-top: -2px; } .xm-bells { width: 46px; line-height: 0; margin-top: -6px; }
         .xm-hang svg { width: 100%; height: auto; display: block; }
         @keyframes xmSwing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
-        /* In the app: string lights along the header edge, a winter scene above the safety footer */
+        /* In the app: string lights along the header edge */
         body.theme-christmas .top-bar { position: relative; }
         .xm-lights { position: absolute; left: 0; right: 0; bottom: -9px; height: 9px; pointer-events: none; display: flex; justify-content: space-between; overflow: hidden;
                      background: linear-gradient(to bottom, transparent 1px, rgba(40,70,55,0.9) 1px, rgba(40,70,55,0.9) 2px, transparent 2px); }
         .xm-lights i { width: 4px; height: 6px; margin-top: 2px; border-radius: 50% 50% 45% 45%; background: var(--c); box-shadow: 0 0 6px var(--c); animation: xmTwinkle 2s ease-in-out infinite alternate; }
         @keyframes xmTwinkle { from { opacity: 0.35; } to { opacity: 1; } }
-        .xm-scene { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 4px auto 14px; padding-bottom: 2px; pointer-events: none;
-                    border-bottom: 3px solid rgba(251,253,255,0.85); max-width: 360px; border-radius: 0 0 40% 40% / 0 0 4px 4px; }
-        .xm-scene span { line-height: 0; display: block; } .xm-scene svg { width: 100%; height: auto; display: block; }
-        .xm-s-tree { width: 30px; } .xm-s-tree.xm-small { width: 22px; } .xm-s-snowman { width: 26px; } .xm-s-bells { width: 32px; align-self: center; } .xm-s-mist { width: 28px; align-self: center; }
-        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i { animation: none; } .xm-throw { display: none; } }
+        /* Snowy ground fixed along the bottom of the screen: trees and a waving snowman in the corners */
+        .xm-floor { position: fixed; left: 0; right: 0; bottom: 0; height: calc(52px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1200; --gb: calc(10px + env(safe-area-inset-bottom, 0px)); }
+        .xm-floor .xm-drift { height: calc(18px + env(safe-area-inset-bottom, 0px)); } .xm-floor .xm-drift svg { height: 18px; }
+        .xm-floor > span, .xm-floor > .xm-sm { position: absolute; bottom: var(--gb); line-height: 0; }
+        .xm-floor svg { width: 100%; height: auto; display: block; }
+        .xm-f-tree { width: 30px; } .xm-f-tree.xm-small { width: 22px; }
+        .xm-fl1 { left: max(6px, env(safe-area-inset-left, 0px)); } .xm-fl2 { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 28px); }
+        .xm-fr1 { right: max(6px, env(safe-area-inset-right, 0px)); } .xm-fr2 { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 28px); }
+        .xm-floor .xm-f-sm { width: 26px; right: calc(max(6px, env(safe-area-inset-right, 0px)) + 54px); bottom: calc(var(--gb) - 2px); }
+        .xm-floor .xm-arm { animation: xmWave 1.4s ease-in-out infinite alternate; }
+        @keyframes xmWave { from { transform: rotate(-35deg); } to { transform: rotate(8deg); } }
+        @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
+        @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
+        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat, .xm-vtree { animation: none; } .xm-vtree { opacity: 1; } .xm-held { display: none; } .xm-throw { display: none; } }
         /* Options panel in Settings */
         .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
         .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }
