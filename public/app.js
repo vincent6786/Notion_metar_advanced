@@ -343,8 +343,10 @@
             }
 
             // Wind Speed
-            const tafSpd   = taf.wind_speed?.value ?? 0;
-            const metarSpd = m.wind_speed?.value ?? 0;
+            // Both in knots (a m/s TAF or METAR was compared and labelled as kt before)
+            const tafWU = (typeof tafUnitsCache !== 'undefined' && tafUnitsCache && tafUnitsCache.wind_speed) || 'kt', metWU = m.units?.wind_speed || 'kt';
+            const tafSpd   = windToKt(taf.wind_speed?.value ?? 0, tafWU);
+            const metarSpd = windToKt(m.wind_speed?.value ?? 0, metWU);
             total++;
             const spdDiff = Math.abs(tafSpd - metarSpd);
             const spdCol  = spdDiff <= 5 ? 'green' : spdDiff <= 10 ? 'amber' : 'red';
@@ -352,8 +354,8 @@
             rows.push(['Wind Spd', `${tafSpd} kt`, `${metarSpd} kt`, xBadge(spdCol, `±${spdDiff} kt`)]);
 
             // Gust
-            const tafGust   = taf.wind_gust?.value ?? null;
-            const metarGust = m.wind_gust?.value ?? null;
+            const tafGust   = windToKt(taf.wind_gust?.value ?? null, tafWU);
+            const metarGust = windToKt(m.wind_gust?.value ?? null, metWU);
             if (tafGust != null || metarGust != null) {
                 total++;
                 let gustCol, gustLabel;
@@ -619,11 +621,17 @@
             if (!f) return;
             const s = new Date(f.start_time.dt), e = new Date(f.end_time.dt);
             const timeStr  = `${s.getUTCHours()}z ➔ ${e.getUTCHours()}z`;
-            const windStr  = `${f.wind_direction?.value || 'VRB'}° / ${f.wind_speed?.value || 0}kt`;
-            const visStr   = f.visibility ? formatVisDisplay(visToSM(f.visibility.value, tafUnitsCache?.visibility)) : 'P6SM';
-            const wxStr    = f.wx_codes ? f.wx_codes.map(x => x.repr).join(' ') : 'NSW';
-            let cStr = 'SKC';
-            if (f.clouds && f.clouds.length > 0) cStr = f.clouds.map(c => `${c.type}${c.altitude.toString().padStart(3, '0')}`).join(' ');
+            // Only what the group states: an omitted element is "no change" (it used to show P6SM / SKC / NSW / 0 kt).
+            const raw = String(f.raw || f.sanitized || '').toUpperCase(), has = t => new RegExp(`(^|\\s)${t}(\\s|$)`).test(raw);
+            const NC = 'No change';
+            const wu = tafUnitsCache?.wind_speed, spd = windToKt(f.wind_speed?.value ?? null, wu), gst = windToKt(f.wind_gust?.value ?? null, wu);
+            const wdir = f.wind_direction?.value;
+            const windStr  = spd == null ? NC : spd === 0 && !gst ? 'CALM'
+                           : `${(f.wind_direction?.repr === 'VRB' || wdir == null) ? 'VRB' : String(wdir).padStart(3, '0') + '°'} / ${spd}${gst ? 'G' + gst : ''} kt`;
+            const visStr   = f.visibility && f.visibility.value != null ? formatVisDisplay(visToSM(f.visibility.value, tafUnitsCache?.visibility)) : has('CAVOK') ? 'CAVOK' : NC;
+            const wxStr    = Array.isArray(f.wx_codes) && f.wx_codes.length ? f.wx_codes.map(x => x.repr).join(' ') : has('NSW') ? 'NSW' : '—';
+            let cStr = has('CAVOK') ? 'CAVOK' : has('NSC') ? 'NSC' : has('SKC') ? 'SKC' : NC;
+            if (f.clouds && f.clouds.length > 0) cStr = f.clouds.map(c => `${c.type}${c.altitude == null ? '///' : String(c.altitude).padStart(3, '0')}${c.modifier || ''}`).join(' ');
         
             // Update both the original and weather-tab duplicate
             ['', '2'].forEach(suffix => {
@@ -1336,7 +1344,7 @@
             const from = Math.max(Math.floor(Date.now() / HOUR) * HOUR, Math.floor(validStart / HOUR) * HOUR);
             const rwy = document.getElementById('rwySelect')?.value || '';
             const slots = buildGoNoGoTimeline(tafDataCache, activeMinsProfile, {
-                from, hours: Math.ceil((validEnd - from) / HOUR), rwyIdent: rwy, visUnits: tafUnitsCache?.visibility
+                from, hours: Math.ceil((validEnd - from) / HOUR), rwyIdent: rwy, visUnits: tafUnitsCache?.visibility, windUnits: tafUnitsCache?.wind_speed
             });
             if (!slots.length) {
                 return put(wrap('<div style="font-size:12px;color:var(--sub-text);">TAF validity has already ended — reload for a current forecast.</div>'), { now: nowSt, text: 'TAF expired' });
@@ -4803,8 +4811,9 @@
         // ── Verdicts ──────────────────────────────────────────────────────
         function _metarCond(m) {
             const cl = Array.isArray(m && m.clouds) ? m.clouds.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null) : null;
-            const steady = (m && m.wind_speed && m.wind_speed.value) || 0;
-            const gust = (m && m.wind_gust && m.wind_gust.value) || 0;
+            const wu = (m && m.units && m.units.wind_speed) || 'kt';
+            const steady = windToKt((m && m.wind_speed && m.wind_speed.value) || 0, wu) || 0;
+            const gust = windToKt((m && m.wind_gust && m.wind_gust.value) || 0, wu) || 0;
             const d = m && m.wind_direction ? m.wind_direction.value : null;
             const vis = m && m.visibility ? visToSM(m.visibility.value, m.units && m.units.visibility) : null;
             return { ceilFt: cl ? cl.altitude * 100 : 9999, visSM: vis != null ? vis : 10, steady, gust,
@@ -4820,7 +4829,7 @@
             }
             if (res.source === 'TAF') {
                 const taf = _mapTafFor(icao);
-                const slot = taf ? buildGoNoGoTimeline(taf.forecast, mins, { from: new Date(t), hours: 1, visUnits: taf.units && taf.units.visibility })[0] : null;
+                const slot = taf ? buildGoNoGoTimeline(taf.forecast, mins, { from: new Date(t), hours: 1, visUnits: taf.units && taf.units.visibility, windUnits: taf.units && taf.units.wind_speed })[0] : null;
                 if (!slot || slot.status === 'NODATA') return base;
                 if (slot.status === 'NOGO') return { verdict: 'NOGO', reason: slot.reasons[0], basis: 'TAF' };
                 if (slot.status === 'MARGINAL') return { verdict: 'MARGINAL', reason: slot.temp[0], basis: 'TAF' };

@@ -6,10 +6,46 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.8",
+  "title": "Data Accuracy Fixes from Code Review",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "3a6eedf",
+  "summary": "v5.9.8: review fixes: 0 °C no longer becomes 15 °C in PA/DA/ISA; missing temperature/QNH shown as —; wind speeds in m/s or km/h converted to kt in the crosscheck, route brief and Go/No-Go; TAF detail card shows only what the group states; AVWX key handling survives Redis errors and benches revoked keys; dead FB winds link removed",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🌡️",
+    "title": "Density Altitude at 0 °C Fixed",
+    "desc": "A METAR temperature of exactly 0 °C was treated as 15 °C, making density altitude about 1,800 ft too high. Now uses the real value. If the METAR has no temperature or altimeter setting, PA / DA / ISA show — instead of a standard-atmosphere guess."
+   },
+   {
+    "icon": "💨",
+    "title": "Wind Units in Checks",
+    "desc": "Winds reported in m/s or km/h are now converted to knots in the TAF-vs-METAR crosscheck, the route brief and Go/No-Go, so crosswind and gust limits trigger correctly."
+   },
+   {
+    "icon": "📋",
+    "title": "TAF Period Card: No Invented Values",
+    "desc": "Tapping a TEMPO/BECMG period showed P6SM, SKC and 0 kt for anything the group did not mention. It now says \"No change\" (or CAVOK / NSC / NSW when stated), and VV/// no longer breaks the card."
+   }
+  ],
+  "notes": [
+   "core.js currentMetar: temp/alt null when not reported (was || 15 / || 1013); _getAtmoNumbers(st) returns pa/da/isaDev null; INFO cards show — with a reason tooltip; detail sheets toast instead of opening",
+   "windToKt accepts m_s, m/s, mps, km_h, km/h, kph, kmh, mph; used in the crosscheck (app.js), _metarCond (route brief/Go-No-Go) and _tafOwn (TAF winds; buildGoNoGoTimeline opts.windUnits)",
+   "showTafDetail: omitted wind/vis/cloud = No change; CAVOK/NSC/SKC/NSW from the raw group; null cloud altitude → ///; renderMetar ceiling text handles VV///",
+   "api/weather.js: key usage reads/writes and the round-robin pointer degrade on Redis errors (were 500s, and a failed usage write after a good AVWX answer burned the other keys); 401/403 keys benched for the day like 429; AVWX body read inside the 9 s timeout, invalid JSON → 502; AWC record pick = newest obsTime",
+   "api/awos-live.js: 5xx/429 from the AWOS site = unknown (1 h retry), not 'no AWOS' for 3 days",
+   "tools-extension.js: removed 'Winds / Temps Aloft (FB)' link (AWC discontinued the tables, NWS SCN26-47)",
+   "Tests: API 37 (Redis-down key bookkeeping, revoked key benched), smoke 32 (data honesty)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.7",
   "title": "Faster Winds Aloft",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "3a6eedf",
   "prev": "5fdf3a1",
   "summary": "v5.9.7: winds-aloft data loads alongside the 24H trend instead of after it, and is kept on the device so the WINDS table and trend rows appear at once on the next app open",
   "commits": 1,
@@ -1932,7 +1968,8 @@ window.RELEASE_GROUPS = {
    "Smoother map window and launch; 24H trend winds use the WINDS data",
    "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs",
    "Official AIP links for 14 countries/regions on the EVA Air network",
-   "Faster winds aloft: loads with the trend and is kept on the device"
+   "Faster winds aloft: loads with the trend and is kept on the device",
+   "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card"
   ]
  },
  "5.8": {

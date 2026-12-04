@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.7',  // ← set once in index.html
-            title: 'METAR GO — v5.9.7'
+            version: window.APP_VERSION || '5.9.8',  // ← set once in index.html
+            title: 'METAR GO — v5.9.8'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -1399,7 +1399,7 @@
         // 6. GLOBAL STATE
         // ================================================================
         let currentWind     = { dir: 0, spd: 0 };
-        let currentMetar    = { temp: 15, alt: 1013, altUnit: 'hPa' };
+        let currentMetar    = { temp: null, alt: null, altUnit: 'hPa' };   // null = not reported (no 15 °C / 1013 stand-ins)
         let stationData     = null;
         let stationSunTimes = null;
         let useMetric       = true;
@@ -1431,10 +1431,11 @@
          */
         function windToKt(value, unit) {
             if (value == null) return null;
-            switch ((unit || 'kt').toLowerCase()) {
-                case 'm_s':  return Math.round(value * 1.94384);
-                case 'km_h': return Math.round(value / 1.852);
-                default:     return value;
+            switch (String(unit || 'kt').toLowerCase().replace(/[\s/_-]/g, '')) {   // 'm_s', 'm/s', 'mps', 'km_h', 'km/h', 'kph', 'kmh'
+                case 'ms': case 'mps':              return Math.round(value * 1.94384);
+                case 'kmh': case 'kph':             return Math.round(value / 1.852);
+                case 'mph':                         return Math.round(value / 1.15078);
+                default:                            return value;
             }
         }
 
@@ -1522,11 +1523,11 @@
 
         // Fields one TAF period explicitly states (null = not stated). strictFrom: a complete FROM
         // group with visibility but no cloud means clear sky, not "unchanged".
-        function _tafOwn(p, strictFrom, unit) {
+        function _tafOwn(p, strictFrom, unit, windUnit) {
             const r = { wind: null, vis: null, ceil: null };
             if (p.wind_speed && p.wind_speed.value != null) {
                 const d = p.wind_direction ? p.wind_direction.value : null;
-                r.wind = { dir: d, spd: p.wind_speed.value || 0, gust: (p.wind_gust && p.wind_gust.value) || 0 };
+                r.wind = { dir: d, spd: windToKt(p.wind_speed.value || 0, windUnit) || 0, gust: windToKt((p.wind_gust && p.wind_gust.value) || 0, windUnit) || 0 };
             }
             if (p.visibility && p.visibility.value != null) r.vis = visToSM(p.visibility.value, unit);
             const cl = Array.isArray(p.clouds) ? p.clouds : [];
@@ -1547,7 +1548,7 @@
          * Build an hourly Go/No-Go timeline from AVWX TAF forecast periods.
          * tafData: array of periods {type, start_time.dt, end_time.dt, wind_direction.value,
          *   wind_speed.value, wind_gust.value, visibility.value, clouds[{type, altitude}]}.
-         * opts: {from: Date, hours: number (cap 30), rwyIdent, visUnits ('sm'|'m'|'km')}
+         * opts: {from: Date, hours: number (cap 30), rwyIdent, visUnits ('sm'|'m'|'km'), windUnits ('kt'|'m/s'|…)}
          * Returns [{start, end, status: GO|MARGINAL|NOGO|NODATA, reasons[], temp[]}]
          */
         function buildGoNoGoTimeline(tafData, mins, opts) {
@@ -1561,10 +1562,10 @@
             const validStart = Math.min(...periods.map(x => x.s));
             const validEnd = Math.max(...periods.map(x => x.e));
             const isTemp = t => /^(TEMPO|INTER|PROB)/.test(t);
-            const unit = o.visUnits;
+            const unit = o.visUnits, windUnit = o.windUnits;
 
             // Field extraction / inheritance are shared with tafStateAt (map slider).
-            const own = (p, strictFrom) => _tafOwn(p, strictFrom, unit);
+            const own = (p, strictFrom) => _tafOwn(p, strictFrom, unit, windUnit);
             const merge = _tafMerge;
             const toCond = st => {
                 const w = st.wind || { dir: null, spd: 0, gust: 0 };
@@ -2787,7 +2788,7 @@
 
             // Reset shared state so stale data from previous airport doesn't leak
             currentWind  = { dir: 0, spd: 0 };
-            currentMetar = { temp: 15, alt: 1013, altUnit: 'hPa' };
+            currentMetar = { temp: null, alt: null, altUnit: 'hPa' };
             lastMetarObj = null;
             
             // Show skeletons immediately for instant feedback
@@ -2881,9 +2882,11 @@
                             spd:  windToKt(m.wind_speed?.value, windUnit) || 0,
                             gust: windToKt(m.wind_gust?.value,  windUnit) || 0
                         };
-                        let altVal = m.altimeter?.value || 1013;
-                        let altUnit = altVal < 200 ? 'inHg' : 'hPa';
-                        currentMetar = { temp: m.temperature?.value || 15, alt: altVal, altUnit };
+                        // 0 °C is a real temperature: only a missing value is unknown (was `|| 15`, which turned 0 °C into 15 °C)
+                        const _num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
+                        const altVal = _num(m.altimeter?.value) || null;
+                        const altUnit = altVal != null && altVal < 200 ? 'inHg' : 'hPa';
+                        currentMetar = { temp: _num(m.temperature?.value), alt: altVal, altUnit };
 
                         // Re-render Info tab PA/DA/ISA with real QNH + OAT
                         if (stationData) renderInfo(stationData);
@@ -4546,7 +4549,7 @@
             
             // ── CEILING with trend ──
             const c = d.clouds?.find(l => ['BKN','OVC','VV'].includes(l.type));
-            const ceilText = c ? `${c.type} ${c.altitude.toString().padStart(3,'0')}` : "No ceiling";
+            const ceilText = c ? `${c.type} ${c.altitude == null ? '///' : String(c.altitude).padStart(3,'0')}` : "No ceiling";
             const ceilValue = (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999; // feet AGL; 99999 = no ceiling (same sentinel as storeMetarForTrend)
             const ceilTrend = analyzeTrend(icao, 'ceil', ceilValue);
             document.getElementById('mCeil').innerHTML = ceilText + getTrendBadge(ceilTrend);
@@ -5141,17 +5144,15 @@
             document.getElementById('infoElev').innerText   = `${d.elevation_ft} ft`;
             document.getElementById('infoCoords').innerText = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
             try { renderMagVar(d); renderAirportPubs(d); } catch (e) { console.warn('[info] publications', e); }
-            const elev = d.elevation_ft, temp = currentMetar.temp;
-            let qnhHpa = currentMetar.alt;
-            if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;
-            const pa      = Math.round(elev + (1013.25 - qnhHpa) * 30);
-            const isaTemp = 15 - (2 * pa / 1000);
-            const isaDev  = Math.round(temp - isaTemp);
-            const da      = Math.round(pa + 120 * (temp - isaTemp));
-            document.getElementById('calcPA').innerText  = `${pa} ft`;
-            document.getElementById('calcDA').innerText  = `${da} ft`;
-            document.getElementById('calcISA').innerText = `${isaDev >= 0 ? '+' : ''}${isaDev}°C`;
-            checkDAWarning(da, elev);
+            const n = _getAtmoNumbers(d);
+            const paEl = document.getElementById('calcPA'), daEl0 = document.getElementById('calcDA'), isaEl = document.getElementById('calcISA');
+            const na = (el, why) => { el.innerText = '—'; el.style.color = '#888'; el.title = why; };
+            if (n && n.pa != null) { paEl.innerText = `${n.pa} ft`; paEl.style.color = ''; paEl.title = ''; } else na(paEl, 'No altimeter setting in the METAR');
+            if (n && n.da != null) {
+                daEl0.innerText = `${n.da} ft`; daEl0.title = '';
+                isaEl.innerText = `${n.isaDev >= 0 ? '+' : ''}${n.isaDev}°C`; isaEl.style.color = ''; isaEl.title = '';
+                checkDAWarning(n.da, n.elev);
+            } else { const why = n && n.pa != null ? 'No temperature in the METAR' : 'No altimeter setting in the METAR'; na(daEl0, why); na(isaEl, why); }
 
             updateSunDisplay();
             const sunEl = document.getElementById('infoSun');
@@ -5324,17 +5325,20 @@
             sheet.style.transform = 'translateY(0)';
         }
 
-        function _getAtmoNumbers() {
-            if (!stationData) return null;
-            const elev = stationData.elevation_ft, temp = currentMetar.temp;
+        // PA needs the altimeter setting; ISA dev and DA also need the temperature. Missing → null (shown as —).
+        function _getAtmoNumbers(st) {
+            st = st || stationData;
+            if (!st) return null;
+            const elev = st.elevation_ft, temp = currentMetar.temp;
+            if (currentMetar.alt == null) return { elev, temp, pa: null, da: null };
             let qnhHpa = currentMetar.alt;
             if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;
             const dev = +(1013.25 - qnhHpa).toFixed(2), correction = +(dev * 30).toFixed(0);
             const pa = Math.round(elev + correction), isaTemp = +(15 - (2 * pa / 1000)).toFixed(1);
+            const base = { elev, temp, qnhHpa: +qnhHpa.toFixed(2), qnhRaw: currentMetar.alt, unit: currentMetar.altUnit, dev, correction, pa, isaTemp };
+            if (temp == null) return { ...base, isaDev: null, daDiff: null, da: null };
             const isaDev = Math.round(temp - isaTemp), daDiff = Math.round(120 * (temp - isaTemp));
-            return { elev, temp, qnhHpa: +qnhHpa.toFixed(2), qnhRaw: currentMetar.alt,
-                     unit: currentMetar.altUnit, dev, correction, pa, isaTemp, isaDev, daDiff,
-                     da: Math.round(pa + daDiff) };
+            return { ...base, isaDev, daDiff, da: Math.round(pa + daDiff) };
         }
 
         function _iRow(label, value, color) {
@@ -5360,6 +5364,7 @@
         function showPADetail() {
             const n = _getAtmoNumbers();
             if (!n) { if (typeof showToast === 'function') showToast('Load an airport first'); return; }
+            if (n.pa == null) { if (typeof showToast === 'function') showToast('No altimeter setting in the METAR'); return; }
             const s = n.dev >= 0 ? '+' : '', cs = n.correction >= 0 ? '+' : '';
             _openInfoModal('Pressure Altitude',
                 _iRow('Field Elevation', n.elev + ' ft') +
@@ -5375,6 +5380,7 @@
         function showDADetail() {
             const n = _getAtmoNumbers();
             if (!n) { if (typeof showToast === 'function') showToast('Load an airport first'); return; }
+            if (n.da == null) { if (typeof showToast === 'function') showToast(n.pa == null ? 'No altimeter setting in the METAR' : 'No temperature in the METAR'); return; }
             const is = n.isaDev >= 0 ? '+' : '', ds = n.daDiff >= 0 ? '+' : '';
             const daColor = n.da > n.elev + 2000 ? 'var(--warn)' : 'var(--accent)';
             _openInfoModal('Density Altitude',
@@ -5393,6 +5399,7 @@
         function showISADetail() {
             const n = _getAtmoNumbers();
             if (!n) { if (typeof showToast === 'function') showToast('Load an airport first'); return; }
+            if (n.da == null) { if (typeof showToast === 'function') showToast(n.pa == null ? 'No altimeter setting in the METAR' : 'No temperature in the METAR'); return; }
             const s = n.isaDev >= 0 ? '+' : '';
             const color = n.isaDev > 5 ? 'var(--warn)' : n.isaDev < -5 ? '#0a84ff' : '#32d74b';
             _openInfoModal('ISA Deviation',

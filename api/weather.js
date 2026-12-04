@@ -147,20 +147,31 @@ async function logApiEvent(type, keyIndex, station, ms, detail) {
 }
 
 // ── AVWX Key Management ───────────────────────────────────────────────────
+// Key bookkeeping lives in Redis. A Redis error must not fail a weather request
+// (or make a good AVWX answer look like a key failure): it degrades to "usage unknown = 0".
 async function getKeyUsage(keyIndex) {
-    const today = getTodayKey();
-    const count = await kv.get(`avwx:usage:${today}:key${keyIndex + 1}`);
-    return count ? parseInt(count, 10) : 0;
+    try {
+        const today = getTodayKey();
+        const count = await kv.get(`avwx:usage:${today}:key${keyIndex + 1}`);
+        return count ? parseInt(count, 10) : 0;
+    } catch (e) { console.warn('[AVWX] usage read failed:', e.message); return 0; }
 }
 
 async function incrementKeyUsage(keyIndex) {
-    const today = getTodayKey();
-    const keyUsageKey = `avwx:usage:${today}:key${keyIndex + 1}`;
-    const totalKey    = `avwx:total:${today}`;
-    await kv.incr(keyUsageKey);
-    await kv.incr(totalKey);
-    await kv.expire(keyUsageKey, 172800);
-    await kv.expire(totalKey,    172800);
+    try {
+        const today = getTodayKey();
+        const keyUsageKey = `avwx:usage:${today}:key${keyIndex + 1}`;
+        const totalKey    = `avwx:total:${today}`;
+        await kv.incr(keyUsageKey);
+        await kv.incr(totalKey);
+        await kv.expire(keyUsageKey, 172800);
+        await kv.expire(totalKey,    172800);
+    } catch (e) { console.warn('[AVWX] usage write failed:', e.message); }
+}
+// Bench a key for the rest of the day (quota hit, or revoked/invalid key).
+async function benchKey(keyIndex) {
+    try { await kv.set(`avwx:usage:${getTodayKey()}:key${keyIndex + 1}`, DAILY_LIMIT, { ex: 172800 }); }
+    catch (e) { console.warn('[AVWX] bench write failed:', e.message); }
 }
 
 async function selectBestKey() {
@@ -169,15 +180,16 @@ async function selectBestKey() {
     const rrKey  = `avwx:rr:${today}`;
     const usages = await Promise.all(API_KEYS.map((_, i) => getKeyUsage(i)));
 
-    // Try up to N keys starting from the round-robin position
-    const startRaw = await kv.get(rrKey);
-    const start    = startRaw ? parseInt(startRaw, 10) % API_KEYS.length : 0;
+    // Try up to N keys starting from the round-robin position (Redis down → random start)
+    let startRaw = null;
+    try { startRaw = await kv.get(rrKey); } catch (e) { startRaw = Math.floor(Math.random() * API_KEYS.length); }
+    const start    = startRaw != null ? (parseInt(startRaw, 10) || 0) % API_KEYS.length : 0;
 
     for (let offset = 0; offset < API_KEYS.length; offset++) {
         const i = (start + offset) % API_KEYS.length;
         if (usages[i] < DAILY_LIMIT) {
             // Advance the pointer for the next caller
-            await kv.set(rrKey, (i + 1) % API_KEYS.length, { ex: 172800 });
+            try { await kv.set(rrKey, (i + 1) % API_KEYS.length, { ex: 172800 }); } catch (e) { /* pointer is best-effort */ }
             return i;
         }
     }
@@ -198,27 +210,28 @@ async function fetchWithKey(keyIndex, url, station) {
             headers: { 'Authorization': `Bearer ${key}` },
             signal:  controller.signal
         });
-        clearTimeout(tId);
         const elapsed = Date.now() - t0;
 
         if (!response.ok) {
+            clearTimeout(tId);
             const status = response.status;
             console.error(`[AVWX] Key #${keyIndex + 1} failed with status ${status}`);
-            if (status === 429) {
-                const today = getTodayKey();
-                await kv.set(`avwx:usage:${today}:key${keyIndex + 1}`, DAILY_LIMIT, { ex: 172800 });
-            }
+            if (status === 429 || status === 401 || status === 403) await benchKey(keyIndex);   // quota hit or revoked key: skip it today
             await logApiEvent('error', keyIndex, station, elapsed, `HTTP ${status}`);
             const httpErr = new Error(`HTTP ${status}`);
             httpErr.status = status;
             throw httpErr;
         }
 
+        // Read the body inside the timeout: a stalled body used to hang until the function timeout.
+        let data;
+        try { data = await response.json(); }
+        catch (e) { if (e.name === 'AbortError') throw e; const bad = new Error('AVWX returned invalid JSON'); bad.status = 502; throw bad; }
+        finally { clearTimeout(tId); }
         if (elapsed > 4000) {
             await logApiEvent('slow', keyIndex, station, elapsed, null);
         }
-
-        return response.json();
+        return data;
     } catch (err) {
         clearTimeout(tId);
         if (err.name === 'AbortError') {
@@ -562,8 +575,12 @@ async function awcFetch(type, ids) {
     } finally { clearTimeout(tId); }
 }
 
+// The station's record; for METAR/TAF lists the newest one (obsTime / issueTime), whatever order AWC returns.
 function _awcPick(arr, icao) {
-    return arr.find(x => x && String(x.icaoId || '').toUpperCase() === icao) || null;
+    const t = x => Number(x.obsTime) || Date.parse(x.issueTime || x.reportTime || '') / 1000 || 0;
+    let best = null;
+    for (const x of arr) if (x && String(x.icaoId || '').toUpperCase() === icao && (!best || t(x) > t(best))) best = x;
+    return best;
 }
 
 

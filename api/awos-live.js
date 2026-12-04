@@ -17,6 +17,7 @@ async function probe(icao) {
     const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
         const res = await fetch(url, { redirect: 'manual', signal: ctrl.signal });
+        if (res.status >= 500 || res.status === 429) return null;   // server trouble: unknown, retry later (not "no AWOS" for 3 days)
         if (res.status !== 200) return false;
         const body = (await res.text()).slice(0, 4000);
         return /AWOS Live/i.test(body);

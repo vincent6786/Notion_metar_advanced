@@ -4960,10 +4960,7 @@ const BRIEFING_LINKS = [
         { icon:'📄', title:'METAR + TAF (6 h)', desc:'AWC raw METAR & TAF for this airport', region:null,
           build:(c) => `https://aviationweather.gov/data/metar/?id=${encodeURIComponent(c.icao)}&hours=6&include_taf=yes` },
     ]},
-    { cat: 'Winds & Temps Aloft', items: [
-        { icon:'🌬️', title:'Winds / Temps Aloft (FB)', desc:'AWC — low level, SFO region', region:'US',
-          build:() => 'https://aviationweather.gov/data/windtemp/?region=sfo&fcst=06&level=low' },
-    ]},
+    // 'Winds / Temps Aloft (FB)' removed: AWC discontinued the wind/temp tables (NWS SCN26-47, NAM retirement). In-app: Weather → WINDS.
     { cat: 'Satellite & Radar', items: [
         { icon:'🛰️', title:'GOES Satellite (Pacific SW)', desc:'NOAA GOES-18 imagery', region:'US',
           build:() => 'https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G18&sector=psw' },

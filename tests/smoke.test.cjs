@@ -2262,6 +2262,47 @@ test('WINDS data: loads alongside the 24H trend (not after it) and is kept on th
     }
 });
 
+test('data honesty: 0 °C kept, missing temp/QNH shown as —, wind units converted, TAF groups show only what they state', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof _getAtmoNumbers === 'function' && typeof showTafDetail === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const st = { elevation_ft: 0 };
+            const out = {};
+            currentMetar = { temp: 0, alt: 1013.25, altUnit: 'hPa' }; out.zero = _getAtmoNumbers(st);
+            currentMetar = { temp: null, alt: 1013.25, altUnit: 'hPa' }; out.noT = _getAtmoNumbers(st);
+            currentMetar = { temp: 10, alt: null, altUnit: 'hPa' }; out.noQ = _getAtmoNumbers(st);
+            out.kt = ['kt', 'm_s', 'm/s', 'mps', 'km_h', 'km/h', 'kph'].map(u => windToKt(10, u));
+            tafUnitsCache = { visibility: 'sm', wind_speed: 'kt' };
+            tafDataCache = [{ type: 'TEMPO', start_time: { dt: '2026-12-04T04:00:00Z' }, end_time: { dt: '2026-12-04T12:00:00Z' },
+                              wind_direction: null, wind_speed: null, visibility: null, clouds: [{ type: 'BKN', altitude: 30, modifier: 'CB' }, { type: 'VV', altitude: null }],
+                              wx_codes: [{ repr: 'TSRA' }], raw: 'TEMPO 0404/0412 TSRA BKN030CB VV///' }];
+            showTafDetail(0, '#f00');
+            const g = id => document.getElementById(id)?.innerText;
+            out.card = [g('tdWind'), g('tdVis'), g('tdWx'), g('tdCloud') || g('tdClouds') || g('tdSky')];
+            return out;
+        });
+        assert.equal(r.zero.temp, 0);
+        assert.equal(r.zero.isaDev, -15, 'ISA dev at 0 °C, sea level, 1013.25 hPa');
+        assert.equal(r.zero.da, Math.round(0 + 120 * (0 - 15)), 'DA computed at 0 °C, not 15 °C');
+        assert.equal(r.noT.pa, 0); assert.equal(r.noT.da, null); assert.equal(r.noT.isaDev, null);
+        assert.equal(r.noQ.pa, null); assert.equal(r.noQ.da, null);
+        assert.deepEqual(r.kt, [10, 19, 19, 19, 5, 5, 5]);
+        assert.equal(r.card[0], 'No change'); assert.equal(r.card[1], 'No change'); assert.equal(r.card[2], 'TSRA');
+        assert.match(r.card[3] || '', /BKN030CB VV\/\/\//);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

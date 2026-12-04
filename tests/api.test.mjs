@@ -99,6 +99,53 @@ test('weather: second request within the cache window skips AVWX', async () => {
 });
 
 // ── status (maintenance) ──────────────────────────────────────────────────
+test('weather: Redis errors in AVWX key bookkeeping do not fail the request or burn other keys', async () => {
+    process.env.AVWX_KEY_1 = 'k1'; process.env.AVWX_KEY_2 = 'k2';
+    const origFetch = globalThis.fetch;
+    const auth = [];
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) {
+            if (/avwx:(usage|rr|total)/.test(String(opts && opts.body))) return new Response(JSON.stringify({ error: 'ERR redis down' }), { status: 500 });
+            return origFetch(url, opts);
+        }
+        auth.push(opts.headers.Authorization);
+        return new Response(JSON.stringify({ raw: 'RJAA 021230Z 33010KT 9999 FEW030 08/M02 Q1022', flight_rules: 'VFR' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try {
+        const r = await call('weather', { query: { station: 'RJAA', type: 'metar' }, headers: ip(61) });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.flight_rules, 'VFR');
+        assert.equal(auth.length, 1, 'one AVWX call: a bookkeeping error is not a key failure');
+    } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; delete process.env.AVWX_KEY_2; }
+});
+
+test('weather: a revoked AVWX key (401) is benched for the day; the next key answers', async () => {
+    process.env.AVWX_KEY_1 = 'k1'; process.env.AVWX_KEY_2 = 'k2';
+    for (const k of [...redis.store.keys()]) if (k.startsWith('avwx:')) redis.store.delete(k);
+    const origFetch = globalThis.fetch;
+    const auth = [];
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        auth.push(opts.headers.Authorization);
+        if (opts.headers.Authorization === 'Bearer k1') return new Response('{"error":"bad token"}', { status: 401 });
+        return new Response(JSON.stringify({ raw: 'VHHH 021230Z 09010KT 9999 FEW020 22/15 Q1020', flight_rules: 'VFR' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try {
+        let r = await call('weather', { query: { station: 'VHHH', type: 'metar' }, headers: ip(62) });
+        assert.equal(r.code, 200);
+        assert.deepEqual(auth, ['Bearer k1', 'Bearer k2']);
+        const bench = [...redis.store.keys()].find(k => /^avwx:usage:.*:key1$/.test(k));
+        assert.ok(bench && Number(redis.store.get(bench).v) >= 4000, 'key 1 marked used up');
+        auth.length = 0;
+        r = await call('weather', { query: { station: 'WSSS', type: 'metar' }, headers: ip(62) });
+        assert.equal(r.code, 200);
+        assert.deepEqual(auth, ['Bearer k2'], 'benched key is skipped');
+    } finally {
+        globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; delete process.env.AVWX_KEY_2;
+        for (const k of [...redis.store.keys()]) if (k.startsWith('avwx:')) redis.store.delete(k);   // later tests start with fresh keys
+    }
+});
+
 test('status: never returns the passcode; POST verifies it and sets bypass cookie', async () => {
     Object.assign(process.env, { MAINTENANCE_MODE: 'true', ADMIN_PASSCODE: 's3cret', MAINTENANCE_BYPASS_KEY: 'bk' });
     try {
