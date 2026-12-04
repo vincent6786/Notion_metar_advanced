@@ -246,7 +246,10 @@
             const all = _popupReleases();
             if (!seenVersion) return all.slice(0, 1);                     // first run: latest only
             if (!_isValidVersion(seenVersion)) return all.slice(0, 3);    // garbled value
-            return all.filter(r => cmpVersion(r.v, seenVersion) > 0).slice(0, WHATS_NEW_MAX_RELEASES);
+            const sel = all.filter(r => cmpVersion(r.v, seenVersion) > 0).slice(0, WHATS_NEW_MAX_RELEASES);
+            // A major release (major: true in releases.js) stands alone in the popup: it already sums up the
+            // smaller versions before it, which stay in Version History.
+            return (sel[0] && sel[0].major) ? sel.slice(0, 1) : sel;
         }
 
         function checkWhatsNew() {

@@ -7,22 +7,49 @@
 window.RELEASES = [
  {
   "v": "5.9.15",
-  "title": "Full-Height Screen on iPhone",
+  "title": "Christmas Edition",
+  "major": true,
   "date": "2026-12-05",
   "sha": null,
   "prev": "d885717",
-  "summary": "v5.9.15: opaque status bar in the theme colour so the iPhone home-screen app fills the screen (no empty strip at the bottom)",
+  "summary": "v5.9.15: Christmas Edition: Christmas theme for everyone, snow options, snowball fight, decorations, full-height screen on iPhone",
   "commits": 1,
   "items": [
    {
+    "icon": "🎄",
+    "title": "Christmas Edition",
+    "desc": "METAR GO is dressed for the season: evergreen and gold colours, snow on the launch screen and on top of each box. Everyone starts in the Christmas theme; you can change back to your original theme any time in Settings → App Theme. Flight-category colours are unchanged."
+   },
+   {
+    "icon": "❄️",
+    "title": "Snow Your Way",
+    "desc": "Right under the theme in Settings are the Christmas options: how much it snows (Off / Light / Medium / Heavy), how long (launch only, 15 seconds, or always) and which decorations to show. ▶ Preview replays the launch screen."
+   },
+   {
+    "icon": "⛄",
+    "title": "Snowball Fight",
+    "desc": "Two snowmen have a snowball fight on the launch screen and along the snowy ground at the bottom of the app: they wind up, throw, duck, score with a splat, and lose their hats."
+   },
+   {
+    "icon": "🎅",
+    "title": "Decorations",
+    "desc": "A Santa hat on the logo, Christmas trees, bells and mistletoe, and twinkling string lights along the header. Each can be turned off in the Christmas options."
+   },
+   {
     "icon": "📱",
-    "title": "No More Empty Strip at the Bottom",
-    "desc": "On recent iPhones the home-screen app left an empty dark strip at the bottom of the screen. The status bar is now solid in your theme colour and the app fills the screen. If you still see the strip, remove METAR GO from your Home Screen and add it again (iOS only picks this up when the app is added)."
+    "title": "Full-Height Screen on iPhone",
+    "desc": "The status bar is now solid in your theme colour so the home-screen app fills the screen, without the empty strip at the bottom on recent iPhones. If you still see the strip, remove METAR GO from your Home Screen and add it again (iOS only picks this up when the app is added)."
+   },
+   {
+    "icon": "🔢",
+    "title": "Clearer Version Label",
+    "desc": "The launch screen shows the version clearly (for example VERSION 5.9.15)."
    }
   ],
   "notes": [
-   "index.html: apple-mobile-web-app-status-bar-style black-translucent → default (iOS 26 sizes black-translucent home-screen web apps one status-bar height short: WebKit bug 301108, unverified); new meta theme-color, set from the theme --bg in setTheme",
-   "iOS reads the status-bar style when the icon is added: existing installs need to be re-added"
+   "major: true → the update popup shows only this release (selectWhatsNewReleases); 5.9.9–5.9.14 stay in Version History",
+   "Snowball fight rewritten: 6.4 s routine per snowman (miss + duck, hit with splat and hat, celebrate); right snowman mirrored with -4.8 s delay so throws alternate; same fight() on the launch screen (.xm-t-ls) and the in-app snowy ground (.xm-t-fl, lower arc); reduced motion: static",
+   "index.html: apple-mobile-web-app-status-bar-style black-translucent → default (iOS 26 sizes black-translucent home-screen web apps one status-bar height short: WebKit bug 301108, unverified); new meta theme-color, set from the theme --bg in setTheme. Existing installs must be re-added to the Home Screen"
   ],
   "stats": null
  },
@@ -2150,11 +2177,7 @@ window.RELEASE_GROUPS = {
    "Official AIP links for 14 countries/regions on the EVA Air network",
    "Faster winds aloft: loads with the trend and is kept on the device",
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
-   "🎄 Christmas theme with snow",
-   "Christmas options: snow amount and duration, decorations",
-   "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
-   "Christmas background fix on iPhone",
-   "A snowman in each corner of the snowy ground",
+   "🎄 Christmas Edition: Christmas theme with snow options, snowball fight and decorations",
    "Full-height screen on iPhone (status bar in the theme colour)"
   ]
  },

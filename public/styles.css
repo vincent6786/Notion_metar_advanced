@@ -423,37 +423,56 @@
         .xm-item svg { width: 100%; height: auto; display: block; }
         .xm-tree { width: 38px; } .xm-tree.xm-l2, .xm-tree.xm-r2 { width: 27px; }
         .xm-l1 { left: 3%; } .xm-l2 { left: calc(3% + 34px); } .xm-r1 { right: 3%; } .xm-r2 { right: calc(3% + 34px); }
-        /* Snowmen: the left one throws at 0 %, the right one (mirrored, half a cycle later) at 50 %; each ball lands 30 % later. */
+        /* Snowball fight (6.4 s). Local routine of each snowman: throws a ball that misses at 0 % (it lands at 12 %),
+           gets hit at 37 %, throws a ball that hits at 50 % (lands at 62 %) and celebrates, ducks at 87 %.
+           The right snowman (.xm-right, mirrored) runs it a quarter cycle behind (-4.8 s), so the throws alternate. */
         .xm-sm { position: absolute; bottom: calc(var(--gb) - 2px); width: 34px; line-height: 0; }
         .xm-sm svg { width: 100%; height: auto; display: block; overflow: visible; }
         .xm-sl { left: calc(3% + 74px); } .xm-sr { right: calc(3% + 74px); transform: scaleX(-1); }
-        .xm-sm-in { transform-origin: 50% 100%; animation: xmBody 3.2s ease-in-out infinite; }
-        .xm-arm { transform-box: view-box; transform-origin: 28px 33px; animation: xmArm 3.2s ease-in-out infinite; }
-        .xm-held { animation: xmHeld 3.2s linear infinite; }
-        .xm-hat { transform-box: view-box; transform-origin: 18px 9px; animation: xmHat 3.2s ease-out infinite; }
-        .xm-sr .xm-sm-in, .xm-sr .xm-arm, .xm-sr .xm-held, .xm-sr .xm-hat { animation-delay: -1.6s; }
-        @keyframes xmArm { 0% { transform: rotate(30deg); } 9% { transform: rotate(0); } 84% { transform: rotate(0); } 96% { transform: rotate(-115deg); } 100% { transform: rotate(30deg); } }
-        @keyframes xmHeld { 0%, 85% { opacity: 0; } 86%, 99% { opacity: 1; } 100% { opacity: 0; } }
-        /* lunge on the throw, little hops when its ball hits (30 %), knocked back when hit (80 %), lean back to wind up */
-        @keyframes xmBody { 0% { transform: translateX(3px) rotate(8deg); } 10% { transform: none; }
-                            31% { transform: translateY(0); } 34% { transform: translateY(-5px); } 37% { transform: translateY(0); } 40% { transform: translateY(-3px); } 43%, 79% { transform: none; }
-                            81% { transform: translateX(-4px) rotate(-13deg) scaleY(0.93); } 85% { transform: rotate(6deg); } 89% { transform: rotate(-2deg); } 91% { transform: none; }
-                            97% { transform: translateX(-1px) rotate(-9deg); } 100% { transform: translateX(3px) rotate(8deg); } }
-        @keyframes xmHat { 0%, 79% { transform: none; } 82% { transform: translate(-3px, -6px) rotate(-22deg); } 90%, 100% { transform: none; } }
-        .xm-throw { position: absolute; left: calc(3% + 112px); right: calc(3% + 112px); bottom: calc(var(--gb) + 40px); height: 0; }
-        .xm-ball { position: absolute; left: 0; top: 0; width: 7px; height: 7px; animation: xmThrowX 3.2s linear infinite; }
-        .xm-ball i { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,0.8); animation: xmThrowY 3.2s infinite; }
-        .xm-poof { position: absolute; right: -10px; top: -2px; width: 14px; height: 14px; margin: -4px; border-radius: 50%; opacity: 0;
-                   background: radial-gradient(circle, #fff 0 30%, rgba(255,255,255,0) 62%);
-                   box-shadow: -7px -6px 0 -4px #fff, 7px -7px 0 -4px #fff, -8px 5px 0 -4px #fff, 8px 4px 0 -4px #fff, 0 -10px 0 -4px #fff;
-                   animation: xmPoof 3.2s ease-out infinite; }
-        .xm-throw.xm-back .xm-ball, .xm-throw.xm-back .xm-ball i, .xm-throw.xm-back .xm-poof { animation-delay: -1.6s; }
+        .xm-sm-in { transform-origin: 50% 100%; animation: xmBody 6.4s ease-in-out infinite; }
+        .xm-arm { transform-box: view-box; transform-origin: 28px 33px; animation: xmArm 6.4s ease-in-out infinite; }
+        .xm-held { animation: xmHeld 6.4s linear infinite; }
+        .xm-hat { transform-box: view-box; transform-origin: 18px 9px; animation: xmHat 6.4s ease-out infinite; }
+        .xm-splat { opacity: 0; transform-box: view-box; transform-origin: 27.5px 35px; animation: xmSplat 6.4s ease-out infinite; }
+        .xm-right .xm-sm-in, .xm-right .xm-arm, .xm-right .xm-held, .xm-right .xm-hat, .xm-right .xm-splat,
+        .xm-throw.xm-back .xm-ball, .xm-throw.xm-back .xm-ball i, .xm-throw.xm-back .xm-poof { animation-delay: -4.8s; }
+        @keyframes xmBody {
+            0% { transform: translateX(3px) rotate(8deg); } 6% { transform: none; }
+            13% { transform: none; } 16% { transform: rotate(-4deg); } 19% { transform: rotate(4deg); } 22% { transform: none; }           /* missed: head shake */
+            36.5% { transform: none; } 38% { transform: translateX(-5px) rotate(-15deg) scaleY(0.9); } 41% { transform: rotate(6deg); } 43% { transform: rotate(-2deg); } 44.5% { transform: none; }   /* hit */
+            48.5% { transform: translateX(-1px) rotate(-9deg); } 50% { transform: translateX(3px) rotate(8deg); } 56% { transform: none; }   /* wind up, throw */
+            63% { transform: translateY(0); } 65% { transform: translateY(-8px); } 67% { transform: translateY(0); } 69% { transform: translateY(-5px); } 71% { transform: none; }   /* scored: hops */
+            83.5% { transform: none; } 85.5% { transform: scaleY(0.68) translateX(-2px); } 89.5% { transform: scaleY(0.68) translateX(-2px); } 92% { transform: none; }   /* duck */
+            98.5% { transform: translateX(-1px) rotate(-9deg); } 100% { transform: translateX(3px) rotate(8deg); } }
+        @keyframes xmArm {
+            0% { transform: rotate(30deg); } 6% { transform: rotate(0); } 45.5% { transform: rotate(0); } 49% { transform: rotate(-115deg); } 50% { transform: rotate(30deg); } 56% { transform: rotate(0); }
+            63.5% { transform: rotate(0); } 65.5% { transform: rotate(-150deg); } 67.5% { transform: rotate(-70deg); } 69.5% { transform: rotate(-150deg); } 72% { transform: rotate(0); }   /* cheer */
+            95% { transform: rotate(0); } 99% { transform: rotate(-115deg); } 100% { transform: rotate(30deg); } }
+        @keyframes xmHeld { 0%, 45% { opacity: 0; } 45.5%, 49.8% { opacity: 1; } 50%, 94.5% { opacity: 0; } 95%, 99.8% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes xmHat { 0%, 36.5% { transform: none; } 39% { transform: translate(-4px, -8px) rotate(-28deg); } 42% { transform: translate(-2px, -3px) rotate(-12deg); } 46%, 100% { transform: none; } }
+        @keyframes xmSplat { 0%, 36.8% { opacity: 0; transform: scale(0.4); } 38% { opacity: 1; transform: scale(1.1); } 40% { transform: scale(1); } 52% { opacity: 1; } 60%, 100% { opacity: 0; transform: scale(1); } }
+        /* Throw tracks: from the thrower's hand towards the other snowman. --arc = height of the throw. */
+        .xm-throw { position: absolute; height: 0; --arc: -58px; }
+        .xm-t-ls { left: calc(3% + 112px); right: calc(3% + 112px); bottom: calc(var(--gb) + 40px); }
         .xm-throw.xm-back { transform: scaleX(-1); }
-        @keyframes xmThrowX { 0% { left: 0; opacity: 1; } 30% { left: calc(100% - 4px); opacity: 1; } 30.5%, 100% { left: calc(100% - 4px); opacity: 0; } }
-        @keyframes xmThrowY { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
-                              15% { transform: translateY(-58px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
-                              30%, 100% { transform: translateY(0); } }
-        @keyframes xmPoof { 0%, 29.5% { opacity: 0; transform: scale(0.2); } 31% { opacity: 1; transform: scale(0.7); } 42%, 100% { opacity: 0; transform: scale(1.9); } }
+        .xm-ball { position: absolute; left: 0; top: 0; width: 7px; height: 7px; opacity: 0; }
+        .xm-ball i { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,0.8); }
+        .xm-b-hit { animation: xmHitX 6.4s linear infinite; } .xm-b-hit i { animation: xmHitY 6.4s infinite; }
+        .xm-b-miss { animation: xmMissX 6.4s linear infinite; } .xm-b-miss i { animation: xmMissY 6.4s infinite; }
+        @keyframes xmHitX { 0%, 49.9% { left: 0; opacity: 0; } 50% { left: 0; opacity: 1; } 62% { left: calc(100% - 4px); opacity: 1; } 62.4%, 100% { left: calc(100% - 4px); opacity: 0; } }
+        @keyframes xmHitY { 0%, 50% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+                            56% { transform: translateY(var(--arc)); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); } 62%, 100% { transform: translateY(0); } }
+        /* the miss flies higher, over the ducking snowman, and lands in the snow behind it */
+        @keyframes xmMissX { 0% { left: 0; opacity: 1; } 13% { left: calc(100% + 44px); opacity: 1; } 13.4%, 100% { left: calc(100% + 44px); opacity: 0; } }
+        @keyframes xmMissY { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+                             6% { transform: translateY(calc(var(--arc) * 1.25)); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); } 13%, 100% { transform: translateY(26px); } }
+        .xm-poof { position: absolute; top: -2px; width: 14px; height: 14px; margin: -4px; border-radius: 50%; opacity: 0;
+                   background: radial-gradient(circle, #fff 0 30%, rgba(255,255,255,0) 62%);
+                   box-shadow: -7px -6px 0 -4px #fff, 7px -7px 0 -4px #fff, -8px 5px 0 -4px #fff, 8px 4px 0 -4px #fff, 0 -10px 0 -4px #fff; }
+        .xm-p-hit { right: -10px; animation: xmPoofHit 6.4s ease-out infinite; }
+        .xm-p-miss { right: -50px; top: 24px; animation: xmPoofMiss 6.4s ease-out infinite; }
+        @keyframes xmPoofHit { 0%, 61.8% { opacity: 0; transform: scale(0.2); } 62.6% { opacity: 1; transform: scale(0.7); } 68%, 100% { opacity: 0; transform: scale(1.9); } }
+        @keyframes xmPoofMiss { 0%, 12.8% { opacity: 0; transform: scale(0.2); } 13.6% { opacity: 1; transform: scale(0.7); } 19%, 100% { opacity: 0; transform: scale(1.8); } }
         .xm-hang { position: absolute; top: 0; left: 50%; width: 60px; margin-left: -30px; pointer-events: none; z-index: 2;
                    display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: xmSwing 3.2s ease-in-out infinite alternate; }
         .xm-string { width: 1px; height: calc(8vh + env(safe-area-inset-top, 0px)); background: linear-gradient(#d9b45a00, #d9b45a); }
@@ -477,12 +496,12 @@
         .xm-floor .xm-f-sm { width: 26px; bottom: calc(var(--gb) - 2px); }
         .xm-floor .xm-f-sml { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 54px); }
         .xm-floor .xm-f-smr { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 54px); transform: scaleX(-1); }
-        .xm-floor .xm-f-smr .xm-arm { animation-delay: -0.7s; }
-        .xm-floor .xm-arm { animation: xmWave 1.4s ease-in-out infinite alternate; }
-        @keyframes xmWave { from { transform: rotate(-35deg); } to { transform: rotate(8deg); } }
+        .xm-t-fl { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 82px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 82px); bottom: calc(var(--gb) + 22px); --arc: -24px; }
+        .xm-t-fl .xm-ball { width: 6px; height: 6px; }
+        .xm-t-fl .xm-p-miss { right: -40px; top: 18px; }
         @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
         @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
-        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat { animation: none; } .xm-held { display: none; } .xm-throw { display: none; } }
+        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat, .xm-splat { animation: none; } .xm-held, .xm-splat { display: none; } .xm-throw { display: none; } }
         /* One-time note after the season switch (under popups such as What's New) */
         .xm-note { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 1250;
                    width: min(420px, calc(100% - 24px)); box-sizing: border-box; padding: 14px; border-radius: 14px;

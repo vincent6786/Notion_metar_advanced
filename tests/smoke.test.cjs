@@ -18,7 +18,8 @@ const ROOT = path.join(__dirname, '..', 'public');
 const RELEASES = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'releases.js'), 'utf8'))(w); return w.RELEASES; })();
 const LATEST = RELEASES[0].v;
 const _cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
-const popupVersionsSince = seen => [...new Set(RELEASES.filter(r => !r.status && _cmpV(r.v, seen) > 0 && _cmpV(r.v, LATEST) <= 0).map(r => r.v))].slice(0, 5);
+const popupVersionsSince = seen => { const sel = RELEASES.filter(r => !r.status && _cmpV(r.v, seen) > 0 && _cmpV(r.v, LATEST) <= 0);
+    return sel[0] && sel[0].major ? [sel[0].v] : [...new Set(sel.map(r => r.v))].slice(0, 5); };   // a major release stands alone
 
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
                 '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' };
@@ -649,8 +650,9 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.deepEqual(await page.evaluate(() => [cmpVersion('5.7.10', '5.7.9') > 0, cmpVersion('5.7.9', '5.7.10') < 0, cmpVersion('5.7.1', '5.7.1')]), [true, true, 0]); // (e)
         let p = await popup(page);
         assert.equal(p.active, true);
-        assert.equal(p.sub, "What's new since v5.7.12");
-        assert.deepEqual(p.vers, popupVersionsSince('5.7.12'));
+        assert.equal(p.sub, popupVersionsSince('5.7.12').length > 1 ? "What's new since v5.7.12" : `What's new in v${LATEST}`);
+        if (RELEASES[0].major) assert.equal(p.items, RELEASES[0].items.length, 'major release: only its own cards');
+        { const exp = popupVersionsSince('5.7.12'); assert.deepEqual(p.vers, exp.length > 1 ? exp : []); }   // version headers only when several releases are listed
         assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
         assert.match(p.modal, /See full version history/);
         await page.$eval('.whatsnew-link', e => e.click());
