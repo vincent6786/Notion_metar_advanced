@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.17',  // ← set once in index.html
-            title: 'METAR GO — v5.9.17'
+            version: window.APP_VERSION || '5.10.0',  // ← set once in index.html
+            title: 'METAR GO — v5.10.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -318,7 +318,7 @@
         // ---------------- Version History (Help tab) ----------------
         const _vh = { filter: '', tech: false, open: new Set(), groupsOpen: null };
 
-        // Releases grouped by minor version (5.9, 5.8 …), newest first; names/highlights from RELEASE_GROUPS.
+        // Releases grouped by minor version (5.10, 5.9 …), newest first; names/highlights from RELEASE_GROUPS.
         function _relMinor(v) { return String(v).split('.').slice(0, 2).join('.'); }
         function _releaseGroups() {
             const all = window.RELEASES || [], meta = window.RELEASE_GROUPS || {}, groups = [], at = {};

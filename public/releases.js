@@ -3,15 +3,15 @@
 // items = what users see in the update popup; notes = technical change log;
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 // title = short plain-English name shown in Version History (no version number).
-// RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
+// RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
-  "v": "5.9.17",
+  "v": "5.10.0",
   "title": "MOS Guidance",
   "date": "2026-12-05",
   "sha": null,
   "prev": "9fb7d67",
-  "summary": "v5.9.17: MOS pill for US airports: GFS LAMP hourly + NBM next days, strip at a glance plus decoded periods",
+  "summary": "v5.10.0: MOS pill for US airports: GFS LAMP hourly + NBM next days, strip at a glance plus decoded periods",
   "commits": 1,
   "items": [
    {
@@ -2211,6 +2211,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.10": {
+  "title": "MOS Guidance",
+  "highlights": [
+   "📈 MOS pill for US airports: hourly flight-category strip for the next 25 hours, plus the next days",
+   "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature"
+  ]
+ },
  "5.9": {
   "title": "Winds Aloft",
   "highlights": [
@@ -2225,8 +2232,7 @@ window.RELEASE_GROUPS = {
    "Faster winds aloft: loads with the trend and is kept on the device",
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas Edition: Christmas theme with snow options, snowball fight and decorations",
-   "Full-height screen on iPhone (status bar in the theme colour)",
-   "📈 MOS pill for US airports: hourly flight-category strip, tap a time to see it decoded"
+   "Full-height screen on iPhone (status bar in the theme colour)"
   ]
  },
  "5.8": {
