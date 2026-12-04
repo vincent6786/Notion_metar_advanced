@@ -2117,6 +2117,10 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
         const st = () => page.evaluate(() => { const sc = document.querySelector('#windsGrid .wa-scroll'), [l, r] = document.querySelectorAll('#windsGrid .wa-nav-btn');
             return { x: Math.round(sc.scrollLeft), more: sc.scrollWidth > sc.clientWidth, lDis: l.disabled, rDis: r.disabled, tab: document.getElementById('tab-weather').classList.contains('active'),
                      fadeR: sc.parentElement.classList.contains('wa-more-r') }; });
+        // smooth scrolling takes longer on slow CI machines (WebKit): wait until the position stops changing, not a fixed time
+        const settle = () => page.evaluate(() => new Promise(res => { const sc = document.querySelector('#windsGrid .wa-scroll'); let last = -1, still = 0;
+            const t0 = Date.now(), tick = () => { const x = sc.scrollLeft; still = (x === last) ? still + 1 : 0; last = x;
+                if (still >= 4 || Date.now() - t0 > 4000) res(); else setTimeout(tick, 60); }; setTimeout(tick, 60); }));
         const s0 = await st();
         assert.equal(s0.more, true, 'table wider than an iPhone screen');
         assert.deepEqual([s0.x, s0.lDis, s0.rDis, s0.fadeR], [0, true, false, true], 'at the start: ‹ greyed, › live, fade on the right');
@@ -2134,16 +2138,16 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
         assert.ok(swiped === 'stayed' || swiped === 'no-touch-api', `swipe on the table changed the tab (${swiped})`);
         // › scrolls to later times, ‹ comes back
         await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[1].click());
-        await page.waitForTimeout(700);
+        await settle();
         const s1 = await st();
         assert.ok(s1.x > 100 && s1.lDis === false, `› moved the columns (${s1.x})`);
-        for (let i = 0; i < 4; i++) { await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[1].click()); await page.waitForTimeout(500); }
+        for (let i = 0; i < 4; i++) { await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[1].click()); await settle(); }
         assert.equal((await st()).rDis, true, '› greyed at the last column');
         // a re-render (e.g. unit change) keeps the place
         const before = (await st()).x; await page.evaluate(() => renderWindsGrid()); await page.waitForTimeout(100);
         assert.equal((await st()).x, before, 're-render keeps the scroll position');
         await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[0].click());
-        await page.waitForTimeout(700);
+        await settle();
         assert.ok((await st()).x < before, '‹ goes back');
     } finally {
         await browser.close();
