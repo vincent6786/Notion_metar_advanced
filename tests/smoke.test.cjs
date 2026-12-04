@@ -1290,7 +1290,7 @@ test('24H trend starts before slow station data and reopens from the device cach
         let meteoCalls = 0;
         const hourly = (() => { const t = [], v = []; const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
             for (let i = -6; i < 24; i++) { const d = new Date(t0 + i * h); t.push(d.toISOString().slice(0, 13) + ':00'); v.push(20); } return { time: t, temperature_2m: v, dewpoint_2m: v }; })();
-        await ctx.route('https://api.open-meteo.com/**', r => { meteoCalls++; return r.fulfill({ json: { utc_offset_seconds: 0, hourly } }); });
+        await ctx.route('https://api.open-meteo.com/**', r => { if (/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'winds aloft not under test' }); meteoCalls++; return r.fulfill({ json: { utc_offset_seconds: 0, hourly } }); });
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
             if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'station') {
@@ -1332,6 +1332,7 @@ test('24H trend: auto-retry after a failed first request, visible error + Retry 
         const hourly = (() => { const t = [], v = []; const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
             for (let i = -6; i < 24; i++) { t.push(new Date(t0 + i * h).toISOString().slice(0, 13) + ':00'); v.push(20); } return { time: t, temperature_2m: v, dewpoint_2m: v }; })();
         await ctx.route('https://api.open-meteo.com/**', r => {
+            if (/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'winds aloft not under test' });   // background WINDS load: not a trend request
             calls++;
             if (mode === 'down' || (mode === 'fail-once' && calls === 1)) return r.abort('failed');
             return r.fulfill({ json: { utc_offset_seconds: 0, hourly } });
@@ -1438,7 +1439,7 @@ test('map slider: 25 stops, Zulu + relative label, zero METAR requests and at mo
             if (/type=taf/.test(u)) reqs.taf++;
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.route('https://api.open-meteo.com/**', r => { reqs.meteo++; r.fulfill({ json: [{ hourly: hourlyFor(3000, 0) }, { hourly: hourlyFor(9000, 0) }] }); });
+        await ctx.route('https://api.open-meteo.com/**', r => { if (/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'winds aloft not under test' }); reqs.meteo++; r.fulfill({ json: [{ hourly: hourlyFor(3000, 0) }, { hourly: hourlyFor(9000, 0) }] }); });
         const page = await ctx.newPage();
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => typeof mapBarToggle === 'function', null, { timeout: 30000 });
