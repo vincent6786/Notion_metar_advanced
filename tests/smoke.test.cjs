@@ -567,6 +567,13 @@ test('unit preferences: altitude/wind converters, pills, and the hour-detail she
                 keys.forEach(k => h[k].push(v[k]));
             }
             meteoDataCache = h;
+            // the sheet's aloft rows come from the WINDS data (same model as the WINDS table): load a profile for this airport
+            _meteoLast = { lat: 37.62, lon: -122.38, icao: 'KTST' };
+            const wh = { time: Array.from({ length: 30 }, (_, i) => base0 / 1000 + i * 3600) };
+            [[1000, 110, 12, 100, 24], [925, 760, 15, 100, 20], [900, 990, 25, 105, 18], [850, 1460, 28, 110, 14], [700, 3010, 30, 120, 2], [500, 5570, 40, 130, -12], [300, 9160, 60, 140, -40]]
+                .forEach(([p, gh, sp, dr, tp]) => { wh[`geopotential_height_${p}hPa`] = wh.time.map(() => gh); wh[`wind_speed_${p}hPa`] = wh.time.map(() => sp);
+                    wh[`wind_direction_${p}hPa`] = wh.time.map(() => dr); wh[`temperature_${p}hPa`] = wh.time.map(() => tp); });
+            _waKey = _waTarget().key; _waSets = { [_waModel]: { d: { utc_offset_seconds: 0, hourly: wh }, at: Date.now() } };
             showWindsAloftModal(12);
             const sheet = document.getElementById('windsAloftModalSheet');
             out.sheet = sheet.innerText;
@@ -576,7 +583,7 @@ test('unit preferences: altitude/wind converters, pills, and the hour-detail she
             renderTrendStrips();
             out.strips = document.getElementById('trendStrips2').innerText;
             closeWindsAloftModal();
-            stationOffsetSec = keep; meteoDataCache = null;
+            stationOffsetSec = keep; meteoDataCache = null; _waSets = {}; _waKey = ''; _meteoLast = null;
             ['efb_temp_unit', 'efb_press_unit', 'efb_alt_unit', 'efb_wind_unit'].forEach(k => localStorage.removeItem(k));
             return out;
         });
@@ -1906,8 +1913,10 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         assert.ok(zr[0] > zr[1], 'route panel above the map window');
         await page.evaluate(() => routeExit());
         // ✕ closes back to Grid
-        await page.evaluate(() => document.getElementById('mapFsBtn').click());
-        await page.waitForTimeout(200);
+        const midClose = await page.evaluate(() => { document.getElementById('mapFsBtn').click(); return [document.body.classList.contains('map-fs-on'), document.getElementById('multiMap').getAnimations().length > 0]; });
+        assert.deepEqual(midClose, [true, true], '✕ plays the close motion before closing');
+        await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 });   // after the close motion
+        await page.waitForTimeout(100);
         const off = await geo();
         const offCls = await page.evaluate(() => ({ cls: document.getElementById('multiMap').className, host: document.getElementById('tab-dashboard').classList.contains('map-fs-host'), top: document.getElementById('multiMap').style.top }));
         assert.ok(!off.fs && !/map-fs/.test(offCls.cls) && !offCls.host && offCls.top === '');
@@ -1919,6 +1928,7 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         await page.evaluate(() => { setDashView('map'); setTab('weather'); setTab('dashboard'); });
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getDashView()]), [false, 'grid'], 'tab change closes the window');
         await page.evaluate(() => setDashView('map')); await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 });   // after the close motion
         assert.equal(await page.evaluate(() => getDashView()), 'grid', 'Escape closes the window');
         // iPad width: Map pill shows the inline map, saved, no window
         await page.setViewportSize({ width: 1024, height: 1366 });
@@ -2025,6 +2035,31 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         assert.match(ec.foot, /ECMWF model via Open-Meteo/);
         assert.equal(byModel.ecmwf_ifs025, 1, 'no new request on switch');
         await page.evaluate(() => setWindsModel('best_match'));
+        // 24H trend rows and the hour sheet use the same WINDS data: 3,000 / 6,000 / 12,000 ft only
+        const tr = await page.evaluate(() => {
+            const p2 = n => String(n).padStart(2, '0'), t0 = Math.floor(Date.now() / 3600000) * 3600000;
+            const time = Array.from({ length: 30 }, (_, i) => { const d = new Date(t0 + (i - 6) * 3600000); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:00`; });
+            stationOffsetSec = 0;
+            meteoDataCache = { time, wind_direction_10m: time.map(() => 200), wind_speed_10m: time.map(() => 6), temperature_2m: time.map(() => 15) };
+            omDetailsIdx = 6;
+            renderWindsAloftTable();
+            const txt = id => document.getElementById(id)?.innerText.replace(/\s+/g, ' ').trim();
+            const out = { w3: txt('wind3k'), w6: txt('wind6k'), w12: txt('wind12k'), w3b: txt('wind3k2'), old: ['wind5k', 'wind10k', 'wind18k', 'wind5k2'].filter(id => document.getElementById(id)).length,
+                          lbl: document.getElementById('wind3k').previousElementSibling.textContent, src: txt('aloftSrc') };
+            showWindsAloftModal(6);
+            const body = document.getElementById('windsAloftModalBody').innerText;
+            out.sheet = /3,000 ft[\s\S]*220°/.test(body) && /Auto model/.test(body) && /same data as the WINDS table/.test(body) && !/925 hPa/.test(body);
+            closeWindsAloftModal();
+            return out;
+        });
+        assert.match(tr.w3, /^220°\/13\b/, '3,000 ft = the WINDS table value (220° 13 kt)');
+        assert.match(tr.w6, /^\d{3}°\/\d+/);
+        assert.match(tr.w12, /^\d{3}°\/\d+/);
+        assert.equal(tr.w3b, tr.w3, 'the mirror table matches');
+        assert.equal(tr.old, 0, 'old ~5k/~10k/~18k rows removed');
+        assert.equal(tr.lbl, '3,000 ft');
+        assert.match(tr.src, /WINDS DATA · AUTO/);
+        assert.ok(tr.sheet, 'hour sheet aloft rows come from the WINDS data');
         // reopening uses the cached table
         await page.evaluate(() => { switchWeatherPane('metar'); switchWeatherPane('winds'); });
         await page.waitForTimeout(300);
@@ -2142,6 +2177,39 @@ test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a 📷 Webc
         await page.waitForTimeout(300);
         assert.equal(await page.evaluate(() => { const a = document.getElementById('dashCamsBtn'); return a.parentElement === document.getElementById('mapCtlRow') && getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 0; }), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('launch: splash cross-fades out (removed only after its fade finishes) while the app fades in', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        await ctx.addInitScript(() => {
+            window.__splash = {};
+            document.addEventListener('DOMContentLoaded', () => {
+                const el = document.getElementById('launchScreen');
+                new MutationObserver(() => {
+                    if (el.classList.contains('fade-out') && !__splash.fade) __splash.fade = { t: performance.now(), reveal: document.body.classList.contains('app-reveal') };
+                    if (el.style.display === 'none' && !__splash.gone) __splash.gone = performance.now();
+                }).observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+            });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => window.__splash && __splash.gone, null, { timeout: 20000 });
+        const r = await page.evaluate(() => ({ fade: __splash.fade, gone: __splash.gone, revealAfter: document.body.classList.contains('app-reveal') }));
+        assert.ok(r.fade, 'fade-out class added');
+        assert.ok(r.fade.reveal, 'app fade-in starts with the splash fade-out');
+        assert.ok(r.gone - r.fade.t >= 500, `splash removed ${Math.round(r.gone - r.fade.t)} ms after its fade began (fade is 600 ms)`);
+        await page.waitForTimeout(400);
+        assert.equal(await page.evaluate(() => document.body.classList.contains('app-reveal')), false, 'reveal class cleaned up');
     } finally {
         await browser.close();
         server.close();

@@ -2860,10 +2860,9 @@
 
         function _buildWindsAloftPrint() {
             const levels = [
-                { label: '~3k ft',  wId: 'wind3k2',  tId: 'temp3k2',  iId: 'isa3k2'  },
-                { label: '~5k ft',  wId: 'wind5k2',  tId: 'temp5k2',  iId: 'isa5k2'  },
-                { label: '~10k ft', wId: 'wind10k2', tId: 'temp10k2', iId: 'isa10k2' },
-                { label: '~18k ft', wId: 'wind18k2', tId: 'temp18k2', iId: 'isa18k2' },
+                { label: '3,000 ft',  wId: 'wind3k2',  tId: 'temp3k2',  iId: 'isa3k2'  },
+                { label: '6,000 ft',  wId: 'wind6k2',  tId: 'temp6k2',  iId: 'isa6k2'  },
+                { label: '12,000 ft', wId: 'wind12k2', tId: 'temp12k2', iId: 'isa12k2' },
             ];
             const rows = levels.map(l => {
                 const wind = document.getElementById(l.wId)?.textContent?.trim() || '--';
@@ -2914,17 +2913,24 @@
         }
 
         // ── Dismiss the splash with a smooth fade ────────────────────────
+        // The splash fades out while the app fades in underneath (one cross-fade). It is removed only
+        // when its fade has finished (it used to be cut off half-way, which looked like a jump).
         function dismissSplash() {
             const screen = document.getElementById('launchScreen');
-            if (!screen) return;
+            if (!screen || screen.dataset.dismissed) return;
+            screen.dataset.dismissed = '1';
             screen.classList.add('fade-out');
-            setTimeout(() => { screen.style.display = 'none'; }, 420);
+            document.body.classList.add('app-reveal');
+            let done = false;
+            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
+            screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
+            setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
             const screen = document.getElementById('launchScreen');
 
-            // Minimum splash visibility (800ms) + status check — run in parallel
+            // Minimum splash visibility (800 ms) + status check — run in parallel
             const [status] = await Promise.all([
                 runLaunchAnimation(),
                 new Promise(r => setTimeout(r, 800))
@@ -4576,6 +4582,7 @@
         }
         function mapFullscreen(on) {
             on = (on === undefined) ? !_mapFs : !!on;
+            _mapFsClosing = null;
             if (on === _mapFs) return;
             const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
             const host = document.getElementById('tab-dashboard');
@@ -4589,10 +4596,34 @@
             if (!on) map.style.top = '';
             // Phone: the map window closes back to the Grid view
             if (!on && window.innerWidth < 820 && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');
-            requestAnimationFrame(() => { _mapFsLayout(); setTimeout(_mapFsLayout, 120); });
+            requestAnimationFrame(() => { _mapFsLayout(); if (on) _mapFsAnim(true); setTimeout(_mapFsLayout, 120); });
+        }
+        // Open/close motion: the window rises and fades in (bar drops in from the top); closing reverses it.
+        // Transform/opacity only (GPU), skipped when the user asks for reduced motion.
+        const MAP_FS_IN_MS = 300, MAP_FS_OUT_MS = 190;
+        let _mapFsClosing = null;
+        function _mapFsMotionOK() { return typeof Element !== 'undefined' && Element.prototype.animate && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+        function _mapFsAnim(open) {
+            if (!_mapFsMotionOK()) return Promise.resolve();
+            const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
+            const ease = open ? 'cubic-bezier(.16,1,.3,1)' : 'cubic-bezier(.4,0,1,1)';
+            const mapK = [{ opacity: 0, transform: 'translateY(36px) scale(0.985)' }, { opacity: 1, transform: 'none' }];
+            const barK = [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }];
+            const opt = { duration: open ? MAP_FS_IN_MS : MAP_FS_OUT_MS, easing: ease, fill: open ? 'none' : 'forwards', direction: open ? 'normal' : 'reverse' };
+            const a = [map && map.animate(mapK, opt), bar && bar.animate(barK, { ...opt, duration: Math.round(opt.duration * 0.8) })].filter(Boolean);
+            return Promise.all(a.map(x => x.finished.catch(() => {}))).then(() => a);
+        }
+        // ✕ Close / Escape: play the close motion, then close.
+        function mapFsClose() {
+            if (!_mapFs || _mapFsClosing) return;
+            if (!_mapFsMotionOK()) { mapFullscreen(false); return; }
+            const p = _mapFsClosing = _mapFsAnim(false).then(anims => {
+                if (_mapFsClosing === p) { _mapFsClosing = null; mapFullscreen(false); }
+                (anims || []).forEach(x => { try { x.cancel(); } catch (e) {} });   // drop the held end frame (also if the close was cancelled)
+            });
         }
         window.addEventListener('resize', () => { if (!_mapFs) return; if (innerWidth >= 820) { mapFullscreen(false); setDashView('map'); } else _mapFsLayout(); });  // wide screen: keep the map, inline
-        document.addEventListener('keydown', e => { if (_mapFs && e.key === 'Escape') mapFullscreen(false); });
+        document.addEventListener('keydown', e => { if (_mapFs && e.key === 'Escape') mapFsClose(); });
 
         // Called by setDashView: show the bar with the map, tidy up when leaving it.
         function mapBarToggle(show) {

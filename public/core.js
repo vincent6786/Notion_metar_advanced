@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.2',  // ← set once in index.html
-            title: 'METAR GO — v5.9.2'
+            version: window.APP_VERSION || '5.9.3',  // ← set once in index.html
+            title: 'METAR GO — v5.9.3'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3359,8 +3359,8 @@
             const h = meteoDataCache;
             if (!h) return;
             const idx = omDetailsIdx;
-            const windNote  = (t, s) => { if (t != null && t <= 0 && t > -20) return '❄ Icing possible'; if (t != null && t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
-            const noteColor = (t, s) => { if (t != null && t <= 0 && t > -20) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
+            const windNote  = (t, s, rh) => { if (t != null && t <= 0 && t > -20 && (rh == null || rh >= WA_ICE_RH)) return '❄ Icing possible'; if (t != null && t <= -20) return '🧊 Ice crystals'; if (s >= 50) return '⚠ Strong winds'; if (s >= 30) return 'Mod winds'; return 'Normal'; };
+            const noteColor = (t, s, rh) => { if (t != null && t <= 0 && t > -20 && (rh == null || rh >= WA_ICE_RH)) return 'var(--warn)'; if (s >= 50) return 'var(--danger)'; if (s >= 30) return 'var(--mvfr)'; return 'var(--sub-text)'; };
             const isaAt    = ft  => 15 - (2 * ft / 1000);
             const isaDev   = (temp, ft) => temp != null ? +(temp - isaAt(ft)).toFixed(1) : null;
             const isaColor = dev => dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#0a84ff' : '#32d74b';
@@ -3369,27 +3369,31 @@
                 const col = spd >= 50 ? '#ff453a' : spd >= 30 ? '#ff9f0a' : '#0a84ff';
                 return `<svg width="12" height="12" viewBox="0 0 14 14" style="display:inline-block;vertical-align:middle;margin-right:2px;flex-shrink:0"><g transform="translate(7,7) rotate(${dir})"><line x1="0" y1="5" x2="0" y2="-5" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/><polygon points="0,-6.5 -2,-3 2,-3" fill="${col}"/></g></svg>`;
             };
-            const renderAloftRow = (level, dir, spd, temp, ft) => {
+            const renderAloftRow = (level, dir, spd, temp, ft, lv, rh) => {
                 const isa  = isaDev(temp, ft);
-                const isaS = isa != null ? `ISA${isa >= 0 ? '+' : ''}${tempDeltaNum(isa)}°${getTempUnit() === 'f' ? 'F' : ''}` : '--';
-                const lvlTxt = getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : `~${Math.round(ft / 1000)}k ft`;
+                const isaS = isa != null ? `${isa >= 0 ? '+' : ''}${tempDeltaNum(isa)}°${getTempUnit() === 'f' ? 'F' : ''}` : '--';   // column header says ISA
+                const lvlTxt = getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : `${ft.toLocaleString('en-US')} ft`;
                 ['', '2'].forEach(sfx => {
                     const wEl = document.getElementById(`wind${level}${sfx}`);
                     const tEl = document.getElementById(`temp${level}${sfx}`);
                     const nEl = document.getElementById(`note${level}${sfx}`);
                     const iEl = document.getElementById(`isa${level}${sfx}`);
                     if (wEl && wEl.previousElementSibling) wEl.previousElementSibling.textContent = lvlTxt;
-                    if (wEl) wEl.innerHTML = arrowSvgSm(dir, spd) + (dir != null ? `${String(Math.round(dir)).padStart(3,'0')}°/${escHtml(formatWindSpeed(spd))}` : '--');
+                    if (wEl) wEl.innerHTML = lv ? 'LT VAR' : arrowSvgSm(dir, spd) + (dir != null ? `${String(Math.round(dir)).padStart(3,'0')}°/${escHtml(formatWindSpeed(spd))}` : '--');
                     if (tEl) { tEl.textContent = temp != null ? tempStr(temp) : '--'; tEl.style.color = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc'; }
-                    if (nEl) { nEl.textContent = windNote(temp, spd);  nEl.style.color = noteColor(temp, spd); }
+                    if (nEl) { nEl.textContent = windNote(temp, spd, rh);  nEl.style.color = noteColor(temp, spd, rh); }
                     if (iEl) { iEl.textContent = isaS; iEl.style.color = isaColor(isa); }
                 });
             };
-            const at = (k) => h[k] ? h[k][idx] : null;
-            renderAloftRow('3k',  at('winddirection_925hPa'), at('windspeed_925hPa'), at('temperature_925hPa'), 2500);
-            renderAloftRow('5k',  at('winddirection_850hPa'), at('windspeed_850hPa'), at('temperature_850hPa'), 5000);
-            renderAloftRow('10k', at('winddirection_700hPa'), at('windspeed_700hPa'), at('temperature_700hPa'), 10000);
-            if (h.winddirection_500hPa) renderAloftRow('18k', at('winddirection_500hPa'), at('windspeed_500hPa'), at('temperature_500hPa'), 18000);
+            // Same model, method and numbers as the WINDS table, at the hour picked on the chart.
+            const ms = meteoUtcMs(h, idx), have = !!waAloftSet();
+            [['3k', 3000], ['6k', 6000], ['12k', 12000]].forEach(([lvl, ft]) => {
+                const w = waAloftAt(ms, ft);
+                renderAloftRow(lvl, w ? w.dir : null, w ? w.spd : null, w ? w.t : null, ft, !!(w && w.lv), w ? w.rh : null);
+            });
+            const srcTxt = have ? `WINDS DATA · ${_waModelInfo(_waModel).label.toUpperCase()}` : 'LOADING…';
+            ['', '2'].forEach(sfx => { const el = document.getElementById('aloftSrc' + sfx); if (el) el.textContent = srcTxt; });
+            if (!have) ensureWindsGrid(false, true);       // background load (chosen model only); refreshes these rows when it lands
         }
 
         function showOMDetails() {
@@ -4008,39 +4012,33 @@
             </div>`;
 
             // ── WINDS & TEMPS ALOFT: one row per level ──
-            const LEVELS = [
-                { ft:0,     hPa:'SFC', dir:'wind_direction_10m',   spd:'wind_speed_10m',   tmp:'temperature_2m'      },
-                { ft:2500,  hPa:'925', dir:'winddirection_925hPa', spd:'windspeed_925hPa', tmp:'temperature_925hPa'  },
-                { ft:5000,  hPa:'850', dir:'winddirection_850hPa', spd:'windspeed_850hPa', tmp:'temperature_850hPa'  },
-                { ft:10000, hPa:'700', dir:'winddirection_700hPa', spd:'windspeed_700hPa', tmp:'temperature_700hPa'  },
-                { ft:18000, hPa:'500', dir:'winddirection_500hPa', spd:'windspeed_500hPa', tmp:'temperature_500hPa'  },
-            ];
+            // Surface from the meteogram; aloft = the WINDS table's data (same model and interpolation).
+            const WA_SHEET_ALTS = [3000, 6000, 9000, 12000, 18000, 24000];
+            const waSet = waAloftSet(), waLbl = _waModelInfo(_waModel).label;
             const isaStd = ft => 15 - (2 * ft / 1000);
             const arrowSvg = (dir, spd) => {
                 if (dir == null) return '';
                 const col = spd >= 50 ? '#ff453a' : spd >= 30 ? '#ff9f0a' : '#0a84ff';
                 return `<svg width="16" height="16" viewBox="0 0 18 18" style="flex-shrink:0"><g transform="translate(9,9) rotate(${dir})"><line x1="0" y1="6" x2="0" y2="-6" stroke="${col}" stroke-width="2" stroke-linecap="round"/><polygon points="0,-8 -3,-3 3,-3" fill="${col}"/></g></svg>`;
             };
-            const levelData = [];
-            LEVELS.forEach(lv => {
-                const dir  = h[lv.dir]?.[hour];
-                const spd  = h[lv.spd]?.[hour];
-                const temp = h[lv.tmp]?.[hour];
-                if (dir == null && lv.hPa !== 'SFC') return;
-                levelData.push({ lv, dir, spd, temp });
+            const levelData = [{ lv: { ft: 0, hPa: 'SFC' }, dir: h.wind_direction_10m?.[hour], spd: h.wind_speed_10m?.[hour], temp: h.temperature_2m?.[hour] }];
+            WA_SHEET_ALTS.forEach(ft => {
+                const w = waAloftAt(zms, ft);
+                if (w) levelData.push({ lv: { ft, hPa: waLbl }, dir: w.lv ? null : w.dir, spd: w.spd, temp: w.t, rh: w.rh, lt: w.lv });
             });
+            if (!waSet) ensureWindsGrid(false, true);
             const th = 'font-size:9px;font-weight:800;color:#666;text-transform:uppercase;letter-spacing:0.5px;padding:6px 8px;';
             let rows = `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;background:#111;border-bottom:1px solid #222;">
                 <div style="${th}">Level</div><div style="${th}">Wind</div><div style="${th}">Temp</div><div style="${th}">ISA dev</div></div>`;
             levelData.forEach((entry, idx) => {
-                const { lv, dir, spd, temp } = entry;
+                const { lv, dir, spd, temp, rh, lt } = entry;
                 const isSfc = lv.hPa === 'SFC';
                 const dev = (temp != null && !isSfc) ? +(temp - isaStd(lv.ft)).toFixed(1) : null;
                 const devStr = dev != null ? `${dev >= 0 ? '+' : ''}${tempDeltaNum(dev)}°` : '–';
                 const devCol = dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#64b5f6' : '#32d74b';
                 const tmpCol = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc';
                 let hazard = '';
-                if (temp != null && temp <= 0 && temp > -20 && spd > 0) hazard = '❄️ Icing possible';
+                if (temp != null && temp <= 0 && temp > -20 && spd > 0 && (rh == null || rh >= WA_ICE_RH)) hazard = '❄️ Icing possible';
                 else if (temp != null && temp <= -20)  hazard = '🧊 Ice crystals';
                 else if (spd  != null && spd  >= 50)   hazard = '⚠️ Strong winds';
                 else if (spd  != null && spd  >= 30)   hazard = '💨 Mod winds';
@@ -4057,9 +4055,9 @@
                 const lvlTxt = isSfc ? 'Surface' : formatAltDisplay(lv.ft, { approx: true });
                 rows += `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;border-top:1px solid #1e1e1e;background:${isSfc ? '#1a1a1a' : '#141414'};align-items:start;">
                     <div style="padding:8px;"><div style="font-size:12px;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(lvlTxt)}</div>
-                        <div style="font-size:9px;color:#777;margin-top:1px;">${isSfc ? 'SFC' : lv.hPa + ' hPa'}</div></div>
+                        <div style="font-size:9px;color:#777;margin-top:1px;">${isSfc ? 'SFC' : escHtml(lv.hPa) + ' model'}</div></div>
                     <div style="padding:8px;min-width:0;">
-                        <div style="display:flex;align-items:center;gap:4px;">${arrowSvg(dir, spd)}<span style="font-size:12px;font-weight:700;color:#fff;font-family:'SF Mono',monospace;white-space:nowrap;">${dir != null ? escHtml(`${String(Math.round(dir)).padStart(3,'0')}°/${windSpeedNum(spd)} ${windUnitLabel()}`) : '–'}</span></div>
+                        <div style="display:flex;align-items:center;gap:4px;">${arrowSvg(dir, spd)}<span style="font-size:12px;font-weight:700;color:#fff;font-family:'SF Mono',monospace;white-space:nowrap;">${lt ? 'LT VAR' : dir != null ? escHtml(`${String(Math.round(dir)).padStart(3,'0')}°/${windSpeedNum(spd)} ${windUnitLabel()}`) : '–'}</span></div>
                         ${tags ? `<div style="display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:2px;">${tags}</div>` : ''}
                     </div>
                     <div style="padding:8px 4px;font-size:12px;font-weight:700;color:${tmpCol};font-family:'SF Mono',monospace;white-space:nowrap;">${temp != null ? escHtml(String(tempNum(temp))) + '°' : '–'}</div>
@@ -4072,7 +4070,8 @@
 
             const body = document.getElementById('windsAloftModalBody');
             if (!body) return;
-            body.innerHTML = `${surface}${aloft}<div style="font-size:11px;color:#666;text-align:center;padding:12px 0 14px;">NWP model · advisory only</div>`;
+            const aloftNote = !waSet ? 'Loading winds aloft…' : levelData.length < 2 ? 'No winds-aloft data for this hour' : `Aloft: same data as the WINDS table (${escHtml(waLbl)} model)`;
+            body.innerHTML = `${surface}${aloft}<div style="font-size:11px;color:#666;text-align:center;padding:12px 0 14px;">${aloftNote} · NWP model · advisory only</div>`;
 
             // ── Show modal (first time only — already visible when navigating) ──
             const modal = document.getElementById('windsAloftModal');
@@ -4119,7 +4118,7 @@
             const v = [];
             WA_HPA.forEach(p => { v.push(`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `geopotential_height_${p}hPa`); if (rh !== false) v.push(`relative_humidity_${p}hPa`); });
             return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${v.join(',')}` +
-                   `&wind_speed_unit=kn&forecast_hours=${WA_STEP * (WA_COLS - 1) + 1}&timeformat=unixtime&timezone=auto` +
+                   `&wind_speed_unit=kn&past_hours=6&forecast_hours=${WA_STEP * (WA_COLS - 1) + 1}&timeformat=unixtime&timezone=auto` +
                    `&models=${encodeURIComponent(model || 'best_match')}`;
         }
         // One model's data. If the humidity fields are refused (HTTP 400), ask again without them (no ❄ then).
@@ -4179,22 +4178,43 @@
             return null;
         }
 
-        function ensureWindsGrid(force) {
+        function _waTarget() {
             const a = (typeof _meteoLast !== 'undefined' && _meteoLast) ||
                       (typeof stationData !== 'undefined' && stationData && stationData.latitude != null ? { lat: stationData.latitude, lon: stationData.longitude, icao: stationData.icao } : null);
+            return a ? { a, key: `${a.icao}|${(+a.lat).toFixed(2)}|${(+a.lon).toFixed(2)}` } : null;
+        }
+        /** The chosen model's WINDS data if it belongs to the airport now loaded, else null. */
+        function waAloftSet() { const t = _waTarget(); return (t && t.key === _waKey && _waCur()) ? _waCur() : null; }
+        /** WINDS-table wind/temp at altFt for the hour containing utcMs (null if not loaded / out of range). */
+        function waAloftAt(utcMs, altFt) {
+            const s = waAloftSet();
+            if (!s || !isFinite(utcMs)) return null;
+            const h = s.d.hourly, i = h.time.indexOf(Math.round(utcMs / 3600000) * 3600);
+            return i < 0 ? null : windsAloftAt(h, i, altFt, _stationElevFt());
+        }
+        // The 24H trend rows and the hour sheet use the WINDS data: refresh them when it changes.
+        function _waRefreshViews() {
+            try { if (typeof meteoDataCache !== 'undefined' && meteoDataCache) renderWindsAloftTable(); } catch (e) { console.warn('[winds aloft] trend rows', e); }
+            if (document.getElementById('windsAloftModal')?.style.display === 'flex' && typeof _windsAloftHour !== 'undefined') showWindsAloftModal(_windsAloftHour);
+        }
+        let _waBgTry = 0;
+        // bg = background load for the trend / hour sheet: chosen model only, at most once a minute while it fails.
+        function ensureWindsGrid(force, bg) {
+            const t = _waTarget();
             const box = document.getElementById('windsGrid');
             if (!box) return;
-            if (!a) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
-            const key = `${a.icao}|${(+a.lat).toFixed(2)}|${(+a.lon).toFixed(2)}`;
+            if (!t) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
+            const { a, key } = t;
             if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; }
             const model = _waModel, s = _waSets[model];
-            if (!force && s && Date.now() - s.at < WA_TTL_MS) { renderWindsGrid(); _waLoadOthers(a, key); return; }
+            if (!force && s && Date.now() - s.at < WA_TTL_MS) { renderWindsGrid(); if (!bg) _waLoadOthers(a, key); return; }
+            if (bg) { if (Date.now() - _waBgTry < 60000) return; _waBgTry = Date.now(); }
             if (!s) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
             const my = ++_waReq;
             _waFetch(a, model).then(d => {
                 if (my !== _waReq || key !== _waKey) return;
                 _waSets[model] = { d, at: Date.now() }; _waErr = false; renderWindsGrid();
-                _waLoadOthers(a, key);
+                if (!bg) _waLoadOthers(a, key);
             }).catch(e => {
                 if (my !== _waReq || key !== _waKey) return;
                 console.warn('[winds aloft]', e);
@@ -4233,8 +4253,10 @@
             const h = d.hourly, off = (d.utc_offset_seconds || 0) * 1000;
             const elev = _stationElevFt();
             const p2 = n => String(n).padStart(2, '0');
+            const nowH = Math.floor(Date.now() / 3600000) * 3600;
+            let i0 = h.time.findIndex(t => t >= nowH); if (i0 < 0) i0 = 0;      // data starts 6 h back: first column = this hour
             const cols = [];
-            for (let c = 0; c < WA_COLS; c++) { const i = c * WA_STEP; if (h.time[i] != null) cols.push(i); }
+            for (let c = 0; c < WA_COLS; c++) { const i = i0 + c * WA_STEP; if (h.time[i] != null) cols.push(i); }
             const spdCls = s => s >= 75 ? 'wa-s75' : s >= 50 ? 'wa-s50' : s >= 25 ? 'wa-s25' : '';
             const altTxt = ft => getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : (ft >= 18000 ? 'FL' + ft / 100 : ft.toLocaleString('en-US'));
             const frzTxt = ft => getAltUnit() === 'm' ? formatAltDisplay(ft, { approx: true }) : ft.toLocaleString('en-US');
@@ -4250,7 +4272,7 @@
             let html = '<table class="wa-table"><thead><tr><th class="wa-alt">ALT</th>';
             cols.forEach((i, c) => {
                 const t = h.time[i] * 1000, z = new Date(t), l = new Date(t + off);
-                html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${p2(z.getUTCHours())}Z</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i) + 'h'} · ${p2(l.getUTCHours())}L</div></th>`;
+                html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${p2(z.getUTCHours())}Z</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i - i0) + 'h'} · ${p2(l.getUTCHours())}L</div></th>`;
             });
             html += '</tr></thead><tbody>';
             // freezing level (0 °C) for each time
@@ -4309,6 +4331,7 @@
             if (sc) sc.scrollLeft = keepX;
             _windsGridEdges();                          // now (layout is readable right away) …
             requestAnimationFrame(_windsGridEdges);     // … and once more after the first paint
+            _waRefreshViews();
         }
 
         // ‹ › buttons: scroll the time columns by one screenful (the altitude column stays put).

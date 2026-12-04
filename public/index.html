@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.2">
+    <link rel="stylesheet" href="/styles.css?v=5.9.3">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.2';</script>
+    <script>window.APP_VERSION = '5.9.3';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.2"></script>
+<script src="/init.js?v=5.9.3"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.2</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.3</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -374,8 +374,8 @@
         <!-- WINDS ALOFT TABLE -->
         <div style="margin-top:14px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                <div style="font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Winds Aloft</div>
-                <span style="font-size:9px;color:#444;font-weight:600;letter-spacing:0.4px;">NWP MODEL · ADVISORY · TAP CHART FOR DETAIL</span>
+                <div style="font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap;">Winds Aloft</div>
+                <span style="display:inline-flex;align-items:center;gap:8px;"><span id="aloftSrc" style="font-size:9px;color:#666;font-weight:600;letter-spacing:0.4px;">SAME DATA AS WINDS · ADVISORY</span><button type="button" class="aloft-full-btn" onclick="setTab('weather'); switchWeatherPane('winds')" aria-label="Open the full winds aloft table">WINDS ›</button></span>
             </div>
             <div id="windsAloftTable" style="display:grid;grid-template-columns:auto 1fr auto auto auto;gap:0;border:1px solid #222;border-radius:8px;overflow:hidden;font-size:12px;">
                 <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Level</div>
@@ -383,26 +383,21 @@
                 <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Temp</div>
                 <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">ISA</div>
                 <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Note</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~3k ft</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">3,000 ft</div>
                 <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind3k">--</div>
                 <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp3k">--</div>
                 <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa3k">--</div>
                 <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note3k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~5k ft</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind5k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp5k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa5k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note5k">--</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~10k ft</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind10k">--</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp10k">--</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa10k">--</div>
-                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note10k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~18k ft</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind18k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp18k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa18k">--</div>
-                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note18k">--</div>
+                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">6,000 ft</div>
+                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind6k">--</div>
+                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp6k">--</div>
+                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa6k">--</div>
+                <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note6k">--</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">12,000 ft</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind12k">--</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp12k">--</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa12k">--</div>
+                <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note12k">--</div>
             </div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px; margin-top:20px; border-top:1px solid #333; padding-top:15px;">
@@ -745,8 +740,8 @@
             <!-- WINDS ALOFT TABLE (mirror) -->
             <div style="margin-top:14px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                    <div style="font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Winds Aloft</div>
-                    <span style="font-size:9px;color:#444;font-weight:600;letter-spacing:0.4px;">NWP MODEL · ADVISORY · TAP CHART FOR DETAIL</span>
+                    <div style="font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap;">Winds Aloft</div>
+                    <span style="display:inline-flex;align-items:center;gap:8px;"><span id="aloftSrc2" style="font-size:9px;color:#666;font-weight:600;letter-spacing:0.4px;">SAME DATA AS WINDS · ADVISORY</span><button type="button" class="aloft-full-btn" onclick="setTab('weather'); switchWeatherPane('winds')" aria-label="Open the full winds aloft table">WINDS ›</button></span>
                 </div>
                 <div id="windsAloftTable2" style="display:grid;grid-template-columns:auto 1fr auto auto auto;gap:0;border:1px solid #222;border-radius:8px;overflow:hidden;font-size:12px;">
                     <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Level</div>
@@ -754,26 +749,21 @@
                     <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Temp</div>
                     <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">ISA</div>
                     <div style="background:#111;color:#666;font-size:9px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;padding:6px 10px;">Note</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~3k ft</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">3,000 ft</div>
                     <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind3k2">--</div>
                     <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp3k2">--</div>
                     <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa3k2">--</div>
                     <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note3k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~5k ft</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind5k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp5k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa5k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note5k2">--</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~10k ft</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind10k2">--</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp10k2">--</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa10k2">--</div>
-                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note10k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">~18k ft</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind18k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp18k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa18k2">--</div>
-                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note18k2">--</div>
+                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">6,000 ft</div>
+                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind6k2">--</div>
+                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp6k2">--</div>
+                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa6k2">--</div>
+                    <div style="background:#151515;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note6k2">--</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;">12,000 ft</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;color:#fff;font-family:'SF Mono',monospace;display:flex;align-items:center;gap:4px;" id="wind12k2">--</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-family:'SF Mono',monospace;" id="temp12k2">--</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;font-weight:700;" id="isa12k2">--</div>
+                    <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note12k2">--</div>
                 </div>
             </div>
         </div>
@@ -811,7 +801,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">METAR / TAF Pill Toggle</div>
-                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b>, <b>24H TREND</b> or <b>WINDS</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and winds aloft; WINDS a table of winds and temperatures aloft from 3,000 ft to FL390 for the next 24 hours.</div>
+                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b>, <b>24H TREND</b> or <b>WINDS</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and a short winds-aloft summary (3,000 / 6,000 / 12,000 ft, the same data as WINDS); WINDS a table of winds and temperatures aloft from 3,000 ft to FL390 for the next 24 hours.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Smart Default Tab</div>
@@ -1402,7 +1392,7 @@
                     <button id="dashViewMap"  class="unit-pill"             onclick="setDashView('map')">🗺 Map</button>
                 </div>
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
-                <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn" onclick="mapFullscreen(false)" aria-label="Close map">✕ Close</button>
+                <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn" onclick="mapFsClose()" aria-label="Close map">✕ Close</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
                 <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️ AWC GFA ↗</a>
@@ -4053,14 +4043,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.2"></script>
-<script src="/core.js?v=5.9.2"></script>
-<script src="/app.js?v=5.9.2"></script>
+<script src="/releases.js?v=5.9.3"></script>
+<script src="/core.js?v=5.9.3"></script>
+<script src="/app.js?v=5.9.3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.2"></script>
-<script src="/airportfrequencies.js?v=5.9.2"></script>
-<script src="/metar-db.js?v=5.9.2"></script>
-<script src="/tools-extension.js?v=5.9.2"></script>
+<script src="/airport-db.js?v=5.9.3"></script>
+<script src="/airportfrequencies.js?v=5.9.3"></script>
+<script src="/metar-db.js?v=5.9.3"></script>
+<script src="/tools-extension.js?v=5.9.3"></script>
 
 <!-- Tool card hover effects -->
 <style>

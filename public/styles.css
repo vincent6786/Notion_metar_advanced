@@ -1664,12 +1664,20 @@
             overflow: hidden;
         }
         #launchScreen.fade-out {
-            animation: launchFadeOut 0.8s ease-in forwards;
+            animation: launchFadeOut 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            pointer-events: none;
         }
         @keyframes launchFadeOut {
             0%   { opacity: 1; }
-            100% { opacity: 0; pointer-events: none; }
+            100% { opacity: 0; }
         }
+        /* App fades in underneath the fading splash (header drops in slightly) */
+        @media (prefers-reduced-motion: no-preference) {
+            body.app-reveal > .top-bar, body.app-reveal > .quick-select-row, body.app-reveal > .tabs { animation: appRevealDown 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both; }
+            body.app-reveal > #content-scroll { animation: appRevealFade 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
+        }
+        @keyframes appRevealDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+        @keyframes appRevealFade { from { opacity: 0; } to { opacity: 1; } }
 
         /* Aircraft wrap */
         .launch-aircraft-wrap {
@@ -1688,7 +1696,7 @@
             top: 58%;
             opacity: 0;
             transform: translateY(-50%) translateZ(0);
-            animation: aircraftSlide 3.0s cubic-bezier(0.25, 0.1, 0.25, 1) 0.4s forwards;
+            animation: aircraftSlide 3.0s cubic-bezier(0.25, 0.1, 0.25, 1) 0.15s forwards;
             will-change: transform;
             backface-visibility: hidden;
             -webkit-backface-visibility: hidden;
@@ -1889,7 +1897,7 @@
             font-size: 30px; font-weight: 800; color: #fff;
             letter-spacing: 5px; text-transform: uppercase;
             opacity: 0;
-            animation: titleReveal 0.6s ease 1.8s forwards;
+            animation: titleReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
             text-align: center;
         }
         .launch-sub {
@@ -1897,14 +1905,14 @@
             letter-spacing: 3px; text-transform: uppercase;
             margin-top: 8px;
             opacity: 0;
-            animation: titleReveal 0.6s ease 2.1s forwards;
+            animation: titleReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.6s forwards;
             text-align: center;
         }
         .launch-version {
             font-size: 10px; color: #2a2a2a;
             margin-top: 20px;
             opacity: 0;
-            animation: titleReveal 0.4s ease 2.3s forwards;
+            animation: titleReveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.7s forwards;
             font-family: 'SF Mono', monospace;
             letter-spacing: 2px;
             text-align: center;
@@ -2742,7 +2750,7 @@
             width: auto; height: auto !important; min-height: 0; border-radius: 0; border: none;
         }
         /* Map window open: hide the header so it can't show through or cover the window's bar */
-        body.map-fs-on > .top-bar, body.map-fs-on > .quick-select-row, body.map-fs-on > .tabs { visibility: hidden; }
+        body.map-fs-on > .top-bar, body.map-fs-on > .quick-select-row, body.map-fs-on > .tabs { visibility: hidden; opacity: 0; transition: opacity .22s ease, visibility 0s linear .22s; }  /* fade out as the map window rises */
         #mapFsBtn { display: none; color: var(--danger); }   /* only in the phone map window */
         body.map-fs-on #mapFsBtn { display: inline-flex; align-items: center; order: -1; }
         a.unit-pill { text-decoration: none; display: inline-flex; align-items: center; }
@@ -3778,6 +3786,9 @@
         .wa-t { font-size: 11px; color: #aaa; margin-top: 2px; }
         .wa-t.wa-ice { color: var(--warn); }
         .wa-foot { font-size: 10px; color: #777; line-height: 1.5; margin-top: 8px; text-align: center; }
+        #windsAloftTable > div:nth-child(5n+1), #windsAloftTable > div:nth-child(5n+2), #windsAloftTable2 > div:nth-child(5n+1), #windsAloftTable2 > div:nth-child(5n+2) { white-space: nowrap; }   /* level + wind on one line */
+        .aloft-full-btn { background: rgba(10,132,255,0.14); border: 1px solid rgba(10,132,255,0.35); color: var(--accent, #0a84ff); font-size: 10px; font-weight: 800;
+            letter-spacing: .4px; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
         .wa-models { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
         .wa-model-btn { flex: 1 1 0; min-width: 60px; height: 32px; border-radius: 8px; border: 1px solid var(--border, #333); background: rgba(255,255,255,0.06);
             color: #ccc; font-size: 12px; font-weight: 800; letter-spacing: .3px; cursor: pointer; }

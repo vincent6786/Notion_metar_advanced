@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.3",
+  "title": "Smoother Map & Launch, Trend Winds Match the WINDS Table",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "971fd4b",
+  "summary": "v5.9.3: dashboard map window slides/fades open and closed; splash cross-fades into the app; 24H trend winds aloft = WINDS data at 3,000/6,000/12,000 ft",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗺️",
+    "title": "Smoother Map Window",
+    "desc": "Tapping Map on the dashboard now glides the map window up into place while the header fades away, and ✕ Close slides it back down, instead of snapping."
+   },
+   {
+    "icon": "🛫",
+    "title": "Smoother Launch",
+    "desc": "The opening screen now cross-fades into the app (it used to cut off half-way through its fade). The aircraft starts rolling sooner and the name appears earlier."
+   },
+   {
+    "icon": "🌬️",
+    "title": "Trend Winds Match WINDS",
+    "desc": "The winds-aloft rows under the 24H trend now show 3,000, 6,000 and 12,000 ft using the same model and numbers as the WINDS table, with a WINDS › button for the full table. The hour detail sheet uses the same data."
+   }
+  ],
+  "notes": [
+   "mapFullscreen: Web Animations on #multiMap/#mapCtlRow (translateY+scale+opacity, 300 ms in / 190 ms out); mapFsClose() for ✕ and Escape plays the close first; header fades (opacity + delayed visibility); prefers-reduced-motion skips",
+   "dismissSplash: removed on animationend (900 ms fallback) instead of at 420 ms of an 800 ms fade; 600 ms fade; body.app-reveal fades the header/content in; plane delay 0.4→0.15 s, title 1.8→0.45 s; minimum splash unchanged (800 ms)",
+   "renderWindsAloftTable + showWindsAloftModal read waAloftAt() (WINDS data, chosen model, matched by hour); WINDS request adds past_hours=6, columns start at the current hour; background load (chosen model only, once a minute at most on failure); views refresh after each WINDS render",
+   "Trend icing note follows the WINDS rule (0 to −20 °C and humidity ≥ 85%)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.2",
   "title": "Winds Aloft You Can Check: Model Switch, Freezing Level & Icing",
   "date": "2026-12-03",
-  "sha": null,
+  "sha": "971fd4b",
   "prev": "16c7934",
   "summary": "v5.9.2: WINDS model switch (Auto/GFS/ECMWF/ICON) with a disagreement flag, 0°C freezing-level row, ❄ moist-icing marker, Sources & method notes",
   "commits": 1,
@@ -1797,7 +1830,8 @@ window.RELEASE_GROUPS = {
    "Tidier Version History, grouped by version",
    "📷 Webcams link on the dashboard map (moved from the Map tab)",
    "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
-   "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes"
+   "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes",
+   "Smoother map window and launch; 24H trend winds use the WINDS data"
   ]
  },
  "5.8": {
