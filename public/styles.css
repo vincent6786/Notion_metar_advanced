@@ -413,7 +413,7 @@
         /* Christmas decorations: launch screen. Santa hat on the "M"; trees and a
            snowball fight on a snowy ground at the bottom (clear of the runway and aircraft). */
         .xm-m { position: relative; display: inline-block; }
-        .xm-santa { position: absolute; width: 0.95em; left: -0.3em; top: -0.56em; line-height: 0; transform: rotate(-16deg); pointer-events: none; }
+        .xm-santa { position: absolute; width: 1.05em; left: -0.2em; top: -0.3em; line-height: 0; transform: rotate(-16deg); pointer-events: none; }
         .xm-santa svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4)); }
         .xm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: calc(120px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1; --gb: calc(14px + env(safe-area-inset-bottom, 0px)); }
         .xm-drift { position: absolute; left: 0; right: 0; bottom: 0; height: calc(22px + env(safe-area-inset-bottom, 0px)); line-height: 0; }
@@ -481,6 +481,17 @@
         @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
         @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
         @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat { animation: none; } .xm-held { display: none; } .xm-throw { display: none; } }
+        /* One-time note after the season switch (under popups such as What's New) */
+        .xm-note { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 1250;
+                   width: min(420px, calc(100% - 24px)); box-sizing: border-box; padding: 14px; border-radius: 14px;
+                   background: #10201a; border: 1px solid rgba(217,180,90,0.55); color: #f4efe4; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: slideUpFade 0.3s ease-out; }
+        .xm-note-title { font-weight: 800; font-size: 15px; color: #f6e7c1; margin-bottom: 4px; }
+        .xm-note-text { font-size: 13px; line-height: 1.4; color: #d7dfd9; }
+        .xm-note-text b { color: #f4efe4; }
+        .xm-note-btns { display: flex; gap: 8px; margin-top: 10px; }
+        .xm-note-btns button { flex: 1; min-height: 40px; border-radius: 9px; font-weight: 800; font-size: 14px; cursor: pointer; }
+        .xm-note-keep { background: #b8933f; border: 1px solid #b8933f; color: #fff; }
+        .xm-note-back { background: transparent; border: 1px solid rgba(244,239,228,0.35); color: #f4efe4; }
         /* Options panel in Settings */
         .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
         .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }

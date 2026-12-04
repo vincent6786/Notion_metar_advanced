@@ -11,9 +11,14 @@ window.RELEASES = [
   "date": "2026-12-04",
   "sha": null,
   "prev": "6404e8b",
-  "summary": "v5.9.11: Christmas launch screen re-laid (Santa hat on the logo, trees and snowball fight on a snowy ground clear of the aircraft); snowy ground along the bottom of the app; livelier snowmen",
+  "summary": "v5.9.11: Christmas theme for everyone (one-time switch with a note and Switch back); Christmas launch screen re-laid (Santa hat on the logo, trees and snowball fight on a snowy ground clear of the aircraft); snowy ground along the bottom of the app; livelier snowmen",
   "commits": 1,
   "items": [
+   {
+    "icon": "🎄",
+    "title": "Christmas Theme for Everyone",
+    "desc": "For the season, METAR GO has switched to the Christmas theme. You can change back to your original theme any time in Settings → App Theme (or tap Switch back on the note at the bottom of the screen). This happens only once: if you change back, it stays changed on all your devices."
+   },
    {
     "icon": "🎅",
     "title": "Santa Hat on the Logo",
@@ -34,6 +39,7 @@ window.RELEASES = [
    "index.html XMAS engine: new art (hat, drift; snowman with separate .xm-arm/.xm-held/.xm-hat groups); decorateSplash wraps the M in .xm-m, adds .xm-ground (drift + trees + snowmen + throw tracks with .xm-poof) to #launchScreen; new option hat (default on)",
    "In-app .xm-floor (position fixed, z-index 1200: under ambient snow, the map window and modals) replaces the .xm-scene in the safety footer; body.xm-has-floor adds bottom padding so the last content scrolls clear",
    "html.xm-snowfloor paints the html background snow-coloured on phones (max-width 819px), for the strip below the layout viewport that some iPhones show",
+   "Season switch: initTheme (app.js) sets the theme to christmas once when the synced flag efb_xmas_switch_2026 is missing and saves {from, at}; synced (SYNC_KEYS) so another device updating later does not switch again; cloud restore runs before initTheme. Note (.xm-note, z-index 1250, under What's New) offers Keep / Switch back; not shown on a brand-new install. Launch screen is Christmas until the flag exists",
    "Snowball cycle 3.2 s: left throws at 0 %, ball lands at 30 %; the right snowman runs the same keyframes mirrored with -1.6 s delay; reduced motion: everything static, no ball"
   ],
   "stats": null
@@ -2060,7 +2066,7 @@ window.RELEASE_GROUPS = {
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas theme with snow",
    "Christmas options: snow amount and duration, decorations",
-   "Santa hat on the logo, snowy ground, livelier snowball fight"
+   "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight"
   ]
  },
  "5.8": {

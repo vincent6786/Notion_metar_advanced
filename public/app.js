@@ -1714,6 +1714,18 @@
                 return;
             }
 
+            // Season's switch (v5.9.11): once per user, everyone moves to the Christmas theme and gets a note
+            // with a one-tap way back. The flag syncs, so another device updating later won't switch them again.
+            const XMAS_SWITCH = 'efb_xmas_switch_2026';
+            if (!(await Storage.get(XMAS_SWITCH))) {
+                const from = (saved && THEME_CLASSES.hasOwnProperty(saved)) ? saved : 'default';
+                const brandNew = !saved && !localStorage.getItem('efb_onboarded');
+                Storage.set(XMAS_SWITCH, { from, at: Date.now() });
+                setTheme('christmas');
+                if (from !== 'christmas' && !brandNew && window.XMAS) { try { window.XMAS.noteSwitch(from); } catch (e) { console.warn('[xmas]', e); } }
+                return;
+            }
+
             setTheme(saved || 'default');
         }
 

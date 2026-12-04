@@ -2373,6 +2373,52 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
     }
 });
 
+test('Season switch: everyone moves to Christmas once, with a note and a one-tap way back that sticks', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const routes = async ctx => ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+        if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+        if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+        return route.fulfill({ status: 503, json: { error: 'test' } }); });
+    const base0 = () => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); };
+    try {
+        // Existing user on Cockpit Night
+        let ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(`(${base0})(); if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t','1'); localStorage.setItem('efb_onboarded','1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit')); }`);
+        await routes(ctx);
+        let page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('xmas')), true, 'Christmas launch screen before the switch runs');
+        await page.waitForSelector('.xm-note', { state: 'visible', timeout: 30000 });
+        const n = await page.evaluate(() => ({ body: document.body.classList.contains('theme-christmas'), text: document.querySelector('.xm-note').textContent,
+            flag: JSON.parse(localStorage.getItem('efb_xmas_switch_2026')), theme: JSON.parse(localStorage.getItem('efb_theme')) }));
+        assert.equal(n.body, true); assert.equal(n.theme, 'christmas'); assert.equal(n.flag.from, 'cockpit');
+        assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /Settings → App Theme/);
+        await page.evaluate(() => document.querySelector('.xm-note-back').click());   // the What's New popup may be on top
+        assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.xm-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('xmas')), false, 'no Christmas launch screen after switching back');
+        await page.waitForFunction(() => document.body.classList.contains('cockpit-dark'), null, { timeout: 30000 });
+        await page.waitForTimeout(500);
+        assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note')), false, 'switched only once');
+        await ctx.close();
+        // Brand-new install: Christmas, no note
+        ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(`(${base0})();`);
+        await routes(ctx);
+        page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+        await page.waitForTimeout(4500);
+        assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note')), false, 'no note for a brand-new install');
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

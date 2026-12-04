@@ -143,9 +143,10 @@
         var SPLASH_N = { off: 0, light: 30, medium: 70, heavy: 140 }, AMBIENT_N = { off: 0, light: 12, medium: 24, heavy: 44 };
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         // Before setTheme() first runs the saved theme decides (the launch screen); after that, the body class.
+        // Until the one-time season switch has run (initTheme in app.js), the launch screen is Christmas for everyone.
         function isXmas() {
             if (window.__xmThemeSet && document.body) return document.body.classList.contains('theme-christmas');
-            try { return localStorage.getItem('efb_theme') === JSON.stringify('christmas'); } catch (e) { return false; }
+            try { return localStorage.getItem('efb_xmas_switch_2026') === null || localStorage.getItem('efb_theme') === JSON.stringify('christmas'); } catch (e) { return false; }
         }
         function opts() { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} var r = {}; for (var k in DEF) r[k] = (k in o) ? o[k] : DEF[k]; return r; }
         function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
@@ -246,8 +247,28 @@
             else stopAmbient();
             renderOptions();
         }
+        // One-time note after the season switch: "Keep" or "Switch back" to the theme they had.
+        var pendingNote = null;
+        function noteSwitch(from) {
+            var ls = document.getElementById('launchScreen');
+            if (ls && ls.style.display !== 'none') { pendingNote = from; return; }   // shown after the launch screen
+            pendingNote = null;
+            document.querySelectorAll('.xm-note').forEach(function (n) { n.remove(); });
+            var opt = document.querySelector('#themeSelect option[value="' + from + '"]');
+            var name = (opt ? opt.textContent : 'Default').replace(/^[^A-Za-z]+/, '').trim();
+            var n = document.createElement('div');
+            n.className = 'xm-note'; n.setAttribute('role', 'status');
+            n.innerHTML = '<div class="xm-note-title">🎄 Merry Christmas!</div>' +
+                '<div class="xm-note-text">METAR GO has switched to the Christmas theme for the season. You can change back to your original theme (<b></b>) any time in Settings → App Theme.</div>' +
+                '<div class="xm-note-btns"><button type="button" class="xm-note-keep">Keep Christmas</button><button type="button" class="xm-note-back">Switch back</button></div>';
+            n.querySelector('b').textContent = name;
+            n.querySelector('.xm-note-keep').onclick = function () { n.remove(); };
+            n.querySelector('.xm-note-back').onclick = function () { n.remove(); if (typeof setTheme === 'function') setTheme(from); if (typeof showToast === 'function') showToast('Theme changed back to ' + name); };
+            document.body.appendChild(n);
+        }
         // Called when the launch screen has finished.
         function afterSplash() {
+            if (pendingNote) { var f = pendingNote; setTimeout(function () { noteSwitch(f); }, 400); }
             if (!isXmas()) return;
             var o = opts();
             if (o.dur === '15s' && o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 10, 15000, 'snow-ambient');
@@ -297,7 +318,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash };
+        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
