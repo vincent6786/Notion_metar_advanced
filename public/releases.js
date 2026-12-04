@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.1",
+  "title": "MOS Fix",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "759e0e6",
+  "summary": "v5.10.1: MOS pane no longer turns into a dashboard card after switching airports",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛠️",
+    "title": "MOS stays put",
+    "desc": "After switching to another airport, the MOS pane could show that airport's dashboard card instead of the MOS guidance, until the app was reopened. MOS now stays in place."
+   }
+  ],
+  "notes": [
+   "Cause: the MOS card stored its airport in data-icao, and renderMultiCard() replaced the first [data-icao=X] on the page, so a dashboard refresh swapped out #mosCard / #mosCard2",
+   "Fix: MOS uses data-mos-icao; renderMultiCard() only matches .multi-card[data-icao=X] (as the error card already did). Regression test added"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.0",
   "title": "MOS Guidance",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "759e0e6",
   "prev": "9fb7d67",
   "summary": "v5.10.0: MOS pill for US airports: GFS LAMP hourly + NBM next days, strip at a glance plus decoded periods",
   "commits": 1,
@@ -2215,7 +2236,8 @@ window.RELEASE_GROUPS = {
   "title": "MOS Guidance",
   "highlights": [
    "📈 MOS pill for US airports: hourly flight-category strip for the next 25 hours, plus the next days",
-   "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature"
+   "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature",
+   "Fix: MOS no longer turns into a dashboard card after switching airports"
   ]
  },
  "5.9": {

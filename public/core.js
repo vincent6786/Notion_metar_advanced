@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.0',  // ← set once in index.html
-            title: 'METAR GO — v5.10.0'
+            version: window.APP_VERSION || '5.10.1',  // ← set once in index.html
+            title: 'METAR GO — v5.10.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3573,8 +3573,8 @@
             };
             hosts.forEach(h => {
                 h.innerHTML = html; h.style.display = '';
-                const keep = +h.dataset.p; show(h, (keep >= 0 && keep < periods.length && h.dataset.icao === d.icao) ? keep : 0, null);
-                h.dataset.icao = d.icao || '';
+                const keep = +h.dataset.p; show(h, (keep >= 0 && keep < periods.length && h.dataset.mosIcao === d.icao) ? keep : 0, null);
+                h.dataset.mosIcao = d.icao || '';
                 h.onclick = e => {
                     const nav = e.target.closest('.mos-p-nav');
                     if (nav) { if (!nav.disabled) show(h, Math.max(0, Math.min(periods.length - 1, (+h.dataset.p || 0) + +nav.dataset.nav)), null); return; }

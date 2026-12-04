@@ -5109,7 +5109,7 @@
             const cached = multiDataCache[icao];
             if (!cached) return;
             
-            const cardEl = document.querySelector(`[data-icao="${icao}"]`);
+            const cardEl = document.querySelector(`.multi-card[data-icao="${icao}"]`);
             if (cardEl) {
                 cardEl.outerHTML = renderMultiCardHTML(icao, cached);
             } else {

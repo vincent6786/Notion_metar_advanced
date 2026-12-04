@@ -2593,3 +2593,43 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decode
         server.close();
     }
 });
+test('MOS cards survive a dashboard card refresh for the same airport (5.10.0 bug: the MOS pane turned into a dashboard card)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const t = k => new Date(Math.floor(Date.now() / 3600000) * 3600000 + k * 3600000).toISOString();
+        const lamp = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: 7, vis: 7, cat: 'VFR', wdir: 90, wspd: 5 }));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos') return route.fulfill({ json: { icao: u.searchParams.get('icao'), lamp: { run: t(0), rows: lamp }, nbm: null, source: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof fetchMos === 'function' && typeof renderMultiCard === 'function' && document.getElementById('mosCard2'), null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+            // A dashboard card refresh for the airport MOS is showing (what tapping another airport triggers).
+            const dash = i => { multiDataCache[i] = { metar: { raw: i + ' 042253Z 36009KT 10SM FEW031 13/06 A3012', flight_rules: 'VFR', time: { dt: new Date().toISOString() } } }; renderMultiCard(i); };
+            await fetchMos('KMHR'); dash('KMHR');
+            await fetchMos('KMOD'); dash('KMOD');
+            const c = document.getElementById('mosCard'), c2 = document.getElementById('mosCard2');
+            return {
+                cards: [!!c, !!c2],
+                strayDash: document.querySelectorAll('#tab-taf .multi-card, #weather-mos-pane .multi-card').length,
+                title: c2 && c2.querySelector('.mos-title') ? c2.querySelector('.mos-title').innerText : null,
+            };
+        });
+        assert.deepEqual(errors, []);
+        assert.deepEqual(r.cards, [true, true], 'both MOS cards still exist');
+        assert.equal(r.strayDash, 0, 'no dashboard card inside the TAF tab or the MOS pane');
+        assert.equal(r.title, 'MOS GUIDANCE · KMOD');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
