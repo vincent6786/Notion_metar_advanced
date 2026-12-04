@@ -6,10 +6,36 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.13",
+  "title": "More Snow, Lower Snowy Ground",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "be51220",
+  "summary": "v5.9.13: Christmas snow caps on header controls, airport pills, tabs, dashboard buttons and group lines; snowy ground moves into the empty strip at the bottom of some iPhones",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "❄️",
+    "title": "Snow on More Things",
+    "desc": "With the Christmas theme, snow now also sits on the search box, header buttons, airport pills, tab bar and dashboard buttons, and lies along the dashboard group lines. The flight-category badge stays clean."
+   },
+   {
+    "icon": "⛄",
+    "title": "Snowy Ground Lower Down",
+    "desc": "On iPhones that leave an empty dark strip at the bottom of the home-screen app, the snowy ground, trees and snowman now sit in that strip, so they take less room from the page."
+   }
+  ],
+  "notes": [
+   "styles.css: small snow-cap background (90×7 px tile) on .search-box, .icon-btn, .badge-time, .quick-chip, .tabs, .usage-chip, .multi-add-input, .multi-add-btn, #multiRefreshBtn, #multiViewToggle; snow ledge along .multi-group-header; .badge-cat untouched",
+   "index.html measureGap(): home-screen app only (navigator.standalone or display-mode standalone), --xm-gap = screen height − innerHeight when 1–120 px; .xm-floor bottom −gap (drift fill grows), #launchScreen height 100% + gap; content bottom padding reduced by the gap. Recomputed on resize/orientation change"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.12",
   "title": "Christmas Background Fix",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "be51220",
   "prev": "3a3f049",
   "summary": "v5.9.12: fix the white page background on iPhone with the Christmas theme (back to evergreen)",
   "commits": 1,
@@ -2092,7 +2118,8 @@ window.RELEASE_GROUPS = {
    "🎄 Christmas theme with snow",
    "Christmas options: snow amount and duration, decorations",
    "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
-   "Christmas background fix on iPhone"
+   "Christmas background fix on iPhone",
+   "Snow on more things; snowy ground lower on iPhone"
   ]
  },
  "5.8": {

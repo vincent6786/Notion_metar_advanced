@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.12">
+    <link rel="stylesheet" href="/styles.css?v=5.9.13">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.12';</script>
+    <script>window.APP_VERSION = '5.9.13';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.12"></script>
+<script src="/init.js?v=5.9.13"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.9.12</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.9.13</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -184,6 +184,24 @@
         };
         function el(tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; e.setAttribute('aria-hidden', 'true'); return e; }
 
+        // Some iPhones (home-screen app) leave a strip below the page that fixed elements don't reach. Measure it
+        // (screen height minus window height, home-screen app only) so the snowy ground can sit in it.
+        function measureGap() {
+            var g = 0;
+            try {
+                var sa = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+                if (sa && screen && screen.height) {
+                    var portrait = !window.matchMedia || matchMedia('(orientation: portrait)').matches;
+                    var sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+                    g = Math.round(sh - window.innerHeight);
+                    if (!(g > 0 && g <= 120)) g = 0;
+                }
+                document.documentElement.style.setProperty('--xm-gap', g + 'px');
+            } catch (e) {}
+            return g;
+        }
+        measureGap();
+        try { window.addEventListener('resize', measureGap); window.addEventListener('orientationchange', function () { setTimeout(measureGap, 300); }); } catch (e) {}
         function snowman(cls) { var w = el('div', 'xm-sm ' + cls); w.appendChild(el('div', 'xm-sm-in', ART.snowman)); return w; }
         function drift() { var d = el('div', 'xm-drift', ART.drift); d.appendChild(el('div', 'xm-drift-fill')); return d; }
 
@@ -321,7 +339,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
+        window.XMAS = { measureGap: measureGap, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
@@ -4252,14 +4270,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.12"></script>
-<script src="/core.js?v=5.9.12"></script>
-<script src="/app.js?v=5.9.12"></script>
+<script src="/releases.js?v=5.9.13"></script>
+<script src="/core.js?v=5.9.13"></script>
+<script src="/app.js?v=5.9.13"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.12"></script>
-<script src="/airportfrequencies.js?v=5.9.12"></script>
-<script src="/metar-db.js?v=5.9.12"></script>
-<script src="/tools-extension.js?v=5.9.12"></script>
+<script src="/airport-db.js?v=5.9.13"></script>
+<script src="/airportfrequencies.js?v=5.9.13"></script>
+<script src="/metar-db.js?v=5.9.13"></script>
+<script src="/tools-extension.js?v=5.9.13"></script>
 
 <!-- Tool card hover effects -->
 <style>
