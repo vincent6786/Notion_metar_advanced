@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.17",
+  "title": "MOS Guidance",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "9fb7d67",
+  "summary": "v5.9.17: MOS guidance (GFS LAMP hourly + NBM next days) under the TAF for US airports",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📈",
+    "title": "MOS Guidance (US)",
+    "desc": "Under the TAF, US airports now show MOS guidance: an hour-by-hour flight-category strip for the next 25 hours (GFS LAMP, updated every hour), what to expect if precipitation occurs, wind, precipitation and lightning chances, and the next days from the National Blend of Models. Handy at airports with no TAF. Tap a block for ceiling, visibility and wind. It's computer guidance, not an official forecast."
+   }
+  ],
+  "notes": [
+   "New api/mos.js: IEM mos.json (LAV + NBS) → compact hourly rows with flight category; Redis cache efb:mos:{ICAO} 30 min (6 h for 'none'); 404 outside the US",
+   "Category tables from the LAMP card v2.7.0 and NBM text card v5.0 (CIG -88 = unlimited, VIS tenths of a mile)",
+   "Card in both TAF views (#mosCard, #mosCard2); fetched only for K***, P***, TJ**, TI** idents"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.16",
   "title": "Snow After Launch",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "9fb7d67",
   "prev": "31682c4",
   "summary": "v5.9.16: Christmas snow keeps falling for 15 seconds after launch by default",
   "commits": 1,
@@ -2203,7 +2225,8 @@ window.RELEASE_GROUPS = {
    "Faster winds aloft: loads with the trend and is kept on the device",
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas Edition: Christmas theme with snow options, snowball fight and decorations",
-   "Full-height screen on iPhone (status bar in the theme colour)"
+   "Full-height screen on iPhone (status bar in the theme colour)",
+   "📈 MOS guidance for US airports: hourly flight-category strip under the TAF"
   ]
  },
  "5.8": {

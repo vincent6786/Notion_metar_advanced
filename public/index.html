@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.9.16">
+    <link rel="stylesheet" href="/styles.css?v=5.9.17">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.16';</script>
+    <script>window.APP_VERSION = '5.9.17';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.16"></script>
+<script src="/init.js?v=5.9.17"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.9.16</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.9.17</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -644,6 +644,7 @@
         </div>
         <div id="gngCard"></div>
         <div id="tafCrosscheck" class="crosscheck-panel" style="display:none;"></div>
+        <div id="mosCard" class="mos-card" style="display:none;"></div>
         <div class="section-header-row">
             <div class="section-title" style="margin:0;">RAW TAF</div>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -869,6 +870,7 @@
             </div>
             <div id="gngCard2"></div>
             <div id="tafCrosscheck2" class="crosscheck-panel" style="display:none;"></div>
+            <div id="mosCard2" class="mos-card" style="display:none;"></div>
             <div class="section-header-row">
                 <div class="section-title" style="margin:0;">RAW TAF</div>
                 <div style="display:flex;gap:6px;align-items:center;">
@@ -1020,6 +1022,10 @@
                     <div class="help-item">
                         <div class="help-q">TAF Tap-to-Decode</div>
                         <div class="help-a">In the Weather tab's TAF pane, tap any coloured forecast block on the timeline bar to expand the decoded detail card — showing wind, visibility, weather, and cloud for that period. Tap another block to switch periods.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">MOS Guidance (US airports)</div>
+                        <div class="help-a">Under the TAF, US airports show <b>MOS guidance</b>: computer forecasts from National Weather Service models, useful at small airports with no TAF. The top strip is <b>GFS LAMP</b>, one block per hour for the next 25 hours (new run every hour); colours are the flight category from the forecast ceiling and visibility. The thin strip shows the category <b>if precipitation occurs</b>, when that differs. Below are wind, chance of precipitation and ⚡ lightning chance, then <b>NBM</b> (National Blend of Models) blocks for the next days. Tap any block for details. MOS is guidance, not an official forecast: use the TAF where one exists. Data: NWS via the Iowa Environmental Mesonet (Iowa State University); not shown outside the US.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Enabling / Disabling</div>
@@ -4290,14 +4296,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.16"></script>
-<script src="/core.js?v=5.9.16"></script>
-<script src="/app.js?v=5.9.16"></script>
+<script src="/releases.js?v=5.9.17"></script>
+<script src="/core.js?v=5.9.17"></script>
+<script src="/app.js?v=5.9.17"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.16"></script>
-<script src="/airportfrequencies.js?v=5.9.16"></script>
-<script src="/metar-db.js?v=5.9.16"></script>
-<script src="/tools-extension.js?v=5.9.16"></script>
+<script src="/airport-db.js?v=5.9.17"></script>
+<script src="/airportfrequencies.js?v=5.9.17"></script>
+<script src="/metar-db.js?v=5.9.17"></script>
+<script src="/tools-extension.js?v=5.9.17"></script>
 
 <!-- Tool card hover effects -->
 <style>

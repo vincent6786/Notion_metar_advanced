@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.16',  // ← set once in index.html
-            title: 'METAR GO — v5.9.16'
+            version: window.APP_VERSION || '5.9.17',  // ← set once in index.html
+            title: 'METAR GO — v5.9.17'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2932,6 +2932,8 @@
                         '<span style="color:#555;font-size:12px;">No station data — coordinates unavailable.</span>';
                 }
                 
+                fetchMos(icao);   // MOS guidance (US airports only; no card elsewhere)
+
                 // ── PHASE 3: Weather data in parallel - render each as it completes ──
                 const weatherPromises = Promise.allSettled([
                     secureFetch(`/api/weather?type=metar&station=${icao}`),
@@ -3348,6 +3350,119 @@
             } catch (e) { obsHistory = null; }
         }
 
+        // ── MOS guidance (US airports): /api/mos → GFS LAMP hourly + NBM 3-day ──
+        // Model guidance, not a forecast: shown under the TAF, labelled as such.
+        // Flight category per hour = worse of ceiling / visibility (server side).
+        let mosData = null, mosLocalKnown = false, _mosReq = 0;
+        const MOS_RE = /^(K[A-Z0-9]{3}|P[A-Z][A-Z0-9]{2}|T[IJ][A-Z0-9]{2})$/;   // US, Alaska/Hawaii/Pacific, Puerto Rico/USVI
+        const MOS_CIG = { 1: 'below 200 ft', 2: '200–400 ft', 3: '500–900 ft', 4: '1,000–1,900 ft', 5: '2,000–3,000 ft', 6: '3,100–6,500 ft', 7: '6,600–12,000 ft', 8: 'above 12,000 ft or none' };
+        const MOS_VIS = { 1: 'below ½ SM', 2: '½ to <1 SM', 3: '1 to <2 SM', 4: '2 to <3 SM', 5: '3–5 SM', 6: '6 SM', 7: 'more than 6 SM' };
+        const MOS_OBV = { BR: 'mist', FG: 'fog', HZ: 'haze', BL: 'blowing', FU: 'smoke' };
+        async function fetchMos(icao) {
+            const my = ++_mosReq;
+            mosData = null; mosLocalKnown = false; renderMos();
+            if (!icao || !MOS_RE.test(icao)) return;
+            try {
+                const d = await secureFetch('/api/mos?icao=' + encodeURIComponent(icao));
+                if (my !== _mosReq) return;
+                if (d && (d.lamp || d.nbm)) { mosData = d; mosLocalKnown = !!meteoDataCache; renderMos(); }
+            } catch (e) { /* 404 = no MOS here (or outage): no card */ }
+        }
+        function _mosHour(iso) {   // "09Z" + airport-local "04" when the offset is known
+            const ms = Date.parse(iso), z = new Date(ms).getUTCHours();
+            const loc = mosLocalKnown ? new Date(ms + (stationOffsetSec || 0) * 1000).getUTCHours() : null;
+            return { z: String(z).padStart(2, '0') + 'Z', l: loc == null ? '' : String(loc).padStart(2, '0') };
+        }
+        function _mosWind(r) {
+            if (r.wspd == null) return '--';
+            if (r.wspd === 0) return 'Calm';
+            return (r.wdir == null ? 'VRB' : String(Math.round(r.wdir / 10) * 10).padStart(3, '0') + '°') + ' ' + r.wspd + (r.gust ? 'G' + r.gust : '') + ' kt';
+        }
+        function _mosDetail(kind, i) {
+            const d = mosData; if (!d) return '';
+            const r = kind === 'n' ? (d.nbm && d.nbm.rows[i]) : (d.lamp && d.lamp.rows[i]);
+            if (!r) return '';
+            const h = _mosHour(r.t), when = h.z + (h.l ? ' (' + h.l + ' local)' : '');
+            const cat = r.cat ? `<b class="mos-c-${r.cat}">${r.cat}</b>` : 'N/A';
+            let parts;
+            if (kind === 'n') {
+                const cig = r.cigFt == null ? '--' : r.cigFt < 0 ? 'none' : r.cigFt.toLocaleString() + ' ft';
+                const vis = r.visSM == null ? '--' : r.visSM >= 10 ? 'more than 10 SM' : r.visSM + ' SM';
+                parts = [`Ceiling ${cig}`, `Vis ${vis}`, `Wind ${_mosWind(r)}`];
+                if (r.tstm3 != null) parts.push(`Thunder ${r.tstm3}%`);
+            } else {
+                parts = [`Ceiling ${MOS_CIG[r.cig] || '--'}`, `Vis ${MOS_VIS[r.vis] || '--'}${r.obv ? ' ' + (MOS_OBV[r.obv] || r.obv) : ''}`, `Wind ${_mosWind(r)}`];
+                const p = r.ppo != null ? r.ppo : r.pop1;
+                if (p != null) parts.push(`Precip ${p}%`);
+                if (r.lightning != null) parts.push(`Lightning ${r.lightning}%`);
+                if (r.ccat && r.ccat !== r.cat) parts.push(`If precip: <b class="mos-c-${r.ccat}">${r.ccat}</b>`);
+            }
+            return `<b>${when}</b> · ${cat} · ` + parts.join(' · ');
+        }
+        function _mosCell(cat) { return `mos-cell mos-bg-${cat || 'NA'}`; }
+        function renderMos() {
+            const hosts = [document.getElementById('mosCard'), document.getElementById('mosCard2')].filter(Boolean);
+            const d = mosData;
+            if (!d) { hosts.forEach(h => { h.innerHTML = ''; h.style.display = 'none'; }); return; }
+            const now = Date.now();
+            const lampAll = (d.lamp && d.lamp.rows) || [];
+            const li = lampAll.map((r, i) => i).filter(i => Date.parse(lampAll[i].t) > now - 3600000).slice(0, 25);
+            const lastLamp = li.length ? Date.parse(lampAll[li[li.length - 1]].t) : now;
+            const nbmAll = (d.nbm && d.nbm.rows) || [];
+            const ni = nbmAll.map((r, i) => i).filter(i => Date.parse(nbmAll[i].t) > lastLamp).slice(0, 24);
+            let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE</span><span class="mos-badge">MODEL · NOT A TAF</span></div>`;
+            if (li.length) {
+                const rows = li.map(i => lampAll[i]);
+                const cats = rows.map(r => r.cat);
+                const order = ['LIFR', 'IFR', 'MVFR', 'VFR'];
+                const worst = order.find(c => cats.includes(c));
+                const wi = rows.findIndex(r => r.cat === worst);
+                let sum;
+                if (!worst) sum = 'Flight category not available';
+                else if (worst === 'VFR') sum = `<b class="mos-c-VFR">VFR</b> for the next ${rows.length} h`;
+                else if (wi === 0 && cats.every(c => c === worst)) sum = `<b class="mos-c-${worst}">${worst}</b> for the next ${rows.length} h`;
+                else {
+                    const h = _mosHour(rows[wi].t);
+                    const lowest = rows[wi];
+                    sum = `${rows[0].cat ? `<b class="mos-c-${rows[0].cat}">${rows[0].cat}</b> now` : 'Now'} → <b class="mos-c-${worst}">${worst}</b> from ${h.z}${h.l ? ' (' + h.l + ' local)' : ''}: ceiling ${MOS_CIG[lowest.cig] || '--'}, vis ${MOS_VIS[lowest.vis] || '--'}`;
+                }
+                const run = d.lamp.run ? _mosHour(d.lamp.run).z.replace('Z', '00Z') : '--';
+                const showCond = rows.some(r => r.ccat && r.ccat !== r.cat);
+                const ticks = rows.map((r, k) => { if (k % 3) return '<div></div>'; const h = _mosHour(r.t); return `<div class="mos-tick">${h.z}${h.l ? '<span>' + h.l + '</span>' : ''}</div>`; }).join('');
+                const wind = rows.map((r, k) => k % 3 ? '<div></div>' : `<div class="mos-wind">${r.wspd == null ? '--' : r.wspd === 0 ? 'CALM' : (r.wdir == null ? 'VRB' : String(Math.round(r.wdir / 10) * 10).padStart(3, '0')) + '<br>' + r.wspd + (r.gust ? '<em>G' + r.gust + '</em>' : '')}</div>`).join('');
+                const anyLtg = rows.some(r => r.lightning != null && r.lightning >= 10);
+                const pk = rows.reduce((b, r) => { const p = r.ppo != null ? r.ppo : r.pop1; return (p != null && (b == null || p > b.p)) ? { p, t: r.t } : b; }, null);
+                const pbars = rows.map(r => { const p = r.ppo != null ? r.ppo : (r.pop1 != null ? r.pop1 : 0); const l = r.lightning != null && r.lightning >= 10; return `<div class="mos-pcol">${l ? '<i class="mos-ltg" title="Lightning ' + r.lightning + '%">⚡</i>' : ''}<div class="mos-pbar" style="height:${Math.max(1, p)}%"></div></div>`; }).join('');
+                html += `<div class="mos-sub">GFS LAMP · run ${run} · hourly, updated every hour</div>
+                    <div class="mos-sum">${sum}</div>
+                    <div class="mos-grid">${rows.map((r, k) => `<div class="${_mosCell(r.cat)}" data-k="l" data-i="${li[k]}"></div>`).join('')}</div>
+                    ${showCond ? `<div class="mos-lbl">IF PRECIPITATION OCCURS</div><div class="mos-grid mos-cond">${rows.map((r, k) => `<div class="${_mosCell(r.ccat)}" data-k="l" data-i="${li[k]}"></div>`).join('')}</div>` : ''}
+                    <div class="mos-grid">${ticks}</div>
+                    <div class="mos-lbl">WIND (° / kt)</div><div class="mos-grid">${wind}</div>
+                    <div class="mos-lbl">CHANCE OF PRECIP${pk && pk.p > 0 ? ' · PEAK ' + pk.p + '% AT ' + _mosHour(pk.t).z : ''}${anyLtg ? ' · ⚡ LIGHTNING ≥10%' : ''}</div><div class="mos-grid mos-pr">${pbars}</div>`;
+            }
+            if (ni.length) {
+                const rows = ni.map(i => nbmAll[i]);
+                const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                const ticks = rows.map((r, k) => { const dt = new Date(Date.parse(r.t)); const prev = k ? new Date(Date.parse(rows[k - 1].t)).getUTCDate() : null; return `<div class="mos-tick">${String(dt.getUTCHours()).padStart(2, '0')}<span>${dt.getUTCDate() !== prev ? '<b>' + DOW[dt.getUTCDay()] + '</b>' : '&nbsp;'}</span></div>`; }).join('');
+                html += `<div class="mos-lbl mos-nbm-lbl">NEXT DAYS · NBM (National Blend of Models), ${rows.length > 1 ? Math.round((Date.parse(rows[1].t) - Date.parse(rows[0].t)) / 3600000) + '-hourly' : ''}, UTC</div>
+                    <div class="mos-grid mos-grid-n" style="grid-template-columns:repeat(${rows.length},1fr)">${rows.map((r, k) => `<div class="${_mosCell(r.cat)}" data-k="n" data-i="${ni[k]}"></div>`).join('')}</div>
+                    <div class="mos-grid mos-grid-n" style="grid-template-columns:repeat(${rows.length},1fr)">${ticks}</div>`;
+            }
+            html += `<div class="mos-detail">Tap an hour for ceiling, visibility and wind.</div>
+                <div class="mos-leg"><span class="mos-bg-VFR">VFR</span><span class="mos-bg-MVFR">MVFR</span><span class="mos-bg-IFR">IFR</span><span class="mos-bg-LIFR">LIFR</span></div>
+                <div class="mos-foot">Computer guidance from NWS models via the Iowa Environmental Mesonet (Iowa State University). Supplemental only: not an official forecast. Use the TAF where one exists.</div>`;
+            hosts.forEach(h => {
+                h.innerHTML = html; h.style.display = '';
+                h.onclick = e => {
+                    const c = e.target.closest('[data-k]'); if (!c) return;
+                    h.querySelectorAll('.mos-sel').forEach(x => x.classList.remove('mos-sel'));
+                    h.querySelectorAll(`[data-k="${c.dataset.k}"][data-i="${c.dataset.i}"]`).forEach(x => x.classList.add('mos-sel'));
+                    const det = h.querySelector('.mos-detail'); if (det) det.innerHTML = _mosDetail(c.dataset.k, +c.dataset.i);
+                };
+            });
+        }
+
         // 24H trend data. Speed-ups: starts as soon as coordinates are known (see
         // loadData), fetches past observations in parallel, and keeps the last model
         // run per location on the device (20 min fresh; up to 3 h shown while refreshing).
@@ -3368,6 +3483,7 @@
         function _meteoApply(data, icao) {
             stationOffsetSec = data.utc_offset_seconds || 0;
             updateSunDisplay();
+            if (mosData) { mosLocalKnown = true; renderMos(); }   // local-time labels on the MOS card
             if (!data.hourly) return false;
             meteoDataCache = data.hourly;
             const l1 = document.getElementById('meteoLoading'), l2 = document.getElementById('meteoLoading2');

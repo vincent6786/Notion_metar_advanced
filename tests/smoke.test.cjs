@@ -2483,3 +2483,83 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
         server.close();
     }
 });
+
+test('MOS card: US airport shows LAMP strip + NBM, tap shows detail, fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const now = Date.now(), H = 3600000, top = Math.floor(now / H) * H;
+        const t = k => new Date(top + k * H).toISOString();
+        const cats = ['VFR', 'VFR', 'VFR', 'MVFR', 'IFR', 'LIFR', 'LIFR', 'IFR', 'MVFR'];
+        const lamp = Array.from({ length: 38 }, (_, k) => {
+            const cat = cats[k] || 'VFR';
+            const cg = { VFR: 7, MVFR: 4, IFR: 3, LIFR: 2 }[cat];
+            return { t: t(k + 1), cig: cg, vis: cat === 'LIFR' ? 4 : 7, cat, ccig: cg, cvis: 7, ccat: k === 2 ? 'IFR' : cat,
+                     wdir: 130, wspd: 11, gust: k === 3 ? 22 : null, pop1: 40, ppo: 60, lightning: k === 5 ? 25 : 0, convection: 5, obv: k === 5 ? 'BR' : null };
+        });
+        const nbm = Array.from({ length: 12 }, (_, k) => ({ t: t(40 + 3 * k), cigFt: k === 2 ? 800 : -1, visSM: 10, cat: k === 2 ? 'IFR' : 'VFR', wdir: 90, wspd: 5, gust: null, pop6: 10, tstm3: 0 }));
+        const mosCalls = [];
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos') {
+                const icao = u.searchParams.get('icao'); mosCalls.push(icao);
+                if (icao === 'KMOS') return route.fulfill({ json: { icao, lamp: { run: t(0), rows: lamp }, nbm: { run: t(-3), rows: nbm }, source: 'test' } });
+                return route.fulfill({ status: 404, json: { error: 'none' } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof fetchMos === 'function' && document.getElementById('mosCard'), null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+            await fetchMos('KMOS');
+            const c = document.getElementById('mosCard'), c2 = document.getElementById('mosCard2');
+            const grids = c.querySelectorAll('.mos-grid');
+            const out = {
+                shown: [c.style.display, c2.style.display], same: c.innerHTML === c2.innerHTML,
+                lampCells: grids[0].querySelectorAll('.mos-cell').length,
+                cond: c.querySelectorAll('.mos-cond .mos-cell').length,
+                nbmCells: c.querySelectorAll('.mos-grid-n .mos-cell').length,
+                sum: c.querySelector('.mos-sum').innerText, badge: c.querySelector('.mos-badge').innerText,
+                ltg: c.querySelectorAll('.mos-ltg').length, colors: [...grids[0].querySelectorAll('.mos-cell')].slice(0, 6).map(x => x.className.replace('mos-cell ', '')),
+            };
+            // show the classic TAF tab so the card has a layout, then tap the LIFR hour
+            try { setTab('taf'); } catch (e) {}
+            const cell = c.querySelector('.mos-grid .mos-cell[data-i="5"]'); cell.click();
+            out.detail = c.querySelector('.mos-detail').innerText; out.sel = c.querySelectorAll('.mos-sel').length;
+            c.querySelector('.mos-grid-n .mos-cell[data-i="2"]').click();
+            out.nDetail = c.querySelector('.mos-detail').innerText;
+            out.fit = c.offsetWidth > 0 && c.scrollWidth <= c.clientWidth + 1;
+            out.pageFit = document.documentElement.scrollWidth <= window.innerWidth + 1;
+            await fetchMos('RCTP');
+            out.afterNonUS = c.style.display;
+            await fetchMos('KXXX');
+            out.after404 = [c.style.display, c.innerHTML];
+            return out;
+        });
+        assert.deepEqual(errors, []);
+        assert.deepEqual(r.shown, ['', '']); assert.ok(r.same, 'both TAF views get the same card');
+        assert.equal(r.lampCells, 25, 'next 25 hours');
+        assert.equal(r.cond, 25, 'if-precip strip shown when it differs');
+        assert.equal(r.nbmCells, 12);
+        assert.match(r.sum, /VFR now → LIFR from \d\dZ/);
+        assert.equal(r.badge, 'MODEL · NOT A TAF');
+        assert.equal(r.ltg, 1);
+        assert.deepEqual(r.colors, ['mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-MVFR', 'mos-bg-IFR', 'mos-bg-LIFR']);
+        assert.match(r.detail, /LIFR · Ceiling 200–400 ft · Vis 2 to <3 SM mist · Wind 130° 11 kt · Precip 60% · Lightning 25%/);
+        assert.equal(r.sel, 2, 'hour highlighted in the main and if-precip strips');
+        assert.match(r.nDetail, /IFR · Ceiling 800 ft · Vis more than 10 SM/);
+        assert.ok(r.fit, 'card content fits its width'); assert.ok(r.pageFit, 'no sideways page scroll at 390 px');
+        assert.equal(r.afterNonUS, 'none');
+        assert.deepEqual(mosCalls, ['KMOS', 'KXXX'], 'no request for a non-US airport');
+        assert.deepEqual(r.after404, ['none', '']);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -863,3 +863,90 @@ test('weather station (AVWX): AWC down → station still served, variation left 
         assert.equal(redis.store.get('efb:awc:magdec:KSQL'), undefined, 'nothing cached on failure');
     }, { awc: () => new Response('down', { status: 503 }), avwx: () => new Response(JSON.stringify({ icao: 'X', name: 'AVWX STATION' }), { status: 200 }) });
 });
+
+// ── mos ───────────────────────────────────────────────────────────────────
+const lavRow = (h, o) => Object.assign({ model: 'LAV', runtime_utc: '2030-01-01T00:00:00.000', ftime_utc: `2030-01-01T${String(h).padStart(2, '0')}:00:00.000`,
+    cig: 8, vis: 7, ccg: 8, cvs: 7, wdr: 130, wsp: 11, gst: null, p01: 5, ppo: 8.0, lp1: 0.0, cp1: 1.0, obv: 'N ' }, o);
+const nbsRow = (h, o) => Object.assign({ model: 'NBS', runtime_utc: '2029-12-31T18:00:00.000', ftime_utc: `2030-01-02T${String(h).padStart(2, '0')}:00:00.000`,
+    cig: -88, vis: 100, wdr: 90, wsp: 3, gst: 5, p06: 6.0, t03: 0 }, o);
+const mosFetch = (handlers, origFetch, seen) => async (url, opts) => {
+    if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+    const u = new URL(String(url));
+    assert.equal(u.origin + u.pathname, 'https://mesonet.agron.iastate.edu/api/1/mos.json');
+    const m = u.searchParams.get('model');
+    if (seen) seen.push(`${u.searchParams.get('station')}:${m}`);
+    return handlers[m]();
+};
+
+test('mos: rejects bad ICAO', async () => {
+    for (const icao of ['', 'KS', 'KSFOX', '../x', 'K-FO']) {
+        const r = await call('mos', { query: { icao } });
+        assert.equal(r.code, 400, icao);
+    }
+});
+
+test('mos: maps LAMP codes and NBM units to flight categories, then serves from cache', async () => {
+    const origFetch = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = mosFetch({
+        LAV: () => new Response(JSON.stringify({ data: [
+            lavRow(1),                                        // VFR
+            lavRow(2, { cig: 5 }),                            // 2000–3000 ft → MVFR
+            lavRow(3, { vis: 4, ccg: 2, cvs: 7 }),            // 2–<3 SM → IFR; if precip 200–400 ft → LIFR
+            lavRow(4, { cig: 2, vis: 4, obv: 'BR', lp1: 30 }),// 200–400 ft → LIFR
+            lavRow(5, { cig: 99, vis: 7 }),                   // ceiling missing, vis VFR → unknown
+            lavRow(6, { cig: 3, vis: 999 }),                  // 500–900 ft, vis missing → IFR
+        ] }), { status: 200 }),
+        NBS: () => new Response(JSON.stringify({ data: [
+            nbsRow(3), nbsRow(6, { cig: 25, vis: 60 }), nbsRow(9, { cig: 8, vis: 100 }), nbsRow(12, { cig: 3, vis: 100 }), nbsRow(15, { cig: -88, vis: 25 }),
+        ] }), { status: 200 }),
+    }, origFetch, seen);
+    try {
+        let r = await call('mos', { query: { icao: 'kmos' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.headers['cache-control'], 'public, s-maxage=600');
+        assert.deepEqual(seen.sort(), ['KMOS:LAV', 'KMOS:NBS']);
+        const L = r.body.lamp.rows;
+        assert.equal(r.body.lamp.run, '2030-01-01T00:00:00.000Z');
+        assert.deepEqual(L.map(x => x.cat), ['VFR', 'MVFR', 'IFR', 'LIFR', null, 'IFR']);
+        assert.equal(L[0].t, '2030-01-01T01:00:00.000Z');
+        assert.equal(L[2].ccat, 'LIFR');
+        assert.equal(L[3].obv, 'BR'); assert.equal(L[0].obv, null);
+        assert.equal(L[3].lightning, 30); assert.equal(L[0].wdir, 130); assert.equal(L[0].wspd, 11); assert.equal(L[0].ppo, 8);
+        assert.equal(L[4].cig, null, '99 = missing');
+        const N = r.body.nbm.rows;
+        assert.deepEqual(N.map(x => x.cat), ['VFR', 'MVFR', 'IFR', 'LIFR', 'IFR']);
+        assert.equal(N[0].cigFt, -1, '-88 = unlimited');
+        assert.equal(N[0].visSM, 10, '100 = more than 10 mi');
+        assert.equal(N[1].cigFt, 2500); assert.equal(N[1].visSM, 6);
+        assert.match(r.body.source, /Iowa Environmental Mesonet/);
+        const before = seen.length;
+        r = await call('mos', { query: { icao: 'KMOS' } });
+        assert.equal(r.code, 200);
+        assert.equal(seen.length, before, 'second lookup should come from cache');
+        assert.ok(redis.store.has('efb:mos:KMOS'), 'cached under efb:mos:{ICAO}');
+    } finally { globalThis.fetch = origFetch; }
+});
+
+test('mos: 404 for an airport with no MOS (cached), 502 when the source is down', async () => {
+    const origFetch = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = mosFetch({ LAV: () => new Response('{}', { status: 404 }), NBS: () => new Response('{}', { status: 404 }) }, origFetch, seen);
+    try {
+        let r = await call('mos', { query: { icao: 'RCTP' } });
+        assert.equal(r.code, 404);
+        const n = seen.length;
+        r = await call('mos', { query: { icao: 'RCTP' } });
+        assert.equal(r.code, 404);
+        assert.equal(seen.length, n, '"no MOS" answer is cached too');
+        globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }) }, origFetch);
+        r = await call('mos', { query: { icao: 'KDWN' } });
+        assert.equal(r.code, 502);
+        assert.equal(redis.store.get('efb:mos:KDWN'), undefined, 'nothing cached on failure');
+        globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response(JSON.stringify({ data: [nbsRow(3)] }), { status: 200 }) }, origFetch);
+        r = await call('mos', { query: { icao: 'KHLF' } });
+        assert.equal(r.code, 200, 'one model is enough');
+        assert.equal(r.body.lamp, null);
+        assert.equal(r.body.nbm.rows.length, 1);
+    } finally { globalThis.fetch = origFetch; }
+});
