@@ -23,6 +23,11 @@ window.RELEASES = [
     "icon": "⛄",
     "title": "Decorations",
     "desc": "Christmas trees by the runway, two snowmen having a snowball fight, bells and mistletoe swinging at the top of the launch screen, twinkling string lights along the header and a little winter scene at the bottom of each page. Each can be turned off, and ▶ Preview replays the launch screen. Decorations never sit on top of weather data."
+   },
+   {
+    "icon": "🔢",
+    "title": "Readable Version on Launch",
+    "desc": "The version label on the launch screen is now light text in a small pill instead of near-black on black, so you can see which version you are running."
    }
   ],
   "notes": [
