@@ -17,13 +17,13 @@ window.RELEASES = [
    {
     "icon": "📈",
     "title": "MOS Guidance (US)",
-    "desc": "US airports get a new MOS pill in the Weather tab (METAR · TAF · MOS · 24H TREND · WINDS). At a glance: an hour-by-hour flight-category strip for the next 25 hours (GFS LAMP, updated every hour) labelled Today / Tomorrow, what to expect if precipitation occurs, wind, precipitation and lightning chances, and the next days from the National Blend of Models. Below it, the guidance decoded by period: wind, visibility, ceiling, sky, temperature and dewpoint. Tap a block to jump to its period. Handy at airports with no TAF. It's computer guidance, not an official forecast."
+    "desc": "US airports get a new MOS pill in the Weather tab (METAR · TAF · MOS · 24H TREND · WINDS). At a glance: an hour-by-hour flight-category strip for the next 25 hours (GFS LAMP, updated every hour) labelled Today / Tomorrow, what to expect if precipitation occurs, wind, precipitation and lightning chances, and the next days from the National Blend of Models. Tap any block and the guidance for that time appears right under the strip, decoded: wind, visibility, ceiling, sky, temperature and dewpoint (‹ › steps through the periods). Handy at airports with no TAF. It's computer guidance, not an official forecast."
    }
   ],
   "notes": [
    "New api/mos.js: IEM mos.json (LAV + NBS) → compact hourly rows with flight category; Redis cache efb:mos:{ICAO} 30 min (6 h for 'none'); 404 outside the US",
    "Category tables from the LAMP card v2.7.0 and NBM text card v5.0 (CIG -88 = unlimited, VIS tenths of a mile)",
-   "Weather tab: MOS pill + pane (#weather-mos-pane, #mosCard2), shown only for K***, P***, TJ**, TI** idents; classic TAF tab keeps #mosCard. Periods = runs of one flight category split evenly (≤6 h LAMP, ≤12 h NBM). Day labels by airport local date ('Fri UTC' until the offset is known). Cache key efb:mos2 (+ temp, dewpoint, sky)"
+   "Weather tab: MOS pill + pane (#weather-mos-pane, #mosCard2), shown only for K***, P***, TJ**, TI** idents; classic TAF tab keeps #mosCard. One decoded card for the selected period under the strips (tap / ‹ ›); periods = runs of one flight category split evenly (≤6 h LAMP, ≤12 h NBM). Day labels by airport local date ('Fri UTC' until the offset is known). Cache key efb:mos2 (+ temp, dewpoint, sky)"
   ],
   "stats": null
  },
@@ -2226,7 +2226,7 @@ window.RELEASE_GROUPS = {
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas Edition: Christmas theme with snow options, snowball fight and decorations",
    "Full-height screen on iPhone (status bar in the theme colour)",
-   "📈 MOS pill for US airports: hourly flight-category strip + decoded periods"
+   "📈 MOS pill for US airports: hourly flight-category strip, tap a time to see it decoded"
   ]
  },
  "5.8": {

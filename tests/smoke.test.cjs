@@ -2486,7 +2486,7 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
     }
 });
 
-test('MOS: pill only for US airports; pane shows LAMP strip + NBM + decoded periods, tap jumps to the period, fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
+test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decoded card for the selected time (tap / ‹ ›), fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -2528,11 +2528,12 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM + decoded peri
                 cond: c.querySelectorAll('.mos-cond .mos-cell').length,
                 nbmCells: c.querySelectorAll('.mos-grid-n .mos-cell').length,
                 sum: c.querySelector('.mos-sum').innerText, badge: c.querySelector('.mos-badge').innerText,
-                ltg: c.querySelectorAll('.mos-ltg').length, colors: [...grids[0].querySelectorAll('.mos-cell')].slice(0, 6).map(x => x.className.replace('mos-cell ', '')),
+                ltg: c.querySelectorAll('.mos-ltg').length, colors: [...grids[0].querySelectorAll('.mos-cell')].slice(0, 6).map(x => x.className.replace('mos-cell ', '').replace(' mos-inp', '')),
                 pill: document.getElementById('pillMos').style.display, inPane: !!document.querySelector('#weather-mos-pane #mosCard2'),
                 periods: c.querySelectorAll('.mos-period').length, firstDay: c.querySelector('.mos-days b')?.innerText,
-                periodHead: c.querySelector('.mos-period .mos-p-head')?.innerText || '',
-                periodKeys: [...c.querySelectorAll('.mos-period:first-child .mos-p-k')].map(x => x.innerText),
+                periodHead: c.querySelector('.mos-period .mos-p-when')?.innerText || '', periodCat: c.querySelector('.mos-period .mos-p-cat')?.innerText,
+                periodKeys: [...c.querySelectorAll('.mos-period .mos-p-k')].map(x => x.innerText),
+                prevDisabled: c.querySelector('.mos-p-nav[data-nav="-1"]').disabled, marked: c.querySelectorAll('.mos-grid .mos-cell.mos-inp').length,
             };
             // MOS pill opens its pane
             const tog = document.getElementById('toggleMultiDashboard'); if (tog && !tog.checked) { tog.checked = true; try { tog.dispatchEvent(new Event('change')); } catch (e) {} }
@@ -2542,10 +2543,13 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM + decoded peri
             // show the classic TAF tab so the card has a layout, then tap the LIFR hour
             try { setTab('taf'); } catch (e) {}
             const cell = c.querySelector('.mos-grid .mos-cell[data-i="5"]'); cell.click();
-            out.detail = c.querySelector('.mos-detail').innerText; out.sel = c.querySelectorAll('.mos-cell.mos-sel').length;
-            out.selPeriod = c.querySelector('.mos-period.mos-sel .mos-p-cat')?.innerText;
+            out.sel = c.querySelectorAll('.mos-cell.mos-sel').length;
+            out.tapCat = c.querySelector('.mos-period .mos-p-cat').innerText; out.tapCount = c.querySelectorAll('.mos-period').length;
+            out.tapVals = [...c.querySelectorAll('.mos-period .mos-p-v')].map(x => x.innerText).join(' | ');
+            c.querySelector('.mos-p-nav[data-nav="1"]').click();
+            out.nextCat = c.querySelector('.mos-period .mos-p-cat').innerText;
             c.querySelector('.mos-grid-n .mos-cell[data-i="2"]').click();
-            out.nDetail = c.querySelector('.mos-detail').innerText;
+            out.nCat = c.querySelector('.mos-period .mos-p-cat').innerText; out.nVals = [...c.querySelectorAll('.mos-period .mos-p-v')].map(x => x.innerText).join(' | ');
             out.fit = c.offsetWidth > 0 && c.scrollWidth <= c.clientWidth + 1;
             out.pageFit = document.documentElement.scrollWidth <= window.innerWidth + 1;
             await fetchMos('RCTP');
@@ -2564,17 +2568,20 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM + decoded peri
         assert.match(r.sum, /VFR now → LIFR from (today|tomorrow|\w{3} UTC) \d\dZ/);
         assert.equal(r.pill, '', 'MOS pill shown for a US airport'); assert.ok(r.inPane, 'card lives in the MOS pane');
         assert.equal(r.pane, ''); assert.ok(r.pillActive);
-        assert.ok(r.periods >= 10, 'decoded periods: ' + r.periods); assert.match(r.firstDay, /^(Today|\w{3} UTC)$/);
-        assert.match(r.periodHead, /^(Today|\w{3} UTC) \d\dZ–\d\dZ/); assert.match(r.periodHead, /VFR$/);
+        assert.equal(r.periods, 1, 'one decoded card, not a list'); assert.ok(r.prevDisabled, 'starts on the first period (now)');
+        assert.equal(r.periodCat, 'VFR'); assert.equal(r.marked, 6, 'the period\'s hours are marked on both strips (3 h x 2)'); assert.match(r.firstDay, /^(Today|\w{3} UTC)$/);
+        assert.match(r.periodHead, /^(Today|\w{3} UTC) \d\dZ–\d\dZ/);
         assert.deepEqual(r.periodKeys.slice(0, 4), ['Wind', 'Visibility', 'Ceiling', 'Precip chance']);
-        assert.equal(r.selPeriod, 'LIFR', 'tapping an hour selects its period');
         assert.equal(r.pillNonUS, 'none', 'no MOS pill outside the US'); assert.equal(r.paneNonUS, 'none', 'pane closed when the airport has no MOS');
         assert.equal(r.badge, 'MODEL · NOT A TAF');
         assert.equal(r.ltg, 1);
         assert.deepEqual(r.colors, ['mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-MVFR', 'mos-bg-IFR', 'mos-bg-LIFR']);
-        assert.match(r.detail, /LIFR · Ceiling 200–400 ft · Vis 2 to <3 SM mist · Wind 130° 11 kt · Precip 60% · Lightning 25%/);
-        assert.equal(r.sel, 2, 'hour highlighted in the main and if-precip strips');
-        assert.match(r.nDetail, /IFR · Ceiling 800 ft · Vis more than 10 SM/);
+        assert.equal(r.sel, 2, 'tapped hour highlighted in the main and if-precip strips');
+        assert.equal(r.tapCat, 'LIFR', 'tapping an hour shows its period'); assert.equal(r.tapCount, 1);
+        assert.match(r.tapVals, /130° at 11 kt \| 2 to <3 SM, mist \| 200–400 ft/);
+        assert.match(r.tapVals, /60% \| 25% ⚡/);
+        assert.equal(r.nextCat, 'IFR', '› moves to the next period');
+        assert.equal(r.nCat, 'IFR'); assert.match(r.nVals, /10\+ SM \| 800 ft/);
         assert.ok(r.fit, 'card content fits its width'); assert.ok(r.pageFit, 'no sideways page scroll at 390 px');
         assert.equal(r.afterNonUS, 'none');
         assert.deepEqual(mosCalls, ['KMOS', 'KXXX'], 'no request for a non-US airport');

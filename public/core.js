@@ -3414,26 +3414,6 @@
         }
         const _mosC = f => f == null ? null : Math.round((f - 32) * 5 / 9);
         function _mosCat(cat) { return cat ? `<b class="mos-c-${cat}">${cat}</b>` : 'N/A'; }
-        function _mosDetail(kind, i) {
-            const d = mosData; if (!d) return '';
-            const r = kind === 'n' ? (d.nbm && d.nbm.rows[i]) : (d.lamp && d.lamp.rows[i]);
-            if (!r) return '';
-            const h = _mosHour(r.t), when = _mosDay(Date.parse(r.t)) + ' ' + h.z + (h.l ? ' (' + h.l + ' local)' : '');
-            let parts;
-            if (kind === 'n') {
-                const cig = r.cigFt == null ? '--' : r.cigFt < 0 ? 'none' : r.cigFt.toLocaleString() + ' ft';
-                const vis = r.visSM == null ? '--' : r.visSM >= 10 ? 'more than 10 SM' : r.visSM + ' SM';
-                parts = [`Ceiling ${cig}`, `Vis ${vis}`, `Wind ${_mosWind(r)}`];
-                if (r.tstm3 != null) parts.push(`Thunder ${r.tstm3}%`);
-            } else {
-                parts = [`Ceiling ${MOS_CIG[r.cig] || '--'}`, `Vis ${MOS_VIS[r.vis] || '--'}${r.obv ? ' ' + (MOS_OBV[r.obv] || r.obv) : ''}`, `Wind ${_mosWind(r)}`];
-                const p = r.ppo != null ? r.ppo : r.pop1;
-                if (p != null) parts.push(`Precip ${p}%`);
-                if (r.lightning != null) parts.push(`Lightning ${r.lightning}%`);
-                if (r.ccat && r.ccat !== r.cat) parts.push(`If precip: ${_mosCat(r.ccat)}`);
-            }
-            return `<b>${when}</b> · ${_mosCat(r.cat)} · ` + parts.join(' · ');
-        }
         // Rows to show: LAMP for the next 25 h (hourly), then NBM after the last LAMP hour.
         function _mosRows() {
             const d = mosData, now = Date.now();
@@ -3467,7 +3447,7 @@
             }
             return out;
         }
-        function _mosPeriodHtml(p, n) {
+        function _mosPeriodHtml(p, n, total) {
             const rows = p.items.map(x => x.r), L = p.k === 'l';
             const hs = _mosHour(new Date(p.start).toISOString()), he = _mosHour(new Date(p.end).toISOString());
             const range = (a, b, u) => a == null ? '--' : (a === b ? a + u : a + '–' + b + u);
@@ -3508,7 +3488,7 @@
             if (t0 != null) lines.push(['Temperature', `${range(_mosC(t0), _mosC(t1), '°C')} <span class="mos-sub-u">(${range(t0, t1, '°F')})</span>`]);
             if (d0 != null) lines.push(['Dewpoint', `${range(_mosC(d0), _mosC(d1), '°C')} <span class="mos-sub-u">(${range(d0, d1, '°F')})</span>`]);
             const head = `${_mosDay(p.start)} ${hs.z}–${he.z}${hs.l ? ` <span>${hs.l}–${he.l} local</span>` : ''}`;
-            return `<div class="mos-period" data-p="${n}"><div class="mos-p-head"><span>${head}</span><span class="mos-p-cat mos-bg-${p.cat || 'NA'}">${p.cat || 'N/A'}</span></div>
+            return `<div class="mos-period" data-p="${n}"><div class="mos-p-head"><button type="button" class="mos-p-nav" data-nav="-1" aria-label="Previous period"${n === 0 ? ' disabled' : ''}>‹</button><span class="mos-p-when">${head}</span><span class="mos-p-cat mos-bg-${p.cat || 'NA'}">${p.cat || 'N/A'}</span><button type="button" class="mos-p-nav" data-nav="1" aria-label="Next period"${n === total - 1 ? ' disabled' : ''}>›</button></div>
                 <div class="mos-p-body">${lines.map(([k, v]) => `<div class="mos-p-k">${k}</div><div class="mos-p-v">${v}</div>`).join('')}</div>
                 <div class="mos-p-src">${L ? 'GFS LAMP' : 'NBM'}</div></div>`;
         }
@@ -3572,21 +3552,29 @@
                     <div class="mos-grid mos-grid-n" style="grid-template-columns:repeat(${n},1fr)">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.cat || 'NA'}" data-k="n" data-i="${R.ni[k]}"></div>`).join('')}</div>
                     <div class="mos-grid" style="grid-template-columns:repeat(${n},1fr)">${ticks}</div>`;
             }
-            html += `<div class="mos-detail">Tap any block to see that hour and jump to its period below.</div>
-                <div class="mos-leg"><span class="mos-bg-VFR">VFR</span><span class="mos-bg-MVFR">MVFR</span><span class="mos-bg-IFR">IFR</span><span class="mos-bg-LIFR">LIFR</span></div>`;
             const periods = _mosPeriods(R);
-            if (periods.length) html += `<div class="mos-lbl mos-periods-lbl">DECODED BY PERIOD</div><div class="mos-periods">${periods.map(_mosPeriodHtml).join('')}</div>`;
+            html += `<div class="mos-leg"><span class="mos-bg-VFR">VFR</span><span class="mos-bg-MVFR">MVFR</span><span class="mos-bg-IFR">IFR</span><span class="mos-bg-LIFR">LIFR</span><span class="mos-hint">Tap a block for that time</span></div>`;
+            if (periods.length) html += `<div class="mos-pslot"></div>`;
             html += `<div class="mos-foot">Computer guidance from NWS models (GFS LAMP, NBM) via the Iowa Environmental Mesonet (Iowa State University). Supplemental only: not an official forecast. Use the TAF where one exists.</div>`;
+            // One decoded card, for the selected time, right under the strips (starts on "now").
+            const show = (h, pi, cell) => {
+                const slot = h.querySelector('.mos-pslot'); if (!slot || !periods[pi]) return;
+                h.dataset.p = pi;
+                slot.innerHTML = _mosPeriodHtml(periods[pi], pi, periods.length);
+                h.querySelectorAll('.mos-sel, .mos-inp').forEach(x => x.classList.remove('mos-sel', 'mos-inp'));
+                periods[pi].items.forEach(x => h.querySelectorAll(`.mos-cell[data-k="${x.k}"][data-i="${x.i}"]`).forEach(c => c.classList.add('mos-inp')));
+                if (cell) h.querySelectorAll(`.mos-cell[data-k="${cell.dataset.k}"][data-i="${cell.dataset.i}"]`).forEach(c => c.classList.add('mos-sel'));
+            };
             hosts.forEach(h => {
                 h.innerHTML = html; h.style.display = '';
+                const keep = +h.dataset.p; show(h, (keep >= 0 && keep < periods.length && h.dataset.icao === d.icao) ? keep : 0, null);
+                h.dataset.icao = d.icao || '';
                 h.onclick = e => {
+                    const nav = e.target.closest('.mos-p-nav');
+                    if (nav) { if (!nav.disabled) show(h, Math.max(0, Math.min(periods.length - 1, (+h.dataset.p || 0) + +nav.dataset.nav)), null); return; }
                     const c = e.target.closest('.mos-cell[data-k]'); if (!c) return;
-                    h.querySelectorAll('.mos-sel').forEach(x => x.classList.remove('mos-sel'));
-                    h.querySelectorAll(`.mos-cell[data-k="${c.dataset.k}"][data-i="${c.dataset.i}"]`).forEach(x => x.classList.add('mos-sel'));
-                    const det = h.querySelector('.mos-detail'); if (det) det.innerHTML = _mosDetail(c.dataset.k, +c.dataset.i);
                     const pi = periods.findIndex(p => p.k === c.dataset.k && p.items.some(x => x.i === +c.dataset.i));
-                    const pe = pi >= 0 && h.querySelector(`.mos-period[data-p="${pi}"]`);
-                    if (pe) { pe.classList.add('mos-sel'); if (e.isTrusted && pe.scrollIntoView) pe.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+                    if (pi >= 0) show(h, pi, c);
                 };
             });
         }
