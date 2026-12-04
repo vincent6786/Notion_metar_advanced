@@ -2330,8 +2330,35 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
             assert.equal(r.accent, '#d9b45a');
             assert.match(r.cap, /^url\("data:image\/svg\+xml/, 'snow cap on the cards');
             assert.equal(r.option, true);
+            if (!reduced) {
+                // default decorations on the launch screen; in the app after launch; options panel in Settings
+                assert.ok(splash.flakes >= 60 && splash.flakes <= 80, 'medium snow by default');
+                await page.waitForFunction(() => document.querySelectorAll('.xm-lights i').length > 0, null, { timeout: 15000 });
+                const d = await page.evaluate(() => ({ splashDecor: document.querySelectorAll('#launchScreen .xm-tree, #launchScreen .xm-snowman, #launchScreen .xm-hang').length,
+                    scene: document.querySelectorAll('.safety-footer .xm-scene span').length, panel: !document.getElementById('xmasOptions').hidden,
+                    btns: document.querySelectorAll('#xmasOptions .xm-seg-btn').length }));
+                assert.equal(d.splashDecor, 7, '4 trees + 2 snowmen + bells/mistletoe on the launch screen');
+                assert.ok(d.scene >= 4); assert.equal(d.panel, true); assert.equal(d.btns, 7);
+                const a = await page.evaluate(() => { XMAS.set('lights', false); XMAS.set('dur', 'always'); XMAS.set('snow', 'heavy');
+                    const out = { lights: document.querySelectorAll('.xm-lights').length, ambient: document.querySelectorAll('body > .snow-ambient .snowflake').length, saved: JSON.parse(localStorage.getItem('efb_xmas')) };
+                    setTheme('default');
+                    out.after = { decor: document.querySelectorAll('.xmas-inapp').length, ambient: document.querySelectorAll('body > .snow-ambient').length, panelHidden: document.getElementById('xmasOptions').hidden };
+                    return out; });
+                assert.equal(a.lights, 0); assert.equal(a.ambient, 44, 'heavy ongoing snow'); assert.equal(a.saved.snow, 'heavy');
+                assert.deepEqual(a.after, { decor: 0, ambient: 0, panelHidden: true }, 'leaving the theme removes everything');
+            }
             await ctx.close();
         }
+        // Options are read by the launch screen: light snow, no decorations
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_theme', JSON.stringify('christmas'));
+            localStorage.setItem('efb_xmas', JSON.stringify({ snow: 'light', dur: 'launch', trees: false, snowman: false, bells: false, lights: false })); } catch (e) {} });
+        await ctx.route(`${base}/**`, route => new URL(route.request().url()).pathname.startsWith('/api/') ? route.fulfill({ status: 503, json: {} }) : route.continue());
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        const lt = await page.evaluate(() => ({ flakes: document.querySelectorAll('#launchScreen .snowflake').length, decor: document.querySelectorAll('#launchScreen .xm-item, #launchScreen .xm-hang').length }));
+        assert.deepEqual(lt, { flakes: 30, decor: 0 });
+        await ctx.close();
     } finally {
         await browser.close();
         server.close();

@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.10",
+  "title": "Christmas Options: Snow & Decorations",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "f539198",
+  "summary": "v5.9.10: Christmas theme options: snow amount and duration, decorations (trees, snowball fight, bells & mistletoe, string lights), launch-screen preview",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "❄️",
+    "title": "Snow Your Way",
+    "desc": "With the Christmas theme on, Settings shows extra options: snow Off / Light / Medium / Heavy, and whether it snows on the launch screen only, for 15 seconds after launch, or always (a lighter snowfall over the app)."
+   },
+   {
+    "icon": "⛄",
+    "title": "Decorations",
+    "desc": "Christmas trees by the runway, two snowmen having a snowball fight, bells and mistletoe swinging at the top of the launch screen, twinkling string lights along the header and a little winter scene at the bottom of each page. Each can be turned off, and ▶ Preview replays the launch screen. Decorations never sit on top of weather data."
+   }
+  ],
+  "notes": [
+   "index.html inline XMAS engine: options in localStorage efb_xmas (device-only, not synced); splash counts 0/30/70/140, ambient 0/12/24/44 (z-index 1300, under modals and the map window); SVG art for tree, snowman, bells, mistletoe",
+   "Launch decorations in .launch-aircraft-wrap behind the aircraft; snowball arcs with per-keyframe easing; in-app lights on the .top-bar edge and a scene inside .safety-footer (inside, so the tablet grid keeps it at the bottom)",
+   "app.js setTheme → XMAS.onThemePicked; dismissSplash → XMAS.afterSplash; leaving the theme removes all decorations and snow; reduced motion: no snow, swing, twinkle or snowball",
+   "Smoke test: default decorations, option changes, ongoing snow count, cleanup on theme change, launch screen honours saved options"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.9",
   "title": "Christmas Theme",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "f539198",
   "prev": "e174b07",
   "summary": "v5.9.9: 🎄 Christmas theme: evergreen and gold palette, snow falling on the launch screen, snow resting on top of each box; flight-category colours unchanged",
   "commits": 1,
@@ -1992,7 +2020,8 @@ window.RELEASE_GROUPS = {
    "Official AIP links for 14 countries/regions on the EVA Air network",
    "Faster winds aloft: loads with the trend and is kept on the device",
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
-   "🎄 Christmas theme with snow"
+   "🎄 Christmas theme with snow",
+   "Christmas options: snow amount and duration, decorations"
   ]
  },
  "5.8": {

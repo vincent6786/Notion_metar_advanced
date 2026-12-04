@@ -408,6 +408,52 @@
             100% { transform: translate3d(var(--drift), 106vh, 0); }
         }
         @media (prefers-reduced-motion: reduce) { .snow-layer { display: none; } }
+        .snow-layer.snow-ambient { z-index: 1300; }
+        /* Christmas decorations: launch screen */
+        .xmas-decor { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+        .xm-item { position: absolute; bottom: 40px; line-height: 0; }
+        .xm-item svg { width: 100%; height: auto; display: block; }
+        .xm-tree { width: 34px; } .xm-tree.xm-l2, .xm-tree.xm-r2 { width: 25px; }
+        .xm-l1 { left: 2%; } .xm-l2 { left: calc(2% + 30px); } .xm-r1 { right: 2%; } .xm-r2 { right: calc(2% + 30px); }
+        .xm-snowman { width: 28px; bottom: 39px; } .xm-sl { left: 15%; } .xm-sr { right: 15%; transform: scaleX(-1); }
+        .xm-throw { position: absolute; left: calc(15% + 26px); right: calc(15% + 26px); bottom: 70px; height: 0; }
+        .xm-ball { position: absolute; left: 0; top: 0; width: 7px; height: 7px; animation: xmThrowX 2.6s linear infinite; }
+        .xm-ball i { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(255,255,255,0.8); animation: xmThrowY 2.6s infinite; }
+        .xm-throw.xm-back .xm-ball, .xm-throw.xm-back .xm-ball i { animation-delay: 1.3s; }
+        .xm-throw.xm-back { transform: scaleX(-1); }
+        @keyframes xmThrowX { 0% { left: 0; opacity: 1; } 42% { left: 100%; opacity: 1; } 43%, 100% { left: 100%; opacity: 0; } }
+        @keyframes xmThrowY { 0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+                              21% { transform: translateY(-70px); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
+                              42%, 100% { transform: translateY(0); } }
+        .xm-hang { position: absolute; top: 0; left: 50%; width: 60px; margin-left: -30px; pointer-events: none; z-index: 2;
+                   display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: xmSwing 3.2s ease-in-out infinite alternate; }
+        .xm-string { width: 1px; height: calc(8vh + env(safe-area-inset-top, 0px)); background: linear-gradient(#d9b45a00, #d9b45a); }
+        .xm-mist { width: 40px; line-height: 0; margin-top: -2px; } .xm-bells { width: 46px; line-height: 0; margin-top: -6px; }
+        .xm-hang svg { width: 100%; height: auto; display: block; }
+        @keyframes xmSwing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+        /* In the app: string lights along the header edge, a winter scene above the safety footer */
+        body.theme-christmas .top-bar { position: relative; }
+        .xm-lights { position: absolute; left: 0; right: 0; bottom: -9px; height: 9px; pointer-events: none; display: flex; justify-content: space-between; overflow: hidden;
+                     background: linear-gradient(to bottom, transparent 1px, rgba(40,70,55,0.9) 1px, rgba(40,70,55,0.9) 2px, transparent 2px); }
+        .xm-lights i { width: 4px; height: 6px; margin-top: 2px; border-radius: 50% 50% 45% 45%; background: var(--c); box-shadow: 0 0 6px var(--c); animation: xmTwinkle 2s ease-in-out infinite alternate; }
+        @keyframes xmTwinkle { from { opacity: 0.35; } to { opacity: 1; } }
+        .xm-scene { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin: 4px auto 14px; padding-bottom: 2px; pointer-events: none;
+                    border-bottom: 3px solid rgba(251,253,255,0.85); max-width: 360px; border-radius: 0 0 40% 40% / 0 0 4px 4px; }
+        .xm-scene span { line-height: 0; display: block; } .xm-scene svg { width: 100%; height: auto; display: block; }
+        .xm-s-tree { width: 30px; } .xm-s-tree.xm-small { width: 22px; } .xm-s-snowman { width: 26px; } .xm-s-bells { width: 32px; align-self: center; } .xm-s-mist { width: 28px; align-self: center; }
+        @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i { animation: none; } .xm-throw { display: none; } }
+        /* Options panel in Settings */
+        .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
+        .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }
+        .xm-opt-lbl { font-size: 11px; font-weight: 700; color: var(--sub-text); text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px; }
+        .xm-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+        .xm-seg-btn { flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
+        .xm-seg-btn.active { background: #b8933f; border-color: #b8933f; color: #fff; }
+        .xm-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+        .xm-check { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; cursor: pointer; }
+        .xm-check input { width: 18px; height: 18px; accent-color: #b8933f; }
+        .xm-preview { margin-top: 12px; width: 100%; min-height: 40px; border-radius: 8px; border: 1px solid #b8933f; background: transparent; color: var(--accent); font-weight: 800; font-size: 14px; cursor: pointer; }
+        .xm-opt-note { font-size: 11px; color: var(--sub-text); margin-top: 8px; }
 
         /* ============================================================
            5d. THEME: PHOSPHOR

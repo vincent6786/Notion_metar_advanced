@@ -1696,8 +1696,8 @@
             // Persist
             const was = localStorage.getItem('efb_theme');
             Storage.set('efb_theme', name);
-            // A short snowfall when the Christmas theme is picked (not on every launch: the splash has its own)
-            if (name === 'christmas' && was !== JSON.stringify('christmas') && typeof window.letItSnow === 'function' && document.getElementById('launchScreen')?.style.display === 'none') window.letItSnow(document.body, 36, 4500);
+            // Christmas extras (decorations, options panel; a short snowfall when newly picked after launch)
+            if (window.XMAS) { try { window.XMAS.onThemePicked(name === 'christmas' && was !== JSON.stringify('christmas') && document.getElementById('launchScreen')?.style.display === 'none'); } catch (e) { console.warn('[xmas]', e); } }
 
             // Redraw wind rose if active
             if (document.getElementById('rwySelect')?.value) drawWindRose();
@@ -2935,7 +2935,7 @@
             screen.classList.add('fade-out');
             document.body.classList.add('app-reveal');
             let done = false;
-            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
+            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); try { window.XMAS && window.XMAS.afterSplash(); } catch (e) {} setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
             screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
             setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
         }
