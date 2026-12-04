@@ -11,19 +11,19 @@ window.RELEASES = [
   "date": "2026-12-05",
   "sha": null,
   "prev": "9fb7d67",
-  "summary": "v5.9.17: MOS guidance (GFS LAMP hourly + NBM next days) under the TAF for US airports",
+  "summary": "v5.9.17: MOS pill for US airports: GFS LAMP hourly + NBM next days, strip at a glance plus decoded periods",
   "commits": 1,
   "items": [
    {
     "icon": "📈",
     "title": "MOS Guidance (US)",
-    "desc": "Under the TAF, US airports now show MOS guidance: an hour-by-hour flight-category strip for the next 25 hours (GFS LAMP, updated every hour), what to expect if precipitation occurs, wind, precipitation and lightning chances, and the next days from the National Blend of Models. Handy at airports with no TAF. Tap a block for ceiling, visibility and wind. It's computer guidance, not an official forecast."
+    "desc": "US airports get a new MOS pill in the Weather tab (METAR · TAF · MOS · 24H TREND · WINDS). At a glance: an hour-by-hour flight-category strip for the next 25 hours (GFS LAMP, updated every hour) labelled Today / Tomorrow, what to expect if precipitation occurs, wind, precipitation and lightning chances, and the next days from the National Blend of Models. Below it, the guidance decoded by period: wind, visibility, ceiling, sky, temperature and dewpoint. Tap a block to jump to its period. Handy at airports with no TAF. It's computer guidance, not an official forecast."
    }
   ],
   "notes": [
    "New api/mos.js: IEM mos.json (LAV + NBS) → compact hourly rows with flight category; Redis cache efb:mos:{ICAO} 30 min (6 h for 'none'); 404 outside the US",
    "Category tables from the LAMP card v2.7.0 and NBM text card v5.0 (CIG -88 = unlimited, VIS tenths of a mile)",
-   "Card in both TAF views (#mosCard, #mosCard2); fetched only for K***, P***, TJ**, TI** idents"
+   "Weather tab: MOS pill + pane (#weather-mos-pane, #mosCard2), shown only for K***, P***, TJ**, TI** idents; classic TAF tab keeps #mosCard. Periods = runs of one flight category split evenly (≤6 h LAMP, ≤12 h NBM). Day labels by airport local date ('Fri UTC' until the offset is known). Cache key efb:mos2 (+ temp, dewpoint, sky)"
   ],
   "stats": null
  },
@@ -2226,7 +2226,7 @@ window.RELEASE_GROUPS = {
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas Edition: Christmas theme with snow options, snowball fight and decorations",
    "Full-height screen on iPhone (status bar in the theme colour)",
-   "📈 MOS guidance for US airports: hourly flight-category strip under the TAF"
+   "📈 MOS pill for US airports: hourly flight-category strip + decoded periods"
   ]
  },
  "5.8": {

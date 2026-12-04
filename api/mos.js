@@ -61,6 +61,7 @@ export function nbmCat(cigH, visT) {
 const iso = s => { const t = Date.parse(String(s || '').replace(' ', 'T') + (/Z$|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z')); return isFinite(t) ? new Date(t).toISOString() : null; };
 const wdir = v => { const n = num(v); return (n != null && n >= 0 && n <= 360) ? n : null; };
 const kt = v => { const n = num(v); return (n != null && n >= 0 && n < 300) ? n : null; };
+const degF = v => { const n = num(v); return (n != null && n > -100 && n < 150) ? n : null; };   // LAMP/NBM TMP, DPT in °F
 const pct = v => { const n = num(v); return (n != null && n >= 0 && n <= 100) ? n : null; };
 
 function mapLamp(r) {
@@ -76,6 +77,8 @@ function mapLamp(r) {
         lightning: pct(r.lp1),     // ≥1 lightning flash in the hour ending at t
         convection: pct(r.cp1),
         obv: (typeof r.obv === 'string' && r.obv.trim() && r.obv.trim() !== 'N') ? r.obv.trim() : null,
+        tmpF: degF(r.tmp), dptF: degF(r.dpt),
+        sky: (typeof r.cld === 'string' && /^(CL|FW|SC|BK|OV)$/.test(r.cld.trim())) ? r.cld.trim() : null,   // LAMP total sky cover
     };
 }
 function mapNbm(r) {
@@ -91,6 +94,9 @@ function mapNbm(r) {
         cat: nbmCat(cigH, visT),
         wdir: wdir(r.wdr), wspd: kt(r.wsp), gust: kt(r.gst),
         pop6: pct(r.p06), tstm3: pct(r.t03),
+        tmpF: degF(r.tmp), dptF: degF(r.dpt),
+        skyPct: pct(r.sky),                                                   // NBM sky cover, %
+        baseFt: (() => { const b = num(r.lcb); return b === -88 ? -1 : (b != null && b >= 0 && b < 999 ? b * 100 : null); })(),   // lowest cloud base
     };
 }
 
@@ -143,7 +149,7 @@ export default async function handler(req, res) {
     }
     const cc = process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=600' : 'public, s-maxage=600';
 
-    const cacheKey = `efb:mos:${icao}`;
+    const cacheKey = `efb:mos2:${icao}`;   // v2: + temperature, dewpoint, sky cover
     let out;
     try {
         const hit = await kv.get(cacheKey);

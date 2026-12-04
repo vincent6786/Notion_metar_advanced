@@ -698,6 +698,7 @@
         <div class="weather-pill-row">
             <button id="pillMetar" class="pill-btn active" onclick="switchWeatherPane('metar')">METAR</button>
             <button id="pillTaf"   class="pill-btn"        onclick="switchWeatherPane('taf')">TAF</button>
+            <button id="pillMos"   class="pill-btn"        onclick="switchWeatherPane('mos')" style="display:none;">MOS</button>
             <button id="pillTrend" class="pill-btn"        onclick="switchWeatherPane('trend')">24H TREND</button>
             <button id="pillWinds" class="pill-btn"        onclick="switchWeatherPane('winds')">WINDS</button>
         </div>
@@ -870,7 +871,6 @@
             </div>
             <div id="gngCard2"></div>
             <div id="tafCrosscheck2" class="crosscheck-panel" style="display:none;"></div>
-            <div id="mosCard2" class="mos-card" style="display:none;"></div>
             <div class="section-header-row">
                 <div class="section-title" style="margin:0;">RAW TAF</div>
                 <div style="display:flex;gap:6px;align-items:center;">
@@ -916,6 +916,12 @@
             </div>
         </div>
         <!-- /weather-taf-pane -->
+
+        <!-- MOS pane (US airports only; the pill is hidden elsewhere): GFS LAMP + NBM model guidance -->
+        <div id="weather-mos-pane" style="display:none;">
+            <div id="mosPaneStatus" class="sky-no-data" style="padding:24px 0;text-align:center;">MOS guidance is available for US airports only.</div>
+            <div id="mosCard2" class="mos-card mos-card-pane" style="display:none;"></div>
+        </div>
 
         <!-- WINDS pane: winds & temps aloft grid, altitudes × next 24 h (Open-Meteo pressure levels) -->
         <div id="weather-winds-pane" style="display:none;">
@@ -1025,7 +1031,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">MOS Guidance (US airports)</div>
-                        <div class="help-a">Under the TAF, US airports show <b>MOS guidance</b>: computer forecasts from National Weather Service models, useful at small airports with no TAF. The top strip is <b>GFS LAMP</b>, one block per hour for the next 25 hours (new run every hour); colours are the flight category from the forecast ceiling and visibility. The thin strip shows the category <b>if precipitation occurs</b>, when that differs. Below are wind, chance of precipitation and ⚡ lightning chance, then <b>NBM</b> (National Blend of Models) blocks for the next days. Tap any block for details. MOS is guidance, not an official forecast: use the TAF where one exists. Data: NWS via the Iowa Environmental Mesonet (Iowa State University); not shown outside the US.</div>
+                        <div class="help-a">US airports get a fifth pill in the Weather tab: <b>METAR · TAF · MOS · 24H TREND · WINDS</b> (elsewhere there is no MOS pill). MOS is computer guidance from National Weather Service models, useful at small airports with no TAF. At the top, the <b>GFS LAMP</b> strip shows one block per hour for the next 25 hours (new run every hour), labelled Today / Tomorrow by the airport's local date; colours are the flight category from the forecast ceiling and visibility. The thin strip shows the category <b>if precipitation occurs</b>, when that differs. Below are wind, chance of precipitation and ⚡ lightning chance, then <b>NBM</b> (National Blend of Models) blocks for the next days. Under that, <b>Decoded by period</b> lists each stretch of similar weather with wind, visibility, ceiling, sky, precipitation and lightning chance, temperature and dewpoint. Tap any block to see that hour and jump to its period. MOS is guidance, not an official forecast: use the TAF where one exists. Data: NWS via the Iowa Environmental Mesonet (Iowa State University). With the Multi-Airport Dashboard off, the same card sits under the TAF on the TAF tab.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Enabling / Disabling</div>

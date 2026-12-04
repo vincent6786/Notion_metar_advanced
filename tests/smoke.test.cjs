@@ -163,12 +163,14 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
             stationOffsetSec = -8 * 3600; const kmhr = _meteoZLabel('2026-12-03T17:00', 0);
             stationOffsetSec = 5.5 * 3600; const ind = _meteoZLabel('2026-12-03T06:00', 0);
             stationOffsetSec = keep;
-            return { tpe, kmhr, ind, panes: [...document.querySelectorAll('.weather-pill-row .pill-btn')].map(b => b.textContent.trim()) };
+            return { tpe, kmhr, ind, panes: [...document.querySelectorAll('.weather-pill-row .pill-btn')].map(b => b.textContent.trim()),
+                     shown: [...document.querySelectorAll('.weather-pill-row .pill-btn')].filter(b => b.style.display !== 'none').map(b => b.textContent.trim()) };
         });
         assert.deepEqual(zl.tpe, ['16z', '01z']);
         assert.equal(zl.kmhr, '01z');
         assert.equal(zl.ind, '00:30z');
-        assert.deepEqual(zl.panes, ['METAR', 'TAF', '24H TREND', 'WINDS']);
+        assert.deepEqual(zl.panes, ['METAR', 'TAF', 'MOS', '24H TREND', 'WINDS']);
+        assert.deepEqual(zl.shown, ['METAR', 'TAF', '24H TREND', 'WINDS'], 'MOS pill hidden until a US airport is loaded');
 
         // Departing now: a NO-GO METAR must outrank a GO forecast in the summary
         const soon = await page.evaluate(() => {
@@ -2484,7 +2486,7 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
     }
 });
 
-test('MOS card: US airport shows LAMP strip + NBM, tap shows detail, fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
+test('MOS: pill only for US airports; pane shows LAMP strip + NBM + decoded periods, tap jumps to the period, fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -2519,7 +2521,7 @@ test('MOS card: US airport shows LAMP strip + NBM, tap shows detail, fits 390 px
             document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
             await fetchMos('KMOS');
             const c = document.getElementById('mosCard'), c2 = document.getElementById('mosCard2');
-            const grids = c.querySelectorAll('.mos-grid');
+            const grids = c.querySelectorAll('.mos-grid:not(.mos-days)');
             const out = {
                 shown: [c.style.display, c2.style.display], same: c.innerHTML === c2.innerHTML,
                 lampCells: grids[0].querySelectorAll('.mos-cell').length,
@@ -2527,17 +2529,29 @@ test('MOS card: US airport shows LAMP strip + NBM, tap shows detail, fits 390 px
                 nbmCells: c.querySelectorAll('.mos-grid-n .mos-cell').length,
                 sum: c.querySelector('.mos-sum').innerText, badge: c.querySelector('.mos-badge').innerText,
                 ltg: c.querySelectorAll('.mos-ltg').length, colors: [...grids[0].querySelectorAll('.mos-cell')].slice(0, 6).map(x => x.className.replace('mos-cell ', '')),
+                pill: document.getElementById('pillMos').style.display, inPane: !!document.querySelector('#weather-mos-pane #mosCard2'),
+                periods: c.querySelectorAll('.mos-period').length, firstDay: c.querySelector('.mos-days b')?.innerText,
+                periodHead: c.querySelector('.mos-period .mos-p-head')?.innerText || '',
+                periodKeys: [...c.querySelectorAll('.mos-period:first-child .mos-p-k')].map(x => x.innerText),
             };
+            // MOS pill opens its pane
+            const tog = document.getElementById('toggleMultiDashboard'); if (tog && !tog.checked) { tog.checked = true; try { tog.dispatchEvent(new Event('change')); } catch (e) {} }
+            switchWeatherPane('mos');
+            out.pane = document.getElementById('weather-mos-pane').style.display;
+            out.pillActive = document.getElementById('pillMos').classList.contains('active');
             // show the classic TAF tab so the card has a layout, then tap the LIFR hour
             try { setTab('taf'); } catch (e) {}
             const cell = c.querySelector('.mos-grid .mos-cell[data-i="5"]'); cell.click();
-            out.detail = c.querySelector('.mos-detail').innerText; out.sel = c.querySelectorAll('.mos-sel').length;
+            out.detail = c.querySelector('.mos-detail').innerText; out.sel = c.querySelectorAll('.mos-cell.mos-sel').length;
+            out.selPeriod = c.querySelector('.mos-period.mos-sel .mos-p-cat')?.innerText;
             c.querySelector('.mos-grid-n .mos-cell[data-i="2"]').click();
             out.nDetail = c.querySelector('.mos-detail').innerText;
             out.fit = c.offsetWidth > 0 && c.scrollWidth <= c.clientWidth + 1;
             out.pageFit = document.documentElement.scrollWidth <= window.innerWidth + 1;
             await fetchMos('RCTP');
             out.afterNonUS = c.style.display;
+            out.pillNonUS = document.getElementById('pillMos').style.display;
+            out.paneNonUS = document.getElementById('weather-mos-pane').style.display;
             await fetchMos('KXXX');
             out.after404 = [c.style.display, c.innerHTML];
             return out;
@@ -2547,7 +2561,14 @@ test('MOS card: US airport shows LAMP strip + NBM, tap shows detail, fits 390 px
         assert.equal(r.lampCells, 25, 'next 25 hours');
         assert.equal(r.cond, 25, 'if-precip strip shown when it differs');
         assert.equal(r.nbmCells, 12);
-        assert.match(r.sum, /VFR now → LIFR from \d\dZ/);
+        assert.match(r.sum, /VFR now → LIFR from (today|tomorrow|\w{3} UTC) \d\dZ/);
+        assert.equal(r.pill, '', 'MOS pill shown for a US airport'); assert.ok(r.inPane, 'card lives in the MOS pane');
+        assert.equal(r.pane, ''); assert.ok(r.pillActive);
+        assert.ok(r.periods >= 10, 'decoded periods: ' + r.periods); assert.match(r.firstDay, /^(Today|\w{3} UTC)$/);
+        assert.match(r.periodHead, /^(Today|\w{3} UTC) \d\dZ–\d\dZ/); assert.match(r.periodHead, /VFR$/);
+        assert.deepEqual(r.periodKeys.slice(0, 4), ['Wind', 'Visibility', 'Ceiling', 'Precip chance']);
+        assert.equal(r.selPeriod, 'LIFR', 'tapping an hour selects its period');
+        assert.equal(r.pillNonUS, 'none', 'no MOS pill outside the US'); assert.equal(r.paneNonUS, 'none', 'pane closed when the airport has no MOS');
         assert.equal(r.badge, 'MODEL · NOT A TAF');
         assert.equal(r.ltg, 1);
         assert.deepEqual(r.colors, ['mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-VFR', 'mos-bg-MVFR', 'mos-bg-IFR', 'mos-bg-LIFR']);

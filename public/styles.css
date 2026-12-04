@@ -4059,3 +4059,20 @@
 .mos-leg .mos-bg-VFR::before { background: var(--success, #32d74b); } .mos-leg .mos-bg-MVFR::before { background: var(--mvfr, #0a84ff); }
 .mos-leg .mos-bg-IFR::before { background: var(--danger, #ff453a); } .mos-leg .mos-bg-LIFR::before { background: var(--lifr, #bf5af2); }
 .mos-foot { margin-top: 8px; font-size: 10px; color: #555; line-height: 1.4; }
+.mos-card-pane { margin-top: 0; }
+.mos-days { margin-bottom: 2px; }
+.mos-days > div { font-size: 9px; font-weight: 800; letter-spacing: .3px; color: var(--accent, #0a84ff); white-space: nowrap; overflow: visible; }
+.mos-sub-u { color: #777; }
+.mos-periods-lbl { margin-top: 14px; }
+.mos-periods { display: flex; flex-direction: column; gap: 8px; }
+.mos-period { border: 1px solid #2a2a2e; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.02); scroll-margin: 80px; }
+.mos-period.mos-sel { border-color: var(--text, #fff); }
+.mos-p-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; background: rgba(255,255,255,.05); color: var(--text, #fff); font-weight: 700; font-size: 12px; }
+.mos-p-head span span { color: #8e8e93; font-weight: 600; font-size: 11px; margin-left: 4px; }
+.mos-p-cat { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; color: #fff; }
+.mos-p-cat.mos-bg-VFR { color: #000; }
+.mos-p-body { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; padding: 8px 10px 4px; font-size: 12px; }
+.mos-p-k { color: #8e8e93; }
+.mos-p-v { color: var(--text, #fff); }
+.mos-p-src { padding: 0 10px 6px; font-size: 9px; color: #555; text-align: right; }
+.weather-pill-row.has-mos .pill-btn { font-size: 11.5px; letter-spacing: 0.2px; }

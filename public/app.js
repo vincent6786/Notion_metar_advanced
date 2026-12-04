@@ -1980,6 +1980,7 @@
             const panes = {
                 metar: [document.getElementById('weather-metar-pane'), document.getElementById('pillMetar')],
                 taf:   [document.getElementById('weather-taf-pane'),   document.getElementById('pillTaf')],
+                mos:   [document.getElementById('weather-mos-pane'),   document.getElementById('pillMos')],
                 trend: [document.getElementById('weather-trend-pane'), document.getElementById('pillTrend')],
                 winds: [document.getElementById('weather-winds-pane'), document.getElementById('pillWinds')],
             };

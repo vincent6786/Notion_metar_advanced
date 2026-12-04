@@ -866,9 +866,9 @@ test('weather station (AVWX): AWC down → station still served, variation left 
 
 // ── mos ───────────────────────────────────────────────────────────────────
 const lavRow = (h, o) => Object.assign({ model: 'LAV', runtime_utc: '2030-01-01T00:00:00.000', ftime_utc: `2030-01-01T${String(h).padStart(2, '0')}:00:00.000`,
-    cig: 8, vis: 7, ccg: 8, cvs: 7, wdr: 130, wsp: 11, gst: null, p01: 5, ppo: 8.0, lp1: 0.0, cp1: 1.0, obv: 'N ' }, o);
+    cig: 8, vis: 7, ccg: 8, cvs: 7, wdr: 130, wsp: 11, gst: null, p01: 5, ppo: 8.0, lp1: 0.0, cp1: 1.0, obv: 'N ', tmp: 49, dpt: 45, cld: 'OV' }, o);
 const nbsRow = (h, o) => Object.assign({ model: 'NBS', runtime_utc: '2029-12-31T18:00:00.000', ftime_utc: `2030-01-02T${String(h).padStart(2, '0')}:00:00.000`,
-    cig: -88, vis: 100, wdr: 90, wsp: 3, gst: 5, p06: 6.0, t03: 0 }, o);
+    cig: -88, vis: 100, wdr: 90, wsp: 3, gst: 5, p06: 6.0, t03: 0, tmp: 47, dpt: 46, sky: 38, lcb: 60 }, o);
 const mosFetch = (handlers, origFetch, seen) => async (url, opts) => {
     if (String(url).startsWith(redis.url)) return origFetch(url, opts);
     const u = new URL(String(url));
@@ -924,7 +924,9 @@ test('mos: maps LAMP codes and NBM units to flight categories, then serves from 
         r = await call('mos', { query: { icao: 'KMOS' } });
         assert.equal(r.code, 200);
         assert.equal(seen.length, before, 'second lookup should come from cache');
-        assert.ok(redis.store.has('efb:mos:KMOS'), 'cached under efb:mos:{ICAO}');
+        assert.ok(redis.store.has('efb:mos2:KMOS'), 'cached under efb:mos2:{ICAO}');
+        assert.equal(L[0].tmpF, 49); assert.equal(L[0].dptF, 45); assert.equal(L[0].sky, 'OV');
+        assert.equal(N[0].skyPct, 38); assert.equal(N[0].baseFt, 6000); assert.equal(N[0].tmpF, 47);
     } finally { globalThis.fetch = origFetch; }
 });
 
@@ -942,7 +944,7 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }) }, origFetch);
         r = await call('mos', { query: { icao: 'KDWN' } });
         assert.equal(r.code, 502);
-        assert.equal(redis.store.get('efb:mos:KDWN'), undefined, 'nothing cached on failure');
+        assert.equal(redis.store.get('efb:mos2:KDWN'), undefined, 'nothing cached on failure');
         globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response(JSON.stringify({ data: [nbsRow(3)] }), { status: 200 }) }, origFetch);
         r = await call('mos', { query: { icao: 'KHLF' } });
         assert.equal(r.code, 200, 'one model is enough');
