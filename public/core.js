@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.1',  // ← set once in index.html
-            title: 'METAR GO — v5.10.1'
+            version: window.APP_VERSION || '5.10.2',  // ← set once in index.html
+            title: 'METAR GO — v5.10.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3354,6 +3354,34 @@
         // Model guidance, not a forecast. Weather tab → MOS pill (US airports only),
         // and the classic TAF tab. Top: at-a-glance strips; below: decoded periods.
         // Flight category per hour = worse of ceiling / visibility (server side).
+        // Data-age line ("updated 12m ago") for the model panes (MOS, 24H TREND, WINDS), like the
+        // METAR age. Amber from warnMin, red from badMin. Repainted every minute and when the app
+        // comes back to the screen: display only, no network.
+        function _ageTxt(ts) {
+            const m = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+            return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm ago';
+        }
+        function _paintAge(el) {
+            const ts = +el.dataset.ageTs;
+            if (!ts) { el.style.display = 'none'; el.textContent = ''; el.classList.remove('age-warn', 'age-bad'); return; }
+            const min = (Date.now() - ts) / 60000, warn = +el.dataset.ageWarn || 60, bad = +el.dataset.ageBad || 180;
+            el.textContent = (min >= warn ? '⚠️ ' : '') + (el.dataset.agePrefix || 'Updated ') + _ageTxt(ts);
+            el.classList.toggle('age-warn', min >= warn && min < bad);
+            el.classList.toggle('age-bad', min >= bad);
+            el.style.display = '';
+        }
+        function setDataAge(id, ts, prefix, warnMin, badMin) {
+            const el = typeof id === 'string' ? document.getElementById(id) : id;
+            if (!el) return;
+            el.dataset.ageTs = ts ? String(ts) : '';
+            el.dataset.agePrefix = prefix || '';
+            el.dataset.ageWarn = String(warnMin || 60); el.dataset.ageBad = String(badMin || 180);
+            _paintAge(el);
+        }
+        function _paintAges(root) { (root || document).querySelectorAll('.data-age[data-age-ts]').forEach(_paintAge); }
+        setInterval(() => _paintAges(), 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) _paintAges(); });
+
         let mosData = null, mosLocalKnown = false, _mosReq = 0, _mosState = 'none';
         const MOS_RE = /^(K[A-Z0-9]{3}|P[A-Z][A-Z0-9]{2}|T[IJ][A-Z0-9]{2})$/;   // US, Alaska/Hawaii/Pacific, Puerto Rico/USVI
         const MOS_CIG = { 1: 'below 200 ft', 2: '200–400 ft', 3: '500–900 ft', 4: '1,000–1,900 ft', 5: '2,000–3,000 ft', 6: '3,100–6,500 ft', 7: '6,600–12,000 ft', 8: 'above 12,000 ft or none' };
@@ -3520,6 +3548,9 @@
             if (!d) { hosts.forEach(h => { h.innerHTML = ''; h.style.display = 'none'; }); return; }
             const R = _mosRows();
             let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE · ${escHtml(d.icao || '')}</span><span class="mos-badge">MODEL · NOT A TAF</span></div>`;
+            // Age of the newest model run: LAMP runs every hour (amber after 3 h); NBM-only airports use the NBM run.
+            const ageRun = d.lamp && d.lamp.run ? ['LAMP', d.lamp.run, 180, 360] : d.nbm && d.nbm.run ? ['NBM', d.nbm.run, 600, 960] : null;
+            if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${_mosHour(ageRun[1]).z.replace('Z', '00Z')} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
             if (R.li.length) {
                 const rows = R.li.map(i => R.lampAll[i]);
                 const cats = rows.map(r => r.cat);
@@ -3572,7 +3603,7 @@
                 if (cell) h.querySelectorAll(`.mos-cell[data-k="${cell.dataset.k}"][data-i="${cell.dataset.i}"]`).forEach(c => c.classList.add('mos-sel'));
             };
             hosts.forEach(h => {
-                h.innerHTML = html; h.style.display = '';
+                h.innerHTML = html; h.style.display = ''; _paintAges(h);
                 const keep = +h.dataset.p; show(h, (keep >= 0 && keep < periods.length && h.dataset.mosIcao === d.icao) ? keep : 0, null);
                 h.dataset.mosIcao = d.icao || '';
                 h.onclick = e => {
@@ -3602,12 +3633,13 @@
                     .sort((a, b) => a[1] - b[1]).slice(0, keys.length - 6).forEach(([k]) => localStorage.removeItem(k));
             } catch (e) { /* storage full: caching is optional */ }
         }
-        function _meteoApply(data, icao) {
+        function _meteoApply(data, icao, ts) {
             stationOffsetSec = data.utc_offset_seconds || 0;
             updateSunDisplay();
             if (mosData) { mosLocalKnown = true; renderMos(); }   // local-time labels on the MOS card
             if (!data.hourly) return false;
             meteoDataCache = data.hourly;
+            setDataAge('trendAge', ts || Date.now(), 'Model data · updated ', 60, 180);
             const l1 = document.getElementById('meteoLoading'), l2 = document.getElementById('meteoLoading2');
             if (l1) l1.style.display = 'none';
             if (l2) l2.style.display = 'none';
@@ -3645,10 +3677,11 @@
             if (typeof ensureWindsGrid === 'function') ensureWindsGrid(false, document.getElementById('weather-winds-pane')?.style.display !== '');
             const loader = document.getElementById('meteoLoading');
             meteoDataCache = null;
+            setDataAge('trendAge', 0);
             fetchObsHistory(icao);                              // in parallel with the model data
             const cached = _meteoCacheGet(lat, lon);
             const age = cached ? Date.now() - cached.ts : Infinity;
-            if (cached && age < METEO_STALE_MS) _meteoApply(cached.data, icao);   // instant chart
+            if (cached && age < METEO_STALE_MS) _meteoApply(cached.data, icao, cached.ts);   // instant chart
             if (cached && age < METEO_FRESH_MS) return;         // fresh enough: no network call
             if (!meteoDataCache) {
                 ['meteoLoading', 'meteoLoading2'].forEach(id => { const el = document.getElementById(id); if (el) { el.style.display = 'block'; el.innerText = 'Loading…'; } });
@@ -3658,7 +3691,7 @@
                 const res  = await fetchWithTimeout(url, {}, 10000);
                 const data = await res.json();
                 if (my !== _meteoReq) return;                   // airport changed meanwhile
-                if (data.hourly) { _meteoCachePut(lat, lon, data); _meteoApply(data, icao); }
+                if (data.hourly) { _meteoCachePut(lat, lon, data); _meteoApply(data, icao, Date.now()); }
             } catch(e) {
                 console.error("Meteo Error:", e);
                 if (my !== _meteoReq || meteoDataCache) return;
@@ -4542,7 +4575,7 @@
             if (!box) return;
             if (!t) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
             const { a, key } = t;
-            if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; _waMainTag = ''; }
+            if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; _waMainTag = ''; setDataAge('windsAge', 0); }
             const model = _waModel, tag = key + '|' + model;
             _waFromDisk(key, model);
             const s = _waSets[model];
@@ -4598,6 +4631,7 @@
             const box = document.getElementById('windsGrid');
             const cur = _waCur(), d = cur && cur.d;
             if (!box || !d || !d.hourly) return;
+            setDataAge('windsAge', cur.at, _waModelInfo(_waModel).label + ' model · updated ', 60, 180);
             const h = d.hourly, off = (d.utc_offset_seconds || 0) * 1000;
             const elev = _stationElevFt();
             const p2 = n => String(n).padStart(2, '0');

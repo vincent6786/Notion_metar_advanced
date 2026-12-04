@@ -2633,3 +2633,42 @@ test('MOS cards survive a dashboard card refresh for the same airport (5.10.0 bu
         server.close();
     }
 });
+
+test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hidden without data', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const run = new Date(Date.now() - 50 * 60000).toISOString();
+        const lamp = Array.from({ length: 25 }, (_, k) => ({ t: new Date(Date.now() + (k + 1) * 3600000).toISOString(), cig: 7, vis: 7, cat: 'VFR', wdir: 90, wspd: 5 }));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos') return route.fulfill({ json: { icao: 'KBOS', lamp: { run, rows: lamp }, nbm: null, source: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof setDataAge === 'function' && typeof fetchMos === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            await fetchMos('KBOS');
+            const m = document.querySelector('#mosCard2 .mos-age');
+            const el = document.getElementById('trendAge'), min = n => Date.now() - n * 60000;
+            const st = n => { setDataAge('trendAge', n ? min(n) : 0, 'Model data · updated ', 60, 180); return [el.style.display, el.textContent, el.classList.contains('age-warn'), el.classList.contains('age-bad')]; };
+            return { mos: m && m.textContent, hosts: [!!document.getElementById('trendAge'), !!document.getElementById('windsAge')],
+                     fresh: st(30), warn: st(95), bad: st(200), none: st(0) };
+        });
+        assert.deepEqual(errors, []);
+        assert.match(r.mos, /^LAMP run \d\d00Z · 50m ago$/);
+        assert.deepEqual(r.hosts, [true, true]);
+        assert.deepEqual(r.fresh, ['', 'Model data · updated 30m ago', false, false]);
+        assert.deepEqual(r.warn, ['', '⚠️ Model data · updated 1h 35m ago', true, false]);
+        assert.deepEqual(r.bad, ['', '⚠️ Model data · updated 3h 20m ago', false, true]);
+        assert.deepEqual(r.none, ['none', '', false, false]);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

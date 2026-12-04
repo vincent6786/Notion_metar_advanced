@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.10.1">
+    <link rel="stylesheet" href="/styles.css?v=5.10.2">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.10.1';</script>
+    <script>window.APP_VERSION = '5.10.2';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.10.1"></script>
+<script src="/init.js?v=5.10.2"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.10.1</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.10.2</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -932,6 +932,7 @@
                     <button type="button" class="guide-q" onclick="openGuide('winds')" aria-label="How to read the winds aloft table" title="How to read the winds aloft table">?</button>
                 </span>
             </div>
+            <div id="windsAge" class="data-age" style="display:none;"></div>
             <div id="windsGrid"><div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div></div>
         </div>
 
@@ -946,6 +947,7 @@
                 <button onclick="showOMDetails()" style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:2px 7px; border-radius:4px; font-size:10px; font-weight:700; cursor:pointer; letter-spacing:0.4px;">+ MORE</button>
                 </span>
             </div>
+            <div id="trendAge" class="data-age" style="display:none;"></div>
             <div class="meteogram-container">
                 <canvas id="meteoCanvas2" height="150"
                         onclick="meteoTap(event,this)"
@@ -4302,14 +4304,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.10.1"></script>
-<script src="/core.js?v=5.10.1"></script>
-<script src="/app.js?v=5.10.1"></script>
+<script src="/releases.js?v=5.10.2"></script>
+<script src="/core.js?v=5.10.2"></script>
+<script src="/app.js?v=5.10.2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.10.1"></script>
-<script src="/airportfrequencies.js?v=5.10.1"></script>
-<script src="/metar-db.js?v=5.10.1"></script>
-<script src="/tools-extension.js?v=5.10.1"></script>
+<script src="/airport-db.js?v=5.10.2"></script>
+<script src="/airportfrequencies.js?v=5.10.2"></script>
+<script src="/metar-db.js?v=5.10.2"></script>
+<script src="/tools-extension.js?v=5.10.2"></script>
 
 <!-- Tool card hover effects -->
 <style>

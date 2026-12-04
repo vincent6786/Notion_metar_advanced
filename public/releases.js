@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.2",
+  "title": "Data Age",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "07b67e3",
+  "summary": "v5.10.2: MOS, 24H TREND and WINDS show how old their data is, amber/red when stale",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🕒",
+    "title": "How old is this?",
+    "desc": "MOS, 24H TREND and WINDS now show their age at the top, like the METAR card: \"LAMP run 2100Z · 50m ago\", \"Model data · updated 12m ago\". The line turns amber when the data is getting old and red when it is stale, so you know to refresh."
+   }
+  ],
+  "notes": [
+   "setDataAge(id, ts, prefix, warnMin, badMin) + .data-age line; repainted every minute and on visibilitychange (display only, no network)",
+   "MOS: age of the LAMP run (amber 3 h, red 6 h; NBM-only: NBM run, amber 10 h, red 16 h). 24H TREND: device fetch time of the Open-Meteo data (amber 1 h, red 3 h). WINDS: fetch time of the selected model (amber 1 h, red 3 h)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.1",
   "title": "MOS Fix",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "07b67e3",
   "prev": "759e0e6",
   "summary": "v5.10.1: MOS pane no longer turns into a dashboard card after switching airports",
   "commits": 1,
@@ -2237,7 +2258,8 @@ window.RELEASE_GROUPS = {
   "highlights": [
    "📈 MOS pill for US airports: hourly flight-category strip for the next 25 hours, plus the next days",
    "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature",
-   "Fix: MOS no longer turns into a dashboard card after switching airports"
+   "Fix: MOS no longer turns into a dashboard card after switching airports",
+   "🕒 MOS, 24H TREND and WINDS show how old their data is"
   ]
  },
  "5.9": {
