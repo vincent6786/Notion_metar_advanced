@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.11">
+    <link rel="stylesheet" href="/styles.css?v=5.9.12">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.11';</script>
+    <script>window.APP_VERSION = '5.9.12';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.11"></script>
+<script src="/init.js?v=5.9.12"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.9.11</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.9.12</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -186,8 +186,6 @@
 
         function snowman(cls) { var w = el('div', 'xm-sm ' + cls); w.appendChild(el('div', 'xm-sm-in', ART.snowman)); return w; }
         function drift() { var d = el('div', 'xm-drift', ART.drift); d.appendChild(el('div', 'xm-drift-fill')); return d; }
-        // The strip below the page on some iPhones shows the page (html) background: paint it as snow while a snowy ground is shown.
-        function snowFloor(on) { document.documentElement.classList.toggle('xm-snowfloor', !!on); }
 
         // Launch screen: Santa hat on the "M", trees and a snowball fight on a snowy ground at the
         // bottom (clear of the runway and aircraft), bells + mistletoe hanging from the top.
@@ -212,7 +210,6 @@
                     }
                 }
                 ls.appendChild(g);
-                snowFloor(true);
             }
             if (o.bells) {
                 var h = el('div', 'xm-hang', '<span class="xm-string"></span>' + '<span class="xm-mist">' + ART.mistletoe + '</span><span class="xm-bells">' + ART.bells + '</span>');
@@ -225,7 +222,7 @@
         // In-app: string lights on the header edge, a small winter scene above the safety footer, optional ongoing snow.
         function applyInApp() {
             document.querySelectorAll('.xmas-inapp').forEach(function (n) { n.remove(); });
-            if (!isXmas()) { stopAmbient(); snowFloor(false); document.body.classList.remove('xm-has-floor'); renderOptions(); return; }
+            if (!isXmas()) { stopAmbient(); document.body.classList.remove('xm-has-floor'); renderOptions(); return; }
             var o = opts(), bar = document.querySelector('.top-bar');
             if (o.lights && bar) {
                 var L = el('div', 'xmas-inapp xm-lights'), cols = ['#f6d77a', '#ff6b6b', '#7fd18b', '#fff3c4'];
@@ -242,7 +239,6 @@
                 document.body.appendChild(fl);
             }
             document.body.classList.toggle('xm-has-floor', !!(o.trees || o.snowman));
-            snowFloor(o.trees || o.snowman);
             if (o.dur === 'always' && o.snow !== 'off') { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
             else stopAmbient();
             renderOptions();
@@ -4256,14 +4252,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.11"></script>
-<script src="/core.js?v=5.9.11"></script>
-<script src="/app.js?v=5.9.11"></script>
+<script src="/releases.js?v=5.9.12"></script>
+<script src="/core.js?v=5.9.12"></script>
+<script src="/app.js?v=5.9.12"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.11"></script>
-<script src="/airportfrequencies.js?v=5.9.11"></script>
-<script src="/metar-db.js?v=5.9.11"></script>
-<script src="/tools-extension.js?v=5.9.11"></script>
+<script src="/airport-db.js?v=5.9.12"></script>
+<script src="/airportfrequencies.js?v=5.9.12"></script>
+<script src="/metar-db.js?v=5.9.12"></script>
+<script src="/tools-extension.js?v=5.9.12"></script>
 
 <!-- Tool card hover effects -->
 <style>

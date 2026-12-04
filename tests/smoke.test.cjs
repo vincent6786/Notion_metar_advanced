@@ -2334,6 +2334,9 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
             assert.equal(r.accent, '#d9b45a');
             assert.match(r.cap, /^url\("data:image\/svg\+xml/, 'snow cap on the cards');
             assert.equal(r.option, true);
+            // the page behind the cards stays evergreen at phone width too (5.9.11 painted it snow-white on iPhone)
+            await page.setViewportSize({ width: 390, height: 844 });
+            assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(7, 17, 13)', 'html background stays evergreen');
             if (!reduced) {
                 // default decorations on the launch screen; in the app after launch; options panel in Settings
                 assert.ok(splash.flakes >= 60 && splash.flakes <= 80, 'medium snow by default');

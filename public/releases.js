@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.12",
+  "title": "Christmas Background Fix",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "3a3f049",
+  "summary": "v5.9.12: fix the white page background on iPhone with the Christmas theme (back to evergreen)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🎄",
+    "title": "Evergreen Background Is Back",
+    "desc": "On some iPhones the Christmas theme showed a white page background behind the cards. It is dark evergreen again, as before."
+   }
+  ],
+  "notes": [
+   "Removed html.xm-snowfloor (snow-coloured html background on phones, added in 5.9.11 for the strip below the layout viewport): iOS Safari showed it behind the whole page. Not reproducible in desktop Chromium/WebKit emulation"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.11",
   "title": "Santa Hat & Snowy Ground",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "3a3f049",
   "prev": "6404e8b",
   "summary": "v5.9.11: Christmas theme for everyone (one-time switch with a note and Switch back); Christmas launch screen re-laid (Santa hat on the logo, trees and snowball fight on a snowy ground clear of the aircraft); snowy ground along the bottom of the app; livelier snowmen",
   "commits": 1,
@@ -2071,7 +2091,8 @@ window.RELEASE_GROUPS = {
    "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
    "🎄 Christmas theme with snow",
    "Christmas options: snow amount and duration, decorations",
-   "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight"
+   "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
+   "Christmas background fix on iPhone"
   ]
  },
  "5.8": {
