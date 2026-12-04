@@ -486,8 +486,9 @@
         .xm-lights i { width: 4px; height: 6px; margin-top: 2px; border-radius: 50% 50% 45% 45%; background: var(--c); box-shadow: 0 0 6px var(--c); animation: xmTwinkle 2s ease-in-out infinite alternate; }
         @keyframes xmTwinkle { from { opacity: 0.35; } to { opacity: 1; } }
         /* Snowy ground fixed along the bottom of the screen: trees and a waving snowman in the corners */
-        .xm-floor { position: fixed; left: 0; right: 0; bottom: 0; height: calc(52px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1200; --gb: calc(10px + env(safe-area-inset-bottom, 0px)); }
-        .xm-floor .xm-drift { height: calc(18px + env(safe-area-inset-bottom, 0px)); } .xm-floor .xm-drift svg { height: 18px; }
+        /* thin snow layer: a 9 px drift, and the whole ground sits half the home-indicator area lower (the rest is off-screen) */
+        .xm-floor { position: fixed; left: 0; right: 0; bottom: calc(-0.5 * env(safe-area-inset-bottom, 0px)); height: calc(46px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1200; --gb: calc(5px + env(safe-area-inset-bottom, 0px)); }
+        .xm-floor .xm-drift { height: calc(9px + env(safe-area-inset-bottom, 0px)); } .xm-floor .xm-drift svg { height: 9px; }
         .xm-floor > span, .xm-floor > .xm-sm { position: absolute; bottom: var(--gb); line-height: 0; }
         .xm-floor svg { width: 100%; height: auto; display: block; }
         .xm-f-tree { width: 30px; } .xm-f-tree.xm-small { width: 22px; }
@@ -499,7 +500,7 @@
         .xm-t-fl { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 82px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 82px); bottom: calc(var(--gb) + 22px); --arc: -24px; }
         .xm-t-fl .xm-ball { width: 6px; height: 6px; }
         .xm-t-fl .xm-p-miss { right: -40px; top: 18px; }
-        @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
+        @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 22px); } }
         @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
         @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat, .xm-splat { animation: none; } .xm-held, .xm-splat { display: none; } .xm-throw { display: none; } }
         /* One-time note after the season switch (under popups such as What's New) */
