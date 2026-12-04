@@ -247,12 +247,12 @@
                 for (var i = 0; i < 48; i++) { var b = document.createElement('i'); b.style.cssText = '--c:' + cols[i % 4] + ';animation-delay:-' + (Math.random() * 3).toFixed(2) + 's;animation-duration:' + (1.6 + Math.random() * 1.8).toFixed(2) + 's'; L.appendChild(b); }
                 bar.appendChild(L);
             }
-            // Snowy ground along the bottom of the screen with trees and a snowman in the corners (may overlap content a little).
+            // Snowy ground along the bottom of the screen with trees and a snowman in each corner (may overlap content a little).
             if (o.trees || o.snowman) {
                 var fl = el('div', 'xmas-inapp xm-floor');
                 fl.appendChild(drift());
                 if (o.trees) { fl.appendChild(el('span', 'xm-f-tree xm-fl1', ART.tree)); fl.appendChild(el('span', 'xm-f-tree xm-small xm-fl2', ART.tree)); }
-                if (o.snowman) fl.appendChild(snowman('xm-f-sm'));
+                if (o.snowman) { fl.appendChild(snowman('xm-f-sm xm-f-sml')); fl.appendChild(snowman('xm-f-sm xm-f-smr')); }   // one in each corner, facing in
                 if (o.trees) { fl.appendChild(el('span', 'xm-f-tree xm-small xm-fr2', ART.tree)); fl.appendChild(el('span', 'xm-f-tree xm-fr1', ART.tree)); }
                 document.body.appendChild(fl);
             }

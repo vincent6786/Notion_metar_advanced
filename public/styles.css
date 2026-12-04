@@ -499,7 +499,10 @@
         .xm-f-tree { width: 30px; } .xm-f-tree.xm-small { width: 22px; }
         .xm-fl1 { left: max(6px, env(safe-area-inset-left, 0px)); } .xm-fl2 { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 28px); }
         .xm-fr1 { right: max(6px, env(safe-area-inset-right, 0px)); } .xm-fr2 { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 28px); }
-        .xm-floor .xm-f-sm { width: 26px; right: calc(max(6px, env(safe-area-inset-right, 0px)) + 54px); bottom: calc(var(--gb) - 2px); }
+        .xm-floor .xm-f-sm { width: 26px; bottom: calc(var(--gb) - 2px); }
+        .xm-floor .xm-f-sml { left: calc(max(6px, env(safe-area-inset-left, 0px)) + 54px); }
+        .xm-floor .xm-f-smr { right: calc(max(6px, env(safe-area-inset-right, 0px)) + 54px); transform: scaleX(-1); }
+        .xm-floor .xm-f-smr .xm-arm { animation-delay: -0.7s; }
         .xm-floor .xm-arm { animation: xmWave 1.4s ease-in-out infinite alternate; }
         @keyframes xmWave { from { transform: rotate(-35deg); } to { transform: rotate(8deg); } }
         @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + max(0px, 30px - var(--xm-gap, 0px))); } }

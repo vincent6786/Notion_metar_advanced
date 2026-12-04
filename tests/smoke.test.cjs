@@ -2356,7 +2356,7 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
                 assert.equal(d.versionTrees, 0, 'no trees beside the version label');
                 assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /^VERSION \d+\.\d+\.\d+$/, "launch label is only the version");
                 assert.equal(d.overlapsRunway, false, 'trees and snowmen keep clear of the aircraft and runway');
-                assert.equal(d.floor, 5, 'snowy ground: 4 trees + snowman'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);
+                assert.equal(d.floor, 6, 'snowy ground: 4 trees + a snowman in each corner'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);
                 const a = await page.evaluate(() => { XMAS.set('lights', false); XMAS.set('dur', 'always'); XMAS.set('snow', 'heavy');
                     const out = { lights: document.querySelectorAll('.xm-lights').length, ambient: document.querySelectorAll('body > .snow-ambient .snowflake').length, saved: JSON.parse(localStorage.getItem('efb_xmas')) };
                     setTheme('default');

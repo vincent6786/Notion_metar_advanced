@@ -11,7 +11,7 @@ window.RELEASES = [
   "date": "2026-12-05",
   "sha": null,
   "prev": "be51220",
-  "summary": "v5.9.13: Christmas snow caps on header controls, airport pills, tabs, dashboard buttons and group lines; snowy ground moves into the empty strip at the bottom of some iPhones",
+  "summary": "v5.9.13: Christmas snow caps on header controls, airport pills, tabs, dashboard buttons and group lines; snowy ground moves into the empty strip at the bottom of some iPhones; a snowman in each corner",
   "commits": 1,
   "items": [
    {
@@ -22,7 +22,7 @@ window.RELEASES = [
    {
     "icon": "⛄",
     "title": "Snowy Ground Lower Down",
-    "desc": "On iPhones that leave an empty dark strip at the bottom of the home-screen app, the snowy ground, trees and snowman now sit in that strip, so they take less room from the page."
+    "desc": "On iPhones that leave an empty dark strip at the bottom of the home-screen app, the snowy ground, trees and snowmen now sit in that strip, so they take less room from the page. There is now a waving snowman in each corner."
    }
   ],
   "notes": [
