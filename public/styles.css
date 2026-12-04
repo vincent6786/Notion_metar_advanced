@@ -388,28 +388,6 @@
             border-top-color: #fbfdff !important;
         }
         html:has(> body.theme-christmas) { background: #07110d; }
-        /* Small snow caps on the header controls, pills, buttons and tab bar; snow lying on the group-header lines.
-           The flight-category badge is left clean. */
-        body.theme-christmas .search-box,
-        body.theme-christmas .icon-btn,
-        body.theme-christmas .badge-time,
-        body.theme-christmas .quick-chip,
-        body.theme-christmas .tabs,
-        body.theme-christmas .usage-chip,
-        body.theme-christmas .multi-add-input,
-        body.theme-christmas .multi-add-btn,
-        body.theme-christmas #multiRefreshBtn,
-        body.theme-christmas #multiViewToggle {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='13' viewBox='0 0 150 13'%3E%3Cpath fill='%23fbfdff' d='M0 0H150V4.2C147 4.2 146.3 8.6 143.2 8.6C140.4 8.6 140.2 5.4 136.6 5.4C133.9 5.4 133.6 6.6 130.8 6.6C127.6 6.6 127.3 4.4 123.4 4.4C119.8 4.4 119.4 10.8 115.6 10.8C112.2 10.8 111.9 5.2 108.1 5.2C105.6 5.2 104.6 4.3 101.2 4.3C98.4 4.3 98 7.4 94.7 7.4C91.6 7.4 91.3 4.6 87.4 4.6C84.6 4.6 84.2 5.8 81.3 5.8C78.2 5.8 77.9 4.1 74 4.1C70.4 4.1 70.1 9.6 66.4 9.6C63.1 9.6 62.8 5 59.4 5C56.9 5 56.3 6.2 53.4 6.2C50.6 6.2 50.2 4.3 46.6 4.3C43.4 4.3 43.1 8 39.8 8C36.8 8 36.5 4.8 33 4.8C30.3 4.8 29.9 5.9 27 5.9C24 5.9 23.6 4.2 19.8 4.2C16.4 4.2 16 11.2 12.3 11.2C8.9 11.2 8.6 5.1 5 5.1C2.8 5.1 1.6 4.3 0 4.2Z'/%3E%3C/svg%3E") !important;
-            background-repeat: repeat-x !important;
-            background-position: top left !important;
-            background-size: 90px 7px !important;
-            background-origin: border-box !important;
-        }
-        body.theme-christmas .multi-group-header {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8' viewBox='0 0 120 8'%3E%3Cpath fill='%23fbfdff' fill-opacity='0.92' d='M0 8V6.2C6 6.2 8 3.2 14 3.2C19 3.2 21 5.6 27 5.6C33 5.6 35 1.8 42 1.8C48 1.8 50 5 56 5C61 5 63 3.6 69 3.6C76 3.6 78 6 84 6C90 6 92 2.4 99 2.4C105 2.4 107 5.4 113 5.4C116 5.4 118 6 120 6.2V8Z'/%3E%3C/svg%3E");
-            background-repeat: repeat-x; background-position: left bottom; background-size: 120px 8px;
-        }
         /* Launch screen */
         /* reach the screen bottom on iPhones that leave a strip below the page (see measureGap in index.html) */
         html #launchScreen { height: calc(100% + var(--xm-gap, 0px)); }

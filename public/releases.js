@@ -7,18 +7,13 @@
 window.RELEASES = [
  {
   "v": "5.9.13",
-  "title": "More Snow, Lower Snowy Ground",
+  "title": "Lower Snowy Ground, Two Snowmen",
   "date": "2026-12-05",
   "sha": null,
   "prev": "be51220",
-  "summary": "v5.9.13: Christmas snow caps on header controls, airport pills, tabs, dashboard buttons and group lines; snowy ground moves into the empty strip at the bottom of some iPhones; a snowman in each corner",
+  "summary": "v5.9.13: Christmas snowy ground moves into the empty strip at the bottom of some iPhones; a snowman in each corner",
   "commits": 1,
   "items": [
-   {
-    "icon": "❄️",
-    "title": "Snow on More Things",
-    "desc": "With the Christmas theme, snow now also sits on the search box, header buttons, airport pills, tab bar and dashboard buttons, and lies along the dashboard group lines. The flight-category badge stays clean."
-   },
    {
     "icon": "⛄",
     "title": "Snowy Ground Lower Down",
@@ -26,7 +21,6 @@ window.RELEASES = [
    }
   ],
   "notes": [
-   "styles.css: small snow-cap background (90×7 px tile) on .search-box, .icon-btn, .badge-time, .quick-chip, .tabs, .usage-chip, .multi-add-input, .multi-add-btn, #multiRefreshBtn, #multiViewToggle; snow ledge along .multi-group-header; .badge-cat untouched",
    "index.html measureGap(): home-screen app only (navigator.standalone or display-mode standalone), --xm-gap = screen height − innerHeight when 1–120 px; .xm-floor bottom −gap (drift fill grows), #launchScreen height 100% + gap; content bottom padding reduced by the gap. Recomputed on resize/orientation change"
   ],
   "stats": null
@@ -2119,7 +2113,7 @@ window.RELEASE_GROUPS = {
    "Christmas options: snow amount and duration, decorations",
    "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
    "Christmas background fix on iPhone",
-   "Snow on more things; snowy ground lower on iPhone"
+   "Snowy ground lower on iPhone; a snowman in each corner"
   ]
  },
  "5.8": {

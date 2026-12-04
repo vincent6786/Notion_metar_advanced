@@ -2334,10 +2334,9 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
             assert.equal(r.accent, '#d9b45a');
             assert.match(r.cap, /^url\("data:image\/svg\+xml/, 'snow cap on the cards');
             assert.equal(r.option, true);
-            // small snow caps on header controls and tabs; the flight-category badge stays clean
-            const caps = await page.evaluate(() => ({ search: getComputedStyle(document.querySelector('.search-box')).backgroundImage.startsWith('url'),
-                tabs: getComputedStyle(document.querySelector('.tabs')).backgroundImage.startsWith('url'), cat: getComputedStyle(document.getElementById('headerCat')).backgroundImage }));
-            assert.deepEqual(caps, { search: true, tabs: true, cat: 'none' });
+            // snow caps only on the boxes (cards), not on header controls, tabs or the flight-category badge
+            const caps = await page.evaluate(() => ['.search-box', '.tabs', '#headerCat'].map(q => getComputedStyle(document.querySelector(q)).backgroundImage.startsWith('url')));
+            assert.deepEqual(caps, [false, false, false]);
             // the page behind the cards stays evergreen at phone width too (5.9.11 painted it snow-white on iPhone)
             await page.setViewportSize({ width: 390, height: 844 });
             assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(7, 17, 13)', 'html background stays evergreen');
