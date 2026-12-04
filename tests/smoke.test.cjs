@@ -2217,6 +2217,51 @@ test('launch: splash cross-fades out (removed only after its fade finishes) whil
     }
 });
 
+test('WINDS data: loads alongside the 24H trend (not after it) and is kept on the device for the next app open', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const HPA = [1000, 925, 850, 700, 500, 300, 200], GH = [110, 760, 1460, 3010, 5570, 9160, 11780];
+        const waData = () => { const t0 = Math.floor(Date.now() / 3600000) * 3600, h = { time: Array.from({ length: 31 }, (_, i) => t0 + (i - 6) * 3600) };
+            HPA.forEach((p, k) => { h[`geopotential_height_${p}hPa`] = h.time.map(() => GH[k]); h[`wind_speed_${p}hPa`] = h.time.map(() => 10 + 5 * k);
+                h[`wind_direction_${p}hPa`] = h.time.map(() => 250); h[`temperature_${p}hPa`] = h.time.map(() => 15 - 7 * k); h[`relative_humidity_${p}hPa`] = h.time.map(() => 40); });
+            return { utc_offset_seconds: 0, hourly: h }; };
+        const st = { wa: 0, meteoDone: false, waBeforeMeteo: null };
+        await ctx.route('https://api.open-meteo.com/**', async r => {
+            const u = r.request().url();
+            if (/geopotential_height_/.test(u)) {
+                if (new URL(u).searchParams.get('models') === 'best_match') { st.wa++; if (st.waBeforeMeteo === null) st.waBeforeMeteo = !st.meteoDone; }
+                return r.fulfill({ json: waData() });
+            }
+            await new Promise(res => setTimeout(res, 800));                 // slow trend download
+            st.meteoDone = true;
+            return r.fulfill({ status: 503, body: 'trend not needed here' });
+        });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const setKSFO = () => page.evaluate(() => { stationData = { icao: 'KSFO', latitude: 37.62, longitude: -122.38, elevation_ft: 13 }; });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof ensureWindsGrid === 'function' && typeof fetchMeteogram === 'function', null, { timeout: 30000 });
+        await setKSFO();
+        await page.evaluate(() => { fetchMeteogram(37.62, -122.38, 'KSFO'); });
+        await page.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('efb_wacache_best_match_KSFO')), null, { timeout: 10000 });
+        assert.equal(st.waBeforeMeteo, true, 'winds request starts before the trend download finishes');
+        assert.equal(st.wa, 1);
+        await page.reload({ waitUntil: 'load' });                           // next app open
+        await page.waitForFunction(() => typeof ensureWindsGrid === 'function', null, { timeout: 30000 });
+        await setKSFO();
+        await page.evaluate(() => { setTab('weather'); switchWeatherPane('winds'); });
+        await page.waitForSelector('#windsGrid .wa-table', { timeout: 5000 });
+        assert.equal(st.wa, 1, 'table shown from the device copy: no new winds request');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

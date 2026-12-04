@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.6',  // ← set once in index.html
-            title: 'METAR GO — v5.9.6'
+            version: window.APP_VERSION || '5.9.7',  // ← set once in index.html
+            title: 'METAR GO — v5.9.7'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3327,7 +3327,8 @@
             const my = ++_meteoReq;
             if (!_meteoLast || _meteoLast.icao !== icao) _meteoRetried = false;
             _meteoLast = { lat, lon, icao };
-            if (document.getElementById('weather-winds-pane')?.style.display === '') ensureWindsGrid();   // WINDS pane open: follow the new airport
+            // Winds aloft in parallel with the trend (it used to wait for the trend to arrive). Pane open: the full load.
+            if (typeof ensureWindsGrid === 'function') ensureWindsGrid(false, document.getElementById('weather-winds-pane')?.style.display !== '');
             const loader = document.getElementById('meteoLoading');
             meteoDataCache = null;
             fetchObsHistory(icao);                              // in parallel with the model data
@@ -4199,46 +4200,77 @@
             try { if (typeof meteoDataCache !== 'undefined' && meteoDataCache) renderWindsAloftTable(); } catch (e) { console.warn('[winds aloft] trend rows', e); }
             if (document.getElementById('windsAloftModal')?.style.display === 'flex' && typeof _windsAloftHour !== 'undefined') showWindsAloftModal(_windsAloftHour);
         }
-        let _waBgTry = 0;
-        // bg = background load for the trend / hour sheet: chosen model only, at most once a minute while it fails.
+        // Device copy of each model's data per airport: shown at once on the next app open
+        // (no network call while under WA_TTL_MS old; up to WA_DISK_MS shown while it refreshes).
+        const WA_DISK_MS = 3 * 3600000, WA_DISK_MAX = 12;
+        function _waDiskKey(key, model) { return `efb_wacache_${model}_${key}`; }
+        function _waDiskGet(key, model) {
+            try {
+                const o = JSON.parse(localStorage.getItem(_waDiskKey(key, model)) || 'null');
+                return (o && o.ts && Date.now() - o.ts < WA_DISK_MS && o.d && o.d.hourly && Array.isArray(o.d.hourly.time)) ? o : null;
+            } catch (e) { return null; }
+        }
+        function _waDiskPut(key, model, d) {
+            try {
+                localStorage.setItem(_waDiskKey(key, model), JSON.stringify({ ts: Date.now(), d }));
+                const keys = Object.keys(localStorage).filter(k => k.startsWith('efb_wacache_'));
+                if (keys.length > WA_DISK_MAX) keys.map(k => { let ts = 0; try { ts = JSON.parse(localStorage.getItem(k)).ts || 0; } catch (e) {} return [k, ts]; })
+                    .sort((x, y) => x[1] - y[1]).slice(0, keys.length - WA_DISK_MAX).forEach(([k]) => localStorage.removeItem(k));
+            } catch (e) { /* storage full: the device copy is optional */ }
+        }
+        function _waFromDisk(key, model) { if (_waSets[model]) return; const o = _waDiskGet(key, model); if (o) _waSets[model] = { d: o.d, at: o.ts }; }
+        const _waPaneOpen = () => document.getElementById('weather-winds-pane')?.style.display === '';
+        let _waBgTry = { tag: '', t: 0 }, _waMainTag = '';
+        // bg = background load for the trend / hour sheet: chosen model only, at most once a minute per airport while it fails.
         function ensureWindsGrid(force, bg) {
             const t = _waTarget();
             const box = document.getElementById('windsGrid');
             if (!box) return;
             if (!t) { box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Select Airport</div>'; return; }
             const { a, key } = t;
-            if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; }
-            const model = _waModel, s = _waSets[model];
+            if (key !== _waKey) { _waSets = {}; _waErr = false; _waKey = key; _waMainTag = ''; }
+            const model = _waModel, tag = key + '|' + model;
+            _waFromDisk(key, model);
+            const s = _waSets[model];
             if (!force && s && Date.now() - s.at < WA_TTL_MS) { renderWindsGrid(); if (!bg) _waLoadOthers(a, key); return; }
-            if (bg) { if (Date.now() - _waBgTry < 60000) return; _waBgTry = Date.now(); }
-            if (!s) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
+            if (!force && _waMainTag === tag) { if (!s) box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>'; return; }   // already on its way
+            if (bg) { if (_waBgTry.tag === tag && Date.now() - _waBgTry.t < 60000) return; _waBgTry = { tag, t: Date.now() }; }
+            if (s) renderWindsGrid();                            // older device copy while the new one loads
+            else box.innerHTML = '<div class="sky-no-data" style="padding:24px 0;text-align:center;">Loading winds aloft…</div>';
             const my = ++_waReq;
+            _waMainTag = tag;
             _waFetch(a, model).then(d => {
-                if (my !== _waReq || key !== _waKey) return;
-                _waSets[model] = { d, at: Date.now() }; _waErr = false; renderWindsGrid();
-                if (!bg) _waLoadOthers(a, key);
+                if (key !== _waKey) return;
+                _waSets[model] = { d, at: Date.now() }; _waDiskPut(key, model, d);
+                if (model !== _waModel) return;                  // switched meanwhile: kept for later
+                _waErr = false; renderWindsGrid();
+                if (!bg || _waPaneOpen()) _waLoadOthers(a, key);
             }).catch(e => {
                 if (my !== _waReq || key !== _waKey) return;
                 console.warn('[winds aloft]', e);
                 _waErr = true;
                 if (_waCur()) { renderWindsGrid(); return; }       // keep the older table, flagged in the footer
                 box.innerHTML = '<div class="sky-no-data" style="padding:20px 0;text-align:center;">⚠️ Winds aloft unavailable<br><button type="button" onclick="ensureWindsGrid(true)" class="wa-retry">Retry</button></div>';
-            });
+            }).finally(() => { if (_waMainTag === tag) _waMainTag = ''; });
         }
         // The other models, in the background, for the agreement check (and an instant model switch).
         let _waRenderT = 0;
         function _waLoadOthers(a, key) {
+            let fromDisk = false;
             WA_MODELS.forEach(m => {
+                if (m.id === _waModel) return;
+                if (!_waSets[m.id]) { _waFromDisk(key, m.id); if (_waSets[m.id]) fromDisk = true; }
                 const s = _waSets[m.id], tag = key + '|' + m.id;
-                if (m.id === _waModel || _waPending.has(tag) || (s && Date.now() - s.at < WA_TTL_MS)) return;
+                if (_waPending.has(tag) || (s && Date.now() - s.at < WA_TTL_MS)) return;
                 _waPending.add(tag);
                 _waFetch(a, m.id).then(d => {
                     if (key !== _waKey) return;
-                    _waSets[m.id] = { d, at: Date.now() };
+                    _waSets[m.id] = { d, at: Date.now() }; _waDiskPut(key, m.id, d);
                     clearTimeout(_waRenderT);
                     _waRenderT = setTimeout(() => { if (_waCur()) renderWindsGrid(); }, 60);
                 }).catch(e => console.warn('[winds aloft] ' + m.id, e)).finally(() => _waPending.delete(tag));
             });
+            if (fromDisk) { clearTimeout(_waRenderT); _waRenderT = setTimeout(() => { if (_waCur()) renderWindsGrid(); }, 60); }
         }
         function setWindsModel(id) {
             if (!WA_MODELS.some(m => m.id === id) || id === _waModel) return;

@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.7",
+  "title": "Faster Winds Aloft",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "5fdf3a1",
+  "summary": "v5.9.7: winds-aloft data loads alongside the 24H trend instead of after it, and is kept on the device so the WINDS table and trend rows appear at once on the next app open",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚡",
+    "title": "Faster Winds Aloft",
+    "desc": "Winds aloft now download at the same time as the 24H trend instead of waiting for it, and the last data is kept on your device: reopening the app within 30 minutes shows the WINDS table and the trend's 3k/6k/12k rows straight away without downloading again. Data up to 3 hours old is shown, with its update time, while the new data loads."
+   }
+  ],
+  "notes": [
+   "core.js fetchMeteogram(): starts ensureWindsGrid(false, bg) in parallel (was triggered by _meteoApply → renderWindsAloftTable after the trend download)",
+   "Device copy per model+airport in localStorage efb_wacache_<model>_<ICAO|lat|lon> (newest 12 kept; not in SYNC_KEYS): fresh < 30 min → no request; < 3 h → shown while refreshing",
+   "One request per airport+model at a time (_waMainTag): opening WINDS while the background load runs no longer starts a second request; a result for a model switched away from is kept; background retry throttle is per airport (an airport change within a minute no longer skipped the load)",
+   "Measured (local, mocked API): trend rows filled 0.75 s after launch (was 1.09 s); reopen shows the table with 0 winds requests"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.6",
   "title": "Official AIP Links for the EVA Air Network",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "5fdf3a1",
   "prev": "84530b0",
   "summary": "v5.9.6: INFO Publications & Charts links the official AIP portal for 14 more countries/regions on the EVA Air network (Hong Kong, Macao, Singapore, Thailand, Malaysia, Philippines, UK, France, Austria, Germany, Czech Republic, Turkey, Canada, Australia)",
   "commits": 1,
@@ -1908,7 +1931,8 @@ window.RELEASE_GROUPS = {
    "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes",
    "Smoother map window and launch; 24H trend winds use the WINDS data",
    "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs",
-   "Official AIP links for 14 countries/regions on the EVA Air network"
+   "Official AIP links for 14 countries/regions on the EVA Air network",
+   "Faster winds aloft: loads with the trend and is kept on the device"
   ]
  },
  "5.8": {
