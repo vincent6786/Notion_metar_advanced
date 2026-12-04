@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.9",
+  "title": "Christmas Theme",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "e174b07",
+  "summary": "v5.9.9: 🎄 Christmas theme: evergreen and gold palette, snow falling on the launch screen, snow resting on top of each box; flight-category colours unchanged",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🎄",
+    "title": "Christmas Theme",
+    "desc": "Settings → App Theme → 🎄 Christmas. An evergreen night with warm white text and gold accents, snow falling on the launch screen, and snow resting on top of each box. Flight-category colours (VFR/MVFR/IFR/LIFR) stay standard. No falling snow when Reduce Motion is on."
+   }
+  ],
+  "notes": [
+   "styles.css body.theme-christmas palette (accent #d9b45a; --success/--danger/--mvfr/--lifr unchanged); snow cap = repeat-x SVG background layer on cards (!important over the glass-card background; no layout change, no pseudo-elements); html background themed",
+   "index.html: inline letItSnow(host, count, ms) right after the launch screen: reads efb_theme synchronously so snow starts with the splash; flakes removed when the splash finishes; short flurry when the theme is picked in Settings; prefers-reduced-motion → none",
+   "app.js THEME_CLASSES/THEME_SWATCH_COLORS + christmas; smoke test for snow, caps, category colours and reduced motion"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.8",
   "title": "Data Accuracy Fixes from Code Review",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "e174b07",
   "prev": "3a6eedf",
   "summary": "v5.9.8: review fixes: 0 °C no longer becomes 15 °C in PA/DA/ISA; missing temperature/QNH shown as —; wind speeds in m/s or km/h converted to kt in the crosscheck, route brief and Go/No-Go; TAF detail card shows only what the group states; AVWX key handling survives Redis errors and benches revoked keys; dead FB winds link removed",
   "commits": 1,
@@ -1969,7 +1991,8 @@ window.RELEASE_GROUPS = {
    "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs",
    "Official AIP links for 14 countries/regions on the EVA Air network",
    "Faster winds aloft: loads with the trend and is kept on the device",
-   "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card"
+   "Accuracy fixes: 0 °C density altitude, wind units in checks, TAF period card",
+   "🎄 Christmas theme with snow"
   ]
  },
  "5.8": {

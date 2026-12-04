@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.8">
+    <link rel="stylesheet" href="/styles.css?v=5.9.9">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.8';</script>
+    <script>window.APP_VERSION = '5.9.9';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.8"></script>
+<script src="/init.js?v=5.9.9"></script>
 
     
 
@@ -130,9 +130,41 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.8</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.9</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
+    <script>
+    // Christmas theme: falling snow. letItSnow(host, count, ms): ms = 0 keeps it until the host is removed.
+    (function () {
+        window.letItSnow = function (host, count, ms) {
+            try {
+                if (!host || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null;
+                var layer = document.createElement('div');
+                layer.className = 'snow-layer' + (host === document.body ? ' snow-overlay' : '');
+                layer.setAttribute('aria-hidden', 'true');
+                for (var i = 0; i < count; i++) {
+                    var f = document.createElement('span'), sz = 2 + Math.random() * 5;
+                    f.className = 'snowflake';
+                    f.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + sz.toFixed(1) + 'px;height:' + sz.toFixed(1) + 'px;' +
+                        'opacity:' + (0.45 + Math.random() * 0.5).toFixed(2) + ';animation-duration:' + (4 + Math.random() * 5).toFixed(1) + 's;' +
+                        'animation-delay:-' + (Math.random() * 8).toFixed(1) + 's;--drift:' + ((Math.random() - 0.5) * 60).toFixed(0) + 'px;' +
+                        (sz > 5 ? 'filter:blur(0.6px);' : '');
+                    layer.appendChild(f);
+                }
+                host.appendChild(layer);
+                if (ms) setTimeout(function () { layer.classList.add('snow-out'); setTimeout(function () { layer.remove(); }, 1200); }, ms);
+                return layer;
+            } catch (e) { return null; }
+        };
+        try {
+            if (localStorage.getItem('efb_theme') === JSON.stringify('christmas')) {
+                var ls = document.getElementById('launchScreen');
+                ls.classList.add('xmas');
+                window.letItSnow(ls, 70, 0);
+            }
+        } catch (e) {}
+    })();
+    </script>
 
     <!-- ================================================================
          TOP BAR
@@ -1208,7 +1240,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 6 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), and High Contrast. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -1900,10 +1932,11 @@
                     <option value="ifr">📘 IFR Enroute</option>
                     <option value="phosphor">💚 Phosphor (CRT)</option>
                     <option value="contrast">⚪ High Contrast</option>
+                    <option value="christmas">🎄 Christmas (Winter)</option>
                 </select>
             </div>
             <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
-                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal.
+                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.
             </div>
         </div>
 
@@ -4050,14 +4083,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.8"></script>
-<script src="/core.js?v=5.9.8"></script>
-<script src="/app.js?v=5.9.8"></script>
+<script src="/releases.js?v=5.9.9"></script>
+<script src="/core.js?v=5.9.9"></script>
+<script src="/app.js?v=5.9.9"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.8"></script>
-<script src="/airportfrequencies.js?v=5.9.8"></script>
-<script src="/metar-db.js?v=5.9.8"></script>
-<script src="/tools-extension.js?v=5.9.8"></script>
+<script src="/airport-db.js?v=5.9.9"></script>
+<script src="/airportfrequencies.js?v=5.9.9"></script>
+<script src="/metar-db.js?v=5.9.9"></script>
+<script src="/tools-extension.js?v=5.9.9"></script>
 
 <!-- Tool card hover effects -->
 <style>

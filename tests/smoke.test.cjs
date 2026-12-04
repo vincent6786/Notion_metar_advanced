@@ -2303,6 +2303,41 @@ test('data honesty: 0 °C kept, missing temp/QNH shown as —, wind units conver
     }
 });
 
+test('Christmas theme: splash snow, snow caps on cards, flight-category colours unchanged, no snow with reduced motion', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const reduced of [false, true]) {
+            const ctx = await browser.newContext({ ...DEVICE, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+            await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('christmas')); } catch (e) {} });
+            await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+                if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } }); });
+            const page = await ctx.newPage();
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            const splash = await page.evaluate(() => ({ xmas: document.getElementById('launchScreen').classList.contains('xmas'),
+                flakes: document.querySelectorAll('#launchScreen .snowflake').length }));
+            await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+            const r = await page.evaluate(() => { const cs = getComputedStyle(document.body), card = document.querySelector('.info-card');
+                return { success: cs.getPropertyValue('--success').trim(), danger: cs.getPropertyValue('--danger').trim(), mvfr: cs.getPropertyValue('--mvfr').trim(), lifr: cs.getPropertyValue('--lifr').trim(),
+                         accent: cs.getPropertyValue('--accent').trim(), cap: getComputedStyle(card).backgroundImage, option: !!document.querySelector('#themeSelect option[value="christmas"]') }; });
+            assert.equal(splash.xmas, true);
+            if (reduced) assert.equal(splash.flakes, 0, 'no snow with reduced motion');
+            else assert.ok(splash.flakes >= 50, 'snow on the launch screen');
+            assert.deepEqual([r.success, r.danger, r.mvfr, r.lifr], ['#32d74b', '#ff453a', '#0a84ff', '#bf5af2'], 'flight-category colours unchanged');
+            assert.equal(r.accent, '#d9b45a');
+            assert.match(r.cap, /^url\("data:image\/svg\+xml/, 'snow cap on the cards');
+            assert.equal(r.option, true);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

@@ -1662,6 +1662,7 @@
             ifr:        'theme-ifr',
             phosphor:   'theme-phosphor',
             contrast:   'theme-contrast',
+            christmas:  'theme-christmas',
         };
 
         const THEME_SWATCH_COLORS = {
@@ -1671,6 +1672,7 @@
             ifr:       '#4a9eff',
             phosphor:  '#00ff41',
             contrast:  '#ffffff',
+            christmas: '#d9b45a',
         };
 
         function setTheme(name) {
@@ -1692,7 +1694,10 @@
             if (swatch) swatch.style.background = THEME_SWATCH_COLORS[name] || '#0a84ff';
 
             // Persist
+            const was = localStorage.getItem('efb_theme');
             Storage.set('efb_theme', name);
+            // A short snowfall when the Christmas theme is picked (not on every launch: the splash has its own)
+            if (name === 'christmas' && was !== JSON.stringify('christmas') && typeof window.letItSnow === 'function' && document.getElementById('launchScreen')?.style.display === 'none') window.letItSnow(document.body, 36, 4500);
 
             // Redraw wind rose if active
             if (document.getElementById('rwySelect')?.value) drawWindRose();
@@ -2930,7 +2935,7 @@
             screen.classList.add('fade-out');
             document.body.classList.add('app-reveal');
             let done = false;
-            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
+            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
             screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
             setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
         }

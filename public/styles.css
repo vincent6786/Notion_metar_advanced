@@ -331,6 +331,84 @@
             box-shadow: 0 2px 8px rgba(74,158,255,0.3);
         }
 
+
+        /* ============================================================
+           5c2. THEME: CHRISTMAS (WINTER)
+           Evergreen night, warm white text, gold accent, snow caps on cards.
+           Flight-category colours stay the standard ones (green/blue/red/magenta).
+        ============================================================ */
+        body.theme-christmas {
+            --bg:       #07110d;
+            --card-bg:  #10201a;
+            --text:     #f4efe4;
+            --sub-text: #9db3a7;
+            --border:   #24392f;
+            --accent:   #d9b45a;
+            --danger:   #ff453a;
+            --warn:     #ff9f0a;
+            --success:  #32d74b;
+            --mvfr:     #0a84ff;
+            --lifr:     #bf5af2;
+            --sky-bg:   #0c1a15;
+            --strip-bg: #2a3d34;
+            background-image: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(217,180,90,0.10), transparent 60%);
+            background-attachment: fixed;
+        }
+        body.theme-christmas input,
+        body.theme-christmas select,
+        body.theme-christmas textarea {
+            background: #0c1914 !important;
+            color: #f4efe4 !important;
+            border-color: #2c4438 !important;
+        }
+        body.theme-christmas .tab.active { border-bottom-color: #d9b45a; color: #d9b45a; }
+        body.theme-christmas .pill-btn.active,
+        body.theme-christmas .unit-pill.active-unit { background: #b8933f; color: #fff; box-shadow: 0 2px 10px rgba(217,180,90,0.35); }
+        body.theme-christmas .top-bar { border-bottom: 1px solid rgba(217,180,90,0.28); }
+        /* Snow resting on the top edge of each box (a background layer: no layout change, never covers taps).
+           !important because the glass card style sets its background with !important. */
+        body.theme-christmas .metar-card,
+        body.theme-christmas .info-card,
+        body.theme-christmas .freq-card,
+        body.theme-christmas .multi-card,
+        body.theme-christmas .taf-detail-card,
+        body.theme-christmas .meteogram-container,
+        body.theme-christmas .wind-vis-container,
+        body.theme-christmas .crosscheck-panel,
+        body.theme-christmas .route-panel,
+        body.theme-christmas .phone-card,
+        body.theme-christmas .fr-bar-container,
+        body.theme-christmas .pub-row {
+            background-color: rgba(16, 33, 26, 0.82) !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='13' viewBox='0 0 150 13'%3E%3Cpath transform='translate%280 1.2%29' fill='%239fbfd4' fill-opacity='0.35' d='M0 0H150V4.2C147 4.2 146.3 8.6 143.2 8.6C140.4 8.6 140.2 5.4 136.6 5.4C133.9 5.4 133.6 6.6 130.8 6.6C127.6 6.6 127.3 4.4 123.4 4.4C119.8 4.4 119.4 10.8 115.6 10.8C112.2 10.8 111.9 5.2 108.1 5.2C105.6 5.2 104.6 4.3 101.2 4.3C98.4 4.3 98 7.4 94.7 7.4C91.6 7.4 91.3 4.6 87.4 4.6C84.6 4.6 84.2 5.8 81.3 5.8C78.2 5.8 77.9 4.1 74 4.1C70.4 4.1 70.1 9.6 66.4 9.6C63.1 9.6 62.8 5 59.4 5C56.9 5 56.3 6.2 53.4 6.2C50.6 6.2 50.2 4.3 46.6 4.3C43.4 4.3 43.1 8 39.8 8C36.8 8 36.5 4.8 33 4.8C30.3 4.8 29.9 5.9 27 5.9C24 5.9 23.6 4.2 19.8 4.2C16.4 4.2 16 11.2 12.3 11.2C8.9 11.2 8.6 5.1 5 5.1C2.8 5.1 1.6 4.3 0 4.2Z'/%3E%3Cpath fill='%23fbfdff' d='M0 0H150V4.2C147 4.2 146.3 8.6 143.2 8.6C140.4 8.6 140.2 5.4 136.6 5.4C133.9 5.4 133.6 6.6 130.8 6.6C127.6 6.6 127.3 4.4 123.4 4.4C119.8 4.4 119.4 10.8 115.6 10.8C112.2 10.8 111.9 5.2 108.1 5.2C105.6 5.2 104.6 4.3 101.2 4.3C98.4 4.3 98 7.4 94.7 7.4C91.6 7.4 91.3 4.6 87.4 4.6C84.6 4.6 84.2 5.8 81.3 5.8C78.2 5.8 77.9 4.1 74 4.1C70.4 4.1 70.1 9.6 66.4 9.6C63.1 9.6 62.8 5 59.4 5C56.9 5 56.3 6.2 53.4 6.2C50.6 6.2 50.2 4.3 46.6 4.3C43.4 4.3 43.1 8 39.8 8C36.8 8 36.5 4.8 33 4.8C30.3 4.8 29.9 5.9 27 5.9C24 5.9 23.6 4.2 19.8 4.2C16.4 4.2 16 11.2 12.3 11.2C8.9 11.2 8.6 5.1 5 5.1C2.8 5.1 1.6 4.3 0 4.2Z'/%3E%3C/svg%3E") !important;
+            background-repeat: repeat-x !important;
+            background-position: top left !important;
+            background-size: 150px 12px !important;
+            background-origin: border-box !important;
+            border-top-color: #fbfdff !important;
+        }
+        html:has(> body.theme-christmas) { background: #07110d; }
+        /* Launch screen */
+        #launchScreen.xmas { background: radial-gradient(ellipse 90% 70% at 50% 35%, #133024 0%, #06100c 65%, #030806 100%); }
+        #launchScreen.xmas .launch-title { color: #f6e7c1; text-shadow: 0 0 18px rgba(217,180,90,0.45); }
+        #launchScreen.xmas .launch-sub { color: #d9b45a; }
+        /* Falling snow (launch screen, and a short flurry when the theme is picked) */
+        .snow-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; transition: opacity 1.2s ease; }
+        .snow-layer.snow-overlay { position: fixed; z-index: 100000; }
+        .snow-layer.snow-out { opacity: 0; }
+        .snowflake {
+            position: absolute; top: -12px; border-radius: 50%;
+            background: radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.85) 55%, rgba(255,255,255,0) 100%);
+            animation-name: snowFall; animation-timing-function: linear; animation-iteration-count: infinite;
+            will-change: transform;
+        }
+        @keyframes snowFall {
+            0%   { transform: translate3d(0, -12px, 0); }
+            50%  { transform: translate3d(calc(var(--drift) * -0.5), 52vh, 0); }
+            100% { transform: translate3d(var(--drift), 106vh, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) { .snow-layer { display: none; } }
+
         /* ============================================================
            5d. THEME: PHOSPHOR
            Green-on-black retro CRT terminal
