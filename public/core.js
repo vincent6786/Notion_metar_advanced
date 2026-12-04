@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.5',  // ← set once in index.html
-            title: 'METAR GO — v5.9.5'
+            version: window.APP_VERSION || '5.9.6',  // ← set once in index.html
+            title: 'METAR GO — v5.9.6'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5041,8 +5041,26 @@
         // Official AIP portals by ICAO prefix (checked links only). Many states publish airports in AIP part AD 2.
         // Add a country: 'XX': { name, url, how } — `how` tells the pilot where to tap after opening it.
         const AIP_PORTALS = {
-            RC: { name: 'Taiwan CAA eAIP', url: 'https://ais.caa.gov.tw/eaip/', how: 'Open the Currently Effective Issue → AD 2' }
+            // Keyed by ICAO prefix (2 letters, or 1 for C/Y). Landing pages only: dated issue folders change every AIRAC.
+            // Checked Dec 2026 (EVA Air network). Not listed (site unreachable from our checks): Japan, Korea, Vietnam, Indonesia, Netherlands, Italy, China.
+            RC: { name: 'Taiwan CAA eAIP', url: 'https://ais.caa.gov.tw/eaip/', how: 'Open the Currently Effective Issue → AD 2' },
+            VH: { name: 'Hong Kong AIS eAIP', url: 'https://www.ais.gov.hk/', how: 'eAIP → current issue → AD 2' },
+            VM: { name: 'Macao AIP (AACM)', url: 'https://www.aacm.gov.mo/en/industry-page/DataCompilation/AIP', how: 'Open the AIP → AD 2' },
+            WS: { name: 'Singapore AIM eAIP', url: 'https://aim-sg.caas.gov.sg/aip/', how: 'Current issue → AD 2' },
+            VT: { name: 'Thailand CAAT eAIP', url: 'https://aip.caat.or.th/', how: 'Pick the issue already in effect → AD 2' },
+            WM: { name: 'Malaysia CAAM eAIP', url: 'https://aip.caam.gov.my/aip/eAIP/history-en-MS.html', how: 'Pick the issue already in effect → AD 2' },
+            WB: { name: 'Malaysia CAAM eAIP', url: 'https://aip.caam.gov.my/aip/eAIP/history-en-MS.html', how: 'Pick the issue already in effect → AD 2' },
+            RP: { name: 'Philippines CAAP AIS', url: 'https://ais.caap.gov.ph/aip', how: 'AIP → AD 2', login: true },
+            EG: { name: 'UK AIP (NATS)', url: 'https://nats-uk.ead-it.com/cms-nats/opencms/en/Publications/AIP/', how: 'Current AIRAC issue → AD 2' },
+            LF: { name: 'France SIA eAIP', url: 'https://www.sia.aviation-civile.gouv.fr/', how: 'eAIP France → AD 2' },
+            LO: { name: 'Austria eAIP (Austro Control)', url: 'https://eaip.austrocontrol.at/', how: 'Issue in effect → AD 2' },
+            ED: { name: 'Germany AIP (DFS)', url: 'https://aip.dfs.de/', how: 'AIP IFR → AD 2' },
+            LK: { name: 'Czech eAIP (ANS CR)', url: 'https://aim.rlp.cz/eaip/html/index.html', how: 'English → AD 2' },
+            LT: { name: 'AIP Turkey (DHMI)', url: 'https://www.dhmi.gov.tr/Sayfalar/aipturkey.aspx', how: 'AIP → AD 2', login: true },
+            C:  { name: 'NAV CANADA publications', url: 'https://www.navcanada.ca/en/aeronautical-information/aip-canada.aspx', how: 'Aerodrome data is in the CFS / CAP' },
+            Y:  { name: 'Airservices Australia AIP', url: 'https://www.airservicesaustralia.com/aip/aip.asp', how: 'Accept the terms → ERSA (aerodromes) / DAP (charts)' }
         };
+        function aipPortalFor(icao) { icao = String(icao || '').toUpperCase(); return AIP_PORTALS[icao.slice(0, 2)] || (icao.length === 4 ? AIP_PORTALS[icao[0]] : null) || null; }
         function _usFaaId(d) {
             const icao = String(d.icao || '').toUpperCase();
             const us = d.country === 'US' || /^K[A-Z0-9]{3}$/.test(icao);
@@ -5066,9 +5084,9 @@
                 rows.push(row('🗺️', 'Charts: airport diagram & procedures', `FAA d-TPP · cycle ${tpp.id} · from ${_fmtCycleDate(tpp.eff)}`, `${B}/dtpp/search/results/?cycle=${tpp.id}&ident=${encodeURIComponent(faa)}`));
                 rows.push(row('🏛️', 'FAA airport data (Form 5010)', 'Runways, lighting, services, remarks', `https://nfdc.faa.gov/nfdcApps/services/ajv5/airportDisplay.jsp?airportId=${encodeURIComponent(faa)}`));
             } else {
-                const p = AIP_PORTALS[icao.slice(0, 2)];
+                const p = aipPortalFor(icao);
                 const country = _countryName(d.country);
-                if (p) rows.push(row('📘', `Official AIP: ${p.name}`, `${p.how} → ${icao}`, p.url));
+                if (p) rows.push(row('📘', `Official AIP: ${p.name}`, `${p.login ? 'Sign-in required · ' : ''}${p.how} → ${icao}`, p.url));
                 rows.push(row('🔎', `Find the official AIP${country ? ' for ' + country : ''}`, `Web search: ${country || icao} eAIP AD 2 ${icao}`,
                     `https://www.google.com/search?q=${encodeURIComponent(`${country} eAIP AD 2 ${icao}`.trim())}`));
             }

@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.6",
+  "title": "Official AIP Links for the EVA Air Network",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "84530b0",
+  "summary": "v5.9.6: INFO Publications & Charts links the official AIP portal for 14 more countries/regions on the EVA Air network (Hong Kong, Macao, Singapore, Thailand, Malaysia, Philippines, UK, France, Austria, Germany, Czech Republic, Turkey, Canada, Australia)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📘",
+    "title": "More Official AIP Links",
+    "desc": "Publications & Charts now opens the official AIP for airports in Hong Kong, Macao, Singapore, Thailand, Malaysia, the Philippines, the UK, France, Austria, Germany, the Czech Republic, Turkey, Canada and Australia, with a short hint to reach the AD 2 page. Portals that need a sign-in say so. Other countries keep the web-search link."
+   }
+  ],
+  "notes": [
+   "core.js AIP_PORTALS: landing pages only (dated AIRAC folders change), each checked from the build environment in Dec 2026; login:true → 'Sign-in required' in the row; aipPortalFor() tries the 2-letter ICAO prefix, then 1 letter (C = Canada, Y = Australia)",
+   "Not added (sites unreachable from our checks): Japan, Korea, Vietnam, Indonesia, Netherlands, Italy, China; they keep the search link"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.5",
   "title": "Magnetic Variation Fixed (Crosswinds Now Magnetic)",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "84530b0",
   "prev": "a84d2f7",
   "summary": "v5.9.5: station data from AVWX now carries magnetic variation (from aviationweather.gov's airport record), so the INFO card and runway crosswinds use it",
   "commits": 1,
@@ -1886,7 +1907,8 @@ window.RELEASE_GROUPS = {
    "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
    "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes",
    "Smoother map window and launch; 24H trend winds use the WINDS data",
-   "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs"
+   "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs",
+   "Official AIP links for 14 countries/regions on the EVA Air network"
   ]
  },
  "5.8": {

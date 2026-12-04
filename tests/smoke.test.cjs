@@ -2237,6 +2237,8 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
             renderAirportPubs({ icao: 'PANC', country: 'US' }); out.ak = links().map(l => l[1]);
             renderAirportPubs({ icao: 'RCTP', country: 'TW' }); out.tw = links(); out.twSub = document.querySelector('#infoPubs .pub-sub').textContent;
             renderAirportPubs({ icao: 'RJTT', country: 'JP' }); out.jp = links();
+            out.eva = ['VHHH', 'WSSS', 'EGLL', 'LOWW', 'CYVR', 'YBBN', 'WBKK'].map(i => { renderAirportPubs({ icao: i, country: '' }); return links()[0][1]; });
+            renderAirportPubs({ icao: 'RPLL', country: 'PH' }); out.ph = document.querySelector('#infoPubs .pub-sub').textContent;
             renderMagVar({ magnetic_variation: -4 }); out.mv = [document.getElementById('infoMagVar').textContent];
             renderMagVar({ magnetic_variation: 13 }); out.mv.push(document.getElementById('infoMagVar').textContent);
             renderMagVar({ magnetic_variation: null }); out.mv.push(document.getElementById('infoMagVar').textContent);
@@ -2254,6 +2256,8 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
         assert.match(r.twSub, /AD 2 → RCTP/);
         assert.equal(r.jp.length, 1, 'no stored portal: search only');
         assert.match(r.jp[0][1], /google\.com\/search\?q=Japan(%20|\+)eAIP/);
+        assert.deepEqual(r.eva.map(u => new URL(u).host), ['www.ais.gov.hk', 'aim-sg.caas.gov.sg', 'nats-uk.ead-it.com', 'eaip.austrocontrol.at', 'www.navcanada.ca', 'www.airservicesaustralia.com', 'aip.caam.gov.my']);
+        assert.match(r.ph, /^Sign-in required · .*RPLL$/);
         assert.deepEqual(r.mv, ['4° W', '13° E', 'Not published']);
     } finally {
         await browser.close();
