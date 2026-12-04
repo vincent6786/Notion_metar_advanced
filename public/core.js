@@ -3406,6 +3406,12 @@
             const diff = day(ms) - day(Date.now());
             return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : MOS_DOW[new Date(ms + off).getUTCDay()];
         }
+        // NBM sky cover % → nearest okta (12.5 % each) → TAF/METAR words (NWSI 10-813 B-11:
+        // SKC 0, FEW 1–2, SCT 3–4, BKN 5–7, OVC 8 oktas). The %→okta rounding is ours.
+        function _mosSkyWord(pct) {
+            const o = Math.round(pct / 12.5);
+            return o === 0 ? 'Clear' : o <= 2 ? 'Few' : o <= 4 ? 'Scattered' : o <= 7 ? 'Broken' : 'Overcast';
+        }
         function _mosDir(d) { return d == null ? 'VRB' : String(Math.round(d / 10) * 10 || 360).padStart(3, '0') + '°'; }
         function _mosWind(r) {
             if (r.wspd == null) return '--';
@@ -3478,7 +3484,7 @@
                 lines.push(['Ceiling', cmin == null ? (rows.some(r => r.cigFt != null) ? 'None' : '--') : cmin.toLocaleString() + ' ft']);
                 const skyMax = minmax(r => r.skyPct)[1];
                 const base = minmax(r => r.baseFt == null || r.baseFt < 0 ? null : r.baseFt)[0];
-                if (skyMax != null) lines.push(['Sky', `${skyMax}% cover${base != null && skyMax > 5 ? `, base ${base.toLocaleString()} ft` : ''}`]);
+                if (skyMax != null) { const w = _mosSkyWord(skyMax); lines.push(['Sky', `${w} (${skyMax}%)${base != null && w !== 'Clear' ? `, base ${base.toLocaleString()} ft` : ''}`]); }
                 const pp = minmax(r => r.pop6)[1];
                 if (pp != null) lines.push(['Precip chance (6 h)', pp + '%']);
                 const ts = minmax(r => r.tstm3)[1];

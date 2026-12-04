@@ -2501,7 +2501,7 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decode
             return { t: t(k + 1), cig: cg, vis: cat === 'LIFR' ? 4 : 7, cat, ccig: cg, cvis: 7, ccat: k === 2 ? 'IFR' : cat,
                      wdir: 130, wspd: 11, gust: k === 3 ? 22 : null, pop1: 40, ppo: 60, lightning: k === 5 ? 25 : 0, convection: 5, obv: k === 5 ? 'BR' : null };
         });
-        const nbm = Array.from({ length: 12 }, (_, k) => ({ t: t(40 + 3 * k), cigFt: k === 2 ? 800 : -1, visSM: 10, cat: k === 2 ? 'IFR' : 'VFR', wdir: 90, wspd: 5, gust: null, pop6: 10, tstm3: 0 }));
+        const nbm = Array.from({ length: 12 }, (_, k) => ({ t: t(40 + 3 * k), cigFt: k === 2 ? 800 : -1, visSM: 10, cat: k === 2 ? 'IFR' : 'VFR', wdir: 90, wspd: 5, gust: null, pop6: 10, tstm3: 0, skyPct: k === 2 ? 60 : 3, baseFt: k === 2 ? 800 : -1 }));
         const mosCalls = [];
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
@@ -2549,6 +2549,7 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decode
             c.querySelector('.mos-p-nav[data-nav="1"]').click();
             out.nextCat = c.querySelector('.mos-period .mos-p-cat').innerText;
             c.querySelector('.mos-grid-n .mos-cell[data-i="2"]').click();
+            out.sky = [0, 6, 7, 31, 32, 56, 57, 93, 94, 100].map(_mosSkyWord);
             out.nCat = c.querySelector('.mos-period .mos-p-cat').innerText; out.nVals = [...c.querySelectorAll('.mos-period .mos-p-v')].map(x => x.innerText).join(' | ');
             out.fit = c.offsetWidth > 0 && c.scrollWidth <= c.clientWidth + 1;
             out.pageFit = document.documentElement.scrollWidth <= window.innerWidth + 1;
@@ -2581,7 +2582,8 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decode
         assert.match(r.tapVals, /130° at 11 kt \| 2 to <3 SM, mist \| 200–400 ft/);
         assert.match(r.tapVals, /60% \| 25% ⚡/);
         assert.equal(r.nextCat, 'IFR', '› moves to the next period');
-        assert.equal(r.nCat, 'IFR'); assert.match(r.nVals, /10\+ SM \| 800 ft/);
+        assert.equal(r.nCat, 'IFR'); assert.match(r.nVals, /10\+ SM \| 800 ft/); assert.match(r.nVals, /Broken \(60%\), base 800 ft/);
+        assert.deepEqual(r.sky, ['Clear', 'Clear', 'Few', 'Few', 'Scattered', 'Scattered', 'Broken', 'Broken', 'Overcast', 'Overcast'], 'sky % → nearest okta → SKC/FEW/SCT/BKN/OVC');
         assert.ok(r.fit, 'card content fits its width'); assert.ok(r.pageFit, 'no sideways page scroll at 390 px');
         assert.equal(r.afterNonUS, 'none');
         assert.deepEqual(mosCalls, ['KMOS', 'KXXX'], 'no request for a non-US airport');
