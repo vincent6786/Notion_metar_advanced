@@ -776,3 +776,43 @@ test('access: data_source validated on create/update, listed; my-usage reports i
         assert.equal(r.body.data_source, 'avwx');
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
+
+test('weather station (AVWX): magnetic variation added from AWC, cached; null when AWC has none; cached AVWX copies get it too', async () => {
+    await withAwc(async calls => {
+        addUser('AVWX-MV', {});
+        // fresh AVWX station: no variation in AVWX → filled from AWC (KMHR 13E)
+        let r = await wxq('AVWX-MV', { station: 'KMHR', type: 'station' });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.magnetic_variation, 13);
+        assert.equal(r.body.name, 'AVWX STATION', 'AVWX data kept');
+        const awcAfterFirst = calls.awc.length;
+        assert.equal(awcAfterFirst, 1);
+        // second request: shared cache hit, variation still there, no new AWC call
+        r = await wxq('AVWX-MV', { station: 'KMHR', type: 'station' });
+        assert.equal(r.headers['x-wx-cache'], 'HIT');
+        assert.equal(r.body.magnetic_variation, 13);
+        assert.equal(calls.awc.length, awcAfterFirst);
+        // AWC record without a value ('--') → explicit null (checked), cached as 'none'
+        r = await wxq('AVWX-MV', { station: 'RCSS', type: 'station' });
+        assert.equal(r.body.magnetic_variation, null);
+        assert.ok('magnetic_variation' in r.body);
+        assert.match(String(redis.store.get('efb:awc:magdec:RCSS')?.v), /^"?none"?$/);
+        // a station copy cached before this change (no field) gets it on the way out: RCTP 4W → −4
+        redis.store.set('efb:wxcache:station:RCTP', { v: JSON.stringify({ icao: 'RCTP', name: 'OLD COPY' }), exp: Date.now() + 3600000 });
+        r = await wxq('AVWX-MV', { station: 'RCTP', type: 'station' });
+        assert.equal(r.headers['x-wx-cache'], 'HIT');
+        assert.equal(r.body.name, 'OLD COPY');
+        assert.equal(r.body.magnetic_variation, -4);
+    }, { avwx: () => new Response(JSON.stringify({ icao: 'X', name: 'AVWX STATION', latitude: 1, longitude: 2 }), { status: 200 }) });
+});
+
+test('weather station (AVWX): AWC down → station still served, variation left unset (retried later)', async () => {
+    await withAwc(async () => {
+        addUser('AVWX-MV2', {});
+        const r = await wxq('AVWX-MV2', { station: 'KSQL', type: 'station' });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.name, 'AVWX STATION');
+        assert.ok(!('magnetic_variation' in r.body));
+        assert.equal(redis.store.get('efb:awc:magdec:KSQL'), undefined, 'nothing cached on failure');
+    }, { awc: () => new Response('down', { status: 503 }), avwx: () => new Response(JSON.stringify({ icao: 'X', name: 'AVWX STATION' }), { status: 200 }) });
+});

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.4',  // ← set once in index.html
-            title: 'METAR GO — v5.9.4'
+            version: window.APP_VERSION || '5.9.5',  // ← set once in index.html
+            title: 'METAR GO — v5.9.5'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2139,7 +2139,9 @@
                           : /type=metar(&|$)/.test(endpoint)   ? 10 * 60000
                           : /type=(near|search)(&|$)/.test(endpoint) ? 86400000
                           : 300000;
-            if (cachedObj && Date.now() - cachedObj.ts < freshMs) {
+            // Station data saved before v5.9.5 has no magnetic variation: fetch it once more.
+            const stale = /type=station(&|$)/.test(endpoint) && cachedObj && cachedObj.data && typeof cachedObj.data === 'object' && !('magnetic_variation' in cachedObj.data);
+            if (cachedObj && !stale && Date.now() - cachedObj.ts < freshMs) {
                 return cachedObj.data;
             }
 

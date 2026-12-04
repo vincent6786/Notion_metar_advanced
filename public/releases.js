@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.5",
+  "title": "Magnetic Variation Fixed (Crosswinds Now Magnetic)",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "a84d2f7",
+  "summary": "v5.9.5: station data from AVWX now carries magnetic variation (from aviationweather.gov's airport record), so the INFO card and runway crosswinds use it",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🧭",
+    "title": "Magnetic Variation Fixed",
+    "desc": "Mag Variation showed \"Not published\" for every airport, and runway headwind/crosswind used the TRUE wind against magnetic runways. The airport data now includes the published variation (e.g. KMHR 13° E, RCTP 4° W), so the INFO card and the wind components are correct."
+   }
+  ],
+  "notes": [
+   "api/weather.js addMagVar(): AVWX station responses (fresh and shared-cache hits) get magnetic_variation from the AWC airport record; value cached 7 days per airport (efb:awc:magdec:<ICAO>, 'none' when AWC has none → null); AWC failure leaves it unset so a later request retries",
+   "Client: a cached station copy without the magnetic_variation field is refetched once (it was kept 7 days)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.4",
   "title": "Airport Publications & Variation, Smoother Take-off",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "a84d2f7",
   "prev": "bf22d25",
   "summary": "v5.9.4: INFO tab Mag Variation card and Publications & Charts (FAA Chart Supplement / d-TPP / 5010 for the cycle in force; official AIP elsewhere); splash plane motion no longer stutters",
   "commits": 1,

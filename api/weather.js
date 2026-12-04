@@ -567,6 +567,30 @@ function _awcPick(arr, icao) {
 }
 
 
+// AVWX station data has no magnetic variation. Add it from AWC's airport record
+// (keyless; the value is cached 7 days per airport, 'none' when AWC has none).
+// Sets magnetic_variation to a number (east +) or null, so clients can tell it was checked.
+async function addMagVar(data, station) {
+    if (!data || typeof data !== 'object' || data.error || data.magnetic_variation != null || !/^[A-Z0-9]{4}$/.test(station)) return data;
+    let mv = null;
+    try {
+        const key = `efb:awc:magdec:${station}`;
+        let hit = null;
+        try { hit = await kv.get(key); } catch (e) { /* cache optional */ }
+        if (hit == null) {
+            const rec = _awcPick(await awcFetch('station', [station]), station);
+            const v = rec ? _magdec(rec.magdec) : null;
+            hit = v == null ? 'none' : v;
+            try { await kv.set(key, hit, { ex: 604800 }); } catch (e) { /* cache optional */ }
+        }
+        mv = typeof hit === 'number' ? hit : (hit !== 'none' && isFinite(Number(hit)) ? Number(hit) : null);
+    } catch (e) {
+        console.warn(`[MagVar] ${station}:`, e.message);
+        return data;                               // AWC unreachable: leave unset so a later request retries
+    }
+    return { ...data, magnetic_variation: mv };
+}
+
 // Serve one METAR / TAF / station from AWC. Returns {done:true} once a response
 // was sent; {done:false, rl} to let the AVWX path continue (rl = the rate-limit
 // result if it was already counted, so it is not charged twice).
@@ -739,8 +763,9 @@ export default async function handler(req, res) {
     {
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
         try {
-            const hit = await kv.get(cacheKey);
+            let hit = await kv.get(cacheKey);
             if (hit && typeof hit === 'object') {
+                if (type === 'station') hit = await addMagVar(hit, station);
                 await countUsage(usageCode, 'calls', 'cached');
                 res.setHeader('Cache-Control', 'no-store');
                 res.setHeader('X-Wx-Cache', 'HIT');
@@ -774,8 +799,9 @@ export default async function handler(req, res) {
         else return res.status(400).json({ error: 'Invalid type parameter' });
 
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
-        const data = await fetchWithRotation(endpoint, station);
+        let data = await fetchWithRotation(endpoint, station);
         await countUsage(usageCode, 'calls', 'avwx');
+        if (type === 'station') data = await addMagVar(data, station);
         if (data && typeof data === 'object') {
             try { await kv.set(cacheKey, data, { ex: WX_CACHE_TTL[type] || 120 }); }
             catch (e) { console.error('[WxCache] write failed:', e.message); }
