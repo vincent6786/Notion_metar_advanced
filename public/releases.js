@@ -44,6 +44,11 @@ window.RELEASES = [
     "icon": "🔢",
     "title": "Clearer Version Label",
     "desc": "The launch screen shows the version clearly (for example VERSION 5.9.15)."
+   },
+   {
+    "icon": "🔑",
+    "title": "Reinstall Helper",
+    "desc": "Settings → Reinstalling the App has your app link, access code and backup code with Copy buttons, plus the steps to re-add the app to your Home Screen."
    }
   ],
   "notes": [
