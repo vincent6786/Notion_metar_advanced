@@ -2360,6 +2360,34 @@
             </div>
         </div>
 
+        <!-- Reinstalling the app: details to save before removing it from the Home Screen -->
+        <div class="section-title">Reinstalling the App</div>
+        <div class="info-card" id="reinstallCard">
+            <div style="font-size:12px; color:var(--sub-text); line-height:1.5; margin-bottom:10px;">
+                Before you remove METAR GO from your Home Screen, save these details somewhere safe (e.g. Notes). You'll need them to get back in.
+            </div>
+            <div class="ri-row"><span>App link</span><span class="ri-val" id="riLink">metar-advanced.vercel.app</span>
+                <button class="ri-btn" onclick="copyReinstall('link')">Copy</button></div>
+            <div class="ri-row" id="riCodeRow"><span>Access code</span><span class="ri-val ri-mono" id="riCode">••••</span>
+                <button class="ri-btn" id="riCodeShow" onclick="revealReinstall('code')">Show</button>
+                <button class="ri-btn" onclick="copyReinstall('code')">Copy</button></div>
+            <div class="ri-row" id="riPinRow"><span>Backup code</span><span class="ri-val ri-mono" id="riPin">••••</span>
+                <button class="ri-btn" id="riPinShow" onclick="revealReinstall('pin')">Show</button>
+                <button class="ri-btn" onclick="copyReinstall('pin')">Copy</button></div>
+            <ol class="ri-steps">
+                <li>Tap <b>Copy all</b> below and paste it into Notes.</li>
+                <li>Remove METAR GO from your Home Screen.</li>
+                <li>Open the app link in <b>Safari</b>.</li>
+                <li>Tap Share → <b>Add to Home Screen</b>, then open it from the Home Screen.</li>
+                <li>Enter your access code.</li>
+                <li id="riStepPin">Tap <b>Restore Using Existing Code</b> and enter your backup code to get your settings back.</li>
+            </ol>
+            <div id="riLocalWarn" style="font-size:11px; color:var(--warning, #ff9f0a); line-height:1.5; margin-bottom:10px;">
+                ⚠️ Your settings are saved on this device only and will be lost when you remove the app. Turn on Cloud Backup above first to keep them.
+            </div>
+            <button class="tool-btn" onclick="copyReinstall('all')">📋 Copy all</button>
+        </div>
+
         <!-- Data & Storage -->
         <div class="section-title">Data & Storage</div>
         <div class="info-card">

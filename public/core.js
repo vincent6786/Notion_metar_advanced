@@ -959,6 +959,75 @@
                 label.style.color = 'var(--success)';
                 if (pinRow) pinRow.style.display = 'none';
             }
+            renderReinstallCard();
+        }
+
+        // ── Reinstalling the app ──────────────────────────────────────
+        // Shows the details someone needs after removing the app from the
+        // Home Screen: link, access code, backup code (cloud PIN). Values are
+        // read from localStorage only, masked by default, and never sent anywhere.
+        const REINSTALL_LINK = 'https://metar-advanced.vercel.app';
+        function _riValues() {
+            const cloud = localStorage.getItem('efb_storage_mode') === 'cloud';
+            return {
+                link: REINSTALL_LINK,
+                code: localStorage.getItem('efb_access_code') || '',
+                pin:  cloud ? (localStorage.getItem('efb_cloud_pin') || '') : ''
+            };
+        }
+        function renderReinstallCard() {
+            const v = _riValues();
+            const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+            const mask = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = '•'.repeat(Math.max(4, val.length)); };
+            show('riCodeRow', !!v.code); mask('riCode', v.code);
+            show('riPinRow', !!v.pin);   mask('riPin', v.pin);
+            show('riStepPin', !!v.pin);
+            show('riLocalWarn', !v.pin);
+            ['riCodeShow', 'riPinShow'].forEach(id => { const b = document.getElementById(id); if (b) b.innerText = 'Show'; });
+        }
+        function revealReinstall(kind) {
+            const v = _riValues();
+            const val = kind === 'pin' ? v.pin : v.code;
+            const el  = document.getElementById(kind === 'pin' ? 'riPin' : 'riCode');
+            const btn = document.getElementById(kind === 'pin' ? 'riPinShow' : 'riCodeShow');
+            if (!el || !btn) return;
+            if (btn.innerText === 'Show') {
+                el.innerText = val; btn.innerText = 'Hide';
+                setTimeout(renderReinstallCard, 10000);
+            } else renderReinstallCard();
+        }
+        async function copyReinstall(kind) {
+            const v = _riValues();
+            let text, label;
+            if (kind === 'link') { text = v.link; label = 'App link'; }
+            else if (kind === 'code') { text = v.code; label = 'Access code'; }
+            else if (kind === 'pin') { text = v.pin; label = 'Backup code'; }
+            else {
+                label = 'Reinstall details';
+                text = ['METAR GO — reinstall details',
+                    'App link: ' + v.link,
+                    v.code ? 'Access code: ' + v.code : null,
+                    v.pin ? 'Backup code: ' + v.pin : 'Backup code: (Cloud Backup is off: settings are on this device only)',
+                    '',
+                    'Steps:',
+                    '1. Open the app link in Safari.',
+                    '2. Tap Share, then Add to Home Screen. Open it from the Home Screen.',
+                    '3. Enter the access code.',
+                    v.pin ? '4. Tap Restore Using Existing Code and enter the backup code.' : null
+                ].filter(x => x !== null).join('\n');
+            }
+            if (!text) return;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+                else throw new Error('no clipboard');
+            } catch (e) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+                } catch (e2) { showToast('⚠️ Could not copy'); return; }
+            }
+            showToast('📋 ' + label + ' copied');
         }
 
         async function updateLastSyncTime() {
