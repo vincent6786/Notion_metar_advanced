@@ -6,11 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.16",
+  "title": "Snow After Launch",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "31682c4",
+  "summary": "v5.9.16: Christmas snow keeps falling for 15 seconds after launch by default",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "❄️",
+    "title": "Snow After Launch",
+    "desc": "With the Christmas theme, medium snow now keeps falling for 15 seconds after the launch screen. Change it in Settings → App Theme → Snow lasts. If you already picked a setting, yours is kept."
+   }
+  ],
+  "notes": [
+   "XMAS DEF.dur 'launch' → '15s' (snow stays 'medium'). Saved per-device choices in efb_xmas are kept"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.15",
   "title": "Christmas Edition",
   "major": true,
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "31682c4",
   "prev": "d885717",
   "summary": "v5.9.15: Christmas Edition: Christmas theme for everyone, snow options, snowball fight, decorations, full-height screen on iPhone",
   "commits": 1,
