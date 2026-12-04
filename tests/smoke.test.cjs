@@ -2216,3 +2216,47 @@ test('launch: splash cross-fades out (removed only after its fade finishes) whil
         server.close();
     }
 });
+
+test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderAirportPubs === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const links = () => [...document.querySelectorAll('#infoPubs a.pub-row')].map(a => [a.querySelector('.pub-title').textContent, a.href, a.target]);
+            const out = {};
+            // AIRAC / Chart Supplement cycles (checked against faa.gov and the Taiwan eAIP history)
+            out.cyc = ['2026-12-04T12:00Z', '2026-11-26T09:00Z', '2026-12-24T10:00Z', '2027-01-21T10:00Z', '2025-12-25T10:00Z'].map(t => airacAt(Date.parse(t)).id + '/' + chartSupplementAt(Date.parse(t)).id);
+            renderAirportPubs({ icao: 'KMHR', country: 'US' }); out.us = links();
+            renderAirportPubs({ icao: 'PANC', country: 'US' }); out.ak = links().map(l => l[1]);
+            renderAirportPubs({ icao: 'RCTP', country: 'TW' }); out.tw = links(); out.twSub = document.querySelector('#infoPubs .pub-sub').textContent;
+            renderAirportPubs({ icao: 'RJTT', country: 'JP' }); out.jp = links();
+            renderMagVar({ magnetic_variation: -4 }); out.mv = [document.getElementById('infoMagVar').textContent];
+            renderMagVar({ magnetic_variation: 13 }); out.mv.push(document.getElementById('infoMagVar').textContent);
+            renderMagVar({ magnetic_variation: null }); out.mv.push(document.getElementById('infoMagVar').textContent);
+            return out;
+        });
+        assert.deepEqual(r.cyc, ['2612/2611', '2611/2611', '2613/2613', '2701/2613', '2513/2512']);
+        const cs = () => r.us.find(l => /Chart Supplement/.test(l[0]))[1];
+        assert.equal(r.us.length, 3);
+        assert.match(cs(), /\/dafd\/search\/results\/\?cycle=\d{4}&ident=MHR$/);
+        assert.match(r.us[1][1], /\/dtpp\/search\/results\/\?cycle=\d{4}&ident=MHR$/);
+        assert.match(r.us[2][1], /airportDisplay\.jsp\?airportId=MHR$/);
+        assert.ok(r.us.every(l => l[2] === '_blank'), 'open in a new tab');
+        assert.ok(r.ak.every(u => /ident=ANC|airportId=ANC/.test(u)), 'PANC → FAA ident ANC');
+        assert.equal(r.tw[0][1], 'https://ais.caa.gov.tw/eaip/');
+        assert.match(r.twSub, /AD 2 → RCTP/);
+        assert.equal(r.jp.length, 1, 'no stored portal: search only');
+        assert.match(r.jp[0][1], /google\.com\/search\?q=Japan(%20|\+)eAIP/);
+        assert.deepEqual(r.mv, ['4° W', '13° E', 'Not published']);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.4",
+  "title": "Airport Publications & Variation, Smoother Take-off",
+  "date": "2026-12-04",
+  "sha": null,
+  "prev": "bf22d25",
+  "summary": "v5.9.4: INFO tab Mag Variation card and Publications & Charts (FAA Chart Supplement / d-TPP / 5010 for the cycle in force; official AIP elsewhere); splash plane motion no longer stutters",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📘",
+    "title": "Publications & Charts",
+    "desc": "The INFO tab now links to the official documents for the airport. US airports: the current FAA Chart Supplement (A/FD) pages, the FAA charts (airport diagram, approaches, departures) and the FAA airport data page, always for the cycle in force. Elsewhere: the country's official AIP where stored (Taiwan eAIP for RC airports), plus a search for it."
+   },
+   {
+    "icon": "🧭",
+    "title": "Magnetic Variation",
+    "desc": "A Mag Variation card on the INFO tab shows the airport's variation (e.g. RCTP 4° W, KSFO 14° E). If none is published it says so, because crosswinds then use the true wind."
+   },
+   {
+    "icon": "🛫",
+    "title": "Smoother Take-off Animation",
+    "desc": "The aircraft on the opening screen now moves smoothly instead of in tiny jerks."
+   }
+  ],
+  "notes": [
+   "airacAt(): 28-day AIRAC grid from 0901Z 29 Oct 2026 (2611), numbered within the year; chartSupplementAt(): every second cycle. Checked against faa.gov (2612 / 2611) and the Taiwan eAIP amendment dates",
+   "FAA links: dafd/search/results/?cycle=<CS>&ident=<FAA id>, dtpp/search/results/?cycle=<AIRAC>&ident=<FAA id> (3-letter id; KSFO→SFO, PANC→ANC), nfdc airportDisplay.jsp; checked for KMHR, PANC, PHNL",
+   "AIP_PORTALS table by ICAO prefix (RC → ais.caa.gov.tw/eaip/; deep links are not stable there: folder per amendment); otherwise a web search for '<country> eAIP AD 2 <ICAO>'",
+   "Splash aircraft: animation-timing-function linear — the 1%-step keyframes already hold the speed-up; the previous ease curve was applied to every step (frame-to-frame speed change 0.67 → 0.04 of mean speed)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.3",
   "title": "Smoother Map & Launch, Trend Winds Match the WINDS Table",
   "date": "2026-12-04",
-  "sha": null,
+  "sha": "bf22d25",
   "prev": "971fd4b",
   "summary": "v5.9.3: dashboard map window slides/fades open and closed; splash cross-fades into the app; 24H trend winds aloft = WINDS data at 3,000/6,000/12,000 ft",
   "commits": 1,
@@ -1831,7 +1864,8 @@ window.RELEASE_GROUPS = {
    "📷 Webcams link on the dashboard map (moved from the Map tab)",
    "Switch the WINDS table between four forecast models; dashed boxes where they disagree",
    "0°C freezing-level row, ❄ moist-icing marker and Sources & method notes",
-   "Smoother map window and launch; 24H trend winds use the WINDS data"
+   "Smoother map window and launch; 24H trend winds use the WINDS data",
+   "INFO: magnetic variation and links to the Chart Supplement, FAA charts and official AIPs"
   ]
  },
  "5.8": {

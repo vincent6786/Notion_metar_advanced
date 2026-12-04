@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.9.3',  // ← set once in index.html
-            title: 'METAR GO — v5.9.3'
+            version: window.APP_VERSION || '5.9.4',  // ← set once in index.html
+            title: 'METAR GO — v5.9.4'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2809,7 +2809,7 @@
                     const errMsg = stationData?.error || 'No response';
                     console.error(`[AVWX] Station error for ${icao}: ${errMsg}`);
                     // Show error state in INFO tab
-                    ['infoName','infoLoc','infoCodes','infoElev','infoCoords',
+                    ['infoName','infoLoc','infoCodes','infoElev','infoCoords','infoMagVar',
                      'calcPA','calcDA','calcISA','infoSun'].forEach(id => {
                         const el = document.getElementById(id);
                         if (el) el.innerText = '--';
@@ -5021,12 +5021,74 @@
             }
         }
 
+        // ── AIRAC cycles: every 28 days; the FAA Chart Supplement changes every second cycle ──
+        // Reference: AIRAC 2611 = 0901Z 29 Oct 2026, also a Chart Supplement start (both checked on faa.gov).
+        const AIRAC_REF_MS = Date.UTC(2026, 9, 29, 9, 1), AIRAC_MS = 28 * 86400000;
+        /** AIRAC cycle in force at ms: { id: 'YYNN', eff: ms } (NN = cycle number within the year of its effective date). */
+        function airacAt(ms) {
+            const n = Math.floor((ms - AIRAC_REF_MS) / AIRAC_MS), eff = AIRAC_REF_MS + n * AIRAC_MS;
+            const y = new Date(eff).getUTCFullYear();
+            const nFirst = Math.ceil((Date.UTC(y, 0, 1) - AIRAC_REF_MS) / AIRAC_MS);   // first cycle effective in that year
+            return { id: String(y % 100).padStart(2, '0') + String(n - nFirst + 1).padStart(2, '0'), eff };
+        }
+        /** FAA Chart Supplement edition in force at ms (56-day editions, named by their AIRAC cycle). */
+        function chartSupplementAt(ms) {
+            const k = Math.floor((ms - AIRAC_REF_MS) / (2 * AIRAC_MS));
+            return airacAt(AIRAC_REF_MS + k * 2 * AIRAC_MS);
+        }
+        // Official AIP portals by ICAO prefix (checked links only). Many states publish airports in AIP part AD 2.
+        // Add a country: 'XX': { name, url, how } — `how` tells the pilot where to tap after opening it.
+        const AIP_PORTALS = {
+            RC: { name: 'Taiwan CAA eAIP', url: 'https://ais.caa.gov.tw/eaip/', how: 'Open the Currently Effective Issue → AD 2' }
+        };
+        function _usFaaId(d) {
+            const icao = String(d.icao || '').toUpperCase();
+            const us = d.country === 'US' || /^K[A-Z0-9]{3}$/.test(icao);
+            if (!us) return null;
+            return /^[KP][A-Z0-9]{3}$/.test(icao) ? icao.slice(1) : (icao.length === 3 ? icao : null);   // KSFO → SFO, PANC → ANC
+        }
+        function _fmtCycleDate(ms) { const d = new Date(ms); return `${d.getUTCDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
+        function _countryName(cc) { try { return cc ? new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) : ''; } catch (e) { return cc || ''; } }
+        function renderAirportPubs(d) {
+            const box = document.getElementById('infoPubs');
+            if (!box) return;
+            const icao = String(d.icao || '').toUpperCase(), now = Date.now();
+            const row = (icon, title, sub, url) => `<a class="pub-row" href="${escHtml(url)}" target="_blank" rel="noopener"><span class="pub-ico" aria-hidden="true">${icon}</span>` +
+                `<span class="pub-txt"><span class="pub-title">${escHtml(title)}</span><span class="pub-sub">${escHtml(sub)}</span></span><span class="pub-go" aria-hidden="true">↗</span></a>`;
+            const rows = [];
+            const faa = _usFaaId(d);
+            if (faa) {
+                const B = 'https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products';
+                const cs = chartSupplementAt(now), tpp = airacAt(now);
+                rows.push(row('📘', 'Chart Supplement (A/FD)', `FAA · edition ${cs.id} · from ${_fmtCycleDate(cs.eff)} · ${faa} pages`, `${B}/dafd/search/results/?cycle=${cs.id}&ident=${encodeURIComponent(faa)}`));
+                rows.push(row('🗺️', 'Charts: airport diagram & procedures', `FAA d-TPP · cycle ${tpp.id} · from ${_fmtCycleDate(tpp.eff)}`, `${B}/dtpp/search/results/?cycle=${tpp.id}&ident=${encodeURIComponent(faa)}`));
+                rows.push(row('🏛️', 'FAA airport data (Form 5010)', 'Runways, lighting, services, remarks', `https://nfdc.faa.gov/nfdcApps/services/ajv5/airportDisplay.jsp?airportId=${encodeURIComponent(faa)}`));
+            } else {
+                const p = AIP_PORTALS[icao.slice(0, 2)];
+                const country = _countryName(d.country);
+                if (p) rows.push(row('📘', `Official AIP: ${p.name}`, `${p.how} → ${icao}`, p.url));
+                rows.push(row('🔎', `Find the official AIP${country ? ' for ' + country : ''}`, `Web search: ${country || icao} eAIP AD 2 ${icao}`,
+                    `https://www.google.com/search?q=${encodeURIComponent(`${country} eAIP AD 2 ${icao}`.trim())}`));
+            }
+            box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some AIPs need a free sign-up'}.</div>`;
+        }
+        function renderMagVar(d) {
+            const el = document.getElementById('infoMagVar');
+            if (!el) return;
+            const v = d ? d.magnetic_variation : null;
+            if (v == null || v === '' || !isFinite(Number(v))) { el.textContent = 'Not published'; el.style.color = '#888'; el.title = 'No variation in the airport data: crosswinds use the true wind'; return; }
+            const n = Number(v);
+            el.textContent = n === 0 ? '0°' : `${Math.abs(n)}° ${n > 0 ? 'E' : 'W'}`;
+            el.style.color = ''; el.title = '';
+        }
+
         function renderInfo(d) {
             document.getElementById('infoName').innerText   = d.name;
             document.getElementById('infoLoc').innerText    = `${d.city || ''}, ${d.country || ''} (${d.icao})`;
             document.getElementById('infoCodes').innerText  = `${d.icao} / ${d.iata || '--'}`;
             document.getElementById('infoElev').innerText   = `${d.elevation_ft} ft`;
             document.getElementById('infoCoords').innerText = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
+            try { renderMagVar(d); renderAirportPubs(d); } catch (e) { console.warn('[info] publications', e); }
             const elev = d.elevation_ft, temp = currentMetar.temp;
             let qnhHpa = currentMetar.alt;
             if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;

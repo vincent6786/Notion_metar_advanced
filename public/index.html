@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="stylesheet" href="/styles.css?v=5.9.3">
+    <link rel="stylesheet" href="/styles.css?v=5.9.4">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.9.3';</script>
+    <script>window.APP_VERSION = '5.9.4';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -102,7 +102,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.9.3"></script>
+<script src="/init.js?v=5.9.4"></script>
 
     
 
@@ -130,7 +130,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.3</div>
+        <div class="launch-version" id="launchVersion">TRAINING EDITION · v5.9.4</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
 
@@ -934,6 +934,10 @@
                         <div class="help-a">Calculated from station coordinates using the NOAA algorithm. Defaults to Zulu. <b>Tap the time</b> to toggle UTC ↔ local airport time.</div>
                     </div>
                     <div class="help-item">
+                        <div class="help-q">Mag Variation &amp; Publications (INFO tab)</div>
+                        <div class="help-a"><b>Mag Variation</b> comes from the airport data (E = east, W = west; magnetic = true − east / + west). "Not published" means the crosswind figures use the true wind. <b>Publications &amp; Charts</b>: for US airports, direct links to the current FAA <b>Chart Supplement</b> (A/FD) pages, the FAA <b>charts</b> (airport diagram, approaches, departures) and the FAA airport data page, always for the cycle in force. Elsewhere: the country's official <b>AIP</b> where stored (e.g. Taiwan: open the current issue → AD 2 → the airport), plus a search for it. Check the effective date before use.</div>
+                    </div>
+                    <div class="help-item">
                         <div class="help-q">Frequencies</div>
                         <div class="help-a">Loaded using a three-layer fallback: first from the built-in database (8,341 airports), then AVWX, then aviationweather.gov. Up to 9 frequencies displayed including ATIS, TWR, GND, APP, DEP, CTR, and UNICOM.</div>
                     </div>
@@ -1434,8 +1438,11 @@
         <div class="info-grid">
             <div class="info-card"><div class="ic-lbl">ICAO / IATA</div><div class="ic-val" id="infoCodes">--</div></div>
             <div class="info-card"><div class="ic-lbl">Elevation</div><div class="ic-val" id="infoElev">--</div></div>
-            <div class="info-card" style="grid-column:span 2;"><div class="ic-lbl">Coordinates</div><div class="ic-val" style="font-size:13px;" id="infoCoords">--</div></div>
+            <div class="info-card"><div class="ic-lbl">Coordinates</div><div class="ic-val" style="font-size:13px;" id="infoCoords">--</div></div>
+            <div class="info-card" title="Magnetic variation from the airport data: magnetic = true − east / + west"><div class="ic-lbl">Mag Variation</div><div class="ic-val" style="font-size:13px;" id="infoMagVar">--</div></div>
         </div>
+        <div class="section-title">PUBLICATIONS &amp; CHARTS</div>
+        <div id="infoPubs" class="pub-list"><div class="pub-empty">Select Airport</div></div>
         <div class="section-title">ATMOSPHERE & TIME</div>
         <div class="info-grid">
             <div class="info-card" onclick="showPADetail()" style="cursor:pointer;-webkit-tap-highlight-color:transparent;"><div class="ic-lbl">Pressure Alt <span style="font-size:9px;color:#555;">&#9432;</span></div><div class="ic-val" id="calcPA">--</div></div>
@@ -4043,14 +4050,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.9.3"></script>
-<script src="/core.js?v=5.9.3"></script>
-<script src="/app.js?v=5.9.3"></script>
+<script src="/releases.js?v=5.9.4"></script>
+<script src="/core.js?v=5.9.4"></script>
+<script src="/app.js?v=5.9.4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.9.3"></script>
-<script src="/airportfrequencies.js?v=5.9.3"></script>
-<script src="/metar-db.js?v=5.9.3"></script>
-<script src="/tools-extension.js?v=5.9.3"></script>
+<script src="/airport-db.js?v=5.9.4"></script>
+<script src="/airportfrequencies.js?v=5.9.4"></script>
+<script src="/metar-db.js?v=5.9.4"></script>
+<script src="/tools-extension.js?v=5.9.4"></script>
 
 <!-- Tool card hover effects -->
 <style>

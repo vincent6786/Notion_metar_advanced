@@ -1696,7 +1696,7 @@
             top: 58%;
             opacity: 0;
             transform: translateY(-50%) translateZ(0);
-            animation: aircraftSlide 3.0s cubic-bezier(0.25, 0.1, 0.25, 1) 0.15s forwards;
+            animation: aircraftSlide 3.0s linear 0.15s forwards;   /* linear: the 1%-step keyframes already hold the speed-up; an easing curve here is applied to every step and makes it stutter */
             will-change: transform;
             backface-visibility: hidden;
             -webkit-backface-visibility: hidden;
@@ -3787,6 +3787,17 @@
         .wa-t.wa-ice { color: var(--warn); }
         .wa-foot { font-size: 10px; color: #777; line-height: 1.5; margin-top: 8px; text-align: center; }
         #windsAloftTable > div:nth-child(5n+1), #windsAloftTable > div:nth-child(5n+2), #windsAloftTable2 > div:nth-child(5n+1), #windsAloftTable2 > div:nth-child(5n+2) { white-space: nowrap; }   /* level + wind on one line */
+        /* INFO → Publications & Charts */
+        .pub-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+        .pub-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--card-bg, #1c1c1e); border: 1px solid var(--border, #2c2c2e);
+            border-radius: 12px; color: var(--text, #fff); text-decoration: none; min-height: 44px; -webkit-tap-highlight-color: transparent; }
+        .pub-row:active { background: rgba(255,255,255,0.08); }
+        .pub-ico { font-size: 20px; flex-shrink: 0; }
+        .pub-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+        .pub-title { font-size: 14px; font-weight: 700; }
+        .pub-sub { font-size: 11px; color: var(--sub-text, #8e8e93); margin-top: 2px; overflow-wrap: anywhere; }
+        .pub-go { color: var(--accent, #0a84ff); font-weight: 800; flex-shrink: 0; }
+        .pub-note, .pub-empty { font-size: 11px; color: #777; padding: 2px 4px; }
         .aloft-full-btn { background: rgba(10,132,255,0.14); border: 1px solid rgba(10,132,255,0.35); color: var(--accent, #0a84ff); font-size: 10px; font-weight: 800;
             letter-spacing: .4px; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
         .wa-models { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
