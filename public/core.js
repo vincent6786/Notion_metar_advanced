@@ -500,7 +500,7 @@
             const v = window.APP_VERSION || '—';
             const launch = document.getElementById('launchVersion');
             const help   = document.getElementById('helpVersionLabel');
-            if (launch) launch.textContent = `TRAINING EDITION · v${v}`;
+            if (launch) launch.textContent = `VERSION ${v}`;
             if (help)   help.textContent   = `v${v} · Training Edition · Quick reference for all features`;
         }
     

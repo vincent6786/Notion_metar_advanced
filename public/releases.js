@@ -33,6 +33,11 @@ window.RELEASES = [
     "icon": "🌨️",
     "title": "Snowy Ground in the App",
     "desc": "The empty strip at the bottom of the screen is now a snowy ground with trees and a waving snowman in the corners. It can overlap the very bottom of the page a little; scroll to see everything. Turn off trees and snowmen in Christmas options to remove it."
+   },
+   {
+    "icon": "🔢",
+    "title": "Simpler Version Label",
+    "desc": "The launch screen now shows just the version number (for example VERSION 5.9.11)."
    }
   ],
   "notes": [

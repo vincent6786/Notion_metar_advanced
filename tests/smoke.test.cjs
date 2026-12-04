@@ -2347,7 +2347,7 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
                     btns: document.querySelectorAll('#xmasOptions .xm-seg-btn').length, checks: document.querySelectorAll('#xmasOptions .xm-check').length }; });
                 assert.equal(d.splashDecor, 7, '4 trees + 2 snowmen on the snowy ground + bells/mistletoe');
                 assert.equal(d.versionTrees, 0, 'no trees beside the version label');
-                assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /v\d+\.\d+\.\d+/);
+                assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /^VERSION \d+\.\d+\.\d+$/, "launch label is only the version");
                 assert.equal(d.overlapsRunway, false, 'trees and snowmen keep clear of the aircraft and runway');
                 assert.equal(d.floor, 5, 'snowy ground: 4 trees + snowman'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);
                 const a = await page.evaluate(() => { XMAS.set('lights', false); XMAS.set('dur', 'always'); XMAS.set('snow', 'heavy');
