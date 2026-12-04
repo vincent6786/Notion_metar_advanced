@@ -17,7 +17,7 @@ window.RELEASES = [
    {
     "icon": "🎄",
     "title": "Christmas Theme for Everyone",
-    "desc": "For the season, METAR GO has switched to the Christmas theme. You can change back to your original theme any time in Settings → App Theme (or tap Switch back on the note at the bottom of the screen). This happens only once: if you change back, it stays changed on all your devices."
+    "desc": "For the season, METAR GO has switched to the Christmas theme. You can change back to your original theme any time in Settings → App Theme (or tap Switch back on the note at the bottom of the screen). Right under the theme are the Christmas options: snow amount (Off / Light / Medium / Heavy), how long it snows (launch only, 15 seconds, or always) and which decorations to show (trees, snowmen, Santa hat, bells & mistletoe, string lights). The switch happens only once: if you change back, it stays changed on all your devices."
    },
    {
     "icon": "🎅",
@@ -39,7 +39,7 @@ window.RELEASES = [
    "index.html XMAS engine: new art (hat, drift; snowman with separate .xm-arm/.xm-held/.xm-hat groups); decorateSplash wraps the M in .xm-m, adds .xm-ground (drift + trees + snowmen + throw tracks with .xm-poof) to #launchScreen; new option hat (default on)",
    "In-app .xm-floor (position fixed, z-index 1200: under ambient snow, the map window and modals) replaces the .xm-scene in the safety footer; body.xm-has-floor adds bottom padding so the last content scrolls clear",
    "html.xm-snowfloor paints the html background snow-coloured on phones (max-width 819px), for the strip below the layout viewport that some iPhones show",
-   "Season switch: initTheme (app.js) sets the theme to christmas once when the synced flag efb_xmas_switch_2026 is missing and saves {from, at}; synced (SYNC_KEYS) so another device updating later does not switch again; cloud restore runs before initTheme. Note (.xm-note, z-index 1250, under What's New) offers Keep / Switch back; not shown on a brand-new install. Launch screen is Christmas until the flag exists",
+   "Season switch: initTheme (app.js) sets the theme to christmas once when the synced flag efb_xmas_switch_2026 is missing and saves {from, at}; synced (SYNC_KEYS) so another device updating later does not switch again; cloud restore runs before initTheme. Note (.xm-note, z-index 1250, under What's New) offers Keep / Switch back / Open Christmas options (Settings tab, scrolls to #xmasOptions) and mentions the options; not shown on a brand-new install. Launch screen is Christmas until the flag exists",
    "Snowball cycle 3.2 s: left throws at 0 %, ball lands at 30 %; the right snowman runs the same keyframes mirrored with -1.6 s delay; reduced motion: everything static, no ball"
   ],
   "stats": null

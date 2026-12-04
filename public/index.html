@@ -260,9 +260,16 @@
             n.className = 'xm-note'; n.setAttribute('role', 'status');
             n.innerHTML = '<div class="xm-note-title">🎄 Merry Christmas!</div>' +
                 '<div class="xm-note-text">METAR GO has switched to the Christmas theme for the season. You can change back to your original theme (<b></b>) any time in Settings → App Theme.</div>' +
-                '<div class="xm-note-btns"><button type="button" class="xm-note-keep">Keep Christmas</button><button type="button" class="xm-note-back">Switch back</button></div>';
+                '<div class="xm-note-text xm-note-more">Under the theme you\'ll also find Christmas options: how much it snows, how long it snows, and which decorations to show (trees, snowmen, Santa hat, bells, lights).</div>' +
+                '<div class="xm-note-btns"><button type="button" class="xm-note-keep">Keep Christmas</button><button type="button" class="xm-note-back">Switch back</button></div>' +
+                '<button type="button" class="xm-note-opts">🎄 Open Christmas options</button>';
             n.querySelector('b').textContent = name;
             n.querySelector('.xm-note-keep').onclick = function () { n.remove(); };
+            n.querySelector('.xm-note-opts').onclick = function () {
+                n.remove();
+                if (typeof setTab === 'function') setTab('settings');
+                setTimeout(function () { var b = document.getElementById('xmasOptions'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
+            };
             n.querySelector('.xm-note-back').onclick = function () { n.remove(); if (typeof setTheme === 'function') setTheme(from); if (typeof showToast === 'function') showToast('Theme changed back to ' + name); };
             document.body.appendChild(n);
         }

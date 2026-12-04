@@ -2395,6 +2395,8 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
             flag: JSON.parse(localStorage.getItem('efb_xmas_switch_2026')), theme: JSON.parse(localStorage.getItem('efb_theme')) }));
         assert.equal(n.body, true); assert.equal(n.theme, 'christmas'); assert.equal(n.flag.from, 'cockpit');
         assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /Settings → App Theme/);
+        assert.match(n.text, /Christmas options: how much it snows, how long it snows, and which decorations/);
+        assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note .xm-note-opts')), true, 'Open Christmas options button');
         await page.evaluate(() => document.querySelector('.xm-note-back').click());   // the What's New popup may be on top
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.xm-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
         await page.reload({ waitUntil: 'domcontentloaded' });
