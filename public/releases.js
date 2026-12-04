@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.9, 5.8 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.9.14",
+  "title": "Snowy Ground Fix",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "bc1b931",
+  "summary": "v5.9.14: snowy ground, trees and snowmen back above the bottom strip on iPhone (they were cut off in 5.9.13)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⛄",
+    "title": "Snowmen Back in View",
+    "desc": "On some iPhones the trees and snowmen at the bottom of the screen were cut off. They are back in full view, with a snowman in each corner."
+   }
+  ],
+  "notes": [
+   "Reverted the 5.9.13 measureGap / --xm-gap move: iOS (home-screen app) does not paint position:fixed content in the strip below the layout viewport, so the floor was clipped. Floor back at bottom: 0; launch screen back to 100% height. Two snowmen kept"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.9.13",
   "title": "Lower Snowy Ground, Two Snowmen",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "bc1b931",
   "prev": "be51220",
   "summary": "v5.9.13: Christmas snowy ground moves into the empty strip at the bottom of some iPhones; a snowman in each corner",
   "commits": 1,
@@ -2113,7 +2133,7 @@ window.RELEASE_GROUPS = {
    "Christmas options: snow amount and duration, decorations",
    "Christmas theme for everyone this season (Settings → App Theme to change back); Santa hat, snowy ground, livelier snowball fight",
    "Christmas background fix on iPhone",
-   "Snowy ground lower on iPhone; a snowman in each corner"
+   "A snowman in each corner of the snowy ground"
   ]
  },
  "5.8": {

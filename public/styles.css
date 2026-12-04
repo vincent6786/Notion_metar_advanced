@@ -389,8 +389,6 @@
         }
         html:has(> body.theme-christmas) { background: #07110d; }
         /* Launch screen */
-        /* reach the screen bottom on iPhones that leave a strip below the page (see measureGap in index.html) */
-        html #launchScreen { height: calc(100% + var(--xm-gap, 0px)); }
         #launchScreen.xmas { background: radial-gradient(ellipse 90% 70% at 50% 35%, #133024 0%, #06100c 65%, #030806 100%); }
         #launchScreen.xmas .launch-title { color: #f6e7c1; text-shadow: 0 0 18px rgba(217,180,90,0.45); }
         #launchScreen.xmas .launch-sub { color: #d9b45a; }
@@ -469,9 +467,8 @@
         .xm-lights i { width: 4px; height: 6px; margin-top: 2px; border-radius: 50% 50% 45% 45%; background: var(--c); box-shadow: 0 0 6px var(--c); animation: xmTwinkle 2s ease-in-out infinite alternate; }
         @keyframes xmTwinkle { from { opacity: 0.35; } to { opacity: 1; } }
         /* Snowy ground fixed along the bottom of the screen: trees and a waving snowman in the corners */
-        .xm-floor { position: fixed; left: 0; right: 0; bottom: calc(-1 * var(--xm-gap, 0px)); height: calc(52px + env(safe-area-inset-bottom, 0px) + var(--xm-gap, 0px)); pointer-events: none; z-index: 1200; --gb: calc(10px + env(safe-area-inset-bottom, 0px)); }
-        .xm-floor .xm-drift { height: calc(18px + env(safe-area-inset-bottom, 0px) + var(--xm-gap, 0px)); }
-        .xm-floor .xm-drift-fill { height: calc(env(safe-area-inset-bottom, 0px) + var(--xm-gap, 0px)); } .xm-floor .xm-drift svg { height: 18px; }
+        .xm-floor { position: fixed; left: 0; right: 0; bottom: 0; height: calc(52px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 1200; --gb: calc(10px + env(safe-area-inset-bottom, 0px)); }
+        .xm-floor .xm-drift { height: calc(18px + env(safe-area-inset-bottom, 0px)); } .xm-floor .xm-drift svg { height: 18px; }
         .xm-floor > span, .xm-floor > .xm-sm { position: absolute; bottom: var(--gb); line-height: 0; }
         .xm-floor svg { width: 100%; height: auto; display: block; }
         .xm-f-tree { width: 30px; } .xm-f-tree.xm-small { width: 22px; }
@@ -483,7 +480,7 @@
         .xm-floor .xm-f-smr .xm-arm { animation-delay: -0.7s; }
         .xm-floor .xm-arm { animation: xmWave 1.4s ease-in-out infinite alternate; }
         @keyframes xmWave { from { transform: rotate(-35deg); } to { transform: rotate(8deg); } }
-        @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + max(0px, 30px - var(--xm-gap, 0px))); } }
+        @media (max-width: 819px) { body.xm-has-floor #content-scroll { padding-bottom: calc(max(40px, env(safe-area-inset-bottom, 0px)) + 30px); } }
         @media (min-width: 820px) { body.xm-has-floor { padding-bottom: 50px; } }
         @media (prefers-reduced-motion: reduce) { .xm-hang, .xm-lights i, .xm-sm-in, .xm-arm, .xm-hat { animation: none; } .xm-held { display: none; } .xm-throw { display: none; } }
         /* One-time note after the season switch (under popups such as What's New) */
