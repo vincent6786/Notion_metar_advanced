@@ -2672,3 +2672,71 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         server.close();
     }
 });
+
+test('MOS wording: improving weather, recovery time, Settings units, negative temps, NBM ceiling/base note, missing wind direction', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const H = 3600000, top = Math.floor(Date.now() / H) * H, t = k => new Date(top + k * H).toISOString();
+        // IFR now, MVFR from hour 4, VFR from hour 8
+        const cat = k => k < 3 ? 'IFR' : k < 7 ? 'MVFR' : 'VFR';
+        const lampImp = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: { IFR: 3, MVFR: 4, VFR: 7 }[cat(k)], vis: 7, cat: cat(k),
+            wdir: k === 0 ? null : 200, wspd: 10, gust: k === 0 ? 20 : null, tmpF: 30 + (k % 3), dptF: 28 }));
+        // VFR now, LIFR hours 5–7, VFR again from hour 9
+        const cat2 = k => k >= 4 && k <= 6 ? 'LIFR' : k === 7 ? 'IFR' : 'VFR';
+        const lampDip = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: cat2(k) === 'LIFR' ? 2 : cat2(k) === 'IFR' ? 3 : 7, vis: 7, cat: cat2(k), wdir: 90, wspd: 5 }));
+        const nbm = [{ t: t(40), cigFt: -1, visSM: 10, cat: 'VFR', wdir: 90, wspd: 5, skyPct: 68, baseFt: 800, tmpF: 50, dptF: 40 }, { t: t(43), cigFt: -1, visSM: 10, cat: 'VFR', wdir: 90, wspd: 5, skyPct: 10, baseFt: -1 }];
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), icao = u.searchParams.get('icao');
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos') return route.fulfill({ json: { icao, lamp: { run: t(0), rows: icao === 'KDIP' ? lampDip : lampImp }, nbm: { run: t(-3), rows: nbm }, source: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof fetchMos === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            const c = document.getElementById('mosCard2');
+            const card = () => [...c.querySelectorAll('.mos-p-body .mos-p-k')].map(k => k.innerText + ': ' + k.nextElementSibling.innerText);
+            const tapN = () => { c.querySelector('.mos-cell[data-k="n"][data-i="0"]').click(); return card(); };
+            await fetchMos('KIMP');
+            const out = { imp: c.querySelector('.mos-sum').innerText, impCard: card() };
+            await fetchMos('KDIP');
+            out.dip = c.querySelector('.mos-sum').innerText;
+            await fetchMos('KIMP');
+            out.nbmCard = tapN();
+            localStorage.setItem('efb_wind_unit', 'kmh'); localStorage.setItem('efb_temp_unit', 'f');
+            localStorage.setItem('efb_alt_unit', 'm'); localStorage.setItem('efb_vis_unit', 'km');
+            renderMos();
+            c.querySelector('.mos-cell[data-k="l"]').click();   // the card keeps the last-tapped period; go back to now
+            out.unitCard = card(); out.unitSum = c.querySelector('.mos-sum').innerText;
+            out.windLbl = [...c.querySelectorAll('.mos-lbl')].map(x => x.innerText).find(x => /^WIND/.test(x));
+            out.unitNbm = tapN();
+            out.sub = c.querySelector('.mos-sub').innerText;
+            return out;
+        });
+        assert.deepEqual(errors, []);
+        assert.match(r.imp, /^IFR now: ceiling 500–900 ft, vis more than 6 SM → MVFR from (today|tomorrow|\w{3} UTC) \d\dZ/, 'worst now: says when it improves');
+        assert.doesNotMatch(r.imp, /IFR now → IFR/);
+        assert.match(r.dip, /^VFR now → LIFR from (today|tomorrow|\w{3} UTC) \d\dZ until \d\dZ: ceiling 200–400 ft/, 'says until when');
+        assert.ok(r.impCard.includes('Wind: -- at 10 kt, gusts 20 kt'), 'missing direction is --, not VRB: ' + r.impCard);
+        assert.ok(r.impCard.includes('Temperature: −1 to 0°C'), 'negative range reads "−1 to 0°C": ' + r.impCard);
+        assert.ok(r.impCard.includes('Dewpoint: −2°C'));
+        assert.ok(r.nbmCard.includes('Ceiling: None'));
+        assert.ok(r.nbmCard.some(x => /^Note: NBM forecasts the ceiling and the cloud base separately/.test(x)), 'note when broken base sits under no ceiling');
+        assert.ok(r.unitCard.includes('Wind: -- at 19 km/h, gusts 37 km/h'), r.unitCard.join(' | '));
+        assert.ok(r.unitCard.includes('Visibility: more than 9.7 km'));
+        assert.ok(r.unitCard.includes('Ceiling: 150–270 m'));
+        assert.ok(r.unitCard.includes('Temperature: 30–32°F'));
+        assert.match(r.unitSum, /ceiling 150–270 m, vis more than 9\.7 km/);
+        assert.match(r.windLbl, /^WIND \(° \/ km\/h\)$/i);
+        assert.ok(r.unitNbm.includes('Visibility: 16+ km') && r.unitNbm.some(x => /base 240 m/.test(x)), r.unitNbm.join(' | '));
+        assert.equal(r.sub, 'GFS LAMP · hourly steps · new run every hour', 'run time not repeated under the age line');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

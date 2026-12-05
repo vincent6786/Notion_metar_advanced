@@ -6,10 +6,39 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.3",
+  "title": "Clearer Guidance",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "0fdfc07",
+  "summary": "v5.10.3: MOS follows your units and says when weather improves; trend gusts marked G; model pressure no longer called QNH",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📈",
+    "title": "MOS reads better",
+    "desc": "When it's IFR now and gets better later, MOS now says so (\"IFR now … → MVFR from 14Z\") and tells you until when a bad spell lasts. MOS uses your units from Settings (km/h, °F, metres, km) like the rest of the app, shows -- for a missing wind direction instead of VRB, and explains when the NBM cloud base and ceiling disagree."
+   },
+   {
+    "icon": "🌬️",
+    "title": "Trend labels",
+    "desc": "On the 24H TREND wind row a gust now shows as G28, so it can't be mistaken for the steady wind. The pressure row is the model's sea-level pressure, now labelled \"Model MSLP\" rather than QNH: it is not an altimeter setting. TREND and WINDS say when the data was downloaded."
+   }
+  ],
+  "notes": [
+   "MOS summary: worst-now case says when it improves; worse-later case adds 'until HHZ' (first better hour)",
+   "MOS units: wind via windSpeedNum/windUnitLabel, LAMP ceiling/vis bins in m/km tables (MOS_CIG_M, MOS_VIS_KM), NBM via formatAltDisplay, temperatures in the chosen unit from whole °F (no round trip), negative ranges '−1 to 0°C'",
+   "NBM card: note when sky is broken/overcast with a base under the ceiling or no ceiling (NBM forecasts them separately; category still from the ceiling)",
+   "_mosDir(null) = '--' (missing is not variable); MOS sub line no longer repeats the run time",
+   "Trend: wind strip shows G + gust when gusting, label 'G = gust'; MSLP (model) instead of QNH in the strip label and hour detail; age lines say 'downloaded'"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.2",
   "title": "Data Age",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "0fdfc07",
   "prev": "07b67e3",
   "summary": "v5.10.2: MOS, 24H TREND and WINDS show how old their data is, amber/red when stale",
   "commits": 1,
@@ -2259,7 +2288,8 @@ window.RELEASE_GROUPS = {
    "📈 MOS pill for US airports: hourly flight-category strip for the next 25 hours, plus the next days",
    "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature",
    "Fix: MOS no longer turns into a dashboard card after switching airports",
-   "🕒 MOS, 24H TREND and WINDS show how old their data is"
+   "🕒 MOS, 24H TREND and WINDS show how old their data is",
+   "MOS follows your units and says when the weather improves"
   ]
  },
  "5.9": {

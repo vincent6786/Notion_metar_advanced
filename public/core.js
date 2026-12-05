@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.2',  // ← set once in index.html
-            title: 'METAR GO — v5.10.2'
+            version: window.APP_VERSION || '5.10.3',  // ← set once in index.html
+            title: 'METAR GO — v5.10.3'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3386,6 +3386,21 @@
         const MOS_RE = /^(K[A-Z0-9]{3}|P[A-Z][A-Z0-9]{2}|T[IJ][A-Z0-9]{2})$/;   // US, Alaska/Hawaii/Pacific, Puerto Rico/USVI
         const MOS_CIG = { 1: 'below 200 ft', 2: '200–400 ft', 3: '500–900 ft', 4: '1,000–1,900 ft', 5: '2,000–3,000 ft', 6: '3,100–6,500 ft', 7: '6,600–12,000 ft', 8: 'above 12,000 ft or none' };
         const MOS_VIS = { 1: 'below ½ SM', 2: '½ to <1 SM', 3: '1 to <2 SM', 4: '2 to <3 SM', 5: '3–5 SM', 6: '6 SM', 7: 'more than 6 SM' };
+        // The same LAMP bins in metres / kilometres, for the Settings units (1 ft = 0.3048 m, 1 SM = 1.609 km).
+        const MOS_CIG_M = { 1: 'below 60 m', 2: '60–120 m', 3: '150–270 m', 4: '300–580 m', 5: '610–910 m', 6: '940–1,980 m', 7: '2,010–3,660 m', 8: 'above 3,660 m or none' };
+        const MOS_VIS_KM = { 1: 'below 0.8 km', 2: '0.8 to <1.6 km', 3: '1.6 to <3.2 km', 4: '3.2 to <4.8 km', 5: '4.8–8 km', 6: '9.7 km', 7: 'more than 9.7 km' };
+        const _mosCigTxt = c => (getAltUnit() === 'm' ? MOS_CIG_M : MOS_CIG)[c] || '--';
+        const _mosVisTxt = v => (getVisUnit() === 'km' ? MOS_VIS_KM : MOS_VIS)[v] || '--';
+        // NBM visibility in statute miles (10 = more than 10 mi) in the chosen unit.
+        const _mosVisSM = sm => sm == null ? '--' : getVisUnit() === 'km' ? (sm >= 10 ? '16+ km' : (sm * 1.609).toFixed(1) + ' km') : (sm >= 10 ? '10+ SM' : sm + ' SM');
+        // LAMP/NBM temperatures are whole °F: shown in the chosen unit (no F→C→F round trip).
+        const _mosT = f => f == null ? null : getTempUnit() === 'f' ? f : Math.round((f - 32) * 5 / 9);
+        const _mosNeg = n => n < 0 ? '−' + Math.abs(n) : String(n);
+        function _mosTRange(f0, f1) {
+            const a = _mosT(f0), b = _mosT(f1), u = getTempUnit() === 'f' ? '°F' : '°C';
+            if (a == null) return '--';
+            return a === b ? _mosNeg(a) + u : _mosNeg(a) + (a < 0 || b < 0 ? ' to ' : '–') + _mosNeg(b) + u;
+        }
         const MOS_OBV = { BR: 'mist', FG: 'fog', HZ: 'haze', BL: 'blowing snow/dust', FU: 'smoke' };
         const MOS_SKY = { CL: 'Clear', FW: 'Few', SC: 'Scattered', BK: 'Broken', OV: 'Overcast' };
         const MOS_SKY_RANK = { CL: 0, FW: 1, SC: 2, BK: 3, OV: 4 };
@@ -3440,13 +3455,12 @@
             const o = Math.round(pct / 12.5);
             return o === 0 ? 'Clear' : o <= 2 ? 'Few' : o <= 4 ? 'Scattered' : o <= 7 ? 'Broken' : 'Overcast';
         }
-        function _mosDir(d) { return d == null ? 'VRB' : String(Math.round(d / 10) * 10 || 360).padStart(3, '0') + '°'; }
+        function _mosDir(d) { return d == null ? '--' : String(Math.round(d / 10) * 10 || 360).padStart(3, '0') + '°'; }   // missing ≠ variable
         function _mosWind(r) {
             if (r.wspd == null) return '--';
             if (r.wspd === 0) return 'Calm';
-            return _mosDir(r.wdir) + ' ' + r.wspd + (r.gust ? 'G' + r.gust : '') + ' kt';
+            return _mosDir(r.wdir) + ' ' + windSpeedNum(r.wspd) + (r.gust ? 'G' + windSpeedNum(r.gust) : '') + ' ' + windUnitLabel();
         }
-        const _mosC = f => f == null ? null : Math.round((f - 32) * 5 / 9);
         function _mosCat(cat) { return cat ? `<b class="mos-c-${cat}">${cat}</b>` : 'N/A'; }
         // Rows to show: LAMP for the next 25 h (hourly), then NBM after the last LAMP hour.
         function _mosRows() {
@@ -3491,13 +3505,14 @@
             const [w0, w1] = minmax(r => r.wspd);
             const strongest = rows.reduce((b, r) => (r.wspd != null && (!b || r.wspd > b.wspd)) ? r : b, null);
             const g = minmax(r => r.gust)[1];
-            lines.push(['Wind', w1 == null ? '--' : w1 === 0 ? 'Calm' : `${_mosDir(strongest && strongest.wdir)} at ${range(w0, w1, ' kt')}${g ? `, gusts ${g} kt` : ''}`]);
+            const wu = ' ' + windUnitLabel();
+            lines.push(['Wind', w1 == null ? '--' : w1 === 0 ? 'Calm' : `${_mosDir(strongest && strongest.wdir)} at ${range(windSpeedNum(w0), windSpeedNum(w1), wu)}${g ? `, gusts ${windSpeedNum(g)}${wu}` : ''}`]);
             if (L) {
                 const worstVis = rows.reduce((b, r) => (r.vis != null && (b == null || r.vis < b.vis)) ? r : b, null);
                 const lowCig = rows.reduce((b, r) => (r.cig != null && (b == null || r.cig < b.cig)) ? r : b, null);
                 const obv = rows.map(r => r.obv).filter(Boolean)[0];
-                lines.push(['Visibility', (worstVis ? MOS_VIS[worstVis.vis] : '--') + (obv ? ', ' + (MOS_OBV[obv] || obv) : '')]);
-                lines.push(['Ceiling', lowCig ? MOS_CIG[lowCig.cig] : '--']);
+                lines.push(['Visibility', (worstVis ? _mosVisTxt(worstVis.vis) : '--') + (obv ? ', ' + (MOS_OBV[obv] || obv) : '')]);
+                lines.push(['Ceiling', lowCig ? _mosCigTxt(lowCig.cig) : '--']);
                 const sky = rows.map(r => r.sky).filter(Boolean).sort((a, b) => MOS_SKY_RANK[b] - MOS_SKY_RANK[a])[0];
                 if (sky) lines.push(['Sky', MOS_SKY[sky]]);
                 const pp = minmax(r => r.ppo != null ? r.ppo : r.pop1)[1];
@@ -3508,19 +3523,26 @@
                 if (worstC && worstC !== p.cat) lines.push(['If precip', _mosCat(worstC)]);
             } else {
                 const vmin = minmax(r => r.visSM)[0], cmin = minmax(r => r.cigFt == null || r.cigFt < 0 ? null : r.cigFt)[0];
-                lines.push(['Visibility', vmin == null ? '--' : vmin >= 10 ? '10+ SM' : vmin + ' SM']);
-                lines.push(['Ceiling', cmin == null ? (rows.some(r => r.cigFt != null) ? 'None' : '--') : cmin.toLocaleString() + ' ft']);
+                lines.push(['Visibility', _mosVisSM(vmin)]);
+                lines.push(['Ceiling', cmin == null ? (rows.some(r => r.cigFt != null) ? 'None' : '--') : formatAltDisplay(cmin)]);
                 const skyMax = minmax(r => r.skyPct)[1];
                 const base = minmax(r => r.baseFt == null || r.baseFt < 0 ? null : r.baseFt)[0];
-                if (skyMax != null) { const w = _mosSkyWord(skyMax); lines.push(['Sky', `${w} (${skyMax}%)${base != null && w !== 'Clear' ? `, base ${base.toLocaleString()} ft` : ''}`]); }
+                if (skyMax != null) {
+                    const w = _mosSkyWord(skyMax);
+                    lines.push(['Sky', `${w} (${skyMax}%)${base != null && w !== 'Clear' ? `, base ${formatAltDisplay(base)}` : ''}`]);
+                    // NBM forecasts ceiling, sky cover and cloud base separately: a broken/overcast sky with a
+                    // base under the ceiling (or no ceiling) happens in its data. Say so instead of looking wrong.
+                    if ((w === 'Broken' || w === 'Overcast') && base != null && (cmin == null || base < cmin))
+                        lines.push(['Note', `NBM forecasts the ceiling and the cloud base separately; here they disagree. The category uses the ceiling. Treat a ${w.toLowerCase()} layer at ${formatAltDisplay(base)} as possible.`]);
+                }
                 const pp = minmax(r => r.pop6)[1];
                 if (pp != null) lines.push(['Precip chance (6 h)', pp + '%']);
                 const ts = minmax(r => r.tstm3)[1];
                 if (ts != null) lines.push(['Thunder chance', ts + '%' + (ts >= 10 ? ' ⚡' : '')]);
             }
             const [t0, t1] = minmax(r => r.tmpF), [d0, d1] = minmax(r => r.dptF);
-            if (t0 != null) lines.push(['Temperature', `${range(_mosC(t0), _mosC(t1), '°C')} <span class="mos-sub-u">(${range(t0, t1, '°F')})</span>`]);
-            if (d0 != null) lines.push(['Dewpoint', `${range(_mosC(d0), _mosC(d1), '°C')} <span class="mos-sub-u">(${range(d0, d1, '°F')})</span>`]);
+            if (t0 != null) lines.push(['Temperature', _mosTRange(t0, t1)]);
+            if (d0 != null) lines.push(['Dewpoint', _mosTRange(d0, d1)]);
             const head = `${_mosDay(p.start)} ${hs.z}–${he.z}${hs.l ? ` <span>${hs.l}–${he.l} local</span>` : ''}`;
             return `<div class="mos-period" data-p="${n}"><div class="mos-p-head"><button type="button" class="mos-p-nav" data-nav="-1" aria-label="Previous period"${n === 0 ? ' disabled' : ''}>‹</button><span class="mos-p-when">${head}</span><span class="mos-p-cat mos-bg-${p.cat || 'NA'}">${p.cat || 'N/A'}</span><button type="button" class="mos-p-nav" data-nav="1" aria-label="Next period"${n === total - 1 ? ' disabled' : ''}>›</button></div>
                 <div class="mos-p-body">${lines.map(([k, v]) => `<div class="mos-p-k">${k}</div><div class="mos-p-v">${v}</div>`).join('')}</div>
@@ -3559,25 +3581,32 @@
                 let sum;
                 if (!worst) sum = 'Flight category not available';
                 else if (worst === 'VFR') sum = `${_mosCat('VFR')} for the next ${rows.length} h`;
-                else if (wi === 0 && cats.every(c => c === worst)) sum = `${_mosCat(worst)} for the next ${rows.length} h`;
+                else if (cats.every(c => c === worst)) sum = `${_mosCat(worst)} for the next ${rows.length} h`;
                 else {
-                    const h = _mosHour(rows[wi].t), lowest = rows[wi];
-                    sum = `${rows[0].cat ? _mosCat(rows[0].cat) + ' now' : 'Now'} → ${_mosCat(worst)} from ${_mosDay(Date.parse(rows[wi].t)).replace(/^To/, 'to')} ${h.z}${h.l ? ' (' + h.l + ' local)' : ''}: ceiling ${MOS_CIG[lowest.cig] || '--'}, vis ${MOS_VIS[lowest.vis] || '--'}`;
+                    const when = r => { const h = _mosHour(r.t); return `${_mosDay(Date.parse(r.t)).replace(/^To/, 'to')} ${h.z}${h.l ? ' (' + h.l + ' local)' : ''}`; };
+                    const better = (from, than) => rows.findIndex((r, k) => k > from && r.cat && MOS_CAT_RANK[r.cat] > MOS_CAT_RANK[than]);
+                    if (wi === 0) {
+                        // Worst now, better later: say when it improves (the question a pilot asks).
+                        const b = better(0, worst);
+                        sum = `${_mosCat(worst)} now: ceiling ${_mosCigTxt(rows[0].cig)}, vis ${_mosVisTxt(rows[0].vis)}` + (b > 0 ? ` → ${_mosCat(rows[b].cat)} from ${when(rows[b])}` : '');
+                    } else {
+                        const lowest = rows[wi], b = better(wi, worst), hb = b > 0 ? _mosHour(rows[b].t) : null;
+                        sum = `${rows[0].cat ? _mosCat(rows[0].cat) + ' now' : 'Now'} → ${_mosCat(worst)} from ${when(lowest)}${hb ? ' until ' + hb.z : ''}: ceiling ${_mosCigTxt(lowest.cig)}, vis ${_mosVisTxt(lowest.vis)}`;
+                    }
                 }
-                const run = d.lamp.run ? _mosHour(d.lamp.run).z.replace('Z', '00Z') : '--';
                 const showCond = rows.some(r => r.ccat && r.ccat !== r.cat);
                 const ticks = rows.map((r, k) => { if (k % 3) return '<div></div>'; const h = _mosHour(r.t); return `<div class="mos-tick">${h.z}${h.l ? '<span>' + h.l + '</span>' : ''}</div>`; }).join('');
-                const wind = rows.map((r, k) => k % 3 ? '<div></div>' : `<div class="mos-wind">${r.wspd == null ? '--' : r.wspd === 0 ? 'CALM' : (r.wdir == null ? 'VRB' : _mosDir(r.wdir).replace('°', '')) + '<br>' + r.wspd + (r.gust ? '<em>G' + r.gust + '</em>' : '')}</div>`).join('');
+                const wind = rows.map((r, k) => k % 3 ? '<div></div>' : `<div class="mos-wind">${r.wspd == null ? '--' : r.wspd === 0 ? 'CALM' : _mosDir(r.wdir).replace('°', '') + '<br>' + windSpeedNum(r.wspd) + (r.gust ? '<em>G' + windSpeedNum(r.gust) + '</em>' : '')}</div>`).join('');
                 const anyLtg = rows.some(r => r.lightning != null && r.lightning >= 10);
                 const pk = rows.reduce((b, r) => { const p = r.ppo != null ? r.ppo : r.pop1; return (p != null && (b == null || p > b.p)) ? { p, t: r.t } : b; }, null);
                 const pbars = rows.map(r => { const p = r.ppo != null ? r.ppo : (r.pop1 != null ? r.pop1 : 0); const l = r.lightning != null && r.lightning >= 10; return `<div class="mos-pcol">${l ? '<i class="mos-ltg" title="Lightning ' + r.lightning + '%">⚡</i>' : ''}<div class="mos-pbar" style="height:${Math.max(1, p)}%"></div></div>`; }).join('');
-                html += `<div class="mos-sub">GFS LAMP · run ${run} · hourly, updated every hour</div>
+                html += `<div class="mos-sub">GFS LAMP · hourly steps · new run every hour</div>
                     <div class="mos-sum">${sum}</div>
                     ${_mosDayRow(rows)}
                     <div class="mos-grid">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.cat || 'NA'}" data-k="l" data-i="${R.li[k]}"></div>`).join('')}</div>
                     ${showCond ? `<div class="mos-lbl">IF PRECIPITATION OCCURS</div><div class="mos-grid mos-cond">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.ccat || 'NA'}" data-k="l" data-i="${R.li[k]}"></div>`).join('')}</div>` : ''}
                     <div class="mos-grid">${ticks}</div>
-                    <div class="mos-lbl">WIND (° / kt)</div><div class="mos-grid">${wind}</div>
+                    <div class="mos-lbl">WIND (° / ${windUnitLabel()})</div><div class="mos-grid">${wind}</div>
                     <div class="mos-lbl">CHANCE OF PRECIP${pk && pk.p > 0 ? ' · PEAK ' + pk.p + '% AT ' + _mosHour(pk.t).z : ''}${anyLtg ? ' · ⚡ LIGHTNING ≥10%' : ''}</div><div class="mos-grid mos-pr">${pbars}</div>`;
             }
             if (R.ni.length) {
@@ -3639,7 +3668,7 @@
             if (mosData) { mosLocalKnown = true; renderMos(); }   // local-time labels on the MOS card
             if (!data.hourly) return false;
             meteoDataCache = data.hourly;
-            setDataAge('trendAge', ts || Date.now(), 'Model data · updated ', 60, 180);
+            setDataAge('trendAge', ts || Date.now(), 'Model data · downloaded ', 60, 180);
             const l1 = document.getElementById('meteoLoading'), l2 = document.getElementById('meteoLoading2');
             if (l1) l1.style.display = 'none';
             if (l2) l2.style.display = 'none';
@@ -4128,7 +4157,7 @@
                     else if (near) { bg = '#ff9f0a'; fg = '#000'; }
                     else { bg = '#32d74b'; fg = '#000'; }
                 }
-                const wt = windSpeedNum(w.gust > 0 ? w.gust : w.steady);
+                const wt = w.gust > 0 ? 'G' + windSpeedNum(w.gust) : windSpeedNum(w.steady);   // the peak; G = gust
                 // Number on every 2nd hour so two-digit values never touch (colour still shows every hour)
                 winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(wt, fg) : ''}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
@@ -4194,7 +4223,7 @@
                     `rain ${pp != null ? Math.round(pp) + '%' : '–'}`,
                     `storm ${risk || 'low'} (CAPE ${cape != null ? Math.round(cape) : '–'} J/kg, LI ${li != null ? li.toFixed(1) : '–'})`,
                     `freezing level ${fl != null ? formatAltDisplay(fl) + ' AMSL' : '–'}`,
-                    q != null ? (getPressUnit() === 'inhg' ? `QNH ${pressStr(q)} / ${Math.round(q)} hPa` : `QNH ${Math.round(q)} hPa / ${(q * 0.02953).toFixed(2)} inHg`) : null,
+                    q != null ? (getPressUnit() === 'inhg' ? `MSLP (model) ${pressStr(q)} / ${Math.round(q)} hPa` : `MSLP (model) ${Math.round(q)} hPa / ${(q * 0.02953).toFixed(2)} inHg`) : null,
                     (q != null && q3 != null) ? `3-h ${_dQnhStr(q - q3)}` : null,
                     da != null ? `DA ${formatAltDisplay(da)}` : null
                 ].filter(Boolean).map(escHtml);
@@ -4208,7 +4237,7 @@
                 <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
                 <div style="${lbl}margin-top:2px;">TAF</div>
                 <div style="${rowCss}">${tafs}</div>
-                <div style="${lbl}">Wind ${windUnitLabel()}${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
+                <div style="${lbl}">Wind ${windUnitLabel()} <span style="color:#636366;">· G = gust</span>${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
                 <div style="${rowCss}">${winds}</div>
                 <div style="${lbl}">Cloud L / M / H</div>
                 <div style="${rowCss}">${clouds}</div>
@@ -4216,7 +4245,7 @@
                 <div style="${rowCss}">${rain}</div>
                 <div style="${lbl}">Freezing lvl <span style="color:#636366;">· k${altUnitLabel()} AMSL</span></div>
                 <div style="${rowCss}">${frz}</div>
-                <div style="${lbl}">QNH / DA <span style="color:#636366;">· ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
+                <div style="${lbl}">Model MSLP / DA <span style="color:#636366;">· not an altimeter setting · ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
                 <div style="${rowCss}">${qnh}</div>
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
                     <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
@@ -4631,7 +4660,7 @@
             const box = document.getElementById('windsGrid');
             const cur = _waCur(), d = cur && cur.d;
             if (!box || !d || !d.hourly) return;
-            setDataAge('windsAge', cur.at, _waModelInfo(_waModel).label + ' model · updated ', 60, 180);
+            setDataAge('windsAge', cur.at, _waModelInfo(_waModel).label + ' model · downloaded ', 60, 180);
             const h = d.hourly, off = (d.utc_offset_seconds || 0) * 1000;
             const elev = _stationElevFt();
             const p2 = n => String(n).padStart(2, '0');
