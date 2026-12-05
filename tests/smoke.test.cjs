@@ -2981,6 +2981,52 @@ test('New phone: the backup linked to the access code restores without the Backu
     }
 });
 
+test('Admin features in the app: announcement shown once (✕ remembered), weather requests send app version and mode, tool config sent with the access code', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const seen = { cfg: [], wx: [] };
+        let ann = { id: 'a1', text: 'New: tap the category badge to compare sources', level: 'info' };
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, route => {
+            const req = route.request(), u = new URL(req.url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') { const b = req.postDataJSON() || {};
+                if (b.action === 'get_config') { seen.cfg.push(b.code || null); return route.fulfill({ json: { hidden_tools: [], announcement: ann } }); }
+                return route.fulfill({ json: { valid: true, name: 'Test' } }); }
+            if (u.pathname === '/api/weather') { const h = req.headers(); seen.wx.push({ ver: h['x-app-version'], mode: h['x-app-mode'] }); }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForSelector('#annBanner', { timeout: 30000 });
+        await page.evaluate(() => document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; }));   // the update popup sits above it until closed
+        const banner = await page.evaluate(() => { const b = document.getElementById('annBanner'), r = b.getBoundingClientRect();
+            return { text: b.innerText, inView: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, xH: b.querySelector('.ann-x').offsetHeight }; });
+        await page.click('#annBanner .ann-x');
+        const gone = await page.evaluate(() => !document.getElementById('annBanner') && localStorage.getItem('efb_announce_dismissed') === 'a1');
+        await page.evaluate(() => showAnnouncement({ id: 'a1', text: 'again', level: 'info' }));
+        const notAgain = await page.evaluate(() => !document.getElementById('annBanner'));
+        await page.evaluate(() => showAnnouncement({ id: 'a2', text: '<b>x</b> Maintenance tonight 22Z', level: 'warn' }));
+        const second = await page.evaluate(() => { const b = document.getElementById('annBanner'); return { warn: b.classList.contains('ann-warn'), text: b.querySelector('.ann-tx').textContent, html: !!b.querySelector('.ann-tx b') }; });
+        await page.evaluate(() => secureFetch('/api/weather?type=metar&station=KSFO').catch(() => {}));
+        await page.waitForTimeout(300);
+        assert.deepEqual(errors, []);
+        assert.match(banner.text, /New: tap the category badge to compare sources/); assert.ok(banner.inView); assert.ok(banner.xH >= 32);
+        assert.ok(gone, '✕ hides it and remembers'); assert.ok(notAgain, 'same announcement not shown again');
+        assert.deepEqual(second, { warn: true, text: '<b>x</b> Maintenance tonight 22Z', html: false }, 'new announcement shows; text not HTML');
+        assert.ok(seen.cfg.includes('TEST-01'), 'tool config asks with the access code (per-user tools)');
+        const w = seen.wx[seen.wx.length - 1];
+        assert.ok(w && /^\d+\.\d+\.\d+$/.test(w.ver) && w.mode === 'browser', 'weather request sends app version and mode: ' + JSON.stringify(w));
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -3033,6 +3079,110 @@ test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 
         assert.match(r.guideText, /IF PRECIPITATION OCCURS/); assert.match(r.guideText, /local hour/); assert.match(r.guideText, /amber after 3 hours/);
         assert.ok(r.helpEntry >= 8, 'Help entry uses the same guide text');
         assert.match(r.none, /National Weather Service does not issue it here/);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('admin console: last seen, usage drawer, per-user tools, control tab', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const calls = [];
+        const hoursAgo = h => new Date(Date.now() - h * 3600e3).toISOString();
+        const days = Array.from({ length: 30 }, (_, i) => {
+            const d = new Date(Date.now() - (29 - i) * 86400e3).toISOString().slice(0, 10);
+            const peak = i % 7 === 0 ? 900 : 120;
+            return { d, calls: 50 + i, cached: 20 + i / 2 | 0, avwx: 20, awc: 5, blocked: i === 10 ? 3 : 0, peak, peakHour: 14 };
+        });
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') {
+                if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+                return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            }
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            const a = body.action;
+            if (a !== 'list' && a !== 'get_config' && a !== 'user_detail' && a !== 'control_state') calls.push(body);
+            if (a === 'get_config') return route.fulfill({ json: { hidden_tools: ['morse-trainer'] } });
+            if (a === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [
+                { code: 'ALPHA-01', name: 'Ann', active: true, created: hoursAgo(500), calls_today: 3, seen: { at: hoursAgo(3), ver: '1.2.0', dev: 'iPhone · iOS 18.2', mode: 'app' } },
+                { code: 'BRAVO-02', name: 'Bob', active: true, created: hoursAgo(400), calls_today: 0, seen: { at: hoursAgo(50), ver: '1.1.0', dev: 'Mac · Safari', mode: 'browser' } },
+                { code: 'CHARLIE-03', name: 'Cy', active: true, created: hoursAgo(300), calls_today: 0, seen: null }] } });
+            if (a === 'user_detail') return route.fulfill({ json: { code: body.code, name: 'Ann', active: true, data_source: 'avwx', hourly_limit: 1000, default_hourly_limit: 1000,
+                hidden_tools: [], days, hours: Array.from({ length: 24 }, (_, h) => h === 14 ? 100 : 5), live_hours: Array.from({ length: 24 }, (_, h) => h === 14 ? 60 : 2),
+                airports: [{ icao: 'KSFO', count: 120 }, { icao: 'KLAX', count: 40 }], airports_since: '2030-01', seen: { at: hoursAgo(3), ver: '1.2.0', dev: 'iPhone · iOS 18.2', mode: 'app' } } });
+            if (a === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
+            if (a === 'set_announcement') return route.fulfill({ json: { success: true, announcement: { id: 'x', text: body.text, level: body.level, created: new Date().toISOString(), expires: new Date(Date.now() + 86400e3).toISOString() } } });
+            if (a === 'set_maintenance') return route.fulfill({ json: { success: true, maintenance: { on: body.on, message: body.message, env: false } } });
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('dialog', d => d.accept());
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.waitForSelector('#userList .user-row');
+        const rows = await page.locator('#userList .user-row').allTextContents();
+        assert.match(rows[0], /Last seen 3 h ago/);
+        assert.match(rows[0], /iPhone · iOS 18\.2 · app/);
+        assert.doesNotMatch(rows[0], /\bold\b/);
+        assert.match(rows[1], /Last seen 2 d ago/);
+        assert.match(rows[1], /v1\.1\.0 old/);
+        assert.match(rows[2], /never/);
+        await page.selectOption('#userSort', 'seen');
+        assert.match(await page.locator('#userList .user-row').first().textContent(), /ALPHA-01/);
+
+        await page.click('#userList .user-row >> nth=0');
+        await page.waitForSelector('#usageDaily');
+        assert.equal(await page.locator('#usageDaily .dbar').count(), 30);
+        assert.equal(await page.locator('#usageHours').count(), 1);
+        assert.match(await page.textContent('#drawerUsage'), /KSFO/);
+        // peak 900 -> 1350 -> 1400 (nearest 100)
+        const apply = page.locator('#usageApplyBtn');
+        assert.match(await apply.textContent(), /Apply 1400/);
+        await apply.click();
+        await page.waitForFunction(() => document.getElementById('drawerLimit').value === '1400');
+        const upd = calls.find(c => c.action === 'update' && c.hourly_limit);
+        assert.equal(upd.hourly_limit, 1400);
+        assert.equal(upd.code, 'ALPHA-01');
+
+        // per-user tools
+        await page.waitForSelector('[data-tool="crosswind"]');
+        assert.equal(await page.locator('[data-tool="morse-trainer"]').isDisabled(), true);
+        await page.uncheck('[data-tool="crosswind"]');
+        await page.click('#usageToolsSave');
+        await page.waitForFunction(() => /Saved/.test(document.getElementById('usageToolsMsg').textContent));
+        const tu = calls.find(c => c.action === 'update' && c.hidden_tools);
+        assert.deepEqual(tu.hidden_tools, ['crosswind']);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (drawer)');
+        await page.evaluate(() => _closeDrawer());
+
+        // control tab
+        await page.click('#tabBtnControl');
+        await page.waitForFunction(() => /No announcement/.test(document.getElementById('annLive').textContent));
+        await page.fill('#annText', 'Radar outage tonight');
+        await page.selectOption('#annLevel', 'warn');
+        await page.selectOption('#annDays', '3');
+        await page.click('#annPublishBtn');
+        await page.waitForSelector('#annClearBtn', { state: 'visible' });
+        const an = calls.find(c => c.action === 'set_announcement');
+        assert.deepEqual([an.text, an.level, an.days], ['Radar outage tonight', 'warn', 3]);
+        await page.fill('#maintMsg', 'Back at 18Z');
+        await page.click('#maintBtn');
+        await page.waitForFunction(() => document.getElementById('maintState').textContent === 'ON');
+        const mt = calls.find(c => c.action === 'set_maintenance');
+        assert.equal(mt.on, true);
+        assert.equal(mt.message, 'Back at 18Z');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (control)');
+        assert.deepEqual(errors, []);
     } finally {
         await browser.close();
         server.close();

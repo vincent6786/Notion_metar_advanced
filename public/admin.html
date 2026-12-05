@@ -392,6 +392,30 @@
   .drawer-lbl  { font-size: 11px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
   .drawer-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
   .drawer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .drawer { max-height: 92vh; overflow-y: auto; }
+
+  /* ── Last seen / usage / control ── */
+  .seen-line { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .old-tag { color: var(--warn); font-weight: 800; }
+  .u-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .u-sub { font-size: 11px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 1px; margin: 14px 0 6px; }
+  .u-svg { width: 100%; height: auto; display: block; }
+  .u-svg text { fill: var(--sub); font-size: 9px; font-family: inherit; }
+  .u-note { font-size: 12px; color: var(--sub); line-height: 1.5; margin-top: 6px; }
+  .u-seg { display: flex; gap: 6px; }
+  .u-seg button { flex: 1; padding: 6px; border-radius: 8px; border: 1px solid var(--border2); background: var(--card2); color: var(--sub); font-weight: 700; font-size: 12px; cursor: pointer; }
+  .u-seg button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .u-suggest { background: rgba(255,159,10,0.1); border: 1px solid rgba(255,159,10,0.35); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 12px; line-height: 1.5; }
+  .u-ok { color: var(--success); font-size: 12px; margin-top: 6px; }
+  .u-chip { display: inline-block; font-family: var(--mono); font-size: 11px; background: var(--card2); border: 1px solid var(--border2); border-radius: 6px; padding: 3px 7px; margin: 0 4px 4px 0; }
+  .u-chip b { color: var(--accent); margin-left: 4px; }
+  .u-tool { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+  .u-tool input { width: 18px; height: 18px; flex: none; }
+  .u-tool.dis { opacity: 0.5; }
+  .ann-prev { border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; margin: 8px 0; word-break: break-word; }
+  .ann-prev.info { background: rgba(10,132,255,0.12); border: 1px solid rgba(10,132,255,0.35); }
+  .ann-prev.warn { background: rgba(255,159,10,0.12); border: 1px solid rgba(255,159,10,0.4); }
+  .ctl-state { font-weight: 800; }
 </style>
 </head>
 <body>
@@ -420,6 +444,8 @@
         <option value="awc">AWC (beta)</option>
       </select>
       <div class="msg" id="drawerMsg"></div>
+
+      <div class="u-sec" id="drawerUsage"></div>
 
       <!-- Share actions -->
       <div class="drawer-lbl" style="margin-top:16px;">Share Code</div>
@@ -469,6 +495,7 @@
       <button class="tab-btn" id="tabBtnStats" onclick="switchTab('stats')">📊 API Stats</button>
       <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
       <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
+      <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
     </div>
 
     <!-- ── USERS TAB ── -->
@@ -540,6 +567,7 @@
             <option value="name">A→Z Name</option>
             <option value="calls">Most Calls</option>
             <option value="newest">Newest</option>
+            <option value="seen">Last seen</option>
           </select>
         </div>
       </div>
@@ -563,6 +591,46 @@
     <div id="tabEvents" style="display:none;">
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">API Anomaly Log · last 100 events · 48h window</div>
       <div id="eventsContent"><div class="empty">Loading...</div></div>
+    </div>
+
+    <!-- ── CONTROL TAB ── -->
+    <div id="tabControl" style="display:none;">
+      <div class="card">
+        <div class="card-title">📢 Announcement</div>
+        <div id="annLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
+        <textarea id="annText" maxlength="300" rows="3" placeholder="Message to show in the app…" oninput="annPreview()" style="width:100%;resize:vertical;"></textarea>
+        <div id="annCount" style="font-size:11px;color:var(--sub);text-align:right;margin:2px 0 8px;">0 / 300</div>
+        <div class="form-row">
+          <select id="annLevel" onchange="annPreview()">
+            <option value="info">Level: Info</option>
+            <option value="warn">Level: Warning</option>
+          </select>
+          <select id="annDays">
+            <option value="1">Show for 1 day</option>
+            <option value="3">Show for 3 days</option>
+            <option value="7" selected>Show for 7 days</option>
+            <option value="14">Show for 14 days</option>
+            <option value="30">Show for 30 days</option>
+          </select>
+        </div>
+        <div class="u-sub" style="margin-top:4px;">Preview</div>
+        <div class="ann-prev info" id="annPrev">Your message will appear here.</div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" style="flex:1;" id="annPublishBtn" onclick="annPublish()">Publish</button>
+          <button class="btn btn-danger" id="annClearBtn" onclick="annClear()" style="display:none;">Remove</button>
+        </div>
+        <div class="msg" id="annMsg"></div>
+        <div class="u-note">Every user sees it once, at the bottom of the app; ✕ hides it on that phone.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🚧 Maintenance mode</div>
+        <div style="font-size:14px;margin-bottom:8px;">Status: <span class="ctl-state" id="maintState">…</span></div>
+        <div id="maintEnv" class="u-note" style="display:none;color:var(--warn);margin:0 0 8px;">Forced ON by the MAINTENANCE_MODE setting in Vercel — turn it off there</div>
+        <input type="text" id="maintMsg" maxlength="200" placeholder="Note shown to users (e.g. Back at 18Z)" style="margin-bottom:8px;">
+        <button class="btn btn-primary" id="maintBtn" onclick="maintToggle()">…</button>
+        <div class="msg" id="maintFb"></div>
+      </div>
     </div>
 
   </div><!-- /mainPanel -->
@@ -651,6 +719,8 @@ function switchTab(tab) {
   document.getElementById('tabStats').style.display = tab === 'stats' ? 'block' : 'none';
   document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
   document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
+  document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
+  document.getElementById('tabBtnControl').classList.toggle('active', tab === 'control');
   document.getElementById('tabBtnEvents').classList.toggle('active', tab === 'events');
   document.getElementById('tabBtnUsers').classList.toggle('active', tab === 'users');
   document.getElementById('tabBtnStats').classList.toggle('active', tab === 'stats');
@@ -658,6 +728,7 @@ function switchTab(tab) {
   if (tab === 'stats') loadFreshStats();
   if (tab === 'tools') loadToolsConfig();
   if (tab === 'events') loadEvents();
+  if (tab === 'control') loadControl();
   // NOTE: Users tab no longer reloads on every visit — data already loaded;
   //       pull-to-refresh achieved via manual loadUsers() after mutations.
 }
@@ -753,6 +824,7 @@ async function loadUsers() {
 
 function renderUsers(users) {
   window._allUsers = users;
+  window._newestVer = users.reduce((m, u) => (u.seen && u.seen.ver && (m === null || cmpVer(u.seen.ver, m) > 0)) ? u.seen.ver : m, null);
 
   // Update summary stats
   const active  = users.filter(u => u.active).length;
@@ -797,6 +869,7 @@ function applyFilters() {
     if (sort === 'name')   return (a.name || '').localeCompare(b.name || '');
     if (sort === 'calls')  return (b.calls_today || 0) - (a.calls_today || 0);
     if (sort === 'newest') return new Date(b.created || 0) - new Date(a.created || 0);
+    if (sort === 'seen')   return (b.seen ? Date.parse(b.seen.at) || 0 : 0) - (a.seen ? Date.parse(a.seen.at) || 0 : 0);
     return a.code.localeCompare(b.code); // default: code A→Z
   });
 
@@ -834,6 +907,7 @@ function renderFilteredUsers(users, q) {
             · Blocked ${Number(u.blocked_today) || 0}
             · This hour ${Number(u.used_this_hour) || 0} / ${u.hourly_limit ? Number(u.hourly_limit) : `<span style="opacity:.5;">default ${Number(_defaultHourlyLimit) || 0}</span>`}
           </div>
+          ${seenLineHtml(u.seen)}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
           ${callsHtml}
@@ -965,6 +1039,7 @@ function openDrawer(code) {
   }
 
   document.getElementById('editDrawer').classList.add('open');
+  loadUsage(code, 30);
   setTimeout(() => document.getElementById('drawerName').focus(), 350);
 }
 
@@ -1153,6 +1228,367 @@ async function toggleToolVisibility(toolId, hide) {
     renderToolToggles();
     toast(hide ? '🔒 Tool hidden' : '🔓 Tool visible');
   } catch(e) { toast('⚠️ Failed to update'); }
+}
+
+// ── Admin call helper (new features) ─────────────────────────────────────
+async function adminCall(body) {
+  const res = await fetch('/api/access', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, password: _password })
+  });
+  let data = {};
+  try { data = await res.json(); } catch { /* non-JSON */ }
+  if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// ── Last seen helpers ─────────────────────────────────────────────────────
+function cmpVer(a, b) {
+  const x = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
+  const y = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  }
+  return 0;
+}
+function relTime(iso) {
+  const t = Date.parse(iso);
+  if (!t) return 'never';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+function seenLineHtml(seen) {
+  if (!seen || !seen.at) return `<div class="seen-line">Last seen: never</div>`;
+  const newest = window._newestVer;
+  const old = seen.ver && newest && cmpVer(seen.ver, newest) < 0;
+  const parts = [
+    'Last seen ' + esc(relTime(seen.at)),
+    seen.ver ? 'v' + esc(seen.ver) + (old ? ' <span class="old-tag">old</span>' : '') : '',
+    [seen.dev ? esc(seen.dev) : '', seen.mode ? esc(seen.mode) : ''].filter(Boolean).join(' · ')
+  ].filter(Boolean);
+  return `<div class="seen-line">${parts.join(' · ')}</div>`;
+}
+
+// ── Drawer: usage ─────────────────────────────────────────────────────────
+let _usage = null;   // { code, days, data, globalHidden, userHidden }
+
+async function loadUsage(code, days) {
+  const el = document.getElementById('drawerUsage');
+  if (!el) return;
+  el.innerHTML = `<div class="drawer-lbl">Usage</div><div class="u-note">Loading…</div>`;
+  try {
+    const [data, cfg] = await Promise.all([
+      adminCall({ action: 'user_detail', code, days }),
+      fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) })
+        .then(r => r.json()).catch(() => ({}))
+    ]);
+    if (_drawerCode !== code) return;
+    _usage = { code, days, data, globalHidden: cfg.hidden_tools || [], userHidden: (data.hidden_tools || []).slice() };
+    renderUsage();
+  } catch (e) {
+    if (_drawerCode !== code) return;
+    el.innerHTML = `<div class="drawer-lbl">Usage</div><div class="u-note" style="color:var(--danger);">⚠️ ${esc(e.message || 'Failed to load')}</div>`;
+  }
+}
+
+function niceMax(v) {
+  if (v <= 10) return Math.max(5, Math.ceil(v / 5) * 5);
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  return Math.ceil(v / p) * p;
+}
+
+function usageDailySvg(days) {
+  const W = 340, H = 120, L = 34, R = 4, T = 14, B = 18;
+  const pw = W - L - R, ph = H - T - B, n = days.length || 1;
+  const max = niceMax(Math.max(1, ...days.map(d => d.calls || 0)));
+  const bw = pw / n;
+  let g = '';
+  days.forEach((d, i) => {
+    const cached = Math.min(d.cached || 0, d.calls || 0);
+    const live = Math.max(0, (d.calls || 0) - cached);
+    const hc = cached / max * ph, hl = live / max * ph;
+    const x = L + i * bw + bw * 0.12, w = bw * 0.76;
+    g += `<g class="dbar"><title>${esc(d.d)}: ${d.calls || 0} (cache ${d.cached || 0}, live ${live}, blocked ${d.blocked || 0})</title>` +
+      `<rect x="${x.toFixed(1)}" y="${(T + ph - hc).toFixed(1)}" width="${w.toFixed(1)}" height="${hc.toFixed(1)}" fill="#636366"/>` +
+      `<rect x="${x.toFixed(1)}" y="${(T + ph - hc - hl).toFixed(1)}" width="${w.toFixed(1)}" height="${hl.toFixed(1)}" fill="var(--accent)"/>` +
+      ((d.blocked || 0) > 0 ? `<circle class="dblk" cx="${(x + w / 2).toFixed(1)}" cy="${Math.max(4, T + ph - hc - hl - 5).toFixed(1)}" r="2.5" fill="var(--danger)"/>` : '') +
+      `</g>`;
+  });
+  return `<svg class="u-svg" id="usageDaily" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily requests">` +
+    `<line x1="${L}" y1="${T + ph}" x2="${W - R}" y2="${T + ph}" stroke="#444"/>` +
+    `<text x="${L - 4}" y="${T + 3}" text-anchor="end">${max}</text><text x="${L - 4}" y="${T + ph}" text-anchor="end">0</text>` +
+    g +
+    `<text x="${L}" y="${H - 4}">${esc((days[0] || {}).d || '')}</text>` +
+    `<text x="${W - R}" y="${H - 4}" text-anchor="end">${esc((days[days.length - 1] || {}).d || '')}</text></svg>`;
+}
+
+function usagePeakSvg(days, limit) {
+  const W = 340, H = 100, L = 34, R = 4, T = 10, B = 4;
+  const pw = W - L - R, ph = H - T - B, n = days.length || 1;
+  const max = niceMax(Math.max(limit, ...days.map(d => d.peak || 0)) * 1.05);
+  const bw = pw / n;
+  const bars = days.map((d, i) => {
+    const pk = d.peak || 0, h = pk / max * ph;
+    const col = pk >= limit ? 'var(--danger)' : pk >= limit * 0.8 ? 'var(--warn)' : 'var(--accent)';
+    return `<rect class="pbar" x="${(L + i * bw + bw * 0.12).toFixed(1)}" y="${(T + ph - h).toFixed(1)}" width="${(bw * 0.76).toFixed(1)}" height="${h.toFixed(1)}" fill="${col}"><title>${esc(d.d)}: peak ${pk}</title></rect>`;
+  }).join('');
+  const ly = T + ph - limit / max * ph;
+  return `<svg class="u-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Peak hour per day vs limit">` +
+    `<line x1="${L}" y1="${T + ph}" x2="${W - R}" y2="${T + ph}" stroke="#444"/>` + bars +
+    `<line x1="${L}" y1="${ly.toFixed(1)}" x2="${W - R}" y2="${ly.toFixed(1)}" stroke="var(--danger)" stroke-dasharray="4 3"/>` +
+    `<text x="${L - 4}" y="${(ly + 3).toFixed(1)}" text-anchor="end">${limit}</text></svg>`;
+}
+
+function usageHoursSvg(hours, live) {
+  const W = 340, H = 70, L = 4, T = 6, B = 16;
+  const pw = W - L - 4, ph = H - T - B;
+  const max = Math.max(1, ...hours);
+  const bw = pw / 24;
+  let g = '';
+  for (let h = 0; h < 24; h++) {
+    const a = (hours[h] || 0) / max * ph, b = (live[h] || 0) / max * ph;
+    const x = L + h * bw + bw * 0.12, w = bw * 0.76;
+    g += `<rect x="${x.toFixed(1)}" y="${(T + ph - a).toFixed(1)}" width="${w.toFixed(1)}" height="${a.toFixed(1)}" fill="#636366"><title>${String(h).padStart(2, '0')}:00 UTC — ${hours[h] || 0}</title></rect>` +
+         `<rect x="${x.toFixed(1)}" y="${(T + ph - b).toFixed(1)}" width="${w.toFixed(1)}" height="${b.toFixed(1)}" fill="var(--accent)"/>`;
+  }
+  const lab = [0, 6, 12, 18].map(h => `<text x="${(L + h * bw).toFixed(1)}" y="${H - 3}">${String(h).padStart(2, '0')}</text>`).join('');
+  return `<svg class="u-svg" id="usageHours" viewBox="0 0 ${W} ${H}" role="img" aria-label="Requests by UTC hour">${g}${lab}<text x="${W - 4}" y="${H - 3}" text-anchor="end">UTC</text></svg>`;
+}
+
+function renderUsage() {
+  const el = document.getElementById('drawerUsage');
+  if (!el || !_usage) return;
+  const { code, days: nd, data, globalHidden } = _usage;
+  const days = Array.isArray(data.days) ? data.days : [];
+  const limit = Number(data.hourly_limit ?? data.default_hourly_limit) || 0;
+  const total = days.reduce((s, d) => s + (d.calls || 0), 0);
+  const cached = days.reduce((s, d) => s + (d.cached || 0), 0);
+  const blocked = days.reduce((s, d) => s + (d.blocked || 0), 0);
+  const activeDays = days.filter(d => (d.calls || 0) > 0).length;
+  const pct = total ? Math.round(cached / total * 100) : 0;
+
+  // peak analysis
+  let maxDay = null;
+  days.forEach(d => { if ((d.peak || 0) > (maxDay ? maxDay.peak : 0)) maxDay = d; });
+  const maxPeak = maxDay ? maxDay.peak : 0;
+  const nearDays = limit ? days.filter(d => (d.peak || 0) >= limit * 0.8).length : 0;
+  const blockedDays = days.filter(d => (d.blocked || 0) > 0).length;
+  let peakHtml;
+  if (!maxDay) {
+    peakHtml = `<div class="u-note">No live requests in this period.</div>`;
+  } else {
+    peakHtml = usagePeakSvg(days, limit) +
+      `<div class="u-note">Highest peak: <b style="color:var(--text)">${maxPeak}</b> of ${limit} per hour on ${esc(maxDay.d)}` +
+      (maxDay.peakHour != null ? ` at ${String(maxDay.peakHour).padStart(2, '0')}:00 UTC` : '') +
+      `. Days at ≥80% of the limit: <b style="color:var(--text)">${nearDays}</b>; days with blocked requests: <b style="color:var(--text)">${blockedDays}</b>.</div>`;
+    if (nearDays > 0 || blockedDays > 0) {
+      const raw = maxPeak * 1.5;
+      let N = raw < 1000 ? Math.ceil(raw / 50) * 50 : Math.ceil(raw / 100) * 100;
+      N = Math.max(N, limit + 50);
+      peakHtml += `<div class="u-suggest">Consider raising the hourly limit to <b>${N}</b>.
+        <button class="btn btn-ghost btn-sm" id="usageApplyBtn" style="margin-left:6px;" onclick="usageApplyLimit(${N})">Apply ${N}</button></div>`;
+    } else {
+      peakHtml += `<div class="u-ok">✅ Well within the limit (peak ${maxPeak} of ${limit})</div>`;
+    }
+  }
+
+  // time of day
+  const hours = Array.isArray(data.hours) ? data.hours : new Array(24).fill(0);
+  const live = Array.isArray(data.live_hours) ? data.live_hours : new Array(24).fill(0);
+  const hTotal = hours.reduce((s, v) => s + (v || 0), 0);
+  let busyH = 0; hours.forEach((v, i) => { if ((v || 0) > (hours[busyH] || 0)) busyH = i; });
+  const hoursHtml = hTotal
+    ? usageHoursSvg(hours, live) + `<div class="u-note">Busiest hour: <b style="color:var(--text)">${String(busyH).padStart(2, '0')}:00–${String((busyH + 1) % 24).padStart(2, '0')}:00 UTC</b> (${hours[busyH]} requests). Blue = live calls, grey = all requests.</div>`
+    : `<div class="u-note">No requests in this period.</div>`;
+
+  // airports
+  const ap = (data.airports || []).slice(0, 15);
+  const apHtml = ap.length
+    ? ap.map(a => `<span class="u-chip">${esc(a.icao)}<b>${Number(a.count) || 0}</b></span>`).join('') +
+      (data.airports_since ? `<div class="u-note">since ${esc(data.airports_since)}</div>` : '')
+    : `<div class="u-note">No airport lookups yet</div>`;
+
+  // last seen
+  const sn = data.seen;
+  const seenHtml = sn && sn.at
+    ? `<div style="font-size:13px;line-height:1.6;">${esc(String(sn.at).replace('T', ' ').slice(0, 16))} UTC · ${esc(relTime(sn.at))}<br>
+       Version: ${sn.ver ? 'v' + esc(sn.ver) : '—'} · Device: ${esc(sn.dev || '—')} · ${esc(sn.mode || '—')}</div>`
+    : `<div class="u-note">Never seen</div>`;
+
+  // per-user tools
+  const toolsHtml = ADMIN_TOOLS.map(t => {
+    const g = globalHidden.includes(t.id);
+    const vis = !_usage.userHidden.includes(t.id);
+    return `<label class="u-tool ${g ? 'dis' : ''}"><input type="checkbox" data-tool="${esc(t.id)}" ${vis && !g ? 'checked' : ''} ${g ? 'disabled' : ''}
+      onchange="usageToolChange('${esc(t.id)}', this.checked)"><span>${t.icon} ${esc(t.name)}${g ? ' <span style="color:var(--warn);font-size:11px;">(hidden for everyone)</span>' : ''}</span></label>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div class="drawer-lbl" style="margin:0;">Usage</div>
+      <div class="u-seg" style="width:140px;">
+        <button class="${nd === 30 ? 'active' : ''}" onclick="loadUsage('${esc(code)}',30)">30 d</button>
+        <button class="${nd === 90 ? 'active' : ''}" onclick="loadUsage('${esc(code)}',90)">90 d</button>
+      </div>
+    </div>
+    <div class="u-sub">Requests per day <span style="text-transform:none;letter-spacing:0;font-weight:400;">· grey = cache, blue = live, red dot = blocked</span></div>
+    ${usageDailySvg(days)}
+    <div class="u-note"><b style="color:var(--text)">${total.toLocaleString()}</b> requests · ${pct}% from cache · ${blocked} blocked · active ${activeDays} of ${days.length} days</div>
+    <div class="u-sub">Busiest hour vs limit</div>
+    ${peakHtml}
+    <div class="msg" id="usageMsg"></div>
+    <div class="u-sub">Time of day (UTC)</div>
+    ${hoursHtml}
+    <div class="u-sub">Top airports</div>
+    ${apHtml}
+    <div class="u-sub">Last seen</div>
+    ${seenHtml}
+    <div class="u-sub">Tools for this user</div>
+    ${toolsHtml}
+    <button class="btn btn-ghost btn-sm" id="usageToolsSave" style="margin-top:6px;" onclick="usageSaveTools()">Save tools</button>
+    <div class="msg" id="usageToolsMsg"></div>`;
+}
+
+function usageToolChange(id, visible) {
+  if (!_usage) return;
+  const l = _usage.userHidden;
+  const i = l.indexOf(id);
+  if (visible && i >= 0) l.splice(i, 1);
+  if (!visible && i < 0) l.push(id);
+}
+
+async function usageSaveTools() {
+  if (!_usage) return;
+  const msg = document.getElementById('usageToolsMsg');
+  const btn = document.getElementById('usageToolsSave');
+  const ids = ADMIN_TOOLS.map(t => t.id).filter(id => _usage.userHidden.includes(id));
+  btn.disabled = true;
+  try {
+    await adminCall({ action: 'update', code: _usage.code, hidden_tools: ids });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Saved';
+    toast(`✅ ${_usage.code} tools updated`);
+  } catch (e) {
+    msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`;
+  }
+  btn.disabled = false;
+}
+
+async function usageApplyLimit(n) {
+  if (!_usage) return;
+  const code = _usage.code, days = _usage.days;
+  const msg = document.getElementById('usageMsg');
+  const btn = document.getElementById('usageApplyBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await adminCall({ action: 'update', code, hourly_limit: n });
+    toast(`✅ Hourly limit set to ${n}`);
+    const lim = document.getElementById('drawerLimit');
+    if (lim && _drawerCode === code) lim.value = n;
+    loadUsers();
+    loadUsage(code, days);
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; }
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ── Control tab ───────────────────────────────────────────────────────────
+let _ctl = null;
+
+async function loadControl() {
+  try {
+    _ctl = await adminCall({ action: 'control_state' });
+    renderControl();
+  } catch (e) {
+    document.getElementById('annLive').textContent = '⚠️ ' + (e.message || 'Failed to load');
+  }
+}
+
+function annPreview() {
+  const t = document.getElementById('annText').value;
+  const lvl = document.getElementById('annLevel').value === 'warn' ? 'warn' : 'info';
+  document.getElementById('annCount').textContent = `${t.length} / 300`;
+  const p = document.getElementById('annPrev');
+  p.className = 'ann-prev ' + lvl;
+  p.textContent = (lvl === 'warn' ? '⚠️ ' : 'ℹ️ ') + (t || 'Your message will appear here.');
+}
+
+function renderControl() {
+  if (!_ctl) return;
+  const a = _ctl.announcement;
+  const live = document.getElementById('annLive');
+  if (a && a.text) {
+    const exp = a.expires ? new Date(a.expires).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—';
+    live.innerHTML = `<b style="color:var(--success)">LIVE</b> (${esc(a.level)}) until ${esc(exp)}:<div class="ann-prev ${a.level === 'warn' ? 'warn' : 'info'}" id="annLiveText">${esc(a.text)}</div>`;
+  } else {
+    live.textContent = 'No announcement is live.';
+  }
+  document.getElementById('annClearBtn').style.display = a && a.text ? '' : 'none';
+  annPreview();
+
+  const m = _ctl.maintenance || {};
+  const st = document.getElementById('maintState');
+  st.textContent = m.on ? 'ON' : 'OFF';
+  st.style.color = m.on ? 'var(--danger)' : 'var(--success)';
+  document.getElementById('maintEnv').style.display = m.env ? 'block' : 'none';
+  const note = document.getElementById('maintMsg');
+  if (document.activeElement !== note) note.value = m.message || '';
+  const btn = document.getElementById('maintBtn');
+  btn.textContent = m.on ? 'Turn OFF' : 'Turn ON';
+  btn.disabled = !!m.env;
+}
+
+async function annPublish() {
+  const text = document.getElementById('annText').value.trim();
+  const msg = document.getElementById('annMsg');
+  if (!text) { msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Enter a message'; return; }
+  const btn = document.getElementById('annPublishBtn');
+  btn.disabled = true;
+  try {
+    const data = await adminCall({ action: 'set_announcement', text, level: document.getElementById('annLevel').value, days: Number(document.getElementById('annDays').value) });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Published';
+    toast('📢 Announcement published');
+    _ctl = { ...(_ctl || {}), announcement: data.announcement || null };
+    renderControl();
+  } catch (e) {
+    msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`;
+  }
+  btn.disabled = false;
+}
+
+async function annClear() {
+  const msg = document.getElementById('annMsg');
+  try {
+    await adminCall({ action: 'clear_announcement' });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Removed';
+    toast('📢 Announcement removed');
+    _ctl = { ...(_ctl || {}), announcement: null };
+    renderControl();
+  } catch (e) {
+    msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`;
+  }
+}
+
+async function maintToggle() {
+  if (!_ctl) return;
+  const on = !(_ctl.maintenance && _ctl.maintenance.on);
+  const fb = document.getElementById('maintFb');
+  if (on && !confirm('All users will see the maintenance page until you turn it off. Your own app too, unless you use the bypass.')) return;
+  const btn = document.getElementById('maintBtn');
+  btn.disabled = true;
+  try {
+    const data = await adminCall({ action: 'set_maintenance', on, message: document.getElementById('maintMsg').value.trim().slice(0, 200) });
+    _ctl = { ...(_ctl || {}), maintenance: data.maintenance || { ..._ctl.maintenance, on } };
+    fb.style.color = 'var(--success)'; fb.textContent = on ? '✅ Maintenance is ON' : '✅ Maintenance is OFF';
+    toast(on ? '🚧 Maintenance ON' : '✅ Maintenance OFF');
+  } catch (e) {
+    fb.style.color = 'var(--danger)'; fb.textContent = `❌ ${e.message || 'Failed'}`;
+  }
+  renderControl();
 }
 </script>
 </body>
