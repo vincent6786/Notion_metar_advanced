@@ -4712,11 +4712,12 @@ async function fetchToolVisibility() {
         const res = await fetch('/api/access', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'get_config' })
+            body: JSON.stringify({ action: 'get_config', code: localStorage.getItem('efb_access_code') || undefined })   // code: this user's own hidden tools too
         });
         const data = await res.json();
         window._hiddenTools = data.hidden_tools || [];
         applyToolVisibility();
+        if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);
     } catch(e) {
         console.warn('[Tools] Failed to fetch visibility config:', e);
     }

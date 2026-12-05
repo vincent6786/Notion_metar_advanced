@@ -77,6 +77,8 @@ async function validateAccessCode(code) {
 // Per-user daily counters (fire and forget). field: calls | cached | avwx | awc | blocked
 // Awaited before responding: Vercel may freeze the function once the response
 // is sent, so fire-and-forget increments could be lost (under-counting).
+// Kept 91 days: the admin console shows each user's last 30 / 90 days.
+const HISTORY_TTL = 91 * 86400;
 async function countUsage(code, ...fields) {
     const key = normaliseCode(code);
     if (key.length < 4) return;
@@ -84,9 +86,42 @@ async function countUsage(code, ...fields) {
     try {
         await Promise.all(fields.flatMap(f => {
             const k = `efb:users:${key}:${f}:${date}`;
-            return [kv.incr(k), kv.expire(k, 172800)];
+            return [kv.incr(k), kv.expire(k, HISTORY_TTL)];
         }));
     } catch (e) { console.error('[Usage] count failed:', e.message); }
+}
+
+// ── Activity for the admin console (one pipeline = one Redis round trip per request) ──
+//   efb:users:<C>:seen            {at, ver, dev, mode}   last request: app version, device, home-screen app or browser
+//   efb:users:<C>:hrs:<day>       hash HH → requests     time of day (UTC)
+//   efb:users:<C>:live:<day>      hash HH → live calls   hours that used the hourly limit (peak vs limit)
+//   efb:users:<C>:icao:<YYYY-MM>  hash ICAO → requests   airports looked up
+function deviceOf(ua) {
+    ua = String(ua || '');
+    const v = (re) => { const m = ua.match(re); return m ? m.slice(1).filter(Boolean).join('.') : ''; };
+    if (/iPad/.test(ua)) return 'iPad' + (v(/OS (\d+)_(\d+)/) ? ' · iPadOS ' + v(/OS (\d+)_(\d+)/) : '');
+    if (/iPhone|iPod/.test(ua)) return 'iPhone' + (v(/OS (\d+)_(\d+)/) ? ' · iOS ' + v(/OS (\d+)_(\d+)/) : '');
+    if (/Android/.test(ua)) return 'Android' + (v(/Android (\d+)/) ? ' ' + v(/Android (\d+)/) : '');
+    if (/Macintosh/.test(ua)) return 'Mac or iPad (desktop mode)';
+    if (/Windows/.test(ua)) return 'Windows';
+    if (/Linux/.test(ua)) return 'Linux';
+    return ua ? 'Other' : 'Unknown';
+}
+async function trackActivity(req, code, stations) {
+    const key = normaliseCode(code);
+    if (key.length < 4) return;
+    try {
+        const d = new Date(), day = getTodayKey(), hh = String(d.getUTCHours()).padStart(2, '0'), month = day.slice(0, 7);
+        const h = req.headers || {};
+        const ver = String(h['x-app-version'] || '').replace(/[^0-9A-Za-z.\-]/g, '').slice(0, 16) || null;
+        const mode = h['x-app-mode'] === 'app' ? 'app' : h['x-app-mode'] === 'browser' ? 'browser' : null;
+        const p = kv.pipeline();
+        p.set(`efb:users:${key}:seen`, { at: d.toISOString(), ver, dev: deviceOf(h['user-agent']), mode }, { ex: HISTORY_TTL });
+        p.hincrby(`efb:users:${key}:hrs:${day}`, hh, 1); p.expire(`efb:users:${key}:hrs:${day}`, HISTORY_TTL);
+        const icaos = [...new Set((stations || []).map(x => String(x).toUpperCase()).filter(x => /^[A-Z0-9]{4}$/.test(x)))].slice(0, 40);
+        if (icaos.length) { icaos.forEach(i => p.hincrby(`efb:users:${key}:icao:${month}`, i, 1)); p.expire(`efb:users:${key}:icao:${month}`, 100 * 86400); }
+        await p.exec();
+    } catch (e) { console.error('[Usage] activity failed:', e.message); }
 }
 
 // ── Hourly Rate Limiting ──────────────────────────────────────────────────
@@ -105,6 +140,9 @@ async function checkRateLimit(accessCode, ip, user) {
             const userKey = `efb:ratelimit:user:${code}:${hourKey}`;
             const userCount = await kv.incr(userKey);
             if (userCount === 1) await kv.expire(userKey, 7200); // 2h TTL
+            // Same count kept 91 days per hour of the day: the admin console compares each day's busiest hour with the limit
+            const liveKey = `efb:users:${code}:live:${hourKey.slice(0, 10)}`;
+            await Promise.all([kv.hincrby(liveKey, hourKey.slice(11, 13), 1), kv.expire(liveKey, HISTORY_TTL)]);
             if (userCount > userLimit) {
                 return { allowed: false, by: 'user', count: userCount, limit: userLimit };
             }
@@ -762,6 +800,9 @@ export default async function handler(req, res) {
 
     const clientIp = getClientIp(req);
     const awcUser  = !!(user && user.data_source === 'awc');
+    // Activity for the admin console: airports for METAR / TAF / NOTAM / station / dashboard batch lookups
+    const icaoTypes = ['metar', 'taf', 'notam', 'station', 'metar_batch'];
+    if (usageCode) await trackActivity(req, usageCode, icaoTypes.includes(type) ? station.split(',') : []);
 
     // ── AWC users: batch (dashboard) and single METAR / TAF / station ─────
     if (type === 'metar_batch') {

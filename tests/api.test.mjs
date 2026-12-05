@@ -986,3 +986,87 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         assert.equal(r.body.nbm.rows.length, 1);
     } finally { globalThis.fetch = origFetch; }
 });
+
+// ── admin console: activity tracking, user detail, announcement, maintenance, per-user tools ──
+test('admin: each weather request records last seen (version, device, app mode), time of day, airports and live hours; user_detail returns 30 days', async () => {
+    addUser('TRACK-01');
+    { const reg = redis.store.get('efb:users:_registry') || { v: [], exp: 0 }; if (!reg.v.includes('TRACK-01')) reg.v.push('TRACK-01'); redis.store.set('efb:users:_registry', reg); }   // listed in the console
+    await withWx(async () => {
+        const hdr = n => ({ ...ip(n), 'x-access-code': 'TRACK-01', 'x-app-version': '5.12.0', 'x-app-mode': 'app',
+            'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148' });
+        let r = await call('weather', { headers: hdr(81), query: { type: 'metar', station: 'KTRK' } });
+        assert.equal(r.code, 200);
+        r = await call('weather', { headers: hdr(81), query: { type: 'taf', station: 'KTRK' } });
+        r = await call('weather', { headers: hdr(81), query: { type: 'metar', station: 'KTRK' } });   // cache hit: counted as a request, not live
+        r = await call('weather', { headers: hdr(81), query: { type: 'metar', station: 'KTRB' } });
+        await settle();
+        const seen = JSON.parse(redis.store.get('efb:users:TRACK-01:seen').v);
+        assert.equal(seen.ver, '5.12.0'); assert.equal(seen.mode, 'app'); assert.equal(seen.dev, 'iPhone · iOS 18.2');
+        assert.ok(redis.store.get('efb:users:TRACK-01:seen').exp > Date.now() + 80 * 86400000, 'kept ~91 days');
+        const day = today(), hh = String(new Date().getUTCHours()).padStart(2, '0');
+        assert.equal(Number(redis.store.get(`efb:users:TRACK-01:hrs:${day}`).v[hh]), 4, 'every request counts for time of day');
+        assert.equal(Number(redis.store.get(`efb:users:TRACK-01:live:${day}`).v[hh]), 3, 'live (limit-using) calls per hour');
+        const ap = redis.store.get(`efb:users:TRACK-01:icao:${day.slice(0, 7)}`).v;
+        assert.deepEqual({ KTRK: Number(ap.KTRK), KTRB: Number(ap.KTRB) }, { KTRK: 3, KTRB: 1 });
+        assert.ok(redis.store.get(`efb:users:TRACK-01:calls:${day}`).exp > Date.now() + 80 * 86400000, 'daily counters kept ~91 days');
+
+        process.env.API_ADMIN_PASSWORD = 'pw';
+        try {
+            r = await call('access', { method: 'POST', headers: ip(82), body: { action: 'user_detail', code: 'track-01', password: 'pw' } });
+            assert.equal(r.code, 200);
+            assert.equal(r.body.days.length, 30); assert.equal(r.body.days[29].d, day);
+            assert.equal(r.body.days[29].calls, 4); assert.equal(r.body.days[29].cached, 1); assert.equal(r.body.days[29].avwx, 3);
+            assert.equal(r.body.days[29].peak, 3); assert.equal(r.body.days[29].peakHour, Number(hh));
+            assert.equal(r.body.hours[Number(hh)], 4); assert.equal(r.body.hours.length, 24);
+            assert.deepEqual(r.body.airports.slice(0, 2), [{ icao: 'KTRK', count: 3 }, { icao: 'KTRB', count: 1 }]);
+            assert.equal(r.body.seen.dev, 'iPhone · iOS 18.2'); assert.equal(r.body.default_hourly_limit, 1000);
+            r = await call('access', { method: 'POST', headers: ip(82), body: { action: 'user_detail', code: 'TRACK-01', days: 90, password: 'pw' } });
+            assert.equal(r.body.days.length, 90);
+            r = await call('access', { method: 'POST', headers: ip(82), body: { action: 'list', password: 'pw' } });
+            assert.equal(r.body.users.find(u => u.code === 'TRACK-01').seen.ver, '5.12.0', 'list shows last seen');
+            assert.equal((await call('access', { method: 'POST', headers: ip(82), body: { action: 'user_detail', code: 'NOPE-00', password: 'pw' } })).code, 404);
+            assert.equal((await call('access', { method: 'POST', headers: ip(83), body: { action: 'user_detail', code: 'TRACK-01', password: 'x' } })).code, 401);
+        } finally { delete process.env.API_ADMIN_PASSWORD; }
+    });
+});
+
+test('admin: announcement shown through get_config until cleared or expired; maintenance switch drives /api/status; per-user hidden tools', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, n = 84) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
+    const cfg = (code) => call('access', { method: 'POST', headers: ip(85), body: { action: 'get_config', ...(code ? { code } : {}) } });
+    try {
+        addUser('TOOLS-01');
+        let r = await admin({ action: 'set_announcement', text: 'New: compare sources', level: 'info', days: 3 });
+        assert.equal(r.code, 200);
+        r = await cfg();
+        assert.equal(r.body.announcement.text, 'New: compare sources'); assert.equal(r.body.announcement.level, 'info'); assert.ok(r.body.announcement.id);
+        assert.equal((await admin({ action: 'set_announcement', text: '   ' })).code, 400);
+        r = await admin({ action: 'control_state' });
+        assert.equal(r.body.announcement.text, 'New: compare sources'); assert.equal(r.body.maintenance.on, false);
+        await admin({ action: 'clear_announcement' });
+        assert.equal((await cfg()).body.announcement, null, 'cleared');
+        // expired announcements are not shown
+        redis.store.set('efb:config:announcement', { v: JSON.stringify({ id: 'x', text: 'old', expires: new Date(Date.now() - 1000).toISOString() }), exp: 0 });
+        assert.equal((await cfg()).body.announcement, null, 'expired');
+
+        // maintenance switch
+        r = await call('status', { headers: ip(86) });
+        assert.equal(r.body.maintenance, false);
+        await admin({ action: 'set_maintenance', on: true, message: 'Back at 18Z' });
+        r = await call('status', { headers: ip(86) });
+        assert.equal(r.body.maintenance, true); assert.equal(r.body.message, 'Back at 18Z');
+        await admin({ action: 'set_maintenance', on: false });
+        assert.equal((await call('status', { headers: ip(86) })).body.maintenance, false);
+
+        // per-user tools: added to the global hidden list for that user only
+        await admin({ action: 'set_config', hidden_tools: ['fuel'] });
+        r = await admin({ action: 'update', code: 'TOOLS-01', hidden_tools: ['e6b', 'notam'] });
+        assert.equal(r.code, 200);
+        assert.deepEqual((await cfg('tools-01')).body.hidden_tools.sort(), ['e6b', 'fuel', 'notam']);
+        assert.deepEqual((await cfg()).body.hidden_tools, ['fuel'], 'others: global list only');
+        assert.equal((await admin({ action: 'update', code: 'TOOLS-01', hidden_tools: ['bad id!'] })).code, 400);
+        r = await admin({ action: 'user_detail', code: 'TOOLS-01' });
+        assert.deepEqual(r.body.hidden_tools, ['e6b', 'notam']);
+        await admin({ action: 'set_config', hidden_tools: [] });
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});

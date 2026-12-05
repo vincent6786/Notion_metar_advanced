@@ -77,8 +77,13 @@ export default async function handler(req, res) {
     .split(';')
     .some(c => c.trim() === `${BYPASS_COOKIE}=${BYPASS_KEY}`);
 
+  // Maintenance: the MAINTENANCE_MODE env var, or the switch in the admin console (efb:config:maintenance).
+  let flag = null;
+  try { flag = await kv.get('efb:config:maintenance'); } catch (e) { console.error('[Status] maintenance flag read failed:', e.message); }
+  const on = process.env.MAINTENANCE_MODE === 'true' || !!(flag && flag.on);
   res.status(200).json({
-    maintenance: process.env.MAINTENANCE_MODE === 'true' && !hasBypass,
+    maintenance: on && !hasBypass,
+    message: on && flag && flag.on && flag.message ? String(flag.message) : undefined,
     env: process.env.VERCEL_ENV || 'development'
   });
 }

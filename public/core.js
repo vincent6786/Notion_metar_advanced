@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.11.1',  // ← set once in index.html
-            title: 'METAR GO — v5.11.1'
+            version: window.APP_VERSION || '5.12.0',  // ← set once in index.html
+            title: 'METAR GO — v5.12.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2444,6 +2444,9 @@
             const headers = {};
             const accessCode = localStorage.getItem('efb_access_code');
             if (accessCode) headers['x-access-code'] = accessCode;
+            // For the admin console's "last seen": app version, and home-screen app vs browser
+            headers['x-app-version'] = window.APP_VERSION || '';
+            headers['x-app-mode'] = (window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) ? 'app' : 'browser';
 
             try {
                 const res = await fetchWithTimeout(endpoint, { headers, cache: 'no-store' }, 12000);
@@ -2510,6 +2513,23 @@
         // ================================================================
         // 8b. ACCESS GATE
         // ================================================================
+        // ── Admin announcement (set in the admin console; arrives with get_config) ──
+        // Shown once per announcement: ✕ remembers its id on this phone.
+        function showAnnouncement(a) {
+            document.getElementById('annBanner')?.remove();
+            if (!a || !a.text || !a.id) return;
+            let seen = null; try { seen = localStorage.getItem('efb_announce_dismissed'); } catch (e) {}
+            if (seen === String(a.id)) return;
+            const el = document.createElement('div');
+            el.id = 'annBanner'; el.className = 'ann-banner' + (a.level === 'warn' ? ' ann-warn' : ''); el.setAttribute('role', 'status');
+            const ic = document.createElement('span'); ic.className = 'ann-ic'; ic.textContent = a.level === 'warn' ? '⚠️' : '📣';
+            const tx = document.createElement('span'); tx.className = 'ann-tx'; tx.textContent = String(a.text);
+            const x = document.createElement('button'); x.type = 'button'; x.className = 'ann-x'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '✕';
+            x.onclick = () => { try { localStorage.setItem('efb_announce_dismissed', String(a.id)); } catch (e) {} el.remove(); };
+            el.append(ic, tx, x);
+            document.body.appendChild(el);
+        }
+
         function getStoredAccessCode() {
             return localStorage.getItem('efb_access_code') || null;
         }

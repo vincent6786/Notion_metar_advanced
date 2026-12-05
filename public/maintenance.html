@@ -354,6 +354,7 @@
         <p class="desc">
             We're making improvements to the app. Won't be long — grab a coffee and check back shortly.
         </p>
+        <p class="desc" id="maintNote" style="display:none;"></p>
 
         <div class="progress-wrap">
             <div class="progress-label">
@@ -472,11 +473,14 @@
         }
         requestAnimationFrame(animatePct);
 
+        // The admin's note from the console switch (e.g. "Back at 18Z"), shown under the text
+        function showNote(d) { const el = document.getElementById('maintNote'); if (!el) return; const m = d && d.message ? String(d.message) : ''; el.textContent = m; el.style.display = m ? '' : 'none'; }
+        fetch('/api/status', { cache: 'no-store' }).then(r => r.json()).then(showNote).catch(() => {});
         // Auto-refresh every 60s to catch when maintenance ends
         setInterval(() => {
             fetch('/api/status', { cache: 'no-store' })
                 .then(r => r.json())
-                .then(d => { if (d && d.maintenance === false) location.replace('/'); })
+                .then(d => { if (d && d.maintenance === false) location.replace('/'); else showNote(d); })
                 .catch(() => {});
         }, 60000);
 

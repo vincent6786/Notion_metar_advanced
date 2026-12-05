@@ -109,6 +109,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
     const { action, code, name, password, hourly_limit, data_source } = req.body || {};
+    const body = req.body || {};
 
     // ── VALIDATE — called on every app launch & before API calls ─────────
     if (action === 'validate') {
@@ -128,9 +129,17 @@ export default async function handler(req, res) {
     }
 
     // ── GET_CONFIG — fetch global app config (no auth needed) ────────────
+    // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
+    // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const hidden = await kv.get('efb:config:hidden_tools');
-        return res.json({ hidden_tools: hidden || [] });
+        const [hidden, ann] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement')]);
+        let tools = Array.isArray(hidden) ? hidden : [];
+        const c = sanitizeCode(code);
+        if (c.length >= 4) {
+            try { const u = await kv.get(`efb:users:${c}`); if (u && u.active && Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])]; } catch (e) {}
+        }
+        const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
+        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null });
     }
 
     // ── Everything below requires admin password ──────────────────────────
@@ -149,6 +158,76 @@ export default async function handler(req, res) {
         if (!Array.isArray(hidden_tools)) return res.status(400).json({ error: 'hidden_tools must be an array' });
         await kv.set('efb:config:hidden_tools', hidden_tools);
         return res.json({ success: true });
+    }
+
+    // ── ANNOUNCEMENT — a message every user sees once in the app ─────────
+    if (action === 'set_announcement') {
+        const text = String(body.text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300);
+        if (!text) return res.status(400).json({ error: 'Text required' });
+        const level = body.level === 'warn' ? 'warn' : 'info';
+        const d = Number(body.days);
+        const days = Number.isFinite(d) && d > 0 ? Math.min(30, Math.round(d)) : 7;
+        const ann = { id: Date.now().toString(36), text, level, created: new Date().toISOString(), expires: new Date(Date.now() + days * 86400000).toISOString() };
+        await kv.set('efb:config:announcement', ann, { ex: days * 86400 });
+        return res.json({ success: true, announcement: ann });
+    }
+    if (action === 'clear_announcement') {
+        await kv.set('efb:config:announcement', { cleared: new Date().toISOString() }, { ex: 86400 });
+        return res.json({ success: true });
+    }
+
+    // ── MAINTENANCE — switch maintenance mode on/off (api/status.js reads it; MAINTENANCE_MODE env still works) ──
+    if (action === 'set_maintenance') {
+        const on = body.on === true;
+        const message = String(body.message || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+        await kv.set('efb:config:maintenance', { on, message, at: new Date().toISOString() });
+        return res.json({ success: true, maintenance: { on, message } });
+    }
+
+    // ── CONTROL_STATE — announcement + maintenance as the console shows them ──
+    if (action === 'control_state') {
+        const [ann, mnt, hidden] = await Promise.all([kv.get('efb:config:announcement'), kv.get('efb:config:maintenance'), kv.get('efb:config:hidden_tools')]);
+        const liveAnn = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now()) ? ann : null;
+        return res.json({ announcement: liveAnn, maintenance: { on: !!(mnt && mnt.on), message: (mnt && mnt.message) || '', env: process.env.MAINTENANCE_MODE === 'true' },
+                          hidden_tools: Array.isArray(hidden) ? hidden : [] });
+    }
+
+    // ── USER_DETAIL — one user's last 30 / 90 days (charts in the console) ──
+    if (action === 'user_detail') {
+        const key = sanitizeCode(code);
+        const user = await kv.get(`efb:users:${key}`);
+        if (!user) return res.status(404).json({ error: 'User not found' });
+        const n = Number(body.days) === 90 ? 90 : 30;
+        const days = Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400000).toISOString().slice(0, 10));
+        const fields = ['calls', 'cached', 'avwx', 'awc', 'blocked'];
+        const months = [...new Set(days.map(d => d.slice(0, 7)))];
+        const p = kv.pipeline();
+        p.mget(...days.flatMap(d => fields.map(f => `efb:users:${key}:${f}:${d}`)));
+        days.forEach(d => p.hgetall(`efb:users:${key}:hrs:${d}`));
+        days.forEach(d => p.hgetall(`efb:users:${key}:live:${d}`));
+        months.forEach(m => p.hgetall(`efb:users:${key}:icao:${m}`));
+        p.get(`efb:users:${key}:seen`);
+        const out = await p.exec();
+        const flat = out[0] || [], num = v => parseInt(v ?? 0, 10) || 0;
+        const hrs = out.slice(1, 1 + n), live = out.slice(1 + n, 1 + 2 * n), icaoM = out.slice(1 + 2 * n, 1 + 2 * n + months.length), seen = out[1 + 2 * n + months.length];
+        const hours = Array(24).fill(0), liveHours = Array(24).fill(0);
+        const series = days.map((d, i) => {
+            const row = { d }; fields.forEach((f, j) => { row[f] = num(flat[i * fields.length + j]); });
+            const h = hrs[i] || {}, l = live[i] || {};
+            Object.keys(h).forEach(k => { const x = Number(k); if (x >= 0 && x < 24) hours[x] += num(h[k]); });
+            let peak = 0, peakHour = null;
+            Object.keys(l).forEach(k => { const x = Number(k), v = num(l[k]); if (x >= 0 && x < 24) { liveHours[x] += v; if (v > peak) { peak = v; peakHour = x; } } });
+            row.peak = peak; row.peakHour = peakHour;
+            return row;
+        });
+        const ap = {};
+        icaoM.forEach(m => Object.keys(m || {}).forEach(k => { ap[k] = (ap[k] || 0) + num(m[k]); }));
+        const airports = Object.entries(ap).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([icao, count]) => ({ icao, count }));
+        const hl = Number(user.hourly_limit);
+        return res.json({ code: key, name: user.name, active: !!user.active, data_source: user.data_source === 'awc' ? 'awc' : 'avwx',
+            hourly_limit: Number.isInteger(hl) && hl > 0 ? hl : null, default_hourly_limit: ACCESS_HOURLY_LIMIT,
+            hidden_tools: Array.isArray(user.hidden_tools) ? user.hidden_tools : [],
+            days: series, hours, live_hours: liveHours, airports, airports_since: months[0], seen: seen && typeof seen === 'object' ? seen : null });
     }
 
     // ── CREATE — generate a new access code ───────────────────────────────
@@ -186,6 +265,9 @@ export default async function handler(req, res) {
 
             const today = getTodayKey();
             const hourKey = getHourKey();
+            let seenAll = [];
+            try { seenAll = await kv.mget(...codes.map(c => `efb:users:${c}:seen`)); } catch (e) {}
+            const seenOf = {}; codes.forEach((c, i) => { const v = seenAll && seenAll[i]; if (v && typeof v === 'object') seenOf[c] = v; });
             // Use allSettled so one corrupt record doesn't break the whole list
             const settled = await Promise.allSettled(codes.map(async (c) => {
                 const user = await kv.get(`efb:users:${c}`);
@@ -212,6 +294,7 @@ export default async function handler(req, res) {
                     data_source: userObj.data_source === 'awc' ? 'awc' : 'avwx',
                     blocked_today: num(blocked),
                     used_this_hour: num(hourUsed),
+                    seen: seenOf[c] || null,
                     hourly_limit: (Number.isInteger(hl) && hl > 0) ? hl : null,
                     code: String(c),
                 };
@@ -240,6 +323,11 @@ export default async function handler(req, res) {
         const updates = {};
         if (ds !== undefined) updates.data_source = ds;
         if (name !== undefined) updates.name = (name || '').toString().slice(0, 40);
+        if (body.hidden_tools !== undefined) {
+            const t = body.hidden_tools;
+            if (!Array.isArray(t) || t.length > 40 || !t.every(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x))) return res.status(400).json({ error: 'hidden_tools must be a list of tool ids' });
+            updates.hidden_tools = [...new Set(t)];
+        }
         const merged = { ...user, ...updates };
         if (hl === null) delete merged.hourly_limit;
         else if (hl !== undefined) merged.hourly_limit = hl;
