@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.11.1",
+  "title": "Forgotten Codes",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "1463d2d",
+  "summary": "v5.11.1: restore your backup on a new phone with just your access code; access code kept safe if iOS clears app data",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔄",
+    "title": "Forgot your Backup Code?",
+    "desc": "Your Cloud Backup is now linked to your access code. On a new phone or after reinstalling, enter your access code and tap Restore Your Backup: no Backup Code needed. The restore screen also has a Forgot your Backup Code? button. The link is made whenever the app is opened with Cloud Backup on, so you don't need to do anything."
+   },
+   {
+    "icon": "🔑",
+    "title": "Access code kept safe",
+    "desc": "The app keeps a second copy of your access code, like it already does for the Backup Code, so it isn't lost if iOS clears the app's data. Forgot your access code? Ask the admin to resend it."
+   }
+  ],
+  "notes": [
+   "api/settings: efb:backuplink:<CODE> = {pin} (1-year rolling TTL), written on every save sent with a valid active x-access-code and by POST {pin, link:true} (needs a PIN with data); GET ?linked=1 + x-access-code returns {found, pin}; 403 without a valid active code; existing backups and user records are never changed",
+   "Client: sync POSTs send x-access-code; linkBackupToAccessCode once a day on start and after a restore; storage setup shows Restore Your Backup when a link is found; Forgot your Backup Code? on the restore screen",
+   "Access code mirrored to IndexedDB (_efb_access_code) on entry and on each successful validate, recovered when localStorage is empty, removed when revoked; keep-alive rewrites it; Factory Reset still clears it",
+   "Access gate: 'Forgot your code? Ask the admin to resend it.'"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.11.0",
   "title": "Compare Sources",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "1463d2d",
   "prev": "555a85e",
   "summary": "v5.11.0: tap the flight-category badge to compare METAR, TAF, MOS and the model for the next 12 hours",
   "commits": 1,
@@ -2380,7 +2408,8 @@ window.RELEASE_GROUPS = {
  "5.11": {
   "title": "Compare Sources",
   "highlights": [
-   "⚖️ Tap the category badge: METAR, TAF, MOS and model side by side for the next 12 hours, disagreements marked"
+   "⚖️ Tap the category badge: METAR, TAF, MOS and model side by side for the next 12 hours, disagreements marked",
+   "🔄 Forgot your Backup Code? Restore on a new phone with just your access code"
   ]
  },
  "5.10": {

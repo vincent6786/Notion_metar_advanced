@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.11.0',  // ← set once in index.html
-            title: 'METAR GO — v5.11.0'
+            version: window.APP_VERSION || '5.11.1',  // ← set once in index.html
+            title: 'METAR GO — v5.11.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -867,9 +867,10 @@
                             if (n >= 50 || (n > 0 && bytes + sz > 250000)) break;
                             items[k] = pending[k]; n++; bytes += sz;
                         }
+                        const ac = localStorage.getItem('efb_access_code');
                         const res = await fetch('/api/settings', {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
+                            headers: ac ? { 'Content-Type': 'application/json', 'x-access-code': ac } : { 'Content-Type': 'application/json' },   // links this backup to the access code
                             body: JSON.stringify({ pin, items })
                         });
                         if (res.status === 400 || res.status === 413) {
@@ -1044,7 +1045,7 @@
             mode: null,
 
             async init() {
-                await EFB_DB.init();
+                if (!EFB_DB.db) await EFB_DB.init();   // the access gate may have opened it already
 
                 // 1. Try localStorage first (fast path)
                 this.mode = localStorage.getItem('efb_storage_mode');
@@ -1080,6 +1081,8 @@
                         const pin = localStorage.getItem('efb_cloud_pin');
                         if (pin) await EFB_DB.set('_efb_cloud_pin', pin);
                     }
+                    const ac = localStorage.getItem('efb_access_code');
+                    if (ac) await EFB_DB.set('_efb_access_code', ac);
                 }, 23 * 60 * 60 * 1000); // 23 hours
             },
 
@@ -1216,6 +1219,62 @@
         function showStorageSetup() {
             document.getElementById('storageSetup').style.display = 'flex';
             document.getElementById('pinSetup').style.display    = 'none';
+            offerLinkedBackup();
+        }
+
+        // ── Backup linked to the access code ──
+        // The server remembers which Backup Code each access code's phone uses (api/settings.js), so on a new
+        // phone, or after a reinstall, the backup can be restored with the access code alone.
+        async function findLinkedBackup() {
+            const code = localStorage.getItem('efb_access_code');
+            if (!code) return null;
+            try {
+                const r = await fetch('/api/settings?linked=1', { headers: { 'x-access-code': code }, cache: 'no-store' });
+                if (!r.ok) return null;
+                const d = await r.json();
+                return d && d.found && /^\d{4,6}$/.test(String(d.pin)) ? String(d.pin) : null;
+            } catch (e) { return null; }
+        }
+        async function offerLinkedBackup() {
+            const box = document.getElementById('linkedBackup');
+            if (!box) return;
+            box.style.display = 'none';
+            const pin = await findLinkedBackup();
+            if (!pin || document.getElementById('storageSetup').style.display === 'none') return;
+            box.dataset.pin = pin;
+            box.style.display = '';
+        }
+        function restoreLinkedBackup() {
+            const box = document.getElementById('linkedBackup'), pin = box && box.dataset.pin;
+            if (!pin) return;
+            box.style.display = 'none';
+            finalizePinSetup(pin);
+        }
+        async function forgotBackupCode() {
+            const msg = document.getElementById('pinMsg'), btn = document.getElementById('pinForgotBtn');
+            msg.innerText = '🔍 Looking for the backup linked to your access code...'; msg.style.color = '#8e8e93';
+            if (btn) btn.disabled = true;
+            const pin = await findLinkedBackup();
+            if (btn) btn.disabled = false;
+            if (pin) {
+                msg.innerText = '✅ Found your backup!'; msg.style.color = 'var(--success)';
+                setTimeout(() => finalizePinSetup(pin), 600);
+            } else {
+                msg.innerText = 'No backup is linked to your access code yet. Open the app once on your old phone (with Cloud Backup on), then try again, or go back and choose a new Backup Code.';
+                msg.style.color = 'var(--warn)';
+            }
+        }
+        // Tell the server this phone's backup belongs to its access code: once a day when the app opens, and
+        // straight after a restore (new phones and existing users get linked without doing anything).
+        async function linkBackupToAccessCode(force) {
+            const pin = localStorage.getItem('efb_cloud_pin'), code = localStorage.getItem('efb_access_code');
+            if (localStorage.getItem('efb_storage_mode') !== 'cloud' || !pin || !code) return;
+            const stamp = pin + '|' + code + '|' + new Date().toISOString().slice(0, 10);
+            if (!force && localStorage.getItem('efb_backup_linked') === stamp) return;
+            try {
+                const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-access-code': code }, body: JSON.stringify({ pin, link: true }) });
+                if (r.ok) localStorage.setItem('efb_backup_linked', stamp);
+            } catch (e) {}
         }
         function backToStorageSetup() {
             document.getElementById('pinSetup').style.display    = 'none';
@@ -1247,6 +1306,8 @@
                 : 'Create a 4-6 digit Backup Code to save your airports and settings to the cloud.';
             document.getElementById('privacyNote').style.display   = isRestore ? 'none' : 'block';
             document.getElementById('restoreSection').style.display = isRestore ? 'none' : 'block';
+            const forgot = document.getElementById('pinForgotBtn');
+            if (forgot) forgot.style.display = isRestore && localStorage.getItem('efb_access_code') ? 'block' : 'none';
             document.getElementById('pinMsg').innerText      = isRestore ? 'Enter your Backup Code' : 'Enter 4-6 digits';
             document.getElementById('pinMsg').style.color    = '#8e8e93';
             document.getElementById('pinConfirmBtn').style.display = 'none';
@@ -1377,6 +1438,7 @@
             await EFB_DB.set('_efb_cloud_pin', pin);
             await Storage.setMode('cloud');
             const restored = await cloudRestoreAll();
+            linkBackupToAccessCode(true);   // not awaited: a new, still-empty backup links on its first save instead
             document.getElementById('pinSetup').style.display    = 'none';
             document.getElementById('storageSetup').style.display = 'none';
             if (restored === true) {
@@ -2267,6 +2329,7 @@
         async function initApp() {
             const ready = await Storage.init();
             if (!ready) return;
+            linkBackupToAccessCode();   // once a day: keeps this phone's backup findable by its access code
 
             const mode = localStorage.getItem('efb_storage_mode');
             if (mode === 'cloud' && navigator.onLine) {
@@ -2387,7 +2450,7 @@
 
                 // Access revoked — clear code and show gate
                 if (res.status === 403) {
-                    localStorage.removeItem('efb_access_code');
+                    forgetAccessCode();
                     showAccessGate('🔒 Access revoked. Enter a new access code.');
                     throw new Error('Access revoked');
                 }
@@ -2450,9 +2513,24 @@
         function getStoredAccessCode() {
             return localStorage.getItem('efb_access_code') || null;
         }
+        // Second copy of the access code in IndexedDB (like the Backup Code): iOS can clear localStorage on its own.
+        async function _accessDb() { if (!EFB_DB.db) { try { await EFB_DB.init(); } catch (e) {} } }
+        async function saveAccessCodeCopy(code) { try { await _accessDb(); await EFB_DB.set('_efb_access_code', code); } catch (e) {} }
+        async function recoverAccessCode() {
+            try {
+                await _accessDb();
+                const v = await EFB_DB.get('_efb_access_code');
+                if (typeof v === 'string' && /^[A-Z0-9-]{4,20}$/.test(v)) { localStorage.setItem('efb_access_code', v); return v; }
+            } catch (e) {}
+            return null;
+        }
+        function forgetAccessCode() {
+            localStorage.removeItem('efb_access_code');
+            try { Promise.resolve(EFB_DB.delete('_efb_access_code')).catch(() => {}); } catch (e) {}
+        }
 
         async function checkAccessGate() {
-            const code = getStoredAccessCode();
+            const code = getStoredAccessCode() || await recoverAccessCode();
 
             // No code stored — show gate immediately
             if (!code) {
@@ -2470,6 +2548,7 @@
                 const data = await res.json();
                 if (data.valid) {
                     console.log(`[Access] Welcome, ${data.name}!`);
+                    saveAccessCodeCopy(code);   // existing phones get the copy too
                     return true;
                 }
             } catch(e) {
@@ -2479,7 +2558,7 @@
             }
 
             // Code was invalid / revoked
-            localStorage.removeItem('efb_access_code');
+            forgetAccessCode();
             showAccessGate('🔒 Your access code was revoked. Contact the admin for a new one.');
             return false;
         }
@@ -2527,12 +2606,13 @@
                     msg.innerText   = `✅ Welcome, ${data.name}!`;
                     msg.style.color = 'var(--success)';
                     localStorage.setItem('efb_access_code', code);
+                    saveAccessCodeCopy(code);
                     setTimeout(() => {
                         hideAccessGate();
                         initApp();
                     }, 700);
                 } else {
-                    msg.innerText   = '❌ Invalid access code. Contact admin for access.';
+                    msg.innerText   = '❌ Invalid access code. Check it, or ask the admin to resend yours.';
                     msg.style.color = 'var(--danger)';
                     if (btn) { btn.disabled = false; btn.innerText = 'Enter →'; }
                     input.value = '';

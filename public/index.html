@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.11.0">
+    <link rel="stylesheet" href="/styles.css?v=5.11.1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.11.0';</script>
+    <script>window.APP_VERSION = '5.11.1';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.11.0"></script>
+<script src="/init.js?v=5.11.1"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.11.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.11.1</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -1445,7 +1445,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
-                        <div class="help-a">Saves favorites, default airport, world clock cities, multi-airport list, app theme, and personal minimums using a 4–6 digit code. No account or personal data needed. Restore on any device with your code. Choose <b>This Device Only</b> if you prefer local-only storage.</div>
+                        <div class="help-a">Saves favorites, default airport, world clock cities, multi-airport list, app theme, and personal minimums using a 4–6 digit code. No account or personal data needed. Restore on any device with your code. <b>Forgot the code?</b> Your backup is also linked to your access code: on a new phone, after entering your access code, tap <b>Restore Your Backup</b> (or <b>Forgot your Backup Code?</b> on the restore screen). The link is made whenever the app is opened with Cloud Backup on. Choose <b>This Device Only</b> if you prefer local-only storage.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">API Usage Monitor</div>
@@ -2700,7 +2700,7 @@
             <div style="font-size:12px;color:#8e8e93;line-height:1.7;">
                 This app is invite-only.<br>
                 Enter your <b style="color:#fff;">access code</b> to continue.<br>
-                <span style="color:#555;font-size:11px;">Contact the admin if you need access.</span>
+                <span style="color:#555;font-size:11px;">Forgot your code? Ask the admin to resend it.</span>
             </div>
         </div>
 
@@ -2739,6 +2739,14 @@
         <div style="font-size:22px; font-weight:800; color:#fff; margin-bottom:6px; text-align:center;">METAR GO</div>
         <div style="font-size:13px; color:#8e8e93; margin-bottom:32px; text-align:center; max-width:280px; line-height:1.6;">
             Choose how to save your airport preferences.
+        </div>
+        <div id="linkedBackup" class="setup-card highlighted" style="display:none;" onclick="restoreLinkedBackup()">
+            <div style="font-size:24px; margin-bottom:8px;">🔄</div>
+            <div style="font-weight:800; font-size:16px; margin-bottom:6px; color:#fff;">Restore Your Backup</div>
+            <div style="font-size:12px; color:#8e8e93; line-height:1.6;">
+                We found the Cloud Backup linked to your access code.<br>Tap to bring back your airports and settings.<br>
+                <span style="color:#32d74b;">No Backup Code needed.</span>
+            </div>
         </div>
         <div class="setup-card" onclick="chooseStorageMode('local')">
             <div style="font-size:24px; margin-bottom:8px;">📱</div>
@@ -2821,6 +2829,10 @@
                 Restore Using Existing Code
             </button>
         </div>
+        <button id="pinForgotBtn" type="button" onclick="forgotBackupCode()"
+                style="display:none; background:transparent; border:1px solid #38383a; color:var(--accent); padding:10px 20px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; width:100%; max-width:280px;">
+            Forgot your Backup Code?
+        </button>
         <button onclick="backToStorageSetup()"
                 style="background:transparent; border:none; color:#555; font-size:13px; cursor:pointer; margin-top:16px;">
             ← Back
@@ -4313,14 +4325,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.11.0"></script>
-<script src="/core.js?v=5.11.0"></script>
-<script src="/app.js?v=5.11.0"></script>
+<script src="/releases.js?v=5.11.1"></script>
+<script src="/core.js?v=5.11.1"></script>
+<script src="/app.js?v=5.11.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.11.0"></script>
-<script src="/airportfrequencies.js?v=5.11.0"></script>
-<script src="/metar-db.js?v=5.11.0"></script>
-<script src="/tools-extension.js?v=5.11.0"></script>
+<script src="/airport-db.js?v=5.11.1"></script>
+<script src="/airportfrequencies.js?v=5.11.1"></script>
+<script src="/metar-db.js?v=5.11.1"></script>
+<script src="/tools-extension.js?v=5.11.1"></script>
 
 <!-- Tool card hover effects -->
 <style>

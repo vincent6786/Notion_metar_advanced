@@ -66,6 +66,22 @@ async function checkPinRateLimit(ip, pin) {
     }
 }
 
+// Backup link: access code → Backup Code (PIN), so a new phone can restore with the access code alone
+// (people forget the Backup Code when they reinstall or change phone). Written whenever a phone with a
+// valid access code saves to, or opens, its backup; read with GET ?linked=1 and the x-access-code header.
+// Only adds efb:backuplink:<CODE> keys: never changes or deletes a backup or a user record.
+const linkKey = (code) => `efb:backuplink:${code}`;
+const sanitizeCode = (raw) => (raw || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);   // same rule as api/access.js
+async function activeAccessCode(req) {
+    const code = sanitizeCode(req.headers && req.headers['x-access-code']);
+    if (code.length < 4) return null;
+    const user = await kv.get(`efb:users:${code}`);
+    return user && user.active ? code : null;
+}
+async function linkBackup(req, pin) {   // best effort: a failed link never fails a save
+    try { const code = await activeAccessCode(req); if (code) await kv.set(linkKey(code), { pin }, { ex: SETTINGS_TTL }); } catch (e) {}
+}
+
 // Registry helpers — track which keys a PIN has so we never need kv.keys()
 const registryKey = (pin) => `efb:${pin}:_registry`;
 
@@ -108,6 +124,17 @@ export default async function handler(req, res) {
 
             case 'GET': {
                 const { pin, key } = req.query;
+
+                // Backup linked to this access code (new phone, Backup Code forgotten)
+                if (req.query.linked) {
+                    const code = await activeAccessCode(req);
+                    if (!code) return res.status(403).json({ error: 'Valid access code required' });
+                    const link = await kv.get(linkKey(code));
+                    const lp = link && typeof link === 'object' ? String(link.pin ?? '') : '';
+                    const found = isValidPin(lp) && await pinHasData(lp);
+                    return res.json({ found, pin: found ? lp : null });
+                }
+
                 if (!isValidPin(pin)) return res.status(400).json({ error: 'Invalid PIN' });
 
                 // Single-key fetch (used by updateLastSyncTime, cloudLoad)
@@ -157,8 +184,17 @@ export default async function handler(req, res) {
             }
 
             case 'POST': {
-                const { pin, key, value, items } = req.body || {};
+                const { pin, key, value, items, link } = req.body || {};
                 if (!isValidPin(pin))                        return res.status(400).json({ error: 'Invalid PIN' });
+
+                // Link only: { pin, link: true } — sent when the app opens (once a day) and after a restore
+                if (link === true && items === undefined && key == null) {
+                    if (!(await pinHasData(pin)))            return res.status(404).json({ error: 'No backup for this code' });
+                    const code = await activeAccessCode(req);
+                    if (!code)                               return res.status(403).json({ error: 'Valid access code required' });
+                    await kv.set(linkKey(code), { pin }, { ex: SETTINGS_TTL });
+                    return res.json({ success: true, linked: true });
+                }
 
                 // Batch form: { pin, items: { key: value, ... } } — one request per sync flush
                 if (items !== undefined) {
@@ -182,6 +218,7 @@ export default async function handler(req, res) {
                     await kv.set(`efb:${pin}:_lastUpdated`, stamp, { ex: SETTINGS_TTL });
                     await kv.sadd(registryKey(pin), ...entries.map(([k]) => k));
                     await kv.expire(registryKey(pin), SETTINGS_TTL);
+                    await linkBackup(req, pin);
                     return res.json({ success: true, count: entries.length, lastUpdated: stamp });
                 }
 
@@ -195,6 +232,7 @@ export default async function handler(req, res) {
                 const stamp = new Date().toISOString();
                 await kv.set(`efb:${pin}:_lastUpdated`, stamp, { ex: SETTINGS_TTL });
                 await registryAdd(pin, key);
+                await linkBackup(req, pin);
                 return res.json({ success: true, lastUpdated: stamp });
             }
 

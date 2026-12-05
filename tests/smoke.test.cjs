@@ -2917,6 +2917,70 @@ test('Compare sources: tapping the category badge shows METAR, TAF (with TEMPO),
     }
 });
 
+test('New phone: the backup linked to the access code restores without the Backup Code; Forgot button; access code survives a localStorage wipe', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const seen = { linkedHdr: [], linkPosts: [] };
+        let linked = true;
+        await ctx.route(`${base}/api/**`, async route => {
+            const req = route.request(), u = new URL(req.url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/settings') {
+                if (u.searchParams.get('linked')) { seen.linkedHdr.push(req.headers()['x-access-code'] || null);
+                    return route.fulfill({ json: linked && req.headers()['x-access-code'] === 'TEST-01' ? { found: true, pin: '04821' } : { found: false, pin: null } }); }
+                if (req.method() === 'POST') { const b = req.postDataJSON(); if (b.link) seen.linkPosts.push({ b, code: req.headers()['x-access-code'] }); return route.fulfill({ json: { success: true } }); }
+                if (u.searchParams.get('pin') === '04821') return route.fulfill({ json: u.searchParams.get('key') ? { value: null } : { found: true, settings: { efb_temp_unit: 'f', efb_favorites: ['KMHR'] } } });
+                return route.fulfill({ json: { found: false, settings: {} } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        // a new phone: access code entered, nothing else
+        await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('noinit')) localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const b = document.getElementById('linkedBackup'); return b && b.style.display !== 'none'; }, null, { timeout: 30000 });
+        const offer = await page.evaluate(() => ({ setup: getComputedStyle(document.getElementById('storageSetup')).display, text: document.getElementById('linkedBackup').innerText }));
+        await page.click('#linkedBackup');
+        await page.waitForFunction(() => localStorage.getItem('efb_cloud_pin') === '04821', null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        const after = await page.evaluate(() => ({ mode: localStorage.getItem('efb_storage_mode'), unit: localStorage.getItem('efb_temp_unit'), setup: getComputedStyle(document.getElementById('storageSetup')).display }));
+        // the access code has a second copy; a localStorage wipe (iOS) no longer shows the gate
+        await page.evaluate(() => { sessionStorage.setItem('noinit', '1'); localStorage.clear(); });
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForTimeout(2500);
+        const wiped = await page.evaluate(() => ({ code: localStorage.getItem('efb_access_code'), gate: getComputedStyle(document.getElementById('accessGate')).display }));
+        // Forgot button on the restore screen, with no link: explains instead of failing silently
+        linked = false;
+        const forgot = await page.evaluate(async () => {
+            document.getElementById('storageSetup').style.display = 'none';
+            document.getElementById('pinSetup').style.display = 'flex';
+            switchToRestoreMode();
+            const btn = document.getElementById('pinForgotBtn'), shown = getComputedStyle(btn).display !== 'none';
+            await forgotBackupCode();
+            const out = { shown, msg: document.getElementById('pinMsg').innerText };
+            resetPinUI('create');
+            out.hiddenInCreate = getComputedStyle(btn).display === 'none';
+            return out;
+        });
+        assert.deepEqual(errors, []);
+        assert.equal(offer.setup, 'flex'); assert.match(offer.text, /Restore Your Backup[\s\S]*No Backup Code needed/);
+        assert.ok(seen.linkedHdr.includes('TEST-01'), 'lookup sends the access code');
+        assert.deepEqual(after, { mode: 'cloud', unit: 'f', setup: 'none' }, 'restored without typing the Backup Code');
+        assert.ok(seen.linkPosts.some(x => x.b.pin === '04821' && x.code === 'TEST-01'), 'phone re-links its backup to the access code');
+        assert.deepEqual(wiped, { code: 'TEST-01', gate: 'none' }, 'access code recovered from the IndexedDB copy');
+        assert.ok(forgot.shown, 'Forgot button on the restore screen'); assert.ok(forgot.hiddenInCreate, 'not on the create screen');
+        assert.match(forgot.msg, /No backup is linked to your access code yet/);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

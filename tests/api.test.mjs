@@ -234,6 +234,39 @@ test('settings: batch POST stores every key and stamps _lastUpdated once; old si
     assert.equal(r.body.value, 'dark');
 });
 
+test('settings: backup is linked to the access code, so a new phone restores without the Backup Code', async () => {
+    const put = (code, v) => redis.store.set(`efb:users:${code}`, { v: JSON.stringify({ name: code, active: true, ...v }), exp: 0 });
+    put('LINK-01'); put('LINK-OFF', { active: false });
+    const h = (code, n = 71) => ({ ...ip(n), ...(code ? { 'x-access-code': code } : {}) });
+    // no link yet
+    let r = await call('settings', { headers: h('LINK-01'), query: { linked: '1' } });
+    assert.equal(r.code, 200); assert.deepEqual(r.body, { found: false, pin: null });
+    // a save from a phone with the access code links its backup (PIN with a leading zero stays a string)
+    r = await call('settings', { method: 'POST', headers: h('link-01'), body: { pin: '04821', items: { efb_temp_unit: 'f' } } });
+    assert.equal(r.code, 200);
+    r = await call('settings', { headers: h('LINK-01', 72), query: { linked: '1' } });
+    assert.deepEqual(r.body, { found: true, pin: '04821' }, 'new phone: access code finds the Backup Code');
+    assert.ok(redis.store.get('efb:backuplink:LINK-01').exp > 0, 'link expires with the backup (rolling TTL)');
+    // no / wrong / revoked access code: no lookup
+    assert.equal((await call('settings', { headers: h(null, 73), query: { linked: '1' } })).code, 403);
+    assert.equal((await call('settings', { headers: h('NOPE-99', 73), query: { linked: '1' } })).code, 403);
+    assert.equal((await call('settings', { headers: h('LINK-OFF', 73), query: { linked: '1' } })).code, 403);
+    // saves without an access code still work and don't link
+    r = await call('settings', { method: 'POST', headers: h(null, 74), body: { pin: '777777', items: { efb_theme: 'dark' } } });
+    assert.equal(r.code, 200); assert.equal(redis.store.has('efb:backuplink:'), false);
+    // link-only call (app opened): needs a backup with data and a valid access code
+    put('LINK-02');
+    assert.equal((await call('settings', { method: 'POST', headers: h('LINK-02', 75), body: { pin: '1357', link: true } })).code, 404, 'empty PIN is not linked');
+    assert.equal((await call('settings', { method: 'POST', headers: h(null, 75), body: { pin: '777777', link: true } })).code, 403);
+    r = await call('settings', { method: 'POST', headers: h('LINK-02', 75), body: { pin: '777777', link: true } });
+    assert.deepEqual(r.body, { success: true, linked: true });
+    r = await call('settings', { headers: h('LINK-02', 76), query: { linked: '1' } });
+    assert.deepEqual(r.body, { found: true, pin: '777777' });
+    // the backup itself is untouched by linking
+    r = await call('settings', { headers: h(null, 76), query: { pin: '777777' } });
+    assert.deepEqual(r.body.settings, { efb_theme: 'dark' });
+});
+
 test('settings: batch POST rejects reserved keys, too many keys, oversize values and total size', async () => {
     const h = ip(62);
     const post = items => call('settings', { method: 'POST', headers: h, body: { pin: '5556', items } });
