@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.5',  // ← set once in index.html
-            title: 'METAR GO — v5.10.5'
+            version: window.APP_VERSION || '5.11.0',  // ← set once in index.html
+            title: 'METAR GO — v5.11.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -164,6 +164,7 @@
         function openGuide(key) {
             const g = GUIDES[key], modal = document.getElementById('guideModal');
             if (!g || !modal) return;
+            modal.classList.remove('cmp-open');
             document.getElementById('guideTitle').textContent = g.title;
             document.getElementById('guideBody').innerHTML = '<ul class="guide-list">' + g.bullets.map(t => `<li>${t}</li>`).join('') + '</ul>';
             const more = document.getElementById('guideMore');
@@ -184,6 +185,7 @@
         function openAwcSheet(icao) {
             const modal = document.getElementById('guideModal');
             if (!modal) return;
+            modal.classList.remove('cmp-open');
             icao = String(icao || '').trim().toUpperCase();
             if (!/^[A-Z0-9]{3,4}$/.test(icao)) icao = '';
             const links = [];
@@ -203,7 +205,144 @@
         }
         function closeGuide() {
             const modal = document.getElementById('guideModal');
-            if (modal) modal.style.display = 'none';
+            if (modal) { modal.style.display = 'none'; modal.classList.remove('cmp-open'); }
+            clearTimeout(_cmpWait);
+        }
+
+        // ── Compare sources: one airport, now + next 12 h, in priority order ──
+        // METAR (observed) > TAF (official forecast) > MOS (NWS model guidance, US only) > model (Open-Meteo, the 24H TREND).
+        // Opened by tapping the flight-category badge in the top bar; re-uses the guide sheet (taller).
+        // Each hour: the category from every source that covers it; hours where they disagree are marked.
+        let _cmpWait = 0;
+        const _CMP_SRC = [['taf', 'TAF'], ['mos', 'MOS'], ['model', 'Model']];
+        function _cmpWind(w, model) {
+            if (!w || w.spd == null) return 'wind --';
+            if (w.spd === 0) return 'Calm';
+            const dir = w.dir === 'VRB' ? 'VRB' : w.dir == null ? '--' : String(Math.round(w.dir / 10) * 10 || 360).padStart(3, '0') + '°';
+            const g = w.gust && (!model || w.gust >= w.spd + 10) ? 'G' + windSpeedNum(w.gust) : '';   // model gusts: only when they count (as in the trend)
+            return `${dir} ${windSpeedNum(w.spd)}${g} ${windUnitLabel()}`;
+        }
+        function _cmpVis(sm) {
+            if (sm == null) return '--';
+            if (getVisUnit() === 'km') { const km = sm * 1.609; return km >= 10 ? '10+ km' : km.toFixed(km < 5 ? 1 : 0) + ' km'; }
+            return sm >= 6 ? '6+ SM' : (Math.round(sm * 4) / 4) + ' SM';
+        }
+        const _cmpCeil = (ft, approx) => ft == null || ft >= 9999 ? 'none' : (approx ? '≈ ' : '') + formatAltDisplay(ft);
+        // One source at one time (ms). null = that source does not cover the hour.
+        function _cmpAt(src, ms, isNow) {
+            const H = 3600000;
+            if (src === 'metar') {
+                const m = typeof lastMetarObj !== 'undefined' ? lastMetarObj : null;
+                if (!m || !isNow) return null;
+                const vis = m.visibility && m.visibility.value != null ? visToSM(m.visibility.value, m.units && m.units.visibility) : null;
+                const ceil = typeof getCeilingFt === 'function' ? getCeilingFt(m.clouds || []) : null;
+                return { cat: m.flight_rules || _catFrom(ceil, vis), wind: currentWind || null, vis: _cmpVis(vis), ceil: _cmpCeil(ceil) };
+            }
+            if (src === 'taf') {
+                const st = typeof tafDataCache !== 'undefined' && tafDataCache ? tafStateAt(tafDataCache, tafUnitsCache, ms) : null;
+                if (!st) return null;
+                return { cat: st.cat, wind: st.wind, vis: _cmpVis(st.vis), ceil: _cmpCeil(st.ceil),
+                         temp: st.temp ? { cat: st.temp.cat, type: st.temp.type.replace(/^PROB(\d+).*/, 'PROB$1'), vis: _cmpVis(st.temp.vis), ceil: _cmpCeil(st.temp.ceil) } : null };
+            }
+            if (src === 'mos') {
+                const d = typeof mosData !== 'undefined' ? mosData : null;
+                const near = (rows, win) => (rows || []).reduce((b, r) => { const dt = Math.abs(Date.parse(r.t) - ms); return dt <= win && (!b || dt < b.dt) ? { r, dt } : b; }, null);
+                const l = near(d && d.lamp && d.lamp.rows, H / 2);
+                if (l && l.r.cat) return { cat: l.r.cat, wind: { dir: l.r.wdir, spd: l.r.wspd, gust: l.r.gust }, vis: _mosVisTxt(l.r.vis), ceil: _mosCigTxt(l.r.cig), kind: 'LAMP' };
+                const n = near(d && d.nbm && d.nbm.rows, 1.5 * H);
+                if (n && n.r.cat) return { cat: n.r.cat, wind: { dir: n.r.wdir, spd: n.r.wspd, gust: n.r.gust }, vis: _mosVisSM(n.r.visSM), ceil: n.r.cigFt == null ? '--' : n.r.cigFt < 0 ? 'none' : formatAltDisplay(n.r.cigFt), kind: 'NBM' };
+                return null;
+            }
+            if (src === 'model') {
+                const h = typeof meteoDataCache !== 'undefined' ? meteoDataCache : null;
+                if (!h || !h.time) return null;
+                const i = meteoIndexAt(h, ms);
+                if (i == null || i < 0 || Math.abs(meteoUtcMs(h, i) - ms) > 0.75 * H) return null;
+                const cat = modelFlightCategory(h, i);
+                if (!cat) return null;
+                const num = k => h[k] && typeof h[k][i] === 'number' ? h[k][i] : null;
+                return { cat, wind: { dir: num('wind_direction_10m'), spd: num('wind_speed_10m') == null ? null : Math.round(num('wind_speed_10m')), gust: num('wind_gusts_10m') == null ? null : Math.round(num('wind_gusts_10m')) },
+                         vis: _cmpVis(num('visibility') == null ? null : num('visibility') / 1609.34), ceil: _cmpCeil(modelCeilingFt(h, i), true), model: true };
+            }
+            return null;
+        }
+        function _cmpChip(c, small) { return c ? `<span class="cmp-c cmp-${c}${small ? ' cmp-s' : ''}">${c}</span>` : '<span class="cmp-c cmp-none">–</span>'; }
+        function compareRows() {
+            const H = 3600000, now = Date.now(), first = Math.floor(now / H) * H + H;
+            return [now].concat(Array.from({ length: 12 }, (_, k) => first + k * H)).map((ms, k) => {
+                const r = { ms, now: k === 0, metar: _cmpAt('metar', ms, k === 0) };
+                _CMP_SRC.forEach(([s]) => { r[s] = _cmpAt(s, ms, k === 0); });
+                const cats = ['metar', 'taf', 'mos', 'model'].map(s => r[s] && r[s].cat).filter(Boolean);
+                r.use = ['metar', 'taf', 'mos', 'model'].find(s => r[s] && r[s].cat) || null;   // highest-priority source for this hour
+                r.disagree = new Set(cats).size > 1;
+                r.worse = r.use ? ['taf', 'mos', 'model'].filter(s => s !== r.use && r[s] && r[s].cat && _CAT_RANK[r[s].cat] > _CAT_RANK[r[r.use].cat]) : [];   // a lower-priority source forecasts worse (rank: VFR 0 … LIFR 3)
+                return r;
+            });
+        }
+        function openCompare() {
+            const icao = (stationData && stationData.icao) || awcCurrentIcao();
+            const haveAny = (typeof lastMetarObj !== 'undefined' && lastMetarObj) || (typeof tafDataCache !== 'undefined' && tafDataCache);
+            if (!icao || !haveAny) { toggleLegend(true); return; }   // nothing loaded yet: the colour legend, as before
+            const modal = document.getElementById('guideModal');
+            if (!modal) return;
+            if (!meteoDataCache && typeof ensureMeteogram === 'function') ensureMeteogram();
+            modal.classList.add('cmp-open');
+            document.getElementById('guideTitle').textContent = 'Compare sources · ' + icao;
+            document.getElementById('guideMore').style.display = 'none';
+            renderCompare();
+            modal.style.display = 'block';
+            // model or MOS still downloading: fill them in when they arrive (up to 15 s)
+            let tries = 0;
+            clearTimeout(_cmpWait);
+            const wait = () => { _cmpWait = setTimeout(() => { if (modal.style.display === 'none' || !modal.classList.contains('cmp-open')) return;
+                renderCompare(); if (++tries < 15 && (!meteoDataCache || (_mosState === 'loading'))) wait(); }, 1000); };
+            if (!meteoDataCache || _mosState === 'loading') wait();
+        }
+        function renderCompare() {
+            const body = document.getElementById('guideBody');
+            if (!body) return;
+            const rows = compareRows(), us = isMosAirport((stationData && stationData.icao) || ''), open = new Set([...body.querySelectorAll('.cmp-row.cmp-open')].map(x => x.dataset.k));
+            const hourTxt = ms => { const h = _mosHour(new Date(ms).toISOString()); return `${h.z}${h.l ? '<span>' + h.l + '</span>' : ''}`; };
+            const name = { metar: 'METAR', taf: 'TAF', mos: 'MOS', model: 'Model' };
+            // bottom line, per source: worst category in the window and when it starts
+            const line = s => {
+                const has = rows.filter(r => r[s] && r[s].cat);
+                if (!has.length) return null;
+                const worst = ['LIFR', 'IFR', 'MVFR', 'VFR'].find(c => has.some(r => r[s].cat === c));
+                const firstW = has.find(r => r[s].cat === worst);
+                const all = has.every(r => r[s].cat === worst);
+                const at = r => r.now ? 'now' : _mosHour(new Date(r.ms).toISOString()).z;
+                let txt = `<b>${name[s]}</b> ${_cmpChip(worst, true)} ${all ? 'throughout' : 'from ' + at(firstW)}`;
+                // TAF: a TEMPO/PROB group worse than the base forecast is part of the bottom line
+                const tw = s === 'taf' ? has.filter(r => r.taf.temp && _CAT_RANK[r.taf.temp.cat] > _CAT_RANK[worst]) : [];
+                if (tw.length) { const c = ['LIFR', 'IFR', 'MVFR'].find(c => tw.some(r => r.taf.temp.cat === c)), f = tw.find(r => r.taf.temp.cat === c);
+                    txt += `, ${f.taf.temp.type} ${_cmpChip(c, true)} from ${at(f)}`; }
+                return txt;
+            };
+            const nDis = rows.filter(r => r.disagree).length;
+            const m = rows[0].metar;
+            let html = `<div class="cmp-note">Order of priority: <b>METAR</b> (observed) → <b>TAF</b> → <b>MOS</b> → <b>Model</b>. Use for planning only, with an official briefing.</div>`;
+            html += m ? `<div class="cmp-now"><div class="cmp-now-h">Now · METAR ${_cmpChip(m.cat)}</div><div>${_cmpWind(m.wind)} · vis ${m.vis} · ceiling ${m.ceil}</div></div>`
+                      : `<div class="cmp-now cmp-miss">No METAR loaded</div>`;
+            html += `<div class="cmp-sum">${['taf', 'mos', 'model'].map(line).filter(Boolean).join('<br>') || 'No forecast data loaded'}</div>`;
+            html += `<div class="cmp-flag ${nDis ? 'cmp-flag-on' : ''}">${nDis ? `⚠ Sources disagree in ${nDis} of ${rows.length} hours: tap a marked hour for details` : '✓ All loaded sources agree on the category'}</div>`;
+            html += `<div class="cmp-grid"><div class="cmp-hd"><div>UTC</div>${_CMP_SRC.map(([, n]) => `<div>${n}</div>`).join('')}</div>`;
+            html += rows.map((r, k) => {
+                const cells = _CMP_SRC.map(([s]) => {
+                    const x = r[s];
+                    const miss = s === 'mos' && !us ? 'US only' : s === 'taf' && !rows.some(q => q.taf) ? 'no TAF' : '';
+                    return `<div class="${r.worse.includes(s) ? 'cmp-worse' : ''}">${x ? _cmpChip(x.cat) + (s === 'taf' && x.temp ? `<em>${x.temp.type} ${x.temp.cat}</em>` : '') : miss && k === 0 ? `<i>${miss}</i>` : _cmpChip(null)}</div>`;
+                }).join('');
+                const det = ['metar', 'taf', 'mos', 'model'].filter(s => r[s]).map(s => { const x = r[s];
+                    return `<div class="cmp-d"><b>${name[s]}${x.kind ? ' ' + x.kind : ''}${s === r.use ? ' ★' : ''}</b><span>${_cmpChip(x.cat, true)} ${_cmpWind(x.wind, x.model)} · vis ${x.vis} · ceiling ${x.ceil}`
+                        + (x.temp ? `<br>${x.temp.type}: ${_cmpChip(x.temp.cat, true)} vis ${x.temp.vis} · ceiling ${x.temp.ceil}` : '') + '</span></div>'; }).join('');
+                return `<div class="cmp-row${r.disagree ? ' cmp-dis' : ''}${open.has(String(k)) ? ' cmp-open' : ''}" data-k="${k}" onclick="this.classList.toggle('cmp-open')">
+                    <div class="cmp-t">${r.now ? 'Now' : hourTxt(r.ms)}</div>${cells}
+                    <div class="cmp-det">${det || '<div class="cmp-d">No data for this hour</div>'}${r.use ? '<div class="cmp-d cmp-key">★ = highest-priority source for this hour</div>' : ''}</div></div>`;
+            }).join('') + '</div>';
+            const pend = [!meteoDataCache ? 'model' : '', us && _mosState === 'loading' ? 'MOS' : ''].filter(Boolean);
+            html += `<div class="cmp-foot">${pend.length ? 'Loading ' + pend.join(' and ') + '… ' : ''}Yellow edge = sources disagree; yellow ring = a lower-priority source forecasts worse. Grey numbers = local hour. MOS = GFS LAMP hourly, then NBM. Model ceiling is an estimate. <button type="button" class="cmp-legend" onclick="closeGuide(); toggleLegend(true)">Colour legend ›</button></div>`;
+            body.innerHTML = html;
         }
         /** Switch to the Help tab and open (and scroll to) one entry. */
         function openHelpEntry(id) {
@@ -4031,6 +4170,7 @@
             const t = date instanceof Date ? date.getTime() : new Date(date).getTime();
             if (!Array.isArray(tafData) || !isFinite(t)) return null;
             const unit = units && units.visibility ? units.visibility : (typeof units === 'string' ? units : undefined);
+            const wUnit = units && typeof units === 'object' ? units.wind_speed : undefined;
             const periods = tafData.filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
                 .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), ty: String(p.type || 'FROM').toUpperCase() }))
                 .filter(x => isFinite(x.s) && isFinite(x.e))
@@ -4039,7 +4179,7 @@
             const temps = [];
             periods.forEach(x => {
                 if (/^(TEMPO|INTER|PROB)/.test(x.ty)) { temps.push(x); return; }
-                cur = _tafMerge(cur, _tafOwn(x.p, x.ty === 'FROM' || x.ty === '', unit));
+                cur = _tafMerge(cur, _tafOwn(x.p, x.ty === 'FROM' || x.ty === '', unit, wUnit));
                 if (x.s <= t && t < x.e) hit = cur;
             });
             if (!hit) return null;
@@ -4047,13 +4187,13 @@
             let temp = null;
             temps.forEach(x => {
                 if (!(x.s <= t && t < x.e)) return;
-                const st = _tafMerge(hit, _tafOwn(x.p, false, unit));
+                const st = _tafMerge(hit, _tafOwn(x.p, false, unit, wUnit));
                 const c = _catFrom(st.ceil, st.vis);
                 if (_CAT_RANK[c] > _CAT_RANK[cat] && (!temp || _CAT_RANK[c] > _CAT_RANK[temp.cat])) {
-                    temp = { cat: c, type: x.ty, vis: st.vis, ceil: st.ceil };
+                    temp = { cat: c, type: x.ty, vis: st.vis, ceil: st.ceil, wind: st.wind };
                 }
             });
-            return { cat, vis: hit.vis, ceil: hit.ceil, temp };
+            return { cat, vis: hit.vis, ceil: hit.ceil, wind: hit.wind, temp };
         }
 
         // Wind-only evaluation of hour i against personal minimums.

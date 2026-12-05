@@ -2833,6 +2833,90 @@ test('Snow: "always" by default and switched on once for phones that saved anoth
     }
 });
 
+test('Compare sources: tapping the category badge shows METAR, TAF (with TEMPO), MOS and model for now + 12 h, marks disagreements; legend still reachable', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+            if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof openCompare === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+            const out = {};
+            // nothing loaded: the badge still opens the colour legend
+            lastMetarObj = null; tafDataCache = null;
+            document.getElementById('headerCat').click();
+            out.legendEmpty = document.getElementById('legendModal').classList.contains('active');
+            toggleLegend(false);
+            const H = 3600000, t0 = Math.floor(Date.now() / H) * H, iso = k => new Date(t0 + k * H).toISOString();
+            stationData = { icao: 'KMHR', latitude: 38.55, longitude: -121.3, elevation_ft: 96 };
+            lastMetarObj = { flight_rules: 'VFR', time: { dt: iso(0) }, wind_direction: { value: 330 }, wind_speed: { value: 7 }, visibility: { value: 10 }, clouds: [{ type: 'SCT', altitude: 50 }], units: { visibility: 'sm', wind_speed: 'kt' } };
+            currentWind = { dir: 330, spd: 7, gust: 0 };
+            const P = (type, s, e, o) => Object.assign({ type, start_time: { dt: iso(s) }, end_time: { dt: iso(e) }, wind_direction: { value: 330 }, wind_speed: { value: 6 }, visibility: { value: 6 }, clouds: [{ type: 'SCT', altitude: 40 }] }, o);
+            tafDataCache = [P('FROM', -1, 10, {}), P('TEMPO', 5, 9, { visibility: { value: 3 }, clouds: [{ type: 'BKN', altitude: 8 }], wind_speed: null }),
+                            P('FROM', 10, 24, { clouds: [{ type: 'BKN', altitude: 25 }], wind_direction: { value: 120 }, wind_speed: { value: 4 } })];
+            tafUnitsCache = { visibility: 'sm', wind_speed: 'kt' };
+            mosData = { lamp: { run: iso(-1), rows: Array.from({ length: 25 }, (_, k) => ({ t: iso(k + 1), cat: 'VFR', cig: 8, vis: 7, wdir: k > 5 && k < 10 ? null : 320, wspd: k > 5 && k < 10 ? null : 5 })) }, nbm: { rows: [] } };
+            _mosState = 'ok';
+            const time = [], v = [];
+            for (let i = -6; i < 24; i++) { time.push(new Date(t0 + i * H - 8 * H).toISOString().slice(0, 16)); v.push(i); }
+            stationOffsetSec = -28800;
+            meteoDataCache = { time, visibility: v.map(i => i >= 11 && i <= 13 ? 2400 : 24000), cloud_cover_low: v.map(i => i >= 11 && i <= 13 ? 90 : 10), cloud_cover_mid: v.map(() => 0),
+                temperature_2m: v.map(() => 10), dewpoint_2m: v.map(i => i >= 11 && i <= 13 ? 9 : 4), wind_speed_10m: v.map(() => 6), wind_direction_10m: v.map(() => 320), wind_gusts_10m: v.map(() => 12) };
+            document.getElementById('headerCat').click();
+            const m = document.getElementById('guideModal'), b = document.getElementById('guideBody');
+            out.open = m.style.display === 'block' && m.classList.contains('cmp-open');
+            out.title = document.getElementById('guideTitle').textContent;
+            out.now = b.querySelector('.cmp-now').innerText;
+            out.sum = b.querySelector('.cmp-sum').innerText;
+            out.flag = b.querySelector('.cmp-flag').innerText;
+            const rows = [...b.querySelectorAll('.cmp-row')];
+            out.n = rows.length; out.first = rows[0].querySelector('.cmp-t').innerText;
+            const cell = (k, c) => rows[k].children[c];
+            out.row6 = cell(6, 1).innerText;                              // hour +6: TAF VFR with TEMPO IFR
+            out.r12 = { dis: rows[12].classList.contains('cmp-dis'), modelWorse: cell(12, 3).classList.contains('cmp-worse'), mosWorse: cell(12, 2).classList.contains('cmp-worse'), taf: cell(12, 1).innerText.trim() };
+            out.r11 = { dis: rows[11].classList.contains('cmp-dis'), mosWorse: cell(11, 2).classList.contains('cmp-worse') };   // TAF MVFR, MOS/model VFR: better, not worse
+            rows[12].click();
+            out.det = rows[12].querySelector('.cmp-det').innerText;
+            out.detShown = getComputedStyle(rows[12].querySelector('.cmp-det')).display !== 'none';
+            out.fits = m.firstElementChild.scrollWidth <= m.firstElementChild.clientWidth + 1;
+            b.querySelector('.cmp-legend').click();
+            out.legend = document.getElementById('legendModal').classList.contains('active') && m.style.display === 'none' && !m.classList.contains('cmp-open');
+            toggleLegend(false);
+            openGuide('mos');
+            out.guideNormal = !m.classList.contains('cmp-open');
+            return out;
+        });
+        assert.deepEqual(errors, []);
+        assert.ok(r.legendEmpty, 'no data yet: badge opens the colour legend as before');
+        assert.ok(r.open); assert.equal(r.title, 'Compare sources · KMHR');
+        assert.match(r.now, /Now · METAR VFR[\s\S]*330° 7 kt · vis 6\+ SM · ceiling none/);
+        assert.match(r.sum, /TAF MVFR from \d\dZ, TEMPO IFR from \d\dZ/, 'TAF bottom line includes the TEMPO: ' + r.sum);
+        assert.match(r.sum, /MOS VFR throughout/); assert.match(r.sum, /Model LIFR from \d\dZ/);
+        assert.equal(r.n, 13, 'now + 12 hours'); assert.equal(r.first, 'Now');
+        assert.match(r.row6, /VFR\s*TEMPO IFR/);
+        assert.deepEqual(r.r12, { dis: true, modelWorse: true, mosWorse: false, taf: 'MVFR' });
+        assert.deepEqual(r.r11, { dis: true, mosWorse: false }, 'a better lower-priority source is not ringed');
+        assert.ok(r.detShown, 'tap opens the hour details');
+        assert.match(r.det, /TAF ★[\s\S]*120° 4 kt · vis 6\+ SM · ceiling 2,500 ft/);
+        assert.match(r.det, /MOS LAMP[\s\S]*320° 5 kt/);
+        assert.match(r.det, /Model[\s\S]*LIFR[\s\S]*vis 1\.5 SM · ceiling ≈ /, 'model ceiling marked as an estimate');
+        assert.match(r.flag, /Sources disagree in 3 of 13 hours/);
+        assert.ok(r.fits, 'no sideways scroll on a phone');
+        assert.ok(r.legend, 'Colour legend link opens the legend');
+        assert.ok(r.guideNormal, 'other sheets open at normal height');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

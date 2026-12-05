@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.10.5">
+    <link rel="stylesheet" href="/styles.css?v=5.11.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.10.5';</script>
+    <script>window.APP_VERSION = '5.11.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.10.5"></script>
+<script src="/init.js?v=5.11.0"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.10.5</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.11.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -374,8 +374,8 @@
             </div>
         </div>
         <button class="icon-btn" onclick="loadData(true)" title="Force Refresh">↻</button>
-        <div id="headerCat" class="badge badge-cat" onclick="toggleLegend(true)"
-             style="cursor:pointer;" title="Tap for Legend">--</div>
+        <div id="headerCat" class="badge badge-cat" onclick="openCompare()" role="button"
+             style="cursor:pointer;" title="Tap to compare METAR, TAF, MOS and model">--</div>
         <div id="zuluTime" class="badge badge-time" onclick="toggleTimeDisplay()">
             <span id="zuluTimeMain" class="badge-time-main">--:--Z</span>
             <span id="zuluTimeOffset" class="badge-time-offset">UTC</span>
@@ -1063,7 +1063,7 @@
                             <span style="background:var(--mvfr);color:#fff;padding:1px 6px;border-radius:4px;font-weight:800;font-size:11px;">MVFR</span> 1000-3000ft / 3-5sm &nbsp;
                             <span style="background:var(--danger);color:#fff;padding:1px 6px;border-radius:4px;font-weight:800;font-size:11px;">IFR</span> &lt;1000ft / &lt;3sm &nbsp;
                             <span style="background:var(--lifr);color:#fff;padding:1px 6px;border-radius:4px;font-weight:800;font-size:11px;">LIFR</span> &lt;500ft / &lt;1sm<br>
-                            <span style="color:var(--sub-text);">Tap the badge to open the legend. Tap the <b>time badge</b> to toggle between Zulu and local airport time.</span>
+                            <span style="color:var(--sub-text);">Tap the badge to <b>compare sources</b> for the next 12 hours: the observed METAR, then the TAF, MOS (US airports) and the model (24H TREND), in that order of priority. Each hour shows every source's category; a yellow edge marks hours where they disagree, a yellow ring a lower-priority source that forecasts worse, and tapping an hour shows wind, visibility and ceiling from each. The colour legend is at the bottom of that sheet (and opens directly before any airport is loaded). It is for planning, not a substitute for an official briefing. Tap the <b>time badge</b> to toggle between Zulu and local airport time.</span>
                         </div>
                     </div>
                     <div class="help-item">
@@ -4313,14 +4313,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.10.5"></script>
-<script src="/core.js?v=5.10.5"></script>
-<script src="/app.js?v=5.10.5"></script>
+<script src="/releases.js?v=5.11.0"></script>
+<script src="/core.js?v=5.11.0"></script>
+<script src="/app.js?v=5.11.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.10.5"></script>
-<script src="/airportfrequencies.js?v=5.10.5"></script>
-<script src="/metar-db.js?v=5.10.5"></script>
-<script src="/tools-extension.js?v=5.10.5"></script>
+<script src="/airport-db.js?v=5.11.0"></script>
+<script src="/airportfrequencies.js?v=5.11.0"></script>
+<script src="/metar-db.js?v=5.11.0"></script>
+<script src="/tools-extension.js?v=5.11.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.11.0",
+  "title": "Compare Sources",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "555a85e",
+  "summary": "v5.11.0: tap the flight-category badge to compare METAR, TAF, MOS and the model for the next 12 hours",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚖️",
+    "title": "Compare sources",
+    "desc": "Tap the VFR/IFR badge at the top to see the observed METAR, the TAF, MOS and the model side by side for now and the next 12 hours, in that order of priority. Hours where they disagree have a yellow edge, a source that forecasts worse than the one above it gets a yellow ring, and tapping an hour shows wind, visibility and ceiling from each. TEMPO groups are shown too. The colour legend is at the bottom of the sheet. For planning, alongside an official briefing."
+   }
+  ],
+  "notes": [
+   "openCompare() on #headerCat (was toggleLegend); re-uses #guideModal with .cmp-open (92vh); legend opens directly when no METAR/TAF is loaded",
+   "Per hour (now + 12 h): METAR (now only, lastMetarObj/currentWind), TAF via tafStateAt (now also returns wind; TEMPO/PROB as temp), MOS LAMP within 30 min else NBM within 90 min, model via meteoIndexAt within 45 min + modelFlightCategory/modelCeilingFt",
+   "Disagree = more than one category among available sources; worse ring = a lower-priority source with a worse category than the highest-priority one; bottom line per source = worst category and when it starts (TAF adds a worse TEMPO/PROB)",
+   "Model or MOS still downloading: the sheet re-renders every second for up to 15 s"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.5",
   "title": "MOS Fixes",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "555a85e",
   "prev": "f34549a",
   "summary": "v5.10.5: MOS NOW line; no more 99 kt for hours with no wind forecast; 'on and off' when bad weather comes back; new runs sooner; snow no longer pauses for power saving",
   "commits": 1,
@@ -2354,6 +2377,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.11": {
+  "title": "Compare Sources",
+  "highlights": [
+   "⚖️ Tap the category badge: METAR, TAF, MOS and model side by side for the next 12 hours, disagreements marked"
+  ]
+ },
  "5.10": {
   "title": "MOS Guidance",
   "highlights": [
