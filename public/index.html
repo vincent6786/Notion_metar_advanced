@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.10.3">
+    <link rel="stylesheet" href="/styles.css?v=5.10.4">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.10.3';</script>
+    <script>window.APP_VERSION = '5.10.4';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.10.3"></script>
+<script src="/init.js?v=5.10.4"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.10.3</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.10.4</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -238,6 +238,40 @@
 
         var ambient = null;
         function stopAmbient() { if (ambient) { ambient.remove(); ambient = null; } document.querySelectorAll('body > .snow-ambient').forEach(function (n) { n.remove(); }); }
+        // Power saving: ongoing snow pauses in Low Power Mode or on a low battery that isn't charging.
+        // Browsers don't report Low Power Mode, but iPhones in it draw animations at ~30 frames a second
+        // instead of 60+, so two short frame-rate samples under 36 fps count as power saving. The battery
+        // part works where the browser reports it (Chrome / Android; not Safari). Re-checked every 3 minutes
+        // and when the app comes back to the screen, so snow returns once power saving ends.
+        var power = { low: false, battery: false }, powerWatch = false;
+        function saving() { return power.low || power.battery; }
+        function fps(ms, cb) {
+            var n = 0, t0 = 0;
+            function f(t) { if (!t0) t0 = t; else n++; if (t - t0 < ms) requestAnimationFrame(f); else cb(n * 1000 / (t - t0)); }
+            requestAnimationFrame(f);
+        }
+        function setLow(v) { if (power.low === v) return; power.low = v; applyInApp(); }
+        function checkPower(done) {
+            var o = opts();
+            if (document.hidden || !isXmas() || reduced() || o.snow === 'off' || o.dur !== 'always' || !window.requestAnimationFrame) { if (done) done(); return; }
+            fps(1500, function (a) {
+                if (a >= 36) { setLow(false); if (done) done(); return; }
+                fps(1500, function (b) { setLow(b < 36); if (done) done(); });   // a second sample: one busy moment is not power saving
+            });
+        }
+        function watchPower() {
+            if (powerWatch || navigator.webdriver) return;   // automated test browsers aren't phones: tests call XMAS.checkPower directly
+            powerWatch = true;
+            setTimeout(checkPower, 2500);
+            setInterval(checkPower, 180000);
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(checkPower, 1500); });
+            try {
+                if (navigator.getBattery) navigator.getBattery().then(function (b) {
+                    function u() { var v = !b.charging && b.level <= 0.2; if (v !== power.battery) { power.battery = v; applyInApp(); } }
+                    b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); u();
+                }).catch(function () {});
+            } catch (e) {}
+        }
         // In-app: string lights on the header edge, a small winter scene above the safety footer, optional ongoing snow.
         function applyInApp() {
             document.querySelectorAll('.xmas-inapp').forEach(function (n) { n.remove(); });
@@ -258,7 +292,7 @@
                 document.body.appendChild(fl);
             }
             document.body.classList.toggle('xm-has-floor', !!(o.trees || o.snowman));
-            if (o.dur === 'always' && o.snow !== 'off') { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
+            if (o.dur === 'always' && o.snow !== 'off' && !saving()) { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
             else stopAmbient();
             renderOptions();
         }
@@ -293,8 +327,9 @@
             if (pendingNote) { var f = pendingNote; setTimeout(function () { noteSwitch(f); }, 400); }
             if (!isXmas()) return;
             var o = opts();
-            if (o.dur === '15s' && o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 10, 15000, 'snow-ambient');
+            if (o.dur === '15s' && o.snow !== 'off' && !saving()) window.letItSnow(document.body, AMBIENT_N[o.snow] + 10, 15000, 'snow-ambient');
             applyInApp();
+            watchPower();
         }
 
         // Settings panel (shown under App Theme only while the Christmas theme is on).
@@ -311,6 +346,7 @@
             box.innerHTML = '<div class="xm-opt-title">🎄 Christmas options</div>' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
+                '<div class="xm-opt-hint">' + (saving() && o.dur === 'always' && o.snow !== 'off' ? '⏸ Snow paused to save power. ' : '') + 'Snow pauses in Low Power Mode and on a low battery.</div>' +
                 '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
                 (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>');
@@ -340,7 +376,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
+        window.XMAS = { checkPower: checkPower, power: power, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
@@ -1040,9 +1076,9 @@
                         <div class="help-q">TAF Tap-to-Decode</div>
                         <div class="help-a">In the Weather tab's TAF pane, tap any coloured forecast block on the timeline bar to expand the decoded detail card — showing wind, visibility, weather, and cloud for that period. Tap another block to switch periods.</div>
                     </div>
-                    <div class="help-item">
+                    <div class="help-item" id="helpMos">
                         <div class="help-q">MOS Guidance (US airports)</div>
-                        <div class="help-a">US airports get a fifth pill in the Weather tab: <b>METAR · TAF · MOS · 24H TREND · WINDS</b> (elsewhere there is no MOS pill). MOS is computer guidance from National Weather Service models, useful at small airports with no TAF. At the top, the <b>GFS LAMP</b> strip shows one block per hour for the next 25 hours (new run every hour), labelled Today / Tomorrow by the airport's local date; colours are the flight category from the forecast ceiling and visibility. The thin strip shows the category <b>if precipitation occurs</b>, when that differs. Below are wind, chance of precipitation and ⚡ lightning chance, then <b>NBM</b> (National Blend of Models) blocks for the next days. Under the strips, one <b>decoded card</b> shows the selected time (it starts on now): wind, visibility, ceiling, sky, precipitation and lightning chance, temperature and dewpoint for that stretch of similar weather. Tap any block to show that time, or use ‹ › to step through the periods; the hours it covers are underlined on the strip. MOS is guidance, not an official forecast: use the TAF where one exists. Data: NWS via the Iowa Environmental Mesonet (Iowa State University). With the Multi-Airport Dashboard off, the same card sits under the TAF on the TAF tab.</div>
+                        <div class="help-a" data-guide="mos"></div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Enabling / Disabling</div>
@@ -1441,7 +1477,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)); ongoing snow pauses in Low Power Mode and on a low battery, decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -4313,14 +4349,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.10.3"></script>
-<script src="/core.js?v=5.10.3"></script>
-<script src="/app.js?v=5.10.3"></script>
+<script src="/releases.js?v=5.10.4"></script>
+<script src="/core.js?v=5.10.4"></script>
+<script src="/app.js?v=5.10.4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.10.3"></script>
-<script src="/airportfrequencies.js?v=5.10.3"></script>
-<script src="/metar-db.js?v=5.10.3"></script>
-<script src="/tools-extension.js?v=5.10.3"></script>
+<script src="/airport-db.js?v=5.10.4"></script>
+<script src="/airportfrequencies.js?v=5.10.4"></script>
+<script src="/metar-db.js?v=5.10.4"></script>
+<script src="/tools-extension.js?v=5.10.4"></script>
 
 <!-- Tool card hover effects -->
 <style>

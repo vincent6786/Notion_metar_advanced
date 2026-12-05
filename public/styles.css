@@ -520,6 +520,7 @@
         .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
         .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }
         .xm-opt-lbl { font-size: 11px; font-weight: 700; color: var(--sub-text); text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px; }
+        .xm-opt-hint { font-size: 11px; color: var(--sub-text); margin: 6px 0 0; line-height: 1.4; }
         .xm-seg { display: flex; flex-wrap: wrap; gap: 6px; }
         .xm-seg-btn { flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
         .xm-seg-btn.active { background: #b8933f; border-color: #b8933f; color: #fff; }
@@ -4030,10 +4031,10 @@
 .mos-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .mos-title { color: var(--text, #fff); font-weight: 800; font-size: 13px; letter-spacing: .4px; }
 .mos-badge { font-size: 9px; font-weight: 800; letter-spacing: .5px; color: #ff9f0a; border: 1px solid rgba(255,159,10,.45); background: rgba(255,159,10,.08); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
-.mos-sub { font-size: 10px; color: #777; margin-top: 2px; }
+.mos-sub { font-size: 11px; color: #8a8a8e; margin-top: 2px; }
 .mos-sum { color: var(--text, #fff); font-size: 12px; margin: 6px 0 10px; line-height: 1.45; }
 .mos-grid { display: grid; grid-template-columns: repeat(25, 1fr); gap: 1px; }
-.mos-cell { height: 22px; border-radius: 2px; cursor: pointer; }
+.mos-cell { height: 30px; border-radius: 2px; cursor: pointer; }   /* 30 px tall: the strip is how you pick a time */
 .mos-cond .mos-cell { height: 8px; opacity: .85; }
 .mos-grid > .mos-cell:first-child { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
 .mos-grid > .mos-cell:last-child { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
@@ -4041,16 +4042,17 @@
 .mos-bg-VFR { background: var(--success, #32d74b); } .mos-bg-MVFR { background: var(--mvfr, #0a84ff); }
 .mos-bg-IFR { background: var(--danger, #ff453a); } .mos-bg-LIFR { background: var(--lifr, #bf5af2); } .mos-bg-NA { background: #333; }
 .mos-c-VFR { color: var(--success, #32d74b); } .mos-c-MVFR { color: var(--mvfr, #0a84ff); } .mos-c-IFR { color: var(--danger, #ff453a); } .mos-c-LIFR { color: var(--lifr, #bf5af2); }
-.mos-tick { font: 600 9px 'SF Mono', ui-monospace, monospace; color: #8e8e93; white-space: nowrap; margin-top: 3px; line-height: 1.25; }
-.mos-tick span { display: block; color: #555; } .mos-tick b { color: var(--text, #fff); }
-.mos-wind { font: 600 9px 'SF Mono', ui-monospace, monospace; color: #c7c7cc; white-space: nowrap; line-height: 1.25; }
+.mos-tick { font: 600 10px 'SF Mono', ui-monospace, monospace; color: #8e8e93; white-space: nowrap; margin-top: 3px; line-height: 1.25; }
+.mos-tick span { display: block; color: #6e6e73; } .mos-tick b { color: var(--text, #fff); }
+.mos-wind { font: 600 10px 'SF Mono', ui-monospace, monospace; color: #c7c7cc; white-space: nowrap; line-height: 1.25; }
 .mos-wind em { font-style: normal; color: #ff9f0a; }
-.mos-lbl { font-size: 9px; font-weight: 700; letter-spacing: .5px; color: #666; margin: 8px 0 3px; }
+.mos-lbl { font-size: 10px; font-weight: 700; letter-spacing: .5px; color: #7c7c80; margin: 8px 0 3px; }
 .mos-nbm-lbl { margin-top: 12px; }
 .mos-pr { height: 26px; align-items: end; }
 .mos-pcol { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
 .mos-pbar { width: 100%; background: rgba(10,132,255,.55); border-radius: 2px 2px 0 0; }
-.mos-ltg { position: absolute; top: -2px; font-style: normal; font-size: 9px; line-height: 1; }
+.mos-ltg { position: absolute; top: -2px; font-style: normal; font-size: 10px; line-height: 1; }
+.mos-pna { background: repeating-linear-gradient(90deg, transparent 0 3px, rgba(255,255,255,.12) 3px 4px); border-radius: 2px; }   /* no value: hatched, not a 0% bar */
 .mos-leg { display: flex; gap: 10px; margin-top: 8px; font-size: 10px; flex-wrap: wrap; }
 .mos-leg span { background: none !important; }
 .mos-leg span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
@@ -4059,7 +4061,7 @@
 .mos-foot { margin-top: 8px; font-size: 10px; color: #555; line-height: 1.4; }
 .mos-card-pane { margin-top: 0; }
 .mos-days { margin-bottom: 2px; }
-.mos-days > div { font-size: 9px; font-weight: 800; letter-spacing: .3px; color: var(--accent, #0a84ff); white-space: nowrap; overflow: visible; }
+.mos-days > div { font-size: 10px; font-weight: 800; letter-spacing: .3px; color: var(--accent, #0a84ff); white-space: nowrap; overflow: visible; }
 .mos-sub-u { color: #777; }
 .mos-periods-lbl { margin-top: 14px; }
 .mos-periods { display: flex; flex-direction: column; gap: 8px; }
@@ -4077,7 +4079,7 @@
 .mos-pslot { margin-top: 10px; }
 .mos-pslot .mos-period { border-color: #3a3a3e; }
 .mos-p-when { flex: 1; min-width: 0; }
-.mos-p-nav { flex: none; width: 28px; height: 28px; border-radius: 7px; border: 1px solid #3a3a3e; background: transparent; color: var(--text, #fff); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+.mos-p-nav { flex: none; width: 36px; height: 36px; border-radius: 7px; border: 1px solid #3a3a3e; background: transparent; color: var(--text, #fff); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
 .mos-p-nav:disabled { opacity: .25; cursor: default; }
 .mos-cell.mos-inp { box-shadow: inset 0 -3px 0 rgba(255,255,255,.85); }
 .mos-hint { margin-left: auto; color: #666; }
@@ -4088,3 +4090,8 @@
 .data-age.age-warn { color: var(--warn); font-weight: 700; }
 .data-age.age-bad { color: var(--danger); font-weight: 700; }
 .mos-card .data-age.mos-age { margin: 4px 0 6px; }
+
+/* MOS head: badge + "?" guide button */
+.mos-head-r { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+/* WINDS: the selected model's full name (hover titles don't exist on phones) */
+.wa-model-name { font-size: 11px; color: var(--sub-text); margin: -2px 0 8px; line-height: 1.35; }

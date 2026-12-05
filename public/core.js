@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.3',  // ← set once in index.html
-            title: 'METAR GO — v5.10.3'
+            version: window.APP_VERSION || '5.10.4',  // ← set once in index.html
+            title: 'METAR GO — v5.10.4'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -105,13 +105,31 @@
                     'The chart shows <b style="color:#ff453a;">temperature (red)</b> and <b style="color:#0a84ff;">dew point (blue)</b>. When they meet, fog is likely.',
                     'The <b>NOW</b> line marks the current time. Dots are real METAR observations for past hours. The past is drawn darker.',
                     '<b>OBS</b> strip = what the METARs reported. <b>EST. CATEGORY</b> strip = flight category <i>estimated</i> from the computer model (not a forecast), compared with the TAF. <b>⚠ worse than TAF</b> means the estimate is worse than the TAF. <b>Model disagrees with METAR</b> means the model is off right now, so trust the METAR.',
-                    '<b>WIND</b> strip = wind against your minimums.',
+                    '<b>WIND</b> strip = the steady wind; its colour checks your minimums (steady wind, gust and crosswind). <b>GUST</b> row (only when it is gusting) = gusts 10 kt or more above the steady wind, on the hour they occur.',
                     '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms.',
-                    '<b>FREEZING LVL</b> = height of 0°C. <b>QNH / DA</b> = pressure and density altitude.',
+                    '<b>FREEZING LVL</b> = height of 0°C. <b>MODEL MSLP / DA</b> = the model\'s sea-level pressure (not an altimeter setting: use the METAR QNH) and density altitude.',
+                    'The line under the title says when this data was <b>downloaded</b>. It turns <b style="color:var(--warn);">amber</b> after 1 hour and <b style="color:var(--danger);">red</b> after 3 hours: reopen the airport to refresh it.',
                     'Tap the chart for an hour-by-hour detail sheet. Change units in Settings (<b>Units ⚙</b>).'
                 ],
                 more: [
                     'Open-Meteo is a computer model, not an official forecast. <b>Advisory only: use the METAR and TAF for decisions.</b>'
+                ]
+            },
+            mos: {
+                title: 'How to read MOS guidance',
+                help: 'helpMos',
+                bullets: [
+                    '<b>MOS</b> is computer guidance from National Weather Service models, for US airports only. It is <b>not a TAF</b>: useful where there is no TAF, or to see the next days.',
+                    'Top strip: <b>GFS LAMP</b>, one block per hour for the next 25 hours, from a new run every hour. Lower strip: <b>NBM</b> (National Blend of Models) for the days after.',
+                    'Each block is the flight category, the worse of ceiling and visibility: <b style="color:#32d74b;">VFR</b>, <b style="color:#0a84ff;">MVFR</b>, <b style="color:#ff453a;">IFR</b>, <b style="color:#bf5af2;">LIFR</b>. The sentence above the strip sums up the next 25 hours.',
+                    'Times are Zulu (UTC). The grey numbers under them are the airport\'s <b>local hour</b>. Today / Tomorrow follow the airport\'s local date.',
+                    '<b>IF PRECIPITATION OCCURS</b> = the category LAMP expects <i>if</i> it rains or snows at that hour. Usually worse. Shown only when it differs.',
+                    '<b>WIND</b> = direction and speed every 3 hours; <b style="color:#ff9f0a;">G</b> = gust. <b>CHANCE OF PRECIP</b> bars = chance of precipitation at that hour; <b>⚡</b> = 10% or more chance of lightning in that hour. A gap = no value.',
+                    '<b>Tap a block</b> to see that time decoded under the strip (wind, visibility, ceiling, sky, temperature). <b>‹ ›</b> steps through the periods.',
+                    'The line under the title is the age of the model run, e.g. <b>LAMP run 2100Z · 50m ago</b>. A new run normally comes every hour: <b style="color:var(--warn);">amber</b> after 3 hours, <b style="color:var(--danger);">red</b> after 6 hours means the feed is behind.'
+                ],
+                more: [
+                    'Some US airports have no MOS: the pane then says so. Supplemental only: <b>use the TAF where one exists.</b>'
                 ]
             },
             winds: {
@@ -124,7 +142,8 @@
                     'The <b>0°C LVL</b> row at the top is the freezing level for each time (<b>SFC</b> = already freezing at the airport).',
                     'Buttons at the top pick the forecast model: <b>Auto</b> (best for the area; in the US the 3 km HRRR, then GFS), <b>GFS</b> (US), <b>ECMWF</b> (European), <b>ICON</b> (German). The other models load in the background: a <b>dashed box</b> means they disagree by more than 15 kt there, so treat that value with caution.',
                     '<b>—</b> = no value: below the lowest model level, or within 1,500 ft of the airport (as on the official winds-aloft forecast).',
-                    'Tap a time at the top for the hour-by-hour detail sheet.'
+                    'Tap a time at the top for the hour-by-hour detail sheet. Tap a dashed box to see how far apart the models are.',
+                    'The line under the title says when the selected model was <b>downloaded</b>. It turns <b style="color:var(--warn);">amber</b> after 1 hour and <b style="color:var(--danger);">red</b> after 3 hours.'
                 ],
                 more: [
                     'Values come from computer-model forecasts delivered by Open-Meteo and are interpolated between pressure levels. They are not the official winds-aloft forecast. Other apps (ForeFlight, Garmin) may use a different model, an older run, a different time or the nearest forecast point, so low-level winds especially can differ. Open <b>Sources &amp; method</b> under the table for details. <b>Advisory only.</b>'
@@ -3563,13 +3582,13 @@
             if (status) {
                 status.style.display = d ? 'none' : '';
                 status.textContent = _mosState === 'loading' ? 'Loading MOS guidance…'
-                    : _mosState === 'empty' ? 'No MOS guidance for this airport.'
+                    : _mosState === 'empty' ? 'No MOS guidance for this airport: the National Weather Service does not issue it here. Try a nearby larger airport.'
                     : _mosState === 'error' ? 'MOS guidance is unavailable right now. Try again later.'
                     : 'MOS guidance is available for US airports only.';
             }
             if (!d) { hosts.forEach(h => { h.innerHTML = ''; h.style.display = 'none'; }); return; }
             const R = _mosRows();
-            let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE · ${escHtml(d.icao || '')}</span><span class="mos-badge">MODEL · NOT A TAF</span></div>`;
+            let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE · ${escHtml(d.icao || '')}</span><span class="mos-head-r"><span class="mos-badge">MODEL · NOT A TAF</span><button type="button" class="guide-q" onclick="openGuide('mos')" aria-label="How to read MOS guidance" title="How to read MOS guidance">?</button></span></div>`;
             // Age of the newest model run: LAMP runs every hour (amber after 3 h); NBM-only airports use the NBM run.
             const ageRun = d.lamp && d.lamp.run ? ['LAMP', d.lamp.run, 180, 360] : d.nbm && d.nbm.run ? ['NBM', d.nbm.run, 600, 960] : null;
             if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${_mosHour(ageRun[1]).z.replace('Z', '00Z')} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
@@ -3599,7 +3618,7 @@
                 const wind = rows.map((r, k) => k % 3 ? '<div></div>' : `<div class="mos-wind">${r.wspd == null ? '--' : r.wspd === 0 ? 'CALM' : _mosDir(r.wdir).replace('°', '') + '<br>' + windSpeedNum(r.wspd) + (r.gust ? '<em>G' + windSpeedNum(r.gust) + '</em>' : '')}</div>`).join('');
                 const anyLtg = rows.some(r => r.lightning != null && r.lightning >= 10);
                 const pk = rows.reduce((b, r) => { const p = r.ppo != null ? r.ppo : r.pop1; return (p != null && (b == null || p > b.p)) ? { p, t: r.t } : b; }, null);
-                const pbars = rows.map(r => { const p = r.ppo != null ? r.ppo : (r.pop1 != null ? r.pop1 : 0); const l = r.lightning != null && r.lightning >= 10; return `<div class="mos-pcol">${l ? '<i class="mos-ltg" title="Lightning ' + r.lightning + '%">⚡</i>' : ''}<div class="mos-pbar" style="height:${Math.max(1, p)}%"></div></div>`; }).join('');
+                const pbars = rows.map(r => { const p = r.ppo != null ? r.ppo : r.pop1; const l = r.lightning != null && r.lightning >= 10; return `<div class="mos-pcol${p == null ? ' mos-pna' : ''}">${l ? '<i class="mos-ltg" title="Lightning ' + r.lightning + '%">⚡</i>' : ''}${p == null ? '' : `<div class="mos-pbar" style="height:${Math.max(1, p)}%"></div>`}</div>`; }).join('');
                 html += `<div class="mos-sub">GFS LAMP · hourly steps · new run every hour</div>
                     <div class="mos-sum">${sum}</div>
                     ${_mosDayRow(rows)}
@@ -4717,7 +4736,7 @@
                     const icing = w.t != null && w.t <= 0 && w.t > -20;
                     const ice = icing && w.rh != null && w.rh >= WA_ICE_RH;
                     if (ice) nIce++;
-                    const tip = [unc ? `Models differ by ${Math.round(spread)} kt (${vs.length} models)` : vs.length >= 2 ? `${vs.length} models agree within ${Math.round(spread)} kt` : '',
+                    const tip = [unc ? `Models differ by ${windSpeedNum(spread)} ${windUnitLabel()} (${vs.length} models)` : vs.length >= 2 ? `${vs.length} models agree within ${windSpeedNum(spread)} ${windUnitLabel()}` : '',
                                  ice ? `Icing possible: ${Math.round(w.t)} °C, humidity ${Math.round(w.rh)}%` : ''].filter(Boolean).join(' · ');
                     html += `<td class="${[w.lv ? '' : spdCls(w.spd), unc ? 'wa-unc' : ''].filter(Boolean).join(' ')}"${tip ? ` title="${escHtml(tip)}"` : ''}><div class="wa-cell">${wind}</div>` +
                             `<div class="wa-t${icing ? ' wa-ice' : ''}">${ice ? '<span class="wa-icing" aria-label="icing possible">❄</span>' : ''}${w.t != null ? escHtml(String(tempNum(w.t))) + '°' : '—'}</div></td>`;
@@ -4731,9 +4750,12 @@
             const nModels = 1 + others.length, info = _waModelInfo(_waModel);
             const models = `<div class="wa-models" role="group" aria-label="Forecast model">` + WA_MODELS.map(m =>
                 `<button type="button" class="wa-model-btn${m.id === _waModel ? ' active' : ''}" aria-pressed="${m.id === _waModel}" onclick="setWindsModel('${m.id}')" title="${escHtml(m.name)}">${m.label}</button>`).join('') + '</div>';
+            const spreadTxt = `${windSpeedNum(WA_SPREAD_KT)} ${escHtml(windUnitLabel())}`;
+            // Auto (best match) blends other models (in the US: HRRR, then GFS), so it is not a fully independent opinion.
+            const autoNote = others.length && (_waModel === 'best_match' || _waSets.best_match) ? ' (Auto partly uses the others)' : '';
             const agree = nModels < 2 ? 'Comparing with the other models…'
-                : nUnc ? `<span class="wa-unc-key"></span> dashed = the ${nModels} models differ by more than ${WA_SPREAD_KT} kt (${nUnc} box${nUnc === 1 ? '' : 'es'}): treat with caution`
-                : `All ${nModels} models agree within ${WA_SPREAD_KT} kt`;
+                : nUnc ? `<span class="wa-unc-key"></span> dashed = the ${nModels} models differ by more than ${spreadTxt} (${nUnc} box${nUnc === 1 ? '' : 'es'}; tap one for details): treat with caution`
+                : `All ${nModels} models agree within ${spreadTxt}${autoNote}`;
             const src = `<details class="wa-src"${_waSrcOpen ? ' open' : ''} ontoggle="_waSrcOpen = this.open"><summary>Sources &amp; method</summary><ul>
                 <li><b>Data:</b> computer-model forecasts from national weather services, delivered by Open-Meteo (open-meteo.com). Showing: <b>${escHtml(info.name)}</b>, downloaded ${fetchedZ}, refreshed every 30 min. Pick another model above to compare.</li>
                 <li><b>Method:</b> each model gives wind, temperature and humidity at standard pressure levels (1000–150 hPa) and the height of each level. Values are interpolated to each altitude above sea level; wind is averaged as a vector so directions stay correct. Directions are true, rounded to 10°.</li>
@@ -4741,13 +4763,15 @@
                 <li><b>Why other apps can show different numbers:</b> they may use another model or an older model run (check how long ago theirs was issued), a different time, or the nearest forecast point instead of this airport. Low altitudes (below about 6,000 ft), mountains and valleys differ most. The dashed boxes show where the models here disagree.</li>
                 <li>Not an official FAA or National Weather Service product. <b>Advisory only:</b> check an official briefing before flight.</li></ul></details>`;
             const keepX = box.querySelector('.wa-scroll')?.scrollLeft || 0;   // keep the user's place on re-render
-            box.innerHTML = `${models}<div class="wa-nav"><button type="button" class="wa-nav-btn" onclick="windsGridScroll(-1)" aria-label="Earlier times">‹</button>
+            box.innerHTML = `${models}<div class="wa-model-name">${escHtml(info.name)}</div><div class="wa-nav"><button type="button" class="wa-nav-btn" onclick="windsGridScroll(-1)" aria-label="Earlier times">‹</button>
                 <span class="wa-nav-lbl">Swipe the table or tap ‹ › for other times</span>
                 <button type="button" class="wa-nav-btn" onclick="windsGridScroll(1)" aria-label="Later times">›</button></div>
                 <div class="wa-frame"><div class="wa-scroll" onscroll="_windsGridEdges()">${html}</div></div>
                 <div class="wa-foot">${unitTxt}<br><b>${escHtml(info.label)}</b> model via Open-Meteo · updated ${fetchedZ} · ${agree}${hasRh ? ` · ❄ icing possible${nIce ? '' : ' (none in this table)'}` : ''}<br>— = below the lowest level or within 1,500 ft of the field · tap a time for the hour detail${_waErr ? ` · <span style="color:var(--warn)">update failed, showing data from ${ageMin} min ago</span>` : ''}${src}</div>`;
             const sc = box.querySelector('.wa-scroll');
             if (sc) sc.scrollLeft = keepX;
+            // Hover text doesn't exist on a phone: a tap on a box with a model comparison shows it.
+            box.querySelectorAll('td[title]').forEach(td => { td.onclick = () => { if (typeof showToast === 'function') showToast(td.title); }; });
             _windsGridEdges();                          // now (layout is readable right away) …
             requestAnimationFrame(_windsGridEdges);     // … and once more after the first paint
             _waRefreshViews();

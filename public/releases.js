@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.4",
+  "title": "Easier to Read",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "e3eb3f0",
+  "summary": "v5.10.4: snow pauses in Low Power Mode; MOS how-to guide and bigger tap targets; WINDS names the model and explains tapped boxes",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔋",
+    "title": "Snow saves battery",
+    "desc": "Ongoing snow in the Christmas theme now pauses when your phone is in Low Power Mode or the battery is low, and comes back when it is not. The launch snow still plays."
+   },
+   {
+    "icon": "❓",
+    "title": "MOS how-to",
+    "desc": "Tap ? next to the MOS title for a short guide to the strip: categories, LAMP vs NBM, Zulu and local hours, wind and precipitation rows. The blocks are bigger and easier to tap, the text is larger, and a missing precipitation value is shown hatched instead of as an empty bar."
+   },
+   {
+    "icon": "🌬️",
+    "title": "WINDS explained",
+    "desc": "WINDS shows the full name of the chosen model under the model buttons, and tapping a dashed box tells you how far the models disagree there, in your units."
+   }
+  ],
+  "notes": [
+   "Snow: power check samples rAF twice for 1.5 s (below 36 fps = saving), then every 3 min and on return to the app; navigator.getBattery <= 20% and not charging also counts; ongoing snow and the 15 s burst skip while saving; launch snow unchanged; checks skipped under navigator.webdriver (tests stub rAF instead)",
+   "MOS: GUIDES.mos guide + ? button in the head and a Help item (helpMos); cells 30 px, labels 10-11 px, period arrows 36 px; missing precip = hatched .mos-pna; clearer message when there is no MOS for an airport",
+   "WINDS: model full name under the buttons; spread text in the chosen units; dashed-box title opens as a toast on tap (title tooltips do not show on touch); footer says how many boxes and to tap one"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.3",
   "title": "Clearer Guidance",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "e3eb3f0",
   "prev": "0fdfc07",
   "summary": "v5.10.3: MOS follows your units and says when weather improves; trend gusts get their own row; model pressure no longer called QNH; snow always on",
   "commits": 1,
@@ -2296,7 +2328,8 @@ window.RELEASE_GROUPS = {
    "Tap a time to see the guidance decoded: wind, visibility, ceiling, sky, temperature",
    "Fix: MOS no longer turns into a dashboard card after switching airports",
    "🕒 MOS, 24H TREND and WINDS show how old their data is",
-   "MOS follows your units and says when the weather improves"
+   "MOS follows your units and says when the weather improves",
+   "Snow pauses in Low Power Mode; MOS how-to guide; WINDS names its model"
   ]
  },
  "5.9": {

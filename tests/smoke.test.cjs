@@ -2032,7 +2032,13 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         assert.deepEqual(cmp.btns, ['Auto*', 'GFS', 'ECMWF', 'ICON']);
         assert.deepEqual(cmp.unc, [9, 0, 0, 0, 0, 0, 0, 0, 0], 'only the 3,000 ft row is flagged');
         assert.match(cmp.tip, /Models differ by 20 kt \(4 models\)/);
-        assert.match(cmp.foot, /dashed = the 4 models differ by more than 15 kt \(9 boxes\)/);
+        assert.match(cmp.foot, /dashed = the 4 models differ by more than 15 kt \(9 boxes; tap one for details\)/);
+        // phones have no hover: the model's full name is on screen, and a tap on a dashed box shows the comparison
+        const touch = await page.evaluate(() => { const td = document.querySelector('#windsGrid td.wa-unc'); let toast = null;
+            const real = window.showToast; window.showToast = m => { toast = m; }; td.click(); window.showToast = real;
+            return { name: document.querySelector('#windsGrid .wa-model-name').textContent, toast }; });
+        assert.match(touch.name, /^Auto \(Open-Meteo best match/);
+        assert.match(touch.toast, /^Models differ by \d+ kt \(4 models\)/);
         assert.deepEqual(cmp.ice, [0, 0, 9, 9, 9, 0, 0, 0, 0], '❄ where 0 to −20 °C and humid: 9,000 ft, 12,000 ft, FL180');
         assert.ok(cmp.src, 'Sources & method section present');
         // switching model uses the data already loaded (no new request) and is remembered
@@ -2043,6 +2049,7 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         assert.equal(ec.active, 'ECMWF');
         assert.equal(ec.saved, 'ecmwf_ifs025');
         assert.match(ec.foot, /ECMWF model via Open-Meteo/);
+        assert.match(await page.evaluate(() => document.querySelector('#windsGrid .wa-model-name').textContent), /^ECMWF IFS/, 'name follows the selected model');
         assert.equal(byModel.ecmwf_ifs025, 1, 'no new request on switch');
         await page.evaluate(() => setWindsModel('best_match'));
         // 24H trend rows and the hour sheet use the same WINDS data: 3,000 / 6,000 / 12,000 ft only
@@ -2806,6 +2813,96 @@ test('Snow: "always" by default and switched on once for phones that saved anoth
         assert.deepEqual(switched, { dur: 'always', flag: '1' });
         assert.equal(keptOthers.snow, 'light'); assert.equal(keptOthers.trees, false, 'other snow options untouched');
         assert.deepEqual(later, { dur: 'launch', flag: '1' }, 'a choice made after the switch sticks');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('Snow pauses when the screen runs at ~30 fps (iPhone Low Power Mode) and comes back at full frame rate', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, reducedMotion: 'no-preference' });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('christmas')); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+            if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => window.XMAS && document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            XMAS.applyInApp();
+            const flakes = () => document.querySelectorAll('body > .snow-ambient .snowflake').length;
+            const before = flakes();
+            const real = window.requestAnimationFrame;
+            window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 33);   // 30 fps, as in Low Power Mode
+            await new Promise(res => XMAS.checkPower(res));
+            const low = { flakes: flakes(), low: XMAS.power.low, hint: document.querySelector('#xmasOptions .xm-opt-hint')?.textContent || '' };
+            window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);   // 60 fps again (not this machine's real rate: headless software rendering is slow)
+            await new Promise(res => XMAS.checkPower(res));
+            window.requestAnimationFrame = real;
+            return { before, low, after: flakes(), lowAfter: XMAS.power.low };
+        });
+        assert.ok(r.before > 0, 'snow falls by default (always)');
+        assert.equal(r.low.low, true, 'detected ~30 fps'); assert.equal(r.low.flakes, 0, 'snow paused');
+        assert.match(r.low.hint, /Snow paused to save power/);
+        assert.equal(r.lowAfter, false); assert.ok(r.after > 0, 'snow back at full frame rate');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const H = 3600000, top = Math.floor(Date.now() / H) * H, t = k => new Date(top + k * H).toISOString();
+        const lamp = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: 7, vis: 7, cat: 'VFR', wdir: 90, wspd: 5, ppo: k < 2 ? null : 20, pop1: null }));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), icao = u.searchParams.get('icao');
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos') return icao === 'KNON' ? route.fulfill({ status: 404, json: { error: 'none' } })
+                : route.fulfill({ json: { icao, lamp: { run: t(0), rows: lamp }, nbm: null, source: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof fetchMos === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            document.querySelectorAll('.modal.active,.whatsnew-overlay,.xm-note').forEach(m => { m.classList.remove('active'); m.style.display = 'none'; });
+            await fetchMos('KBOS'); setTab('weather'); switchWeatherPane('mos');
+            const c = document.getElementById('mosCard2');
+            const pcols = [...c.querySelectorAll('.mos-pr .mos-pcol')];
+            const out = { na: pcols.filter(x => x.classList.contains('mos-pna')).length, naBars: pcols.slice(0, 2).map(x => !!x.querySelector('.mos-pbar')),
+                          cellH: c.querySelector('.mos-cell[data-k="l"]').offsetHeight, navW: c.querySelector('.mos-p-nav').offsetWidth,   // layout size (the tab slide-in scales the page for a moment)
+                          headFits: c.querySelector('.mos-head').scrollWidth <= c.querySelector('.mos-head').clientWidth + 1 };
+            c.querySelector('.mos-head .guide-q').click();
+            out.guide = document.getElementById('guideTitle').textContent;
+            out.bullets = document.querySelectorAll('#guideBody li').length;
+            out.guideText = document.getElementById('guideBody').innerText;
+            document.getElementById('guideModal').style.display = 'none';
+            out.helpEntry = (document.querySelector('#helpMos [data-guide="mos"]')?.querySelectorAll('li').length) || 0;
+            await fetchMos('KNON');
+            out.none = document.getElementById('mosPaneStatus').textContent;
+            return out;
+        });
+        assert.deepEqual(errors, []);
+        assert.equal(r.na, 2, 'two hours without a value'); assert.deepEqual(r.naBars, [false, false], 'no bar drawn for a missing value');
+        assert.ok(r.cellH >= 30, 'strip blocks at least 30 px tall: ' + r.cellH);
+        assert.ok(r.navW >= 36, '‹ › at least 36 px');
+        assert.ok(r.headFits, 'title, badge and ? fit at 390 px');
+        assert.equal(r.guide, 'How to read MOS guidance');
+        assert.ok(r.bullets >= 8);
+        assert.match(r.guideText, /IF PRECIPITATION OCCURS/); assert.match(r.guideText, /local hour/); assert.match(r.guideText, /amber after 3 hours/);
+        assert.ok(r.helpEntry >= 8, 'Help entry uses the same guide text');
+        assert.match(r.none, /National Weather Service does not issue it here/);
     } finally {
         await browser.close();
         server.close();
