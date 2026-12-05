@@ -11,7 +11,7 @@ window.RELEASES = [
   "date": "2026-12-05",
   "sha": null,
   "prev": "f34549a",
-  "summary": "v5.10.5: MOS no longer shows 99 kt for hours with no wind forecast, says 'on and off' when bad weather comes back, and gets new runs sooner; snow settings show the measured frame rate",
+  "summary": "v5.10.5: MOS NOW line; no more 99 kt for hours with no wind forecast; 'on and off' when bad weather comes back; new runs sooner; snow no longer pauses for power saving",
   "commits": 1,
   "items": [
    {
@@ -20,15 +20,21 @@ window.RELEASES = [
     "desc": "Hours with no LAMP wind forecast showed a wind of 99 kt; they now show a dash (no value). When bad weather comes and goes, the summary says \"on and off until …\" instead of ending at the first break, and says when it gets bad again. MOS also picks up each new hourly run sooner."
    },
    {
-    "icon": "🔋",
-    "title": "Snow power check",
-    "desc": "Settings → Theme now shows the last power check (frames per second; Low Power Mode is usually around 30) with a Check now button, so you can see why snow is or isn't paused."
+    "icon": "⏱️",
+    "title": "MOS shows now",
+    "desc": "A white NOW line on the MOS strip marks the current time, so you can see at a glance how far ahead each block is. It moves along every minute."
+   },
+   {
+    "icon": "❄️",
+    "title": "Snow keeps falling",
+    "desc": "Snow no longer pauses for Low Power Mode: it uses little power. Prefer less? Settings → Theme → Snow lasts."
    }
   ],
   "notes": [
    "api/mos: wind speed and gust 99+ = missing (IEM LAMP rows with WDR 990, WSP 99, GST 999, seen at KMHR 07–11Z); Redis TTL 30 → 10 min, HTTP cache 10 → 5 min, so the shown run trails IEM by ~15 min at most",
    "MOS summary: 'until' = first better hour after the LAST worst hour; ', on and off until HHZ' when the worst category comes and goes; worst-now case adds ', IFR again from …' when it returns",
-   "Snow: power.fps / power.at stored per check; hint shows 'Last check HH:MMZ: N frames/s (…)' and a Check now button (XMAS.checkNow)"
+   "MOS: NOW line on the LAMP strip at ((now − first hour) / 1 h + ½) / blocks, label kept inside the strip at the edges, repainted every minute and on return to the app",
+   "Snow: power-saving pause from 5.10.4 removed (frame-rate sampling, battery check, settings hint); snow follows the Snow lasts option only"
   ],
   "stats": null
  },
@@ -2356,7 +2362,7 @@ window.RELEASE_GROUPS = {
    "Fix: MOS no longer turns into a dashboard card after switching airports",
    "🕒 MOS, 24H TREND and WINDS show how old their data is",
    "MOS follows your units and says when the weather improves",
-   "Snow pauses in Low Power Mode; MOS how-to guide; WINDS names its model"
+   "MOS how-to guide, NOW line and clearer summaries; WINDS names its model"
   ]
  },
  "5.9": {

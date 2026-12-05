@@ -238,44 +238,6 @@
 
         var ambient = null;
         function stopAmbient() { if (ambient) { ambient.remove(); ambient = null; } document.querySelectorAll('body > .snow-ambient').forEach(function (n) { n.remove(); }); }
-        // Power saving: ongoing snow pauses in Low Power Mode or on a low battery that isn't charging.
-        // Browsers don't report Low Power Mode, but iPhones in it draw animations at ~30 frames a second
-        // instead of 60+, so two short frame-rate samples under 36 fps count as power saving. The battery
-        // part works where the browser reports it (Chrome / Android; not Safari). Re-checked every 3 minutes
-        // and when the app comes back to the screen, so snow returns once power saving ends.
-        var power = { low: false, battery: false }, powerWatch = false;
-        function saving() { return power.low || power.battery; }
-        function fps(ms, cb) {
-            var n = 0, t0 = 0;
-            function f(t) { if (!t0) t0 = t; else n++; if (t - t0 < ms) requestAnimationFrame(f); else cb(n * 1000 / (t - t0)); }
-            requestAnimationFrame(f);
-        }
-        function setLow(v) { if (power.low === v) return; power.low = v; applyInApp(); }
-        function checkPower(done) {
-            var o = opts();
-            if (document.hidden || !isXmas() || reduced() || o.snow === 'off' || o.dur !== 'always' || !window.requestAnimationFrame) { if (done) done(); return; }
-            // power.fps / power.at: last measurement, shown in Settings → Theme so a phone test can be read off the screen.
-            function fin(f, low) { power.fps = Math.round(f); power.at = Date.now(); power.checking = false; setLow(low); renderOptions(); if (done) done(); }
-            power.checking = true;
-            fps(1500, function (a) {
-                if (a >= 36) { fin(a, false); return; }
-                fps(1500, function (b) { fin(b, b < 36); });   // a second sample: one busy moment is not power saving
-            });
-        }
-        function checkNow() { if (power.checking) return; checkPower(); if (power.checking) renderOptions(); }   // shows 'Checking…' for the 1.5–3 s it takes
-        function watchPower() {
-            if (powerWatch || navigator.webdriver) return;   // automated test browsers aren't phones: tests call XMAS.checkPower directly
-            powerWatch = true;
-            setTimeout(checkPower, 2500);
-            setInterval(checkPower, 180000);
-            document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(checkPower, 1500); });
-            try {
-                if (navigator.getBattery) navigator.getBattery().then(function (b) {
-                    function u() { var v = !b.charging && b.level <= 0.2; if (v !== power.battery) { power.battery = v; applyInApp(); } }
-                    b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); u();
-                }).catch(function () {});
-            } catch (e) {}
-        }
         // In-app: string lights on the header edge, a small winter scene above the safety footer, optional ongoing snow.
         function applyInApp() {
             document.querySelectorAll('.xmas-inapp').forEach(function (n) { n.remove(); });
@@ -296,7 +258,7 @@
                 document.body.appendChild(fl);
             }
             document.body.classList.toggle('xm-has-floor', !!(o.trees || o.snowman));
-            if (o.dur === 'always' && o.snow !== 'off' && !saving()) { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
+            if (o.dur === 'always' && o.snow !== 'off') { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
             else stopAmbient();
             renderOptions();
         }
@@ -331,9 +293,8 @@
             if (pendingNote) { var f = pendingNote; setTimeout(function () { noteSwitch(f); }, 400); }
             if (!isXmas()) return;
             var o = opts();
-            if (o.dur === '15s' && o.snow !== 'off' && !saving()) window.letItSnow(document.body, AMBIENT_N[o.snow] + 10, 15000, 'snow-ambient');
+            if (o.dur === '15s' && o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 10, 15000, 'snow-ambient');
             applyInApp();
-            watchPower();
         }
 
         // Settings panel (shown under App Theme only while the Christmas theme is on).
@@ -350,8 +311,6 @@
             box.innerHTML = '<div class="xm-opt-title">🎄 Christmas options</div>' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
-                '<div class="xm-opt-hint">' + (saving() && o.dur === 'always' && o.snow !== 'off' ? '⏸ Snow paused to save power. ' : '') + 'Snow pauses in Low Power Mode and on a low battery.' +
-                (o.dur === 'always' && o.snow !== 'off' ? '<br><span id="xmPowerRead">' + (power.checking ? 'Checking…' : power.at ? 'Last check ' + new Date(power.at).toISOString().slice(11, 16) + 'Z: ' + power.fps + ' frames/s (' + (power.low ? 'under 36: power saving' : '36 or more: normal') + ')' : 'Not checked yet') + (power.battery ? ' · battery low' : '') + '</span> <button type="button" class="xm-check-now" onclick="XMAS.checkNow()">Check now</button>' : '') + '</div>' +
                 '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
                 (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>');
@@ -381,7 +340,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { checkPower: checkPower, checkNow: checkNow, power: power, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
+        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
@@ -1482,7 +1441,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)); ongoing snow pauses in Low Power Mode and on a low battery, decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>

@@ -2833,45 +2833,6 @@ test('Snow: "always" by default and switched on once for phones that saved anoth
     }
 });
 
-test('Snow pauses when the screen runs at ~30 fps (iPhone Low Power Mode) and comes back at full frame rate', { timeout: 60000 }, async () => {
-    const server = await serve();
-    const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await playwright[ENGINE].launch();
-    try {
-        const ctx = await browser.newContext({ ...DEVICE, reducedMotion: 'no-preference' });
-        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('christmas')); } catch (e) {} });
-        await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
-            if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
-            if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
-            return route.fulfill({ status: 503, json: { error: 'test' } }); });
-        const page = await ctx.newPage();
-        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => window.XMAS && document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
-        const r = await page.evaluate(async () => {
-            XMAS.applyInApp();
-            const flakes = () => document.querySelectorAll('body > .snow-ambient .snowflake').length;
-            const before = flakes();
-            const real = window.requestAnimationFrame;
-            window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 33);   // 30 fps, as in Low Power Mode
-            await new Promise(res => XMAS.checkPower(res));
-            const low = { flakes: flakes(), low: XMAS.power.low, hint: document.querySelector('#xmasOptions .xm-opt-hint')?.textContent || '', btn: !!document.querySelector('#xmasOptions .xm-check-now') };
-            window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);   // 60 fps again (not this machine's real rate: headless software rendering is slow)
-            await new Promise(res => XMAS.checkPower(res));
-            window.requestAnimationFrame = real;
-            return { before, low, after: flakes(), lowAfter: XMAS.power.low };
-        });
-        assert.ok(r.before > 0, 'snow falls by default (always)');
-        assert.equal(r.low.low, true, 'detected ~30 fps'); assert.equal(r.low.flakes, 0, 'snow paused');
-        assert.match(r.low.hint, /Snow paused to save power/);
-        assert.match(r.low.hint, /Last check \d\d:\d\dZ: (2\d|3[0-5]) frames\/s \(under 36: power saving\)/, 'measured rate shown for phone testing: ' + r.low.hint);
-        assert.ok(r.low.btn, 'Check now button');
-        assert.equal(r.lowAfter, false); assert.ok(r.after > 0, 'snow back at full frame rate');
-    } finally {
-        await browser.close();
-        server.close();
-    }
-});
-
 test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -2899,6 +2860,9 @@ test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 
             const out = { na: pcols.filter(x => x.classList.contains('mos-pna')).length, naBars: pcols.slice(0, 2).map(x => !!x.querySelector('.mos-pbar')),
                           cellH: c.querySelector('.mos-cell[data-k="l"]').offsetHeight, navW: c.querySelector('.mos-p-nav').offsetWidth,   // layout size (the tab slide-in scales the page for a moment)
                           headFits: c.querySelector('.mos-head').scrollWidth <= c.querySelector('.mos-head').clientWidth + 1 };
+            const nm = c.querySelector('.mos-strip .mos-now'), H = 3600000, t0 = Math.floor(Date.now() / H) * H + H;
+            out.now = { shown: !!nm && !nm.hidden, label: nm && nm.innerText, left: nm && parseFloat(nm.style.left),
+                        want: Math.max(0, ((Date.now() - t0) / H + 0.5) / 25) * 100, inStrip: !!nm && nm.offsetLeft >= -2 && nm.offsetLeft <= nm.parentElement.offsetWidth };
             c.querySelector('.mos-head .guide-q').click();
             out.guide = document.getElementById('guideTitle').textContent;
             out.bullets = document.querySelectorAll('#guideBody li').length;
@@ -2909,6 +2873,8 @@ test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 
             out.none = document.getElementById('mosPaneStatus').textContent;
             return out;
         });
+        assert.ok(r.now.shown && r.now.label === 'NOW' && r.now.inStrip, 'NOW line on the LAMP strip: ' + JSON.stringify(r.now));
+        assert.ok(Math.abs(r.now.left - r.now.want) < 0.5, 'NOW sits at the current time: ' + JSON.stringify(r.now));
         assert.deepEqual(errors, []);
         assert.equal(r.na, 2, 'two hours without a value'); assert.deepEqual(r.naBars, [false, false], 'no bar drawn for a missing value');
         assert.ok(r.cellH >= 30, 'strip blocks at least 30 px tall: ' + r.cellH);

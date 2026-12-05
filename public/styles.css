@@ -520,7 +520,6 @@
         .xm-options { margin-top: 12px; padding: 12px; border: 1px solid rgba(217,180,90,0.35); border-radius: 10px; background: rgba(217,180,90,0.05); }
         .xm-opt-title { font-weight: 800; margin-bottom: 4px; color: var(--accent); }
         .xm-opt-lbl { font-size: 11px; font-weight: 700; color: var(--sub-text); text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 6px; }
-        .xm-opt-hint { font-size: 11px; color: var(--sub-text); margin: 6px 0 0; line-height: 1.4; }
         .xm-seg { display: flex; flex-wrap: wrap; gap: 6px; }
         .xm-seg-btn { flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
         .xm-seg-btn.active { background: #b8933f; border-color: #b8933f; color: #fff; }
@@ -4096,4 +4095,9 @@
 /* WINDS: the selected model's full name (hover titles don't exist on phones) */
 .wa-model-name { font-size: 11px; color: var(--sub-text); margin: -2px 0 8px; line-height: 1.35; }
 
-.xm-check-now { margin-left: 6px; padding: 4px 10px; min-height: 30px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+
+.mos-strip { position: relative; }
+.mos-now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: none; z-index: 2; }
+.mos-now > span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 1px 4px; border-radius: 4px; background: rgba(0,0,0,.78); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .4px; line-height: 1.3; white-space: nowrap; }
+.mos-now.mos-now-l > span { left: -1px; transform: translate(0, -50%); }
+.mos-now.mos-now-r > span { left: auto; right: -1px; transform: translate(0, -50%); }

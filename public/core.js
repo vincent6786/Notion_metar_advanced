@@ -3398,8 +3398,8 @@
             _paintAge(el);
         }
         function _paintAges(root) { (root || document).querySelectorAll('.data-age[data-age-ts]').forEach(_paintAge); }
-        setInterval(() => _paintAges(), 60000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) _paintAges(); });
+        setInterval(() => { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); }, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); } });
 
         let mosData = null, mosLocalKnown = false, _mosReq = 0, _mosState = 'none';
         const MOS_RE = /^(K[A-Z0-9]{3}|P[A-Z][A-Z0-9]{2}|T[IJ][A-Z0-9]{2})$/;   // US, Alaska/Hawaii/Pacific, Puerto Rico/USVI
@@ -3479,6 +3479,20 @@
             if (r.wspd == null) return '--';
             if (r.wspd === 0) return 'Calm';
             return _mosDir(r.wdir) + ' ' + windSpeedNum(r.wspd) + (r.gust ? 'G' + windSpeedNum(r.gust) : '') + ' ' + windUnitLabel();
+        }
+        // NOW line on the LAMP strip: each block is centred on its hour, so now sits (now − first hour) / 1 h + ½ block in.
+        // Moved every minute by _paintMosNow (same timer as the data-age lines).
+        function _mosNowMark(rows) {
+            if (!rows.length) return '';
+            return `<div class="mos-now" data-t0="${Date.parse(rows[0].t)}" data-n="${rows.length}" aria-label="Now"><span>NOW</span></div>`;
+        }
+        function _paintMosNow(root) {
+            (root || document).querySelectorAll('.mos-now[data-t0]').forEach(el => {
+                const n = +el.dataset.n, x = ((Date.now() - +el.dataset.t0) / 3600000 + 0.5) / n;
+                el.hidden = !(x >= -0.5 / n && x <= 1);   // up to an hour before the first block (a run whose first hour is next hour): pinned to the left edge
+                el.style.left = (Math.min(1, Math.max(0, x)) * 100).toFixed(2) + '%';
+                el.classList.toggle('mos-now-l', x < 0.08); el.classList.toggle('mos-now-r', x > 0.92);   // keep the label inside the strip at the edges
+            });
         }
         function _mosCat(cat) { return cat ? `<b class="mos-c-${cat}">${cat}</b>` : 'N/A'; }
         // Rows to show: LAMP for the next 25 h (hourly), then NBM after the last LAMP hour.
@@ -3627,7 +3641,7 @@
                 html += `<div class="mos-sub">GFS LAMP · hourly steps · new run every hour</div>
                     <div class="mos-sum">${sum}</div>
                     ${_mosDayRow(rows)}
-                    <div class="mos-grid">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.cat || 'NA'}" data-k="l" data-i="${R.li[k]}"></div>`).join('')}</div>
+                    <div class="mos-strip"><div class="mos-grid">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.cat || 'NA'}" data-k="l" data-i="${R.li[k]}"></div>`).join('')}</div>${_mosNowMark(rows)}</div>
                     ${showCond ? `<div class="mos-lbl">IF PRECIPITATION OCCURS</div><div class="mos-grid mos-cond">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.ccat || 'NA'}" data-k="l" data-i="${R.li[k]}"></div>`).join('')}</div>` : ''}
                     <div class="mos-grid">${ticks}</div>
                     <div class="mos-lbl">WIND (° / ${windUnitLabel()})</div><div class="mos-grid">${wind}</div>
@@ -3656,7 +3670,7 @@
                 if (cell) h.querySelectorAll(`.mos-cell[data-k="${cell.dataset.k}"][data-i="${cell.dataset.i}"]`).forEach(c => c.classList.add('mos-sel'));
             };
             hosts.forEach(h => {
-                h.innerHTML = html; h.style.display = ''; _paintAges(h);
+                h.innerHTML = html; h.style.display = ''; _paintAges(h); _paintMosNow(h);
                 const keep = +h.dataset.p; show(h, (keep >= 0 && keep < periods.length && h.dataset.mosIcao === d.icao) ? keep : 0, null);
                 h.dataset.mosIcao = d.icao || '';
                 h.onclick = e => {
