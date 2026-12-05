@@ -4095,3 +4095,5 @@
 .mos-head-r { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 /* WINDS: the selected model's full name (hover titles don't exist on phones) */
 .wa-model-name { font-size: 11px; color: var(--sub-text); margin: -2px 0 8px; line-height: 1.35; }
+
+.xm-check-now { margin-left: 6px; padding: 4px 10px; min-height: 30px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }

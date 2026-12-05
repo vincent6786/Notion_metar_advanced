@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.10.4">
+    <link rel="stylesheet" href="/styles.css?v=5.10.5">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.10.4';</script>
+    <script>window.APP_VERSION = '5.10.5';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.10.4"></script>
+<script src="/init.js?v=5.10.5"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.10.4</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.10.5</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -254,11 +254,15 @@
         function checkPower(done) {
             var o = opts();
             if (document.hidden || !isXmas() || reduced() || o.snow === 'off' || o.dur !== 'always' || !window.requestAnimationFrame) { if (done) done(); return; }
+            // power.fps / power.at: last measurement, shown in Settings → Theme so a phone test can be read off the screen.
+            function fin(f, low) { power.fps = Math.round(f); power.at = Date.now(); power.checking = false; setLow(low); renderOptions(); if (done) done(); }
+            power.checking = true;
             fps(1500, function (a) {
-                if (a >= 36) { setLow(false); if (done) done(); return; }
-                fps(1500, function (b) { setLow(b < 36); if (done) done(); });   // a second sample: one busy moment is not power saving
+                if (a >= 36) { fin(a, false); return; }
+                fps(1500, function (b) { fin(b, b < 36); });   // a second sample: one busy moment is not power saving
             });
         }
+        function checkNow() { if (power.checking) return; checkPower(); if (power.checking) renderOptions(); }   // shows 'Checking…' for the 1.5–3 s it takes
         function watchPower() {
             if (powerWatch || navigator.webdriver) return;   // automated test browsers aren't phones: tests call XMAS.checkPower directly
             powerWatch = true;
@@ -346,7 +350,8 @@
             box.innerHTML = '<div class="xm-opt-title">🎄 Christmas options</div>' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
-                '<div class="xm-opt-hint">' + (saving() && o.dur === 'always' && o.snow !== 'off' ? '⏸ Snow paused to save power. ' : '') + 'Snow pauses in Low Power Mode and on a low battery.</div>' +
+                '<div class="xm-opt-hint">' + (saving() && o.dur === 'always' && o.snow !== 'off' ? '⏸ Snow paused to save power. ' : '') + 'Snow pauses in Low Power Mode and on a low battery.' +
+                (o.dur === 'always' && o.snow !== 'off' ? '<br><span id="xmPowerRead">' + (power.checking ? 'Checking…' : power.at ? 'Last check ' + new Date(power.at).toISOString().slice(11, 16) + 'Z: ' + power.fps + ' frames/s (' + (power.low ? 'under 36: power saving' : '36 or more: normal') + ')' : 'Not checked yet') + (power.battery ? ' · battery low' : '') + '</span> <button type="button" class="xm-check-now" onclick="XMAS.checkNow()">Check now</button>' : '') + '</div>' +
                 '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
                 (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>');
@@ -376,7 +381,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { checkPower: checkPower, power: power, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
+        window.XMAS = { checkPower: checkPower, checkNow: checkNow, power: power, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
@@ -4349,14 +4354,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.10.4"></script>
-<script src="/core.js?v=5.10.4"></script>
-<script src="/app.js?v=5.10.4"></script>
+<script src="/releases.js?v=5.10.5"></script>
+<script src="/core.js?v=5.10.5"></script>
+<script src="/app.js?v=5.10.5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.10.4"></script>
-<script src="/airportfrequencies.js?v=5.10.4"></script>
-<script src="/metar-db.js?v=5.10.4"></script>
-<script src="/tools-extension.js?v=5.10.4"></script>
+<script src="/airport-db.js?v=5.10.5"></script>
+<script src="/airportfrequencies.js?v=5.10.5"></script>
+<script src="/metar-db.js?v=5.10.5"></script>
+<script src="/tools-extension.js?v=5.10.5"></script>
 
 <!-- Tool card hover effects -->
 <style>

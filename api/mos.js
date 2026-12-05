@@ -18,7 +18,7 @@ const kv = new Redis({
     token: process.env.KV_REST_API_TOKEN,
 });
 
-const TTL = 1800;           // LAMP refreshes hourly; 30 min keeps us well under that
+const TTL = 600;            // LAMP has a new run every hour: 10 min keeps the shown run at most ~10 min behind IEM
 const NONE_TTL = 6 * 3600;  // "no MOS for this airport" rarely changes
 const IEM = 'https://mesonet.agron.iastate.edu/api/1/mos.json';
 
@@ -60,7 +60,7 @@ export function nbmCat(cigH, visT) {
 
 const iso = s => { const t = Date.parse(String(s || '').replace(' ', 'T') + (/Z$|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z')); return isFinite(t) ? new Date(t).toISOString() : null; };
 const wdir = v => { const n = num(v); return (n != null && n >= 0 && n <= 360) ? n : null; };
-const kt = v => { const n = num(v); return (n != null && n >= 0 && n < 300) ? n : null; };
+const kt = v => { const n = num(v); return (n != null && n >= 0 && n < 99) ? n : null; };   // 99 / 999 = missing (IEM LAMP rows with WDR 990, WSP 99, GST 999)
 const degF = v => { const n = num(v); return (n != null && n > -100 && n < 150) ? n : null; };   // LAMP/NBM TMP, DPT in °F
 const pct = v => { const n = num(v); return (n != null && n >= 0 && n <= 100) ? n : null; };
 
@@ -147,7 +147,7 @@ export default async function handler(req, res) {
         res.setHeader('Cache-Control', 'private, no-store');
         return res.status(403).json({ error: 'Invalid or missing access code' });
     }
-    const cc = process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=600' : 'public, s-maxage=600';
+    const cc = process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=300' : 'public, s-maxage=300';
 
     const cacheKey = `efb:mos2:${icao}`;   // v2: + temperature, dewpoint, sky cover
     let out;

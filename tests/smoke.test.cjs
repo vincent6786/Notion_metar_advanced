@@ -2699,11 +2699,17 @@ test('MOS wording: improving weather, recovery time, Settings units, negative te
         // VFR now, LIFR hours 5–7, VFR again from hour 9
         const cat2 = k => k >= 4 && k <= 6 ? 'LIFR' : k === 7 ? 'IFR' : 'VFR';
         const lampDip = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: cat2(k) === 'LIFR' ? 2 : cat2(k) === 'IFR' ? 3 : 7, vis: 7, cat: cat2(k), wdir: 90, wspd: 5 }));
+        // like KMHR on 5 Dec: LIFR at hour 5, VFR at 6, LIFR again 7–8, VFR from 9 → "on and off until"
+        const cat3 = k => k === 4 || k === 6 || k === 7 ? 'LIFR' : 'VFR';
+        const lampOnOff = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: cat3(k) === 'LIFR' ? 2 : 7, vis: 7, cat: cat3(k), wdir: 90, wspd: 5 }));
+        // IFR now, MVFR hours 4–6, IFR again at 7, then VFR → "IFR again from"
+        const cat4 = k => k < 3 || k === 6 ? 'IFR' : k < 6 ? 'MVFR' : 'VFR';
+        const lampBack = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: { IFR: 3, MVFR: 4, VFR: 7 }[cat4(k)], vis: 7, cat: cat4(k), wdir: 90, wspd: 5 }));
         const nbm = [{ t: t(40), cigFt: -1, visSM: 10, cat: 'VFR', wdir: 90, wspd: 5, skyPct: 68, baseFt: 800, tmpF: 50, dptF: 40 }, { t: t(43), cigFt: -1, visSM: 10, cat: 'VFR', wdir: 90, wspd: 5, skyPct: 10, baseFt: -1 }];
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url()), icao = u.searchParams.get('icao');
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
-            if (u.pathname === '/api/mos') return route.fulfill({ json: { icao, lamp: { run: t(0), rows: icao === 'KDIP' ? lampDip : lampImp }, nbm: { run: t(-3), rows: nbm }, source: 'test' } });
+            if (u.pathname === '/api/mos') return route.fulfill({ json: { icao, lamp: { run: t(0), rows: { KDIP: lampDip, KONF: lampOnOff, KBAK: lampBack }[icao] || lampImp }, nbm: { run: t(-3), rows: nbm }, source: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
         const page = await ctx.newPage();
@@ -2718,6 +2724,8 @@ test('MOS wording: improving weather, recovery time, Settings units, negative te
             const out = { imp: c.querySelector('.mos-sum').innerText, impCard: card() };
             await fetchMos('KDIP');
             out.dip = c.querySelector('.mos-sum').innerText;
+            await fetchMos('KONF'); out.onoff = c.querySelector('.mos-sum').innerText;
+            await fetchMos('KBAK'); out.back = c.querySelector('.mos-sum').innerText;
             await fetchMos('KIMP');
             out.nbmCard = tapN();
             localStorage.setItem('efb_wind_unit', 'kmh'); localStorage.setItem('efb_temp_unit', 'f');
@@ -2734,6 +2742,10 @@ test('MOS wording: improving weather, recovery time, Settings units, negative te
         assert.match(r.imp, /^IFR now: ceiling 500–900 ft, vis more than 6 SM → MVFR from (today|tomorrow|\w{3} UTC) \d\dZ/, 'worst now: says when it improves');
         assert.doesNotMatch(r.imp, /IFR now → IFR/);
         assert.match(r.dip, /^VFR now → LIFR from (today|tomorrow|\w{3} UTC) \d\dZ until \d\dZ: ceiling 200–400 ft/, 'says until when');
+        const hz = k => new Date(Date.now() - Date.now() % 3600000 + k * 3600000).toISOString().slice(11, 13) + 'Z';
+        assert.match(r.onoff, new RegExp('^VFR now → LIFR from (today|tomorrow|\\w{3} UTC) ' + hz(5) + '.*, on and off until ' + hz(9) + ': ceiling 200–400 ft'), 'LIFR comes back: on and off until the last LIFR hour ends: ' + r.onoff);
+        assert.doesNotMatch(r.dip, /on and off/, 'one spell: plain until');
+        assert.match(r.back, new RegExp('^IFR now: .* → MVFR from .*' + hz(4) + '.*, IFR again from .*' + hz(7)), 'IFR returns: ' + r.back);
         assert.ok(r.impCard.includes('Wind: -- at 10 kt, gusts 20 kt'), 'missing direction is --, not VRB: ' + r.impCard);
         assert.ok(r.impCard.includes('Temperature: −1 to 0°C'), 'negative range reads "−1 to 0°C": ' + r.impCard);
         assert.ok(r.impCard.includes('Dewpoint: −2°C'));
@@ -2840,7 +2852,7 @@ test('Snow pauses when the screen runs at ~30 fps (iPhone Low Power Mode) and co
             const real = window.requestAnimationFrame;
             window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 33);   // 30 fps, as in Low Power Mode
             await new Promise(res => XMAS.checkPower(res));
-            const low = { flakes: flakes(), low: XMAS.power.low, hint: document.querySelector('#xmasOptions .xm-opt-hint')?.textContent || '' };
+            const low = { flakes: flakes(), low: XMAS.power.low, hint: document.querySelector('#xmasOptions .xm-opt-hint')?.textContent || '', btn: !!document.querySelector('#xmasOptions .xm-check-now') };
             window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);   // 60 fps again (not this machine's real rate: headless software rendering is slow)
             await new Promise(res => XMAS.checkPower(res));
             window.requestAnimationFrame = real;
@@ -2849,6 +2861,8 @@ test('Snow pauses when the screen runs at ~30 fps (iPhone Low Power Mode) and co
         assert.ok(r.before > 0, 'snow falls by default (always)');
         assert.equal(r.low.low, true, 'detected ~30 fps'); assert.equal(r.low.flakes, 0, 'snow paused');
         assert.match(r.low.hint, /Snow paused to save power/);
+        assert.match(r.low.hint, /Last check \d\d:\d\dZ: (2\d|3[0-5]) frames\/s \(under 36: power saving\)/, 'measured rate shown for phone testing: ' + r.low.hint);
+        assert.ok(r.low.btn, 'Check now button');
         assert.equal(r.lowAfter, false); assert.ok(r.after > 0, 'snow back at full frame rate');
     } finally {
         await browser.close();

@@ -894,7 +894,7 @@ test('mos: maps LAMP codes and NBM units to flight categories, then serves from 
             lavRow(2, { cig: 5 }),                            // 2000–3000 ft → MVFR
             lavRow(3, { vis: 4, ccg: 2, cvs: 7 }),            // 2–<3 SM → IFR; if precip 200–400 ft → LIFR
             lavRow(4, { cig: 2, vis: 4, obv: 'BR', lp1: 30 }),// 200–400 ft → LIFR
-            lavRow(5, { cig: 99, vis: 7 }),                   // ceiling missing, vis VFR → unknown
+            lavRow(5, { cig: 99, vis: 7, wdr: 990, wsp: 99, gst: 999 }), // ceiling missing, vis VFR → unknown; IEM's missing-wind codes
             lavRow(6, { cig: 3, vis: 999 }),                  // 500–900 ft, vis missing → IFR
         ] }), { status: 200 }),
         NBS: () => new Response(JSON.stringify({ data: [
@@ -904,7 +904,7 @@ test('mos: maps LAMP codes and NBM units to flight categories, then serves from 
     try {
         let r = await call('mos', { query: { icao: 'kmos' } });
         assert.equal(r.code, 200);
-        assert.equal(r.headers['cache-control'], 'public, s-maxage=600');
+        assert.equal(r.headers['cache-control'], 'public, s-maxage=300');
         assert.deepEqual(seen.sort(), ['KMOS:LAV', 'KMOS:NBS']);
         const L = r.body.lamp.rows;
         assert.equal(r.body.lamp.run, '2030-01-01T00:00:00.000Z');
@@ -914,6 +914,7 @@ test('mos: maps LAMP codes and NBM units to flight categories, then serves from 
         assert.equal(L[3].obv, 'BR'); assert.equal(L[0].obv, null);
         assert.equal(L[3].lightning, 30); assert.equal(L[0].wdir, 130); assert.equal(L[0].wspd, 11); assert.equal(L[0].ppo, 8);
         assert.equal(L[4].cig, null, '99 = missing');
+        assert.deepEqual([L[4].wdir, L[4].wspd, L[4].gust], [null, null, null], 'WDR 990 / WSP 99 / GST 999 = missing wind, not 99 kt');
         const N = r.body.nbm.rows;
         assert.deepEqual(N.map(x => x.cat), ['VFR', 'MVFR', 'IFR', 'LIFR', 'IFR']);
         assert.equal(N[0].cigFt, -1, '-88 = unlimited');

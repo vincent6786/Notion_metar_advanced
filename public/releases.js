@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.10.5",
+  "title": "MOS Fixes",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "f34549a",
+  "summary": "v5.10.5: MOS no longer shows 99 kt for hours with no wind forecast, says 'on and off' when bad weather comes back, and gets new runs sooner; snow settings show the measured frame rate",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📈",
+    "title": "MOS fixes",
+    "desc": "Hours with no LAMP wind forecast showed a wind of 99 kt; they now show a dash (no value). When bad weather comes and goes, the summary says \"on and off until …\" instead of ending at the first break, and says when it gets bad again. MOS also picks up each new hourly run sooner."
+   },
+   {
+    "icon": "🔋",
+    "title": "Snow power check",
+    "desc": "Settings → Theme now shows the last power check (frames per second; Low Power Mode is usually around 30) with a Check now button, so you can see why snow is or isn't paused."
+   }
+  ],
+  "notes": [
+   "api/mos: wind speed and gust 99+ = missing (IEM LAMP rows with WDR 990, WSP 99, GST 999, seen at KMHR 07–11Z); Redis TTL 30 → 10 min, HTTP cache 10 → 5 min, so the shown run trails IEM by ~15 min at most",
+   "MOS summary: 'until' = first better hour after the LAST worst hour; ', on and off until HHZ' when the worst category comes and goes; worst-now case adds ', IFR again from …' when it returns",
+   "Snow: power.fps / power.at stored per check; hint shows 'Last check HH:MMZ: N frames/s (…)' and a Check now button (XMAS.checkNow)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.10.4",
   "title": "Easier to Read",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "f34549a",
   "prev": "e3eb3f0",
   "summary": "v5.10.4: snow pauses in Low Power Mode; MOS how-to guide and bigger tap targets; WINDS names the model and explains tapped boxes",
   "commits": 1,

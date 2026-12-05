@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.10.4',  // ← set once in index.html
-            title: 'METAR GO — v5.10.4'
+            version: window.APP_VERSION || '5.10.5',  // ← set once in index.html
+            title: 'METAR GO — v5.10.5'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3604,13 +3604,18 @@
                 else {
                     const when = r => { const h = _mosHour(r.t); return `${_mosDay(Date.parse(r.t)).replace(/^To/, 'to')} ${h.z}${h.l ? ' (' + h.l + ' local)' : ''}`; };
                     const better = (from, than) => rows.findIndex((r, k) => k > from && r.cat && MOS_CAT_RANK[r.cat] > MOS_CAT_RANK[than]);
+                    // The worst category can come and go: "until" is the first better hour after its LAST hour.
+                    let lastW = -1; cats.forEach((c, k) => { if (c === worst) lastW = k; });
                     if (wi === 0) {
-                        // Worst now, better later: say when it improves (the question a pilot asks).
-                        const b = better(0, worst);
-                        sum = `${_mosCat(worst)} now: ceiling ${_mosCigTxt(rows[0].cig)}, vis ${_mosVisTxt(rows[0].vis)}` + (b > 0 ? ` → ${_mosCat(rows[b].cat)} from ${when(rows[b])}` : '');
+                        // Worst now, better later: say when it improves (the question a pilot asks), and if it comes back.
+                        const b = better(0, worst), again = b > 0 ? cats.findIndex((c, k) => k > b && c === worst) : -1;
+                        sum = `${_mosCat(worst)} now: ceiling ${_mosCigTxt(rows[0].cig)}, vis ${_mosVisTxt(rows[0].vis)}` + (b > 0 ? ` → ${_mosCat(rows[b].cat)} from ${when(rows[b])}` : '')
+                            + (again > 0 ? `, ${_mosCat(worst)} again from ${when(rows[again])}` : '');
                     } else {
-                        const lowest = rows[wi], b = better(wi, worst), hb = b > 0 ? _mosHour(rows[b].t) : null;
-                        sum = `${rows[0].cat ? _mosCat(rows[0].cat) + ' now' : 'Now'} → ${_mosCat(worst)} from ${when(lowest)}${hb ? ' until ' + hb.z : ''}: ceiling ${_mosCigTxt(lowest.cig)}, vis ${_mosVisTxt(lowest.vis)}`;
+                        const lowest = rows[wi], steady = cats.slice(wi, lastW + 1).every(c => c === worst);
+                        const e = better(lastW, worst), he = e > 0 ? _mosHour(rows[e].t) : null;
+                        const span = steady ? (he ? ' until ' + he.z : '') : (he ? ', on and off until ' + he.z : ', on and off');
+                        sum = `${rows[0].cat ? _mosCat(rows[0].cat) + ' now' : 'Now'} → ${_mosCat(worst)} from ${when(lowest)}${span}: ceiling ${_mosCigTxt(lowest.cig)}, vis ${_mosVisTxt(lowest.vis)}`;
                     }
                 }
                 const showCond = rows.some(r => r.ccat && r.ccat !== r.cat);
