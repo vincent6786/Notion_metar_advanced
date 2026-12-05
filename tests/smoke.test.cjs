@@ -1910,6 +1910,8 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         assert.deepEqual([g.close, g.fc, g.route, g.guide, g.awc, g.toggle], [true, true, true, true, true, false], 'bar: Close, Forecast, Route, ?, AWC GFA; no Grid/Map toggle');
         assert.equal(g.view, 'map'); assert.equal(g.saved, null, 'phone map window is not saved as the dashboard view');
         // window lives directly under <body> (escapes the scroller / glass header on the iOS home-screen app); header hidden
+        // once its 0.22 s fade ends (visibility flips after the fade, so a slow runner can read it too early)
+        await page.waitForFunction(() => ['.top-bar', '.tabs', '.quick-select-row'].every(q => getComputedStyle(document.querySelector(q)).visibility === 'hidden'), null, { timeout: 3000 }).catch(() => {});
         assert.deepEqual(await page.evaluate(() => ['mapCtlRow', 'multiMap', 'routePanel'].map(id => document.getElementById(id).parentElement === document.body)
             .concat(['.top-bar', '.tabs', '.quick-select-row'].map(q => getComputedStyle(document.querySelector(q)).visibility))), [true, true, true, 'hidden', 'hidden', 'hidden']);
         assert.ok(g.scrollW <= g.vw);
