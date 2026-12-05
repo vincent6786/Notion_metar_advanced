@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.12.0",
+  "title": "Announcements",
+  "date": "2026-12-05",
+  "sha": null,
+  "prev": "7edd509",
+  "summary": "v5.12.0: announcements from the admin; maintenance notes; admin console usage history and controls",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📣",
+    "title": "Announcements",
+    "desc": "News about the app (a new feature, planned maintenance) now appears at the bottom of the screen. Tap ✕ to hide it; it won't come back on this phone."
+   },
+   {
+    "icon": "🛠",
+    "title": "Maintenance notes",
+    "desc": "When the app is down for maintenance, the maintenance page can now say when it will be back."
+   }
+  ],
+  "notes": [
+   "Announcement banner from get_config (id, text, level), dismissed per id (efb_announce_dismissed), text only (no HTML)",
+   "Maintenance: MAINTENANCE_MODE env or the admin console switch; /api/status returns the admin's note, shown on the maintenance page",
+   "Admin console: per-user usage history (90 days) and charts, limit suggestions, last seen and app version, per-user tool visibility, announcement and maintenance controls",
+   "Usage counters kept 91 days (were 48 h); activity written in one Redis pipeline per request"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.11.1",
   "title": "Forgotten Codes",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "7edd509",
   "prev": "1463d2d",
   "summary": "v5.11.1: restore your backup on a new phone with just your access code; access code kept safe if iOS clears app data",
   "commits": 1,
@@ -2405,6 +2433,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.12": {
+  "title": "Announcements",
+  "highlights": [
+   "📣 News from the admin at the bottom of the screen; maintenance page says when the app is back"
+  ]
+ },
  "5.11": {
   "title": "Compare Sources",
   "highlights": [
