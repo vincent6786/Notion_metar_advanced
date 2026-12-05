@@ -4133,7 +4133,8 @@
             // Values wider than a cell are printed on every Nth cell only (same step as the chart labels) and may spill sideways.
             const lblStep = N > 26 ? 4 : 3;
             const spill = (txt, color) => txt ? `<span style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:10px;font-weight:700;line-height:16px;color:${color};">${txt}</span>` : '';
-            let obsR = '', cats = '', tafs = '', winds = '', clouds = '', rain = '', frz = '', qnh = '';
+            let obsR = '', cats = '', tafs = '', winds = '', gusts = '', clouds = '', rain = '', frz = '', qnh = '';
+            const gustLbl = []; let anyGust = false;
             const hasObs = !!(obsHistory && obsHistory.length);
             const check = modelVsMetarCheck(h, (typeof lastMetarObj !== 'undefined') ? lastMetarObj : null);
             for (let i = 0; i < N; i++) {
@@ -4157,9 +4158,14 @@
                     else if (near) { bg = '#ff9f0a'; fg = '#000'; }
                     else { bg = '#32d74b'; fg = '#000'; }
                 }
-                const wt = w.gust > 0 ? 'G' + windSpeedNum(w.gust) : windSpeedNum(w.steady);   // the peak; G = gust
-                // Number on every 2nd hour so two-digit values never touch (colour still shows every hour)
-                winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(wt, fg) : ''}</div>`;
+                // Wind row = steady wind; colour = the minimums check (steady, gust, crosswind). Number on every 2nd hour
+                // so two-digit values never touch (colour still shows every hour).
+                winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(windSpeedNum(w.steady), fg) : ''}</div>`;
+                // Gust row: only hours with a gust are tinted, the number sits on the gusting hour itself
+                // (skipped when the hour before already shows one, so numbers never touch).
+                const gl = w.gust > 0 && !gustLbl[i - 1];
+                gustLbl[i] = gl; if (w.gust > 0) anyGust = true;
+                gusts += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${w.gust > 0 ? 'rgba(255,159,10,0.28)' : 'transparent'};${pastImg(i)}${sel(i)}">${gl ? spill(windSpeedNum(w.gust), '#ffd60a') : ''}</div>`;
                 const bar = k => { const v = h[k] && typeof h[k][i] === 'number' ? Math.max(0, Math.min(100, h[k][i])) : 0; return `<div style="height:4px;margin:1px 0;background:#cfd8e3;opacity:${(v / 100).toFixed(2)};"></div>`; };
                 clouds += `<div ${cellBase(i)}padding:1px 0;${sel(i)}">${bar('cloud_cover_low')}${bar('cloud_cover_mid')}${bar('cloud_cover_high')}</div>`;
 
@@ -4237,8 +4243,10 @@
                 <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
                 <div style="${lbl}margin-top:2px;">TAF</div>
                 <div style="${rowCss}">${tafs}</div>
-                <div style="${lbl}">Wind ${windUnitLabel()} <span style="color:#636366;">· G = gust</span>${mins ? '' : ' <span style="color:#636366;">· set minimums</span>'}</div>
+                <div style="${lbl}">Wind ${windUnitLabel()} <span style="color:#636366;">· steady${mins ? '' : ' · set minimums'}</span></div>
                 <div style="${rowCss}">${winds}</div>
+                ${anyGust ? `<div style="${lbl}margin-top:3px;">Gust ${windUnitLabel()} <span style="color:#636366;">· shown when ${windSpeedNum(10)}+ ${windUnitLabel()} above steady</span></div>
+                <div style="${rowCss}">${gusts}</div>` : ''}
                 <div style="${lbl}">Cloud L / M / H</div>
                 <div style="${rowCss}">${clouds}</div>
                 <div style="${lbl}">Rain % / Storm <span style="color:#636366;">· ⚡ high risk, amber moderate</span></div>
@@ -4248,7 +4256,7 @@
                 <div style="${lbl}">Model MSLP / DA <span style="color:#636366;">· not an altimeter setting · ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
                 <div style="${rowCss}">${qnh}</div>
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
-                    <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
+                    <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind check (steady, gust, crosswind) <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
                 ${detail}
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. OBS row = real METARs. Advisory only.</div>
             </div>`;

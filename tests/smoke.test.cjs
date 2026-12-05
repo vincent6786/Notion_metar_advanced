@@ -2740,3 +2740,69 @@ test('MOS wording: improving weather, recovery time, Settings units, negative te
         server.close();
     }
 });
+
+test('24H trend: wind row shows the steady wind, gusts get their own row only when gusting (10+ kt above steady)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderTrendStrips === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const H = 3600000, t0 = Math.floor(Date.now() / H) * H, time = [], spd = [], gst = [], dir = [];
+            for (let i = -6; i < 24; i++) { const k = i + 6; time.push(new Date(t0 + i * H).toISOString().slice(0, 13) + ':00'); spd.push(k >= 9 && k <= 12 ? 12 : 8); gst.push(k === 10 ? 25 : k === 11 ? 18 : 12); dir.push(270); }
+            const rows = () => { const host = document.getElementById('trendStrips2'), labels = [...host.querySelectorAll('div')].filter(d => /^(Wind|Gust) /i.test(d.textContent.trim()) && d.children.length <= 1);
+                const rowAfter = l => l.nextElementSibling; const txt = l => [...rowAfter(l).children].map(c => c.textContent.trim()).filter(Boolean);
+                return Object.fromEntries(labels.map(l => [l.textContent.trim().split(' ')[0].toLowerCase(), { label: l.textContent.trim(), nums: txt(l) }])); };
+            meteoDataCache = { time, wind_speed_10m: spd, wind_gusts_10m: gst, wind_direction_10m: dir };
+            renderTrendStrips(); const gusty = rows();
+            meteoDataCache = { time, wind_speed_10m: spd, wind_gusts_10m: spd.map(x => x + 5), wind_direction_10m: dir };
+            renderTrendStrips(); const calm = rows();
+            return { gusty, calm };
+        });
+        assert.deepEqual(errors, []);
+        assert.ok(r.gusty.wind.nums.every(n => /^\d+$/.test(n)), 'wind row: plain steady numbers, no G: ' + r.gusty.wind.nums);
+        assert.ok(!r.gusty.wind.nums.includes('25'), 'the gust is not in the wind row');
+        assert.deepEqual(r.gusty.gust.nums, ['25'], 'only the gust 10+ kt above steady, on its own row');
+        assert.match(r.gusty.gust.label, /shown when 10\+ kt above steady/i);
+        assert.equal(r.calm.gust, undefined, 'no gust row when nothing is gusting');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('Snow: "always" by default and switched on once for phones that saved another choice; a later choice sticks', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: {} }));
+        const page = await ctx.newPage();
+        const read = () => page.evaluate(() => ({ dur: (JSON.parse(localStorage.getItem('efb_xmas') || '{}') || {}).dur, flag: localStorage.getItem('efb_xmas_always_2026') }));
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        const fresh = await page.evaluate(() => { return { saved: localStorage.getItem('efb_xmas'), flag: localStorage.getItem('efb_xmas_always_2026') }; });
+        // an existing phone that chose 15 s before this release
+        await page.evaluate(() => { localStorage.setItem('efb_xmas', JSON.stringify({ snow: 'light', dur: '15s', trees: false })); localStorage.removeItem('efb_xmas_always_2026'); });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const switched = await read();
+        const keptOthers = await page.evaluate(() => JSON.parse(localStorage.getItem('efb_xmas')));
+        // the user picks "launch only" afterwards: it stays
+        await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('efb_xmas')); o.dur = 'launch'; localStorage.setItem('efb_xmas', JSON.stringify(o)); });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const later = await read();
+        assert.equal(fresh.flag, '1', 'switch marked as done on a new phone');
+        assert.deepEqual(switched, { dur: 'always', flag: '1' });
+        assert.equal(keptOthers.snow, 'light'); assert.equal(keptOthers.trees, false, 'other snow options untouched');
+        assert.deepEqual(later, { dur: 'launch', flag: '1' }, 'a choice made after the switch sticks');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

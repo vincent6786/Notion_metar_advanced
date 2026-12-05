@@ -11,7 +11,7 @@ window.RELEASES = [
   "date": "2026-12-05",
   "sha": null,
   "prev": "0fdfc07",
-  "summary": "v5.10.3: MOS follows your units and says when weather improves; trend gusts marked G; model pressure no longer called QNH",
+  "summary": "v5.10.3: MOS follows your units and says when weather improves; trend gusts get their own row; model pressure no longer called QNH; snow always on",
   "commits": 1,
   "items": [
    {
@@ -22,7 +22,12 @@ window.RELEASES = [
    {
     "icon": "🌬️",
     "title": "Trend labels",
-    "desc": "On the 24H TREND wind row a gust now shows as G28, so it can't be mistaken for the steady wind. The pressure row is the model's sea-level pressure, now labelled \"Model MSLP\" rather than QNH: it is not an altimeter setting. TREND and WINDS say when the data was downloaded."
+    "desc": "On the 24H TREND the wind row shows the steady wind, and gusts get their own Gust row right under it, only for the hours with a gust (10 kt or more above the steady wind). The pressure row is the model's sea-level pressure, now labelled \"Model MSLP\" rather than QNH: it is not an altimeter setting. TREND and WINDS say when the data was downloaded."
+   },
+   {
+    "icon": "❄️",
+    "title": "Snow all season",
+    "desc": "In the Christmas theme, snow now keeps falling for everyone. Prefer less? Settings → Theme → Snow lasts (launch only or 15 s)."
    }
   ],
   "notes": [
@@ -30,7 +35,8 @@ window.RELEASES = [
    "MOS units: wind via windSpeedNum/windUnitLabel, LAMP ceiling/vis bins in m/km tables (MOS_CIG_M, MOS_VIS_KM), NBM via formatAltDisplay, temperatures in the chosen unit from whole °F (no round trip), negative ranges '−1 to 0°C'",
    "NBM card: note when sky is broken/overcast with a base under the ceiling or no ceiling (NBM forecasts them separately; category still from the ceiling)",
    "_mosDir(null) = '--' (missing is not variable); MOS sub line no longer repeats the run time",
-   "Trend: wind strip shows G + gust when gusting, label 'G = gust'; MSLP (model) instead of QNH in the strip label and hour detail; age lines say 'downloaded'"
+   "Trend: wind row = steady wind (colour = minimums check incl. gust and crosswind); new Gust row only when a gust counts (>= steady + 10 kt, as in trendWindAt), number on the gusting hour; MSLP (model) instead of QNH in the strip label and hour detail; age lines say 'downloaded'",
+   "Snow: DEF.dur = 'always'; one-time switch efb_xmas_always_2026 sets dur 'always' on phones that saved another choice (other options kept); later choices stick"
   ],
   "stats": null
  },

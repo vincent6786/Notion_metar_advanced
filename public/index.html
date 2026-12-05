@@ -142,7 +142,7 @@
     // the header edge and a low snowy ground at the bottom of the screen; all pointer-events none.
     (function () {
         var KEY = 'efb_xmas';
-        var DEF = { snow: 'medium', dur: '15s', trees: true, snowman: true, bells: true, lights: true, hat: true };
+        var DEF = { snow: 'medium', dur: 'always', trees: true, snowman: true, bells: true, lights: true, hat: true };
         var SPLASH_N = { off: 0, light: 30, medium: 70, heavy: 140 }, AMBIENT_N = { off: 0, light: 12, medium: 24, heavy: 44 };
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         // Before setTheme() first runs the saved theme decides (the launch screen); after that, the body class.
@@ -153,6 +153,15 @@
         }
         function opts() { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} var r = {}; for (var k in DEF) r[k] = (k in o) ? o[k] : DEF[k]; return r; }
         function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+        // One-time switch (Dec 2026): snow falls all the time for everyone, including phones that saved
+        // another "Snow lasts" choice. People can change it again afterwards; this never runs twice.
+        try {
+            if (!localStorage.getItem('efb_xmas_always_2026')) {
+                var o0 = JSON.parse(localStorage.getItem(KEY) || 'null');
+                if (o0 && typeof o0 === 'object' && o0.dur !== 'always') { o0.dur = 'always'; save(o0); }
+                localStorage.setItem('efb_xmas_always_2026', '1');
+            }
+        } catch (e) {}
 
         // letItSnow(host, count, ms, extraClass): ms = 0 keeps it until removed.
         window.letItSnow = function (host, count, ms, cls) {
@@ -1432,7 +1441,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch (the default), or always), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
