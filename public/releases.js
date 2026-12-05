@@ -36,7 +36,8 @@ window.RELEASES = [
    "NBM card: note when sky is broken/overcast with a base under the ceiling or no ceiling (NBM forecasts them separately; category still from the ceiling)",
    "_mosDir(null) = '--' (missing is not variable); MOS sub line no longer repeats the run time",
    "Trend: wind row = steady wind (colour = minimums check incl. gust and crosswind); new Gust row only when a gust counts (>= steady + 10 kt, as in trendWindAt), number on the gusting hour; MSLP (model) instead of QNH in the strip label and hour detail; age lines say 'downloaded'",
-   "Snow: DEF.dur = 'always'; one-time switch efb_xmas_always_2026 sets dur 'always' on phones that saved another choice (other options kept); later choices stick"
+   "Snow: DEF.dur = 'always'; one-time switch efb_xmas_always_2026 sets dur 'always' on phones that saved another choice (other options kept); later choices stick",
+   "Dashboard map window: map top from the bar's layout position (offsetTop + offsetHeight), not getBoundingClientRect, and re-measured after the open animation: measuring mid-slide left a ~14 px gap under the bar on slow phones"
   ],
   "stats": null
  },

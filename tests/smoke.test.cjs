@@ -1900,6 +1900,11 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         const topOff = await page.evaluate(() => document.body.classList.contains('has-staging-banner') ? 28 : 0);
         assert.equal(g.barTop, topOff, 'bar pinned to the top of the screen (below the STAGING strip on previews)');
         assert.ok(g.mapTop >= g.barBottom - 1 && g.mapTop - g.barBottom <= 2, `map starts right under the bar, no gap (${g.mapTop} vs ${g.barBottom}; 1px rounding allowed)`);
+        // a slow phone measures while the bar is still sliding in (translateY): the map must still sit right under it
+        const mid = await page.evaluate(() => { const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
+            bar.style.transform = 'translateY(-14px)'; _mapFsLayout(); const top = parseInt(map.style.top, 10); bar.style.transform = ''; _mapFsLayout();
+            return { top, want: Math.floor(bar.offsetTop + bar.offsetHeight) }; });
+        assert.equal(mid.top, mid.want, 'map placed under the bar even mid-slide');
         assert.equal(g.mapBottom, g.vh, 'map reaches the bottom of the screen');
         assert.deepEqual([g.mapLeft, g.mapRight], [0, g.vw], 'map spans the full width');
         assert.deepEqual([g.close, g.fc, g.route, g.guide, g.awc, g.toggle], [true, true, true, true, true, false], 'bar: Close, Forecast, Route, ?, AWC GFA; no Grid/Map toggle');

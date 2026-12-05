@@ -4610,7 +4610,10 @@
         function _mapFsLayout() {
             const bar = document.getElementById('mapCtlRow'), map = document.getElementById('multiMap');
             if (!_mapFs || !bar || !map) return;
-            map.style.top = Math.floor(bar.getBoundingClientRect().bottom) + 'px';
+            // Layout position, not getBoundingClientRect: the bar slides in with a transform, and measuring
+            // mid-slide left a gap under it on slow phones. A fixed element's offsetTop ignores transforms.
+            const bottom = getComputedStyle(bar).position === 'fixed' ? bar.offsetTop + bar.offsetHeight : bar.getBoundingClientRect().bottom;
+            map.style.top = Math.floor(bottom) + 'px';
             if (_multiMapInstance) _multiMapInstance.invalidateSize();
         }
         function mapFullscreen(on) {
@@ -4629,7 +4632,7 @@
             if (!on) map.style.top = '';
             // Phone: the map window closes back to the Grid view
             if (!on && window.innerWidth < 820 && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');
-            requestAnimationFrame(() => { _mapFsLayout(); if (on) _mapFsAnim(true); setTimeout(_mapFsLayout, 120); });
+            requestAnimationFrame(() => { _mapFsLayout(); if (on) _mapFsAnim(true).then(_mapFsLayout); setTimeout(_mapFsLayout, 120); });
         }
         // Open/close motion: the window rises and fades in (bar drops in from the top); closing reverses it.
         // Transform/opacity only (GPU), skipped when the user asks for reduced motion.
