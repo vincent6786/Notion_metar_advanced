@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.14.0">
+    <link rel="stylesheet" href="/styles.css?v=5.14.1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.14.0';</script>
+    <script>window.APP_VERSION = '5.14.1';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.14.0"></script>
+<script src="/init.js?v=5.14.1"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.14.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.14.1</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -622,7 +622,7 @@
                 <div style="background:#1a1a1a;padding:8px 10px;border-top:1px solid #222;font-size:10px;color:var(--sub-text);" id="note12k">--</div>
             </div>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px; margin-top:20px; border-top:1px solid #333; padding-top:15px;">
+        <div class="taf-head" style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px; margin-top:20px; border-top:1px solid #333; padding-top:15px;">
             <div style="display:flex; align-items:center; gap:6px;">
                 <span>Official Forecast Visualization</span>
                 <span onclick="toggleLegend(true)" style="cursor:pointer; opacity:0.6;">ⓘ</span>
@@ -671,6 +671,8 @@
             </div>
         </div>
         <div class="raw-text" id="rawTaf">--</div>
+        <div class="taf-issued-line" id="tafIssuedLine"></div>
+        <button type="button" class="taf-decode-toggle" onclick="toggleTafDecoded()" aria-expanded="false"><span>Decoded view</span><span class="mdt-arrow">▾</span></button>
         <div style="margin-top:20px;">
             <div style="font-weight:700;color:var(--sub-text);margin-bottom:8px;">NOTAMs &amp; SIGMET / AIRMET</div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -852,7 +854,7 @@
 
         <!-- TAF pane -->
         <div id="weather-taf-pane" style="display:none;">
-            <div style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px; margin-top:20px; border-top:1px solid #333; padding-top:15px;">
+            <div class="taf-head" style="display:flex; justify-content:space-between; align-items:center; color:var(--sub-text); font-size:12px; margin-bottom:8px; margin-top:20px; border-top:1px solid #333; padding-top:15px;">
                 <div style="display:flex; align-items:center; gap:6px;">
                     <span>Official Forecast Visualization</span>
                     <span onclick="toggleLegend(true)" style="cursor:pointer; opacity:0.6;">ⓘ</span>
@@ -900,6 +902,8 @@
                 </div>
             </div>
             <div class="raw-text" id="rawTaf2">--</div>
+            <div class="taf-issued-line" id="tafIssuedLine2"></div>
+            <button type="button" class="taf-decode-toggle" onclick="toggleTafDecoded()" aria-expanded="false"><span>Decoded view</span><span class="mdt-arrow">▾</span></button>
             <div style="margin-top:20px;">
                 <div style="font-weight:700;color:var(--sub-text);margin-bottom:8px;">NOTAMs &amp; SIGMET / AIRMET</div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -4346,14 +4350,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.14.0"></script>
-<script src="/core.js?v=5.14.0"></script>
-<script src="/app.js?v=5.14.0"></script>
+<script src="/releases.js?v=5.14.1"></script>
+<script src="/core.js?v=5.14.1"></script>
+<script src="/app.js?v=5.14.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.14.0"></script>
-<script src="/airportfrequencies.js?v=5.14.0"></script>
-<script src="/metar-db.js?v=5.14.0"></script>
-<script src="/tools-extension.js?v=5.14.0"></script>
+<script src="/airport-db.js?v=5.14.1"></script>
+<script src="/airportfrequencies.js?v=5.14.1"></script>
+<script src="/metar-db.js?v=5.14.1"></script>
+<script src="/tools-extension.js?v=5.14.1"></script>
 
 <!-- Tool card hover effects -->
 <style>

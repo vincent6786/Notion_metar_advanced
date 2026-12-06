@@ -4249,3 +4249,32 @@
     .metar-decode-toggle .mdt-arrow { color: var(--sub-text); transition: transform .2s; }
     .decoded-open > .metar-decode-toggle .mdt-arrow { transform: rotate(180deg); }
 }
+
+/* ── TAF "raw first" on phones (5.14.1) ──
+   Raw TAF + issued/time-left + GO/NO-GO on top; the forecast chart (header, timeline bar, detail,
+   crosscheck) folded behind "Decoded view" (remembered: efb_taf_decoded). ≥820px unchanged. */
+.taf-issued-line, .taf-decode-toggle { display: none; }
+@media (max-width: 819px) {
+    #tab-taf.active, #weather-taf-pane { display: flex; flex-direction: column; }
+    #tab-taf > *, #weather-taf-pane > * { order: 20; }
+    #tab-taf > .section-header-row, #weather-taf-pane > .section-header-row { order: 1; margin-top: 4px; }
+    #tab-taf > .raw-text, #weather-taf-pane > .raw-text { order: 2; font-size: 14px; line-height: 1.5; padding: 12px 14px; }
+    #tab-taf > .taf-issued-line, #weather-taf-pane > .taf-issued-line { order: 3; }
+    #gngCard, #gngCard2 { order: 4; }
+    #tab-taf > .taf-decode-toggle, #weather-taf-pane > .taf-decode-toggle { order: 5; }
+    #tab-taf > .taf-head, #weather-taf-pane > .taf-head { order: 6; display: none !important; }
+    #tab-taf > .taf-viz-container, #weather-taf-pane > .taf-viz-container { order: 7; display: none; }
+    #tafCrosscheck, #tafCrosscheck2 { order: 8; }
+    #tab-taf:not(.decoded-open) > #tafCrosscheck, #weather-taf-pane:not(.decoded-open) > #tafCrosscheck2 { display: none !important; }
+    #tab-taf.decoded-open > .taf-head, #weather-taf-pane.decoded-open > .taf-head { display: flex !important; margin-top: 4px; }
+    #tab-taf.decoded-open > .taf-viz-container, #weather-taf-pane.decoded-open > .taf-viz-container { display: block; }
+    #mosCard { order: 9; }
+    .taf-head #tafIssued, .taf-head #tafIssued2 { display: none !important; }
+    #tab-taf > :first-child { margin-top: 14px; padding-top: 12px; border-top: 1px solid #333; }
+
+    .taf-issued-line { display: flex; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--sub-text); }
+    .taf-issued-line:empty { display: none; }
+    .taf-decode-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 12px 0 4px; padding: 13px 16px; background: var(--card-bg, #1c1c1e); border: 1px solid var(--border); border-radius: 12px; color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .taf-decode-toggle .mdt-arrow { color: var(--sub-text); transition: transform .2s; }
+    .decoded-open > .taf-decode-toggle .mdt-arrow { transform: rotate(180deg); }
+}

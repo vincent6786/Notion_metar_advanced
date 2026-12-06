@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.14.1",
+  "title": "Raw TAF First",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "0bd434f",
+  "summary": "v5.14.1: phone TAF view starts with the raw TAF, issued time and GO/NO-GO; forecast chart under Decoded view",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📄",
+    "title": "Raw TAF first",
+    "desc": "On phones the TAF view now starts with the raw TAF, when it was issued and how long it has left, then GO/NO-GO. The forecast timeline and details are under Decoded view — tap to open; the app remembers your choice."
+   }
+  ],
+  "notes": [
+   "Phones only (max-width 819px): TAF views (#tab-taf, #weather-taf-pane) reordered with CSS order; .taf-head, .taf-viz-container and the crosscheck panel folded behind .taf-decode-toggle (efb_taf_decoded); new .taf-issued-line mirrors #tafIssued; iPad/desktop unchanged",
+   "TAF timeline: the active period's NOW label now stacks under the period type (was run together as FROMNOW)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.14.0",
   "title": "Compact Phone View",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "0bd434f",
   "prev": "9ab5057",
   "summary": "v5.14.0: compact phone view — raw METAR and key numbers first; cleaner dashboard with Report in the toolbar",
   "commits": 1,

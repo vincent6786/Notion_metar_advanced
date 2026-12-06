@@ -3463,3 +3463,83 @@ test('phone METAR "raw first": key numbers row, decoded cards folded (remembered
         server.close();
     }
 });
+
+test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded (remembered); wide screens unchanged', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const H = 3600e3, B = Math.floor(Date.now() / H) * H - 2 * H, iso = h => new Date(B + h * H).toISOString();
+        const metar = { station: 'KSFO', raw: 'KSFO 061856Z 28012KT 10SM FEW015 17/09 A3002', flight_rules: 'VFR', type: 'METAR',
+            time: { dt: new Date(Date.now() - 5 * 60e3).toISOString() }, wind_direction: { value: 280, repr: '280' }, wind_speed: { value: 12 },
+            visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 15 }], temperature: { value: 17 }, dewpoint: { value: 9 },
+            altimeter: { value: 30.02 }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt' }, wx_codes: [] };
+        const per = (s, e, type, raw, fr, vis, cl) => ({ start_time: { dt: iso(s) }, end_time: { dt: iso(e) }, type, raw, flight_rules: fr,
+            wind_direction: { value: 280 }, wind_speed: { value: 10 }, visibility: { value: vis }, clouds: cl, wx_codes: [] });
+        const taf = { station: 'KSFO', raw: 'TAF KSFO 061720Z 0618/0718 28010KT P6SM FEW015 FM062200 30008KT 5SM BR BKN008',
+            time: { dt: new Date(B - H).toISOString() }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt' },
+            forecast: [per(0, 6, 'FROM', '28010KT P6SM FEW015', 'VFR', 10, [{ type: 'FEW', altitude: 15 }]),
+                       per(6, 24, 'FROM', 'FM062200 30008KT 5SM BR BKN008', 'IFR', 5, [{ type: 'BKN', altitude: 8 }])] };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type');
+                if (t === 'metar') return route.fulfill({ json: metar });
+                if (t === 'taf') return route.fulfill({ json: taf });
+                if (t === 'station') return route.fulfill({ json: { icao: 'KSFO', name: 'San Francisco Intl', latitude: 37.62, longitude: -122.38, elevation_ft: 13,
+                    runways: [{ ident1: '28L', ident2: '10R', bearing1: 284, bearing2: 104, length_ft: 11870 }] } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });
+        await page.waitForFunction(() => /Issued/.test(document.getElementById('tafIssuedLine').textContent));
+
+        const viewId = await page.evaluate(() => document.getElementById('toggleMultiDashboard')?.checked ? 'weather-taf-pane' : 'tab-taf');
+        const show = id => page.evaluate(id => { if (id === 'tab-taf') setTab('taf'); else { setTab('weather'); switchWeatherPane('taf'); } }, id);
+        await show(viewId);
+        const sel = `#${viewId}`;
+        const vis = s => page.evaluate(q => { const el = document.querySelector(q); return !!el && getComputedStyle(el).display !== 'none' && el.offsetHeight > 0; }, s);
+        const top = s => page.evaluate(q => document.querySelector(q).getBoundingClientRect().top, s);
+        assert.equal(await vis(`${sel} > .taf-issued-line`), true, 'issued / time-left line shown');
+        assert.match(await page.textContent(`${sel} > .taf-issued-line`), /Issued:[\s\S]*left/);
+        assert.equal(await vis(`${sel} > .taf-viz-container`), false, 'forecast chart folded by default');
+        assert.equal(await vis(`${sel} > .taf-head`), false, 'chart header folded by default');
+        const gng = viewId === 'tab-taf' ? '#gngCard' : '#gngCard2';
+        assert.ok(await top(`${sel} > .raw-text`) < await top(gng), 'raw TAF above GO/NO-GO');
+        assert.ok(await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'GO/NO-GO above the fold button');
+        await page.click(`${sel} > .taf-decode-toggle`);
+        assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'decoded view opens');
+        assert.equal(await vis(`${sel} > .taf-head`), true);
+        assert.ok(await top(`${sel} > .taf-decode-toggle`) < await top(`${sel} > .taf-viz-container`), 'chart sits below the fold button');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '1');
+        // NOW label is stacked under the period type, not run together
+        assert.equal(await page.evaluate(q => getComputedStyle([...document.querySelectorAll(q + ' .taf-block')].find(b => /NOW/.test(b.textContent))).flexDirection, sel), 'column');
+        await page.reload({ waitUntil: 'load' });
+        assert.equal(await page.evaluate(id => document.getElementById(id).classList.contains('decoded-open'), viewId), true, 'remembered after reload');
+        await page.evaluate(() => toggleTafDecoded());
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+
+        // Wide screen: no fold, no extra issued line, chart always shown
+        await page.setViewportSize({ width: 1024, height: 900 });
+        await page.waitForTimeout(200);
+        await show(viewId);
+        assert.equal(await vis(`${sel} > .taf-decode-toggle`), false);
+        assert.equal(await vis(`${sel} > .taf-issued-line`), false);
+        assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .taf-viz-container')).display !== 'none', sel), true);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

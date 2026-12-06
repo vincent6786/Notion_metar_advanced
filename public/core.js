@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.14.0',  // ← set once in index.html
-            title: 'METAR GO — v5.14.0'
+            version: window.APP_VERSION || '5.14.1',  // ← set once in index.html
+            title: 'METAR GO — v5.14.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5455,6 +5455,18 @@
             _applyMetarDecoded();
          }
          _applyMetarDecoded();
+         // TAF "raw first" on phones (5.14.1): forecast chart folded behind "Decoded view" (efb_taf_decoded).
+         function _applyTafDecoded() {
+            let open = false; try { open = localStorage.getItem('efb_taf_decoded') === '1'; } catch (e) {}
+            ['tab-taf', 'weather-taf-pane'].forEach(id => document.getElementById(id)?.classList.toggle('decoded-open', open));
+            document.querySelectorAll('.taf-decode-toggle').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
+         }
+         function toggleTafDecoded() {
+            let open = false; try { open = localStorage.getItem('efb_taf_decoded') === '1'; } catch (e) {}
+            try { localStorage.setItem('efb_taf_decoded', open ? '0' : '1'); } catch (e) {}
+            _applyTafDecoded();
+         }
+         _applyTafDecoded();
 
          function renderMetar(d) {
             renderMetarKeyRow(d);

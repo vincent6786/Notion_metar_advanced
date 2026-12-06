@@ -522,6 +522,8 @@
             } else {
                 issuedEl.innerText = '--';
             }
+            const issuedLine = document.getElementById('tafIssuedLine');
+            if (issuedLine) issuedLine.innerHTML = issuedEl.innerText === '--' ? '' : issuedEl.innerHTML;
             tafDataCache = d.forecast;
             tafUnitsCache = d.units || {};
             try { renderTrendStrips(); } catch (e) {}
@@ -562,6 +564,8 @@
                     block.style.outlineOffset = '-2px';
                     block.style.zIndex = '1';
                     block.style.position = 'relative';
+                    block.style.flexDirection = 'column';
+                    block.style.lineHeight = '1.1';
                     block.innerHTML = `<span style="font-size:9px;font-weight:900;letter-spacing:0.3px;display:block;">${f.type}</span><span style="font-size:8px;opacity:0.85;">NOW</span>`;
                 } else {
                     block.innerText = f.type;
@@ -2012,7 +2016,7 @@
                 ['mWx','mWx2'], ['mSpeciBadge','mSpeciBadge2'],
                 ['rawMetar','rawMetar2'], ['rawTaf','rawTaf2'],
                 ['frMessage','frMessage2'], ['labelCeilVal','labelCeilVal2'],
-                ['labelVisVal','labelVisVal2'], ['tafIssued','tafIssued2']
+                ['labelVisVal','labelVisVal2'], ['tafIssued','tafIssued2'], ['tafIssuedLine','tafIssuedLine2']
             ];
             mirrors.forEach(([orig, copy]) => {
                 const o = document.getElementById(orig);
