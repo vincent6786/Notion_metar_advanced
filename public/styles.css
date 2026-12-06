@@ -4288,3 +4288,16 @@
 .la-card .la-name { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; }
 .la-card.sel { border-color: var(--accent); background: rgba(10,132,255,0.12); }
 .la-more { display: flex; align-items: center; justify-content: center; min-height: 84px; padding: 10px; border: 1.5px dashed var(--border); border-radius: 10px; font-size: 12px; color: var(--sub-text); text-align: center; }
+
+/* ── Collapsible Settings sub-sections (5.15.1): Christmas options, Startup Aircraft ──
+   <details class="set-fold">: one summary row (title · current choice · ▾), options inside. */
+.set-fold > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; min-height: 28px; user-select: none; -webkit-user-select: none; }
+.set-fold > summary::-webkit-details-marker { display: none; }
+.set-fold > summary::marker { content: ''; }
+.set-fold .sf-title { font-weight: 700; flex: 0 0 auto; margin: 0; }
+.set-fold .sf-cur { flex: 1 1 auto; min-width: 0; text-align: right; font-size: 12px; color: var(--sub-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-fold .sf-arrow { flex: 0 0 auto; color: var(--sub-text); transition: transform .2s; }
+.set-fold[open] .sf-arrow { transform: rotate(180deg); }
+.set-fold > .sf-body { margin-top: 10px; }
+.set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.xm-fold .sf-title { font-weight: 800; }

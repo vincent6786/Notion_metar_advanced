@@ -2377,6 +2377,12 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
                 assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /^VERSION \d+\.\d+\.\d+$/, "launch label is only the version");
                 assert.equal(d.overlapsRunway, false, 'trees and snowmen keep clear of the aircraft and runway');
                 assert.equal(d.floor, 6, 'snowy ground: 4 trees + a snowman in each corner'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);
+                // Christmas options fold: collapsed with a one-line summary; stays open while options change; summary updates
+                const f = await page.evaluate(() => { const det = () => document.querySelector('#xmasOptions details.set-fold'); const closed = !det().open;
+                    det().open = true; XMAS._fold(true); XMAS.set('hat', false);
+                    const out = { closed, keptOpen: det().open, sum: det().querySelector('.sf-cur').textContent }; XMAS.set('hat', true); return out; });
+                assert.equal(f.closed, true, 'Christmas options collapsed by default'); assert.equal(f.keptOpen, true, 'stays open after a change');
+                assert.match(f.sum, /snow.* · 4 decorations$/);
                 const a = await page.evaluate(() => { XMAS.set('lights', false); XMAS.set('dur', 'always'); XMAS.set('snow', 'heavy');
                     const out = { lights: document.querySelectorAll('.xm-lights').length, ambient: document.querySelectorAll('body > .snow-ambient .snowflake').length, saved: JSON.parse(localStorage.getItem('efb_xmas')) };
                     setTheme('default');
@@ -3591,7 +3597,13 @@ test('startup aircraft: one aircraft → no Random; pick one → launch screen u
         const names = await page.$$eval('#launchAircraftList .la-card .la-name', els => els.map(e => e.textContent));
         assert.deepEqual(names, ['EVA Air 787-9', 'Test <Jet>', 'Gone Jet', 'Random each launch'], 'names escaped, Random last');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card.sel', 'data-id'), 'eva-787', 'built-in aircraft selected by default');
+        // Collapsed by default: summary shows the current aircraft; tap to open
+        assert.equal(await page.evaluate(() => document.getElementById('launchAircraftFold').open), false, 'collapsed by default');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
+        assert.equal(await page.isVisible('#launchAircraftList .la-card[data-id="test-jet"]'), false);
+        await page.click('#launchAircraftFold > summary');
         await page.click('#launchAircraftList .la-card[data-id="test-jet"]');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Test <Jet>', 'summary follows the pick');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_launch_aircraft')), 'test-jet');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card.sel', 'data-id'), 'test-jet');
 

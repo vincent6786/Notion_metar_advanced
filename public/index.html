@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.15.0">
+    <link rel="stylesheet" href="/styles.css?v=5.15.1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.15.0';</script>
+    <script>window.APP_VERSION = '5.15.1';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.15.0"></script>
+<script src="/init.js?v=5.15.1"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/plane.png"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.15.0"></script>
+            <script src="/aircraft/list.js?v=5.15.1"></script>
             <script>
             // Swap the launch image to the aircraft picked in Settings before the splash shows.
             (function () {
@@ -148,7 +148,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.15.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.15.1</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -297,6 +297,7 @@
             n.querySelector('.xm-note-keep').onclick = function () { n.remove(); };
             n.querySelector('.xm-note-opts').onclick = function () {
                 n.remove();
+                optsOpen = true; renderOptions();
                 if (typeof setTab === 'function') setTab('settings');
                 setTimeout(function () { var b = document.getElementById('xmasOptions'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
             };
@@ -317,18 +318,29 @@
             return '<div class="xm-seg" role="group">' + items.map(function (it) {
                 return '<button type="button" class="xm-seg-btn' + (it[0] === val ? ' active' : '') + '" onclick="XMAS.set(\'' + name + '\',\'' + it[0] + '\')">' + it[1] + '</button>'; }).join('') + '</div>';
         }
+        // Collapsed by default; stays open across re-renders while Settings is used (this page view only).
+        var optsOpen = false;
         function renderOptions() {
             var box = document.getElementById('xmasOptions');
             if (!box) return;
             if (!isXmas()) { box.hidden = true; box.innerHTML = ''; return; }
             var o = opts(), ck = function (k, label) { return '<label class="xm-check"><input type="checkbox"' + (o[k] ? ' checked' : '') + ' onchange="XMAS.set(\'' + k + '\', this.checked)"> ' + label + '</label>'; };
+            var SNOW = { off: 'No snow', light: 'Light snow', medium: 'Medium snow', heavy: 'Heavy snow' }, DUR = { launch: 'launch only', '15s': '15 s', always: 'always' };
+            var nDec = ['trees', 'snowman', 'hat', 'bells', 'lights'].filter(function (k) { return o[k]; }).length;
+            var sum = (SNOW[o.snow] || '') + (o.snow === 'off' ? '' : ' · ' + (DUR[o.dur] || '')) + ' · ' + nDec + ' decoration' + (nDec === 1 ? '' : 's');
             box.hidden = false;
-            box.innerHTML = '<div class="xm-opt-title">🎄 Christmas options</div>' +
+            box.innerHTML = '<details class="set-fold xm-fold"' + (optsOpen ? ' open' : '') + ' ontoggle="XMAS._fold(this.open)"><summary><span class="sf-title xm-opt-title">🎄 Christmas options</span><span class="sf-cur">' + sum + '</span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
                 '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
-                (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>');
+                (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>') +
+                '</div></details>';
+        }
+        function fold(open) {
+            if (optsOpen === open) return;
+            optsOpen = open;
+            renderOptions();      // refresh the one-line summary
         }
         function set(k, v) {
             var o = opts(); o[k] = v; save(o);
@@ -355,7 +367,7 @@
             applyInApp();
             if (fresh && isXmas()) { var o = opts(); if (o.snow !== 'off') window.letItSnow(document.body, AMBIENT_N[o.snow] + 12, 4500, 'snow-ambient'); }
         }
-        window.XMAS = { opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
+        window.XMAS = { _fold: fold, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash, noteSwitch: noteSwitch };
 
         try {
             if (isXmas()) {
@@ -2170,9 +2182,13 @@
                 Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.
             </div>
             <div id="launchAircraftRow" class="la-row" hidden>
-                <div style="font-weight:700;margin-bottom:8px;">Startup Aircraft</div>
-                <div id="launchAircraftList" class="la-list" role="radiogroup" aria-label="Startup aircraft"></div>
-                <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
+                <details class="set-fold" id="launchAircraftFold">
+                    <summary><span class="sf-title">✈️ Startup Aircraft</span><span class="sf-cur" id="launchAircraftCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div id="launchAircraftList" class="la-list" role="radiogroup" aria-label="Startup aircraft"></div>
+                        <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
+                    </div>
+                </details>
             </div>
         </div>
 
@@ -4370,14 +4386,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.15.0"></script>
-<script src="/core.js?v=5.15.0"></script>
-<script src="/app.js?v=5.15.0"></script>
+<script src="/releases.js?v=5.15.1"></script>
+<script src="/core.js?v=5.15.1"></script>
+<script src="/app.js?v=5.15.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.15.0"></script>
-<script src="/airportfrequencies.js?v=5.15.0"></script>
-<script src="/metar-db.js?v=5.15.0"></script>
-<script src="/tools-extension.js?v=5.15.0"></script>
+<script src="/airport-db.js?v=5.15.1"></script>
+<script src="/airportfrequencies.js?v=5.15.1"></script>
+<script src="/metar-db.js?v=5.15.1"></script>
+<script src="/tools-extension.js?v=5.15.1"></script>
 
 <!-- Tool card hover effects -->
 <style>

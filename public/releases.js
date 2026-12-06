@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.15.1",
+  "title": "Tidier Settings",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "faf8be2",
+  "summary": "v5.15.1: Christmas options and Startup Aircraft fold into one line in Settings; tap to open",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗂",
+    "title": "Tidier Settings",
+    "desc": "Christmas options and Startup Aircraft now fold into one line that shows your current choice. Tap the line to change it."
+   }
+  ],
+  "notes": [
+   "Settings → Visuals: #xmasOptions and #launchAircraftRow use <details class=set-fold> (summary = title · current choice · ▾); collapsed by default; Christmas fold state kept across re-renders (XMAS._fold) and opened by the season note's Open Christmas options button"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.15.0",
   "title": "Choose Your Aircraft",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "faf8be2",
   "prev": "a06fe39",
   "summary": "v5.15.0: pick the aircraft on the launch screen (Settings → Visuals → Startup Aircraft), or random each launch",
   "commits": 1,

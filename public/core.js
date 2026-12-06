@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.15.0',  // ← set once in index.html
-            title: 'METAR GO — v5.15.0'
+            version: window.APP_VERSION || '5.15.1',  // ← set once in index.html
+            title: 'METAR GO — v5.15.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5479,6 +5479,8 @@
             let cur = null; try { cur = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}
             if (cur !== 'random' && !list.some(a => a.id === cur)) cur = list[0].id;
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const curEl = document.getElementById('launchAircraftCur');
+            if (curEl) curEl.textContent = cur === 'random' ? 'Random each launch' : (list.find(a => a.id === cur) || list[0]).name;
             const card = (id, label, inner) => `<button type="button" class="la-card${cur === id ? ' sel' : ''}" role="radio" aria-checked="${cur === id}" data-id="${esc(id)}" onclick="pickLaunchAircraft(this.dataset.id)">${inner}<span class="la-name">${esc(label)}</span></button>`;
             box.innerHTML = list.map(a => card(a.id, a.name, `<img src="${esc(a.src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`)).join('')
                 + (list.length > 1 ? card('random', 'Random each launch', '<span class="la-dice" aria-hidden="true">🎲</span>')
