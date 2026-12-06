@@ -238,6 +238,8 @@ test('no background polling: periodic timers make zero weather calls', { timeout
             localStorage.setItem('efb_access_code', 'TEST-01');
         });
         await page.goto(base + '/', { waitUntil: 'load' });
+        // Wait for the first weather call (a cold WebKit on CI can take longer than a fixed 6 s), then let the opening burst finish.
+        for (let t = 0; t < 40 && weatherCalls === 0; t++) await page.waitForTimeout(500);
         await page.waitForTimeout(6000);
         const afterOpen = weatherCalls;
         assert.ok(afterOpen > 0, 'app should fetch weather on open (test setup check)');
