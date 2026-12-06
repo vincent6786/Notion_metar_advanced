@@ -2665,6 +2665,8 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos' && u.searchParams.get('icao') === 'KBKP')   // IEM down: LAMP straight from NOAA's bulletin
+                return route.fulfill({ json: { icao: 'KBKP', lamp: { run, rows: lamp }, nbm: null, source: 'test', backup: true } });
             if (u.pathname === '/api/mos' && u.searchParams.get('icao') === 'KSTL')   // source down: server sends the last saved run, marked stale
                 return route.fulfill({ json: { icao: 'KSTL', lamp: { run: new Date(Date.now() - 7 * 3600000).toISOString(), rows: lamp }, nbm: null, source: 'test', stale: true } });
             if (u.pathname === '/api/mos') return route.fulfill({ json: { icao: 'KBOS', lamp: { run, rows: lamp }, nbm: null, source: 'test' } });
@@ -2680,6 +2682,8 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
             return { warn: document.querySelector('#mosCard2 .mos-stale')?.textContent || '', age: m && m.textContent, bad: !!m && m.classList.contains('age-bad') };
         });
         assert.match(stale.warn, /MOS source is down/, 'stale run is labelled');
+        const bk = await page.evaluate(async () => { await fetchMos('KBKP'); return [document.querySelector('#mosCard2 .mos-backup')?.textContent || '', !!document.querySelector('#mosCard2 .mos-stale')]; });
+        assert.match(bk[0], /Backup source: NWS LAMP/); assert.equal(bk[1], false, 'backup is not called stale');
         assert.match(stale.age, /7h 0?0m ago/); assert.equal(stale.bad, true, '7-hour-old LAMP run shows red');
         const r = await page.evaluate(async () => {
             await fetchMos('KBOS');

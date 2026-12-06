@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.15.3",
+  "title": "MOS Backup Source",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "622c743",
+  "summary": "v5.15.3: when the usual MOS source (IEM) is down, LAMP comes straight from NOAA's bulletin (next 25 h)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛰",
+    "title": "MOS backup source",
+    "desc": "If the usual MOS source is down, the hourly LAMP guidance now comes straight from NOAA (next 25 hours), marked as a backup. The longer NBM outlook returns when the usual source is back."
+   }
+  ],
+  "notes": [
+   "api/mos: order IEM → NOAA LAMP bulletin (tgftp FOUS11 KWNO, all stations, ~0.5 MB gzipped) → last saved run (stale); parseLampBulletin slices fixed 3-char columns (NG gust, 99/999 missing, WDR ×10, day rollover); IEM skipped for 5 min after a failure (efb:mos2:iemdown); backup cached 5 min, marked backup: true, not saved as the last IEM copy; warm instances reuse the bulletin 5 min",
+   "MOS card: .mos-backup note when d.backup"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.15.2",
   "title": "MOS During Outages",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "622c743",
   "prev": "5ab0633",
   "summary": "v5.15.2: when the MOS source is down, show the last saved run (up to 12 h old) with a clear warning instead of nothing",
   "commits": 1,

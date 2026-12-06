@@ -4304,3 +4304,4 @@
 
 /* MOS: last saved run shown while the source is down (5.15.2) */
 .mos-stale { margin: 6px 0 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,159,10,0.45); background: rgba(255,159,10,0.10); color: var(--warn, #ff9f0a); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.mos-backup { margin: 6px 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(10,132,255,0.35); background: rgba(10,132,255,0.08); color: var(--sub-text); font-size: 12px; line-height: 1.4; }

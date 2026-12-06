@@ -24,6 +24,12 @@ const IEM = 'https://mesonet.agron.iastate.edu/api/1/mos.json';
 // Last good result per airport, kept longer than the cache: served (marked stale) only while IEM is down.
 // The app shows how old the run is and hides hours already past. 12 h of a LAMP run still covers ~26 h ahead.
 const STALE_TTL = 12 * 3600;
+// Backup when IEM is down: NOAA's own hourly GFS LAMP bulletin for every station (FOUS11 KWNO / LAVUSA), one
+// plain-text file of ~4.6 MB (~0.5 MB gzipped), next 25 hours. No NBM here, so the "next days" part stays empty.
+const LAMP_TXT = 'https://tgftp.nws.noaa.gov/data/raw/fo/fous11.kwno.lav.usa.txt';
+const DOWN_KEY = 'efb:mos2:iemdown';   // set for 5 min after IEM fails: go straight to the backup meanwhile
+const DOWN_TTL = 300;
+const BACKUP_TTL = 300;
 
 async function hasValidAccess(code) {
     if (!code) return false;
@@ -121,6 +127,76 @@ async function fetchModel(icao, model) {
     }
 }
 
+// Parse one station out of the LAMP bulletin into rows shaped like IEM's mos.json (so mapLamp can read them).
+// Block: "<ICAO>   GFS LAMP GUIDANCE  12/06/2026  2030 UTC", then rows of a 4-char label + 25 columns of 3 chars.
+// Columns can touch ("94100100" = 94, 100, 100), so slice every 3 chars; never split on spaces.
+// Missing: blank, 99/999, NG (no gust). WDR is in tens of degrees (×10 to match IEM). Some rows are absent.
+export function parseLampBulletin(text, icao) {
+    const lines = String(text || '').split(/\r?\n/);
+    const clean = l => l.replace(/^[\x00-\x1f]+/, '');
+    const at = lines.findIndex(l => { const c = clean(l); return c.startsWith(icao + ' ') && c.includes('GFS LAMP GUIDANCE'); });
+    if (at < 0) return null;
+    const m = clean(lines[at]).match(/(\d\d)\/(\d\d)\/(\d{4})\s+(\d\d)(\d\d)\s+UTC/);
+    if (!m) return null;
+    const runMs = Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5]);
+    const rows = {};
+    for (let j = at + 1; j < lines.length; j++) {
+        const l = clean(lines[j]).replace(/\s+$/, '');
+        if (!l.trim() || l.includes('GFS LAMP GUIDANCE')) break;
+        const cells = [];
+        for (let k = 4; k < 4 + 25 * 3; k += 3) cells.push(l.slice(k, k + 3).trim());
+        rows[l.slice(0, 4).trim()] = cells;
+    }
+    const hours = (rows.UTC || []).map(h => /^\d{1,2}$/.test(h) ? +h : null);
+    if (!hours.length || hours[0] == null) return null;
+    const H = 3600000, dayMs = Date.UTC(+m[3], +m[1] - 1, +m[2]);
+    let t = dayMs + hours[0] * H;
+    while (t <= runMs) t += 24 * H;                 // first column is the first hour after the run
+    const runIso = new Date(runMs).toISOString();
+    const out = [];
+    for (let k = 0; k < hours.length; k++) {
+        if (hours[k] == null) break;
+        if (k > 0) t += (((hours[k] - hours[k - 1]) + 24) % 24 || 24) * H;
+        const g = name => (rows[name] ? rows[name][k] : '') || '';
+        const wdr = num(g('WDR'));
+        out.push({
+            model: 'LAV', runtime_utc: runIso, ftime_utc: new Date(t).toISOString(),
+            tmp: g('TMP'), dpt: g('DPT'), wdr: wdr == null ? null : wdr * 10, wsp: g('WSP'), gst: g('WGS') === 'NG' ? null : g('WGS'),
+            p01: g('P01'), ppo: g('PPO'), lp1: g('LP1'), cp1: g('CP1'), obv: g('OBV'), cld: g('CLD'),
+            cig: g('CIG'), ccg: g('CCG'), vis: g('VIS'), cvs: g('CVS'),
+        });
+    }
+    return out.length ? out : null;
+}
+
+let _lampMemo = null;   // { text, at } — a warm function instance reuses the bulletin for 5 min
+async function fetchLampBulletin() {
+    if (_lampMemo && Date.now() - _lampMemo.at < 5 * 60000) return _lampMemo.text;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+        const r = await fetch(LAMP_TXT, { signal: ctrl.signal, headers: { 'User-Agent': 'METAR-GO/1.0 (aviation weather app)', 'Accept-Encoding': 'gzip' } });
+        if (!r.ok) throw new Error(`lamp bulletin ${r.status}`);
+        const text = await r.text();
+        _lampMemo = { text, at: Date.now() };
+        return text;
+    } finally { clearTimeout(timer); }
+}
+
+export async function buildMosBackup(icao) {
+    const raw = parseLampBulletin(await fetchLampBulletin(), icao);
+    const rows = raw ? raw.map(mapLamp).filter(Boolean) : [];
+    if (!rows.length) return null;
+    return {
+        icao,
+        lamp: { run: raw[0].runtime_utc, rows },
+        nbm: null,
+        backup: true,
+        source: 'NWS GFS LAMP bulletin direct from NOAA (backup while IEM is down)',
+        fetched: new Date().toISOString(),
+    };
+}
+
 export async function buildMos(icao) {
     const [lav, nbs] = await Promise.allSettled([fetchModel(icao, 'LAV'), fetchModel(icao, 'NBS')]);
     if (lav.status === 'rejected' && nbs.status === 'rejected') throw lav.reason;
@@ -161,10 +237,26 @@ export default async function handler(req, res) {
     } catch (e) { console.error('[MOS] Redis read failed:', e.message); }
 
     if (out == null) {
-        try {
-            out = await buildMos(icao);
-        } catch (e) {
-            console.error('[MOS] upstream failed:', e.message);
+        // IEM first (skipped for 5 min after it fails), then NOAA's LAMP bulletin, then the last saved result.
+        let iemDown = false;
+        try { iemDown = !!(await kv.get(DOWN_KEY)); } catch (e) { /* treat as up */ }
+        let failed = iemDown;
+        if (!iemDown) {
+            try { out = await buildMos(icao); }
+            catch (e) {
+                console.error('[MOS] upstream failed:', e.message);
+                failed = true;
+                try { await kv.set(DOWN_KEY, 1, { ex: DOWN_TTL }); } catch (e2) { /* ignore */ }
+            }
+        }
+        if (failed) {
+            let b = null;
+            try { b = await buildMosBackup(icao); } catch (e) { console.error('[MOS] backup failed:', e.message); }
+            if (b) {
+                try { await kv.set(cacheKey, b, { ex: BACKUP_TTL }); } catch (e) { console.error('[MOS] Redis write failed:', e.message); }
+                res.setHeader('Cache-Control', cc);
+                return res.status(200).json(b);
+            }
             res.setHeader('Cache-Control', 'no-store');
             let last = null;
             try { const h = await kv.get(lastKey); last = typeof h === 'string' ? JSON.parse(h) : h; }

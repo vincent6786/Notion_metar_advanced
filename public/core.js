@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.15.2',  // ← set once in index.html
-            title: 'METAR GO — v5.15.2'
+            version: window.APP_VERSION || '5.15.3',  // ← set once in index.html
+            title: 'METAR GO — v5.15.3'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -4086,6 +4086,8 @@
             if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${_mosHour(ageRun[1]).z.replace('Z', '00Z')} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
             // Source (IEM) down: the server sent the last good run it kept (up to 12 h old). Say so plainly.
             if (d.stale) html += `<div class="mos-stale" role="status">⚠️ The MOS source is down right now. This is the last run we saved — check its age above. Hours already past are hidden.</div>`;
+            // IEM down: LAMP came straight from NOAA's bulletin (next 25 h; NBM days not available from there).
+            else if (d.backup) html += `<div class="mos-backup" role="status">Backup source: NWS LAMP direct from NOAA (usual source is down). Next 25 h only; no NBM days.</div>`;
             if (R.li.length) {
                 const rows = R.li.map(i => R.lampAll[i]);
                 const cats = rows.map(r => r.cat);

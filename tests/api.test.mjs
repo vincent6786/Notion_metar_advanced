@@ -905,11 +905,18 @@ const nbsRow = (h, o) => Object.assign({ model: 'NBS', runtime_utc: '2029-12-31T
 const mosFetch = (handlers, origFetch, seen) => async (url, opts) => {
     if (String(url).startsWith(redis.url)) return origFetch(url, opts);
     const u = new URL(String(url));
+    if (u.origin + u.pathname === 'https://tgftp.nws.noaa.gov/data/raw/fo/fous11.kwno.lav.usa.txt') {
+        if (seen) seen.push('TXT');
+        return handlers.TXT ? handlers.TXT() : new Response('down', { status: 503 });
+    }
     assert.equal(u.origin + u.pathname, 'https://mesonet.agron.iastate.edu/api/1/mos.json');
     const m = u.searchParams.get('model');
     if (seen) seen.push(`${u.searchParams.get('station')}:${m}`);
     return handlers[m]();
 };
+
+// Real KBOS block from NOAA's LAMP bulletin (FOUS11 KWNO, 6 Dec 2026 2030 UTC; public domain), with its \x1e prefix and the next station's header.
+const LAMP_FIXTURE = "OBV   N  N  N  N  N  N  N  N  N  N  N BR BR BR BR BR BR BR BR BR BR BR BR  N  N  \n                                                                                 \n\u001eKBOS   GFS LAMP GUIDANCE  12/06/2026  2030 UTC                                  \nUTC  21 22 23 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21  \nTMP  42 41 41 41 41 41 42 43 44 45 46 48 49 51 52 54 55 57 60 62 63 64 61 57 53  \nDPT  33 34 35 35 36 38 39 41 42 44 46 48 49 51 52 54 55 57 56 56 54 53 47 40 37  \nWDR  11 11 12 13 14 14 13 13 13 12 13 13 14 14 15 15 16 20 20 23 23 24 28 28 28  \nWSP  08 08 08 09 09 10 12 12 13 14 16 17 16 18 21 23 19 17 17 16 15 15 19 21 20  \nWGS  NG NG NG NG NG NG NG NG NG NG 24 24 25 26 29 30 26 25 25 24 24 23 28 30 30  \nPPO   0  0  0  0  0  0  1 12 27 37 58 77 94100100100100 87 74 66 57 41 31 23 17  \nPCO   N  N  N  N  N  N  N  N  N  N  Y  Y  Y  Y  Y  Y  Y  Y  Y  Y  Y  Y  N  N  N  \nP01   0  0  0  0  0  1  3 12 19 58 80 85 86 87 98 90 74 53 44 24 19 25  7  3  1  \nPC1   N  N  N  N  N  N  N  N  N  Y  Y  Y  Y  Y  Y  Y  Y  Y  Y  N  N  N  N  N  N  \nP06                             82                98                92           \nLP1   0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  \nLC1   N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  \nCP1   0  0  0  0  0  0  1  1  2 15 11 14 16  9 24 22 20 18 12  9 10 14 14  7  3  \nCC1   N  N  N  N  N  N  N  N  N  L  N  L  L  N  M  M  M  L  L  N  N  L  L  N  N  \nPOZ   0  1  1  1  1  1  1  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  0  \nPOS  14 14 16 18 15 13 11  7  3  0  0  0  0  0  0  0  0  0  0  0  0  0  1  2  4  \nTYP   R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  R  \nCLD  OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV OV BK BK  \nCIG   5  5  5  5  5  4  4  4  4  4  3  3  3  3  3  2  2  2  2  2  2  4  6  6  8  \nCCG   5  5  5  4  4  4  4  4  4  3  4  3  3  3  3  3  3  3  2  2  3  5  6  7  8  \nVIS   7  7  7  7  7  7  7  7  7  5  5  4  4  4  4  3  3  3  3  4  5  6  7  7  7  \nCVS   7  7  7  7  7  7  7  7  7  5  5  5  5  5  4  4  3  3  4  4  5  5  7  7  7  \nOBV   N  N  N  N  N  N  N  N  N BR BR BR BR BR BR FG FG BR BR BR BR  N  N  N  N  \n                                                                                 \n\u001eKBTP   GFS LAMP GUIDANCE  12/06/2026  2030 UTC                                  ";
 
 test('mos: rejects bad ICAO', async () => {
     for (const icao of ['', 'KS', 'KSFOX', '../x', 'K-FO']) {
@@ -979,6 +986,8 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         r = await call('mos', { query: { icao: 'KDWN' } });
         assert.equal(r.code, 502);
         assert.equal(redis.store.get('efb:mos2:KDWN'), undefined, 'nothing cached on failure');
+        assert.ok(redis.store.has('efb:mos2:iemdown'), 'IEM marked down for a few minutes');
+        redis.store.delete('efb:mos2:iemdown');
         globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response(JSON.stringify({ data: [nbsRow(3)] }), { status: 200 }) }, origFetch);
         r = await call('mos', { query: { icao: 'KHLF' } });
         assert.equal(r.code, 200, 'one model is enough');
@@ -990,7 +999,7 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         const lastTtl = redis.store.get('efb:mos2:last:KHLF');
         assert.ok(lastTtl.exp - Date.now() > 11 * 3600e3 && lastTtl.exp - Date.now() <= 12 * 3600e3, 'kept for 12 hours');
         redis.store.delete('efb:mos2:KHLF');
-        globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }) }, origFetch);
+        globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }) }, origFetch);   // NOAA backup also down (default)
         r = await call('mos', { query: { icao: 'KHLF' } });
         assert.equal(r.code, 200, 'last good result while the source is down');
         assert.equal(r.body.stale, true);
@@ -998,6 +1007,54 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         assert.equal(redis.store.has('efb:mos2:KHLF'), false, 'stale answer is not cached as fresh');
         assert.equal(r.headers['cache-control'], 'no-store', 'browsers re-ask, so recovery shows up at once');
     } finally { globalThis.fetch = origFetch; }
+});
+
+test('mos: LAMP bulletin parser reads fixed 3-char columns (run-together numbers, NG gusts, WDR tens, day rollover)', async () => {
+    const { parseLampBulletin } = await import('../api/mos.js');
+    const rows = parseLampBulletin(LAMP_FIXTURE, 'KBOS');
+    assert.equal(rows.length, 25);
+    assert.equal(rows[0].runtime_utc, '2026-12-06T20:30:00.000Z');
+    assert.equal(rows[0].ftime_utc, '2026-12-06T21:00:00.000Z', 'first column = first hour after the run');
+    assert.equal(rows[3].ftime_utc, '2026-12-07T00:00:00.000Z', '00Z rolls to the next day');
+    assert.equal(rows[24].ftime_utc, '2026-12-07T21:00:00.000Z');
+    assert.equal(rows[0].wdr, 110, 'WDR 11 = 110°');
+    assert.equal(rows[0].gst, null, 'NG = no gust'); assert.equal(rows[10].gst, '24');
+    assert.deepEqual(rows.slice(11, 16).map(r => r.ppo), ['77', '94', '100', '100', '100'], '"94100100" split by column, not by spaces');
+    assert.deepEqual([rows[15].cig, rows[15].vis, rows[15].obv], ['2', '3', 'FG']);
+    assert.equal(parseLampBulletin(LAMP_FIXTURE, 'RCTP'), null, 'station not in the bulletin');
+    assert.equal(parseLampBulletin('', 'KBOS'), null);
+});
+
+test('mos: IEM down → NOAA LAMP bulletin backup (LAMP only, marked backup); IEM skipped for 5 min; then last saved run', async () => {
+    const origFetch = globalThis.fetch;
+    const seen = [];
+    redis.store.delete('efb:mos2:iemdown');
+    globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }),
+        TXT: () => new Response(LAMP_FIXTURE, { status: 200 }) }, origFetch, seen);
+    try {
+        let r = await call('mos', { query: { icao: 'KBOS' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.backup, true);
+        assert.equal(r.body.stale, undefined);
+        assert.equal(r.body.nbm, null, 'no NBM in the backup');
+        assert.equal(r.body.lamp.run, '2026-12-06T20:30:00.000Z');
+        assert.equal(r.body.lamp.rows.length, 25);
+        const h = r.body.lamp.rows.find(x => x.t === '2026-12-07T12:00:00.000Z');   // CIG 2 VIS 3 OBV FG
+        assert.deepEqual([h.cat, h.obv, h.wdir, h.wspd, h.gust], ['LIFR', 'FG', 150, 23, 30]);
+        assert.deepEqual(seen.filter(x => x !== 'TXT').sort(), ['KBOS:LAV', 'KBOS:NBS']);
+        assert.ok(redis.store.has('efb:mos2:iemdown'));
+        const ttl = redis.store.get('efb:mos2:KBOS');
+        assert.ok(ttl.exp - Date.now() <= 300000, 'backup cached 5 min at most');
+        assert.equal(redis.store.has('efb:mos2:last:KBOS'), false, 'backup does not replace the saved IEM copy');
+        // Another airport while IEM is marked down: IEM not asked again
+        seen.length = 0;
+        r = await call('mos', { query: { icao: 'KBOS' } });   // cached
+        assert.equal(seen.length, 0, 'served from cache');
+        redis.store.delete('efb:mos2:KBOS');
+        r = await call('mos', { query: { icao: 'KBOS' } });
+        assert.equal(r.code, 200);
+        assert.equal(seen.some(x => x.endsWith(':LAV') || x.endsWith(':NBS')), false, 'IEM skipped while marked down');
+    } finally { globalThis.fetch = origFetch; redis.store.delete('efb:mos2:iemdown'); redis.store.delete('efb:mos2:KBOS'); }
 });
 
 // ── admin console: activity tracking, user detail, announcement, maintenance, per-user tools ──
