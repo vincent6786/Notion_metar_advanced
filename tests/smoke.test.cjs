@@ -3562,7 +3562,8 @@ test('startup aircraft: one aircraft → no Random; pick one → launch screen u
                 const body = (await r.text()).replace("{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }", "{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }" + extra);
                 return route.fulfill({ response: r, body });
             });
-            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); });
+            // a default airport keeps the first-run Welcome overlay from covering Settings
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); });
             return ctx;
         };
         // Only the built-in aircraft → no picker
