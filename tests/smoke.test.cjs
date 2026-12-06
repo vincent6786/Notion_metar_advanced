@@ -3564,7 +3564,7 @@ test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart 
     }
 });
 
-test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbnails only when opened, next launch pre-loaded, fallbacks', { timeout: 120000 }, async () => {
+test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surprise me, airline chips, thumbnails only when opened, next launch pre-loaded, fallbacks', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -3579,7 +3579,7 @@ test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbn
         // A second airline (one aircraft with a working image, one whose file is missing)
         await ctx.route(`${base}/aircraft/list.js**`, async route => {
             const r = await route.fetch();
-            const body = (await r.text()).replace(/\];\s*$/, "    { id: 'tst-jet', airline: 'Test <Air>', type: 'TJ-1', src: '/icon-192.png' },\n    { id: 'tst-gone', airline: 'Test <Air>', type: 'Gone', src: '/aircraft/launch/missing.webp' },\n];\n");
+            const body = (await r.text()).replace(/\n\];\n/, "\n    { id: 'tst-jet', airline: 'Test <Air>', type: 'TJ-1', src: '/icon-192.png' },\n    { id: 'tst-gone', airline: 'Test <Air>', type: 'Gone', src: '/aircraft/launch/missing.webp' },\n];\n");
             return route.fulfill({ response: r, body });
         });
         const thumbs = [];
@@ -3596,21 +3596,25 @@ test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbn
         }));
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
-        assert.equal(await launchSrc(), '/aircraft/launch/eva-b787-9.webp', 'default aircraft');
+        assert.match(await launchSrc(), /^\/aircraft\/launch\/eva-[a-z0-9-]+\.webp$/, 'default: one of the EVA Air aircraft');
         await page.evaluate(() => setTab('settings'));
         // Collapsed: summary only, no thumbnails downloaded
         assert.equal(await page.evaluate(() => document.getElementById('launchAircraftFold').open), false);
-        assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 12 aircraft', 'default: shuffle all EVA Air');
         assert.equal(await page.locator('#launchAircraftList .la-card').count(), 0, 'nothing rendered while closed');
         assert.equal(thumbs.length, 0, 'no thumbnails before the section is opened');
         await page.click('#launchAircraftFold > summary');
         await page.waitForSelector('#launchAircraftList .la-card');
-        assert.ok(thumbs.length >= 11, 'thumbnails load once opened');
+        assert.ok(thumbs.length >= 12, 'thumbnails load once opened');
+        assert.equal(await page.getAttribute('#launchAircraftList .la-mode.on', 'data-mode'), 'rotate', 'default mode: Shuffle picks');
+        assert.equal(await page.locator('#launchAircraftList .la-card.sel').count(), 12, 'every EVA Air aircraft ticked by default');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_launch_picks')), null, 'default is not written until the user changes it');
         // One mode: radio cards grouped by airline, chips for each airline
-        assert.equal(await page.getAttribute('#launchAircraftList .la-mode.on', 'data-mode'), 'one');
+        await page.click('#launchAircraftList .la-mode[data-mode="one"]');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'Test <Air>'], 'grouped by airline, names escaped');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'Test <Air>']);
-        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 13);
+        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 14);
         assert.equal(await page.textContent('#launchAircraftList .la-card[data-id="eva-a321-pinky"] .la-liv'), 'Pinky Jet');
         await page.click('#launchAircraftList .la-chip[data-f="Test <Air>"]');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id)), ['tst-jet', 'tst-gone'], 'chip filters by airline');
@@ -3626,9 +3630,9 @@ test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbn
         // Shuffle picks: starts from the current aircraft; checkboxes; ★ Selected chip
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
         await page.click('#launchAircraftList .la-mode[data-mode="rotate"]');
-        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_launch_picks'))), ['tst-jet'], 'shuffle starts from the current aircraft');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 12 aircraft', 'back to Shuffle: the default EVA Air set');
+        await page.evaluate(() => { localStorage.setItem('efb_launch_picks', JSON.stringify(['tst-jet', 'eva-a333-joyful'])); renderLaunchAircraftPicker(); });
         await page.click('#launchAircraftList .la-chip[data-f="all"]');
-        await page.click('#launchAircraftList .la-card[data-id="eva-a333-joyful"]');
         await page.click('#launchAircraftList .la-card[data-id="eva-777-lolly"]');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card[data-id="eva-777-lolly"]', 'role'), 'checkbox');
         assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 3 aircraft');
@@ -3651,7 +3655,7 @@ test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbn
         // Surprise me: cards dimmed and not pickable
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; setLaunchMode('all'); });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 13 · random');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 14 · random');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card', 'aria-disabled'), 'true');
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="picked"]').count(), 0);
 
@@ -3664,7 +3668,11 @@ test('startup aircraft: One / Shuffle picks / Surprise me, airline chips, thumbn
         assert.equal(await launchSrc(), '/aircraft/launch/eva-b787-9.webp');
         await page.evaluate(() => { localStorage.removeItem('efb_launch_mode'); localStorage.setItem('efb_launch_aircraft', 'random'); });
         await page.reload({ waitUntil: 'load' });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 13 · random', 'old Random each launch = Surprise me');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 14 · random', 'old Random each launch = Surprise me');
+        // An aircraft picked before 5.16.1 (no mode saved) stays as One
+        await page.evaluate(() => { localStorage.setItem('efb_launch_aircraft', 'eva-a321'); localStorage.removeItem('efb_launch_next'); });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        assert.equal(await launchSrc(), '/aircraft/launch/eva-a321.webp', 'earlier single choice kept');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
         assert.deepEqual(errors, []);
     } finally {

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.16.0',  // ← set once in index.html
-            title: 'METAR GO — v5.16.0'
+            version: window.APP_VERSION || '5.16.1',  // ← set once in index.html
+            title: 'METAR GO — v5.16.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5483,11 +5483,16 @@
          function _laGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
          function _laState() {
             const list = _laList(), ids = new Set(list.map(a => a.id));
+            const def = window.LAUNCH_DEFAULTS || {};
             let one = _laGet('efb_launch_aircraft');
             let mode = _laGet('efb_launch_mode');
-            if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : 'one';   // 5.15 "Random each launch" = Surprise me
+            // No choice saved yet: 5.15 "Random each launch" = Surprise me; an aircraft picked before = One; else LAUNCH_DEFAULTS
+            if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : ids.has(one) ? 'one' : (def.mode || 'one');
             if (!ids.has(one)) one = list.length ? list[0].id : null;
-            let picks = []; try { picks = JSON.parse(_laGet('efb_launch_picks') || '[]'); } catch (e) {}
+            const raw = _laGet('efb_launch_picks');
+            let picks = [];
+            if (raw == null) picks = list.filter(a => !def.shuffleAirline || a.airline === def.shuffleAirline).map(a => a.id);   // default shuffle set
+            else { try { picks = JSON.parse(raw); } catch (e) {} }
             picks = Array.isArray(picks) ? picks.filter(id => ids.has(id)) : [];
             return { list, mode, one, picks };
          }

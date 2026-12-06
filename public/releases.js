@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.16.1",
+  "title": "Star Alliance 787",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "a25bdeb",
+  "summary": "v5.16.1: launch screen shuffles the whole EVA Air fleet by default; EVA 787-9 Star Alliance livery added",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔀",
+    "title": "EVA Air shuffle by default",
+    "desc": "Unless you have chosen otherwise, the launch screen now shuffles the whole EVA Air fleet. Change it any time in Settings → Visuals → Startup Aircraft."
+   },
+   {
+    "icon": "⭐",
+    "title": "Star Alliance 787-9",
+    "desc": "EVA Air's 787-9 in Star Alliance livery joins the startup aircraft."
+   }
+  ],
+  "notes": [
+   "list.js: window.LAUNCH_DEFAULTS { mode: 'rotate', shuffleAirline: 'EVA Air' } used while no choice is saved; efb_launch_picks absent = default set (not written until changed); a pre-5.16.1 single pick without a saved mode stays as One; eva-787-star added (launch 15 KB, thumb 6 KB)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.16.0",
   "title": "EVA Air Fleet & Shuffle",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "a25bdeb",
   "prev": "e2623e1",
   "summary": "v5.16.0: 11 EVA Air aircraft and liveries for the launch screen; One / Shuffle picks / Surprise me; picker grouped by airline",
   "commits": 1,

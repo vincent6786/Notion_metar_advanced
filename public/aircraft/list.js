@@ -10,7 +10,7 @@
 //   type    aircraft type shown on the card
 //   livery  optional special-livery name
 //   src     launch image;  thumb = picker image (optional: falls back to src)
-// The FIRST entry is the default. Keep a comma between entries.
+// The FIRST entry is the fallback aircraft (missing image, unknown id). Keep a comma between entries.
 window.LAUNCH_AIRCRAFT = [
     { id: 'eva-787',              airline: 'EVA Air', type: '787-9',     src: '/aircraft/launch/eva-b787-9.webp',                  thumb: '/aircraft/thumb/eva-b787-9.webp' },
     { id: 'eva-787-10',           airline: 'EVA Air', type: '787-10',    src: '/aircraft/launch/eva-b787-10.webp',                 thumb: '/aircraft/thumb/eva-b787-10.webp' },
@@ -23,4 +23,9 @@ window.LAUNCH_AIRCRAFT = [
     { id: 'eva-a333-celebration', airline: 'EVA Air', type: 'A330-300',  livery: 'Celebration Flight', src: '/aircraft/launch/eva-a333-celebration-flight.webp', thumb: '/aircraft/thumb/eva-a333-celebration-flight.webp' },
     { id: 'eva-a333-joyful',      airline: 'EVA Air', type: 'A330-300',  livery: 'Joyful Dream',       src: '/aircraft/launch/eva-a333-joyful-dream.webp',     thumb: '/aircraft/thumb/eva-a333-joyful-dream.webp' },
     { id: 'eva-a321-pinky',       airline: 'EVA Air', type: 'A321',      livery: 'Pinky Jet',          src: '/aircraft/launch/eva-a321-pinky-jet.webp',        thumb: '/aircraft/thumb/eva-a321-pinky-jet.webp' },
+    { id: 'eva-787-star',         airline: 'EVA Air', type: '787-9',     livery: 'Star Alliance',      src: '/aircraft/launch/eva-b787-star-alliance.webp',    thumb: '/aircraft/thumb/eva-b787-star-alliance.webp' },
 ];
+
+// What users get until they choose in Settings: shuffle every aircraft of this airline.
+// (mode: 'one' = the first aircraft above; 'rotate' = shuffle shuffleAirline's aircraft; 'all' = any aircraft)
+window.LAUNCH_DEFAULTS = { mode: 'rotate', shuffleAirline: 'EVA Air' };

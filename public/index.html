@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.16.0">
+    <link rel="stylesheet" href="/styles.css?v=5.16.1">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.16.0';</script>
+    <script>window.APP_VERSION = '5.16.1';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.16.0"></script>
+<script src="/init.js?v=5.16.1"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.16.0"></script>
+            <script src="/aircraft/list.js?v=5.16.1"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -141,10 +141,16 @@
                 if (!img || !list.length) return;
                 var byId = {}, i, pool = [], a = null;
                 for (i = 0; i < list.length; i++) if (list[i] && list[i].id && list[i].src) byId[list[i].id] = list[i];
-                var one = ls('efb_launch_aircraft'), mode = ls('efb_launch_mode');
-                if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : 'one';
+                var def = window.LAUNCH_DEFAULTS || {}, one = ls('efb_launch_aircraft'), mode = ls('efb_launch_mode'), raw = ls('efb_launch_picks');
+                // No choice saved yet: 5.15 "random" = Surprise me; an aircraft picked before = One; otherwise the default (shuffle EVA Air)
+                if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : byId[one] ? 'one' : (def.mode || 'one');
                 if (mode === 'all') { for (i = 0; i < list.length; i++) if (byId[list[i].id]) pool.push(list[i]); }
-                else if (mode === 'rotate') { var p = []; try { p = JSON.parse(ls('efb_launch_picks') || '[]') || []; } catch (e) {} for (i = 0; i < p.length; i++) if (byId[p[i]]) pool.push(byId[p[i]]); }
+                else if (mode === 'rotate') {
+                    var p = [];
+                    if (raw == null) { for (i = 0; i < list.length; i++) if (byId[list[i].id] && (!def.shuffleAirline || list[i].airline === def.shuffleAirline)) p.push(list[i].id); }
+                    else { try { p = JSON.parse(raw) || []; } catch (e) {} }
+                    for (i = 0; i < p.length; i++) if (byId[p[i]]) pool.push(byId[p[i]]);
+                }
                 else if (byId[one]) pool.push(byId[one]);
                 if (!pool.length) pool.push(list[0]);
                 var nx = byId[ls('efb_launch_next')];
@@ -160,7 +166,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.16.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.16.1</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -4398,14 +4404,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.16.0"></script>
-<script src="/core.js?v=5.16.0"></script>
-<script src="/app.js?v=5.16.0"></script>
+<script src="/releases.js?v=5.16.1"></script>
+<script src="/core.js?v=5.16.1"></script>
+<script src="/app.js?v=5.16.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.16.0"></script>
-<script src="/airportfrequencies.js?v=5.16.0"></script>
-<script src="/metar-db.js?v=5.16.0"></script>
-<script src="/tools-extension.js?v=5.16.0"></script>
+<script src="/airport-db.js?v=5.16.1"></script>
+<script src="/airportfrequencies.js?v=5.16.1"></script>
+<script src="/metar-db.js?v=5.16.1"></script>
+<script src="/tools-extension.js?v=5.16.1"></script>
 
 <!-- Tool card hover effects -->
 <style>
