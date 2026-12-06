@@ -2187,7 +2187,7 @@ test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a 📷 Webc
             stationData = { icao: 'KSFO', latitude: 37.62, longitude: -122.38 };
             const near = dashCamsHref(null);
             return { modes, panel: !!document.getElementById('mapCamsPanel'), fallback: document.getElementById('modeBtn-weather').classList.contains('active'),
-                     tag: a && a.tagName, target: a && a.target, rel: a && a.rel, text: a && a.textContent.trim(), bare, near };
+                     tag: a && a.tagName, target: a && a.target, rel: a && a.rel, text: a && [...a.childNodes].filter(n => !(n.classList && n.classList.contains('lbl-narrow'))).map(n => n.textContent).join('').replace(/\u00a0/g, ' ').trim(), bare, near };   // wide label (phones show 'Cams')
         });
         assert.deepEqual(r.modes, ['⛅ WEATHER', '✈︎ LIVE TRAFFIC'], 'Map tab: WEBCAMS mode removed');
         assert.equal(r.panel, false);

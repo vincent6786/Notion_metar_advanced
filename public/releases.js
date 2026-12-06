@@ -28,7 +28,7 @@ window.RELEASES = [
   "notes": [
    "Phones only (max-width 819px): METAR views (#tab-metar, #weather-metar-pane) reordered with CSS order; .metar-grid folded behind .metar-decode-toggle (efb_metar_decoded); iPad/desktop unchanged",
    "renderMetarKeyRow: wind / vis / ceiling / T-Td / altimeter written as the METAR gives them (VRB, Calm, M for minus, A or Q); flight category badge next to RAW METAR",
-   "Dashboard: raw card age moved into the header next to the category badge (all sizes); per-card Report removed; #dashReportBtn in the toolbar opens Report with an airport picker (loaded + dashboard airports + None); phones hide the intro sentence and tighten card spacing"
+   "Dashboard: raw card age moved into the header next to the category badge (all sizes); per-card Report removed; #dashReportBtn in the toolbar opens Report with an airport picker (loaded + dashboard airports + None); phones hide the intro sentence and tighten card spacing; Grid/Map + AWC GFA + Webcams fit one row on phones (labels GFA, Cams)"
   ],
   "stats": null
  },

@@ -4161,7 +4161,11 @@
     #multiGrid .multi-card { padding: 12px 12px 10px; }
     #multiGrid .multi-card .multi-header { margin-bottom: 6px; }
     #multiGrid .dash-taf-row { margin-top: 8px !important; }
+    /* Grid/Map + AWC GFA + Webcams on one row: shorter labels on phones ("GFA", "Cams") */
+    #mapCtlRow .lbl-wide { display: none; }
 }
+.lbl-narrow { display: none; }
+@media (max-width: 819px) { #mapCtlRow .lbl-narrow { display: inline; } }
 .rp-rows { padding: 4px 0 !important; }
 .rp-row { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: none; color: #fff; font: inherit; text-align: left; padding: 12px 14px; cursor: pointer; }
 .rp-row + .rp-row { border-top: 1px solid var(--border); }
