@@ -21,6 +21,9 @@ const kv = new Redis({
 const TTL = 600;            // LAMP has a new run every hour: 10 min keeps the shown run at most ~10 min behind IEM
 const NONE_TTL = 6 * 3600;  // "no MOS for this airport" rarely changes
 const IEM = 'https://mesonet.agron.iastate.edu/api/1/mos.json';
+// Last good result per airport, kept longer than the cache: served (marked stale) only while IEM is down.
+// The app shows how old the run is and hides hours already past. 12 h of a LAMP run still covers ~26 h ahead.
+const STALE_TTL = 12 * 3600;
 
 async function hasValidAccess(code) {
     if (!code) return false;
@@ -150,6 +153,7 @@ export default async function handler(req, res) {
     const cc = process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=300' : 'public, s-maxage=300';
 
     const cacheKey = `efb:mos2:${icao}`;   // v2: + temperature, dewpoint, sky cover
+    const lastKey = `efb:mos2:last:${icao}`;   // last good result, for IEM outages
     let out;
     try {
         const hit = await kv.get(cacheKey);
@@ -162,9 +166,16 @@ export default async function handler(req, res) {
         } catch (e) {
             console.error('[MOS] upstream failed:', e.message);
             res.setHeader('Cache-Control', 'no-store');
+            let last = null;
+            try { const h = await kv.get(lastKey); last = typeof h === 'string' ? JSON.parse(h) : h; }
+            catch (e2) { console.error('[MOS] Redis read (last) failed:', e2.message); }
+            if (last && (last.lamp || last.nbm)) return res.status(200).json({ ...last, stale: true });
             return res.status(502).json({ error: 'MOS source unavailable' });
         }
-        try { await kv.set(cacheKey, out || { none: true }, { ex: out ? TTL : NONE_TTL }); }
+        try {
+            await kv.set(cacheKey, out || { none: true }, { ex: out ? TTL : NONE_TTL });
+            if (out) await kv.set(lastKey, out, { ex: STALE_TTL });
+        }
         catch (e) { console.error('[MOS] Redis write failed:', e.message); }
     }
 

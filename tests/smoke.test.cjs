@@ -2665,6 +2665,8 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/mos' && u.searchParams.get('icao') === 'KSTL')   // source down: server sends the last saved run, marked stale
+                return route.fulfill({ json: { icao: 'KSTL', lamp: { run: new Date(Date.now() - 7 * 3600000).toISOString(), rows: lamp }, nbm: null, source: 'test', stale: true } });
             if (u.pathname === '/api/mos') return route.fulfill({ json: { icao: 'KBOS', lamp: { run, rows: lamp }, nbm: null, source: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
@@ -2672,6 +2674,13 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         const errors = []; page.on('pageerror', e => errors.push(e.message));
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => typeof setDataAge === 'function' && typeof fetchMos === 'function', null, { timeout: 30000 });
+        const stale = await page.evaluate(async () => {
+            await fetchMos('KSTL');
+            const m = document.querySelector('#mosCard2 .mos-age');
+            return { warn: document.querySelector('#mosCard2 .mos-stale')?.textContent || '', age: m && m.textContent, bad: !!m && m.classList.contains('age-bad') };
+        });
+        assert.match(stale.warn, /MOS source is down/, 'stale run is labelled');
+        assert.match(stale.age, /7h 0?0m ago/); assert.equal(stale.bad, true, '7-hour-old LAMP run shows red');
         const r = await page.evaluate(async () => {
             await fetchMos('KBOS');
             const m = document.querySelector('#mosCard2 .mos-age');
@@ -2682,6 +2691,7 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         });
         assert.deepEqual(errors, []);
         assert.match(r.mos, /^LAMP run \d\d00Z · 50m ago$/);
+        assert.equal(await page.locator('#mosCard2 .mos-stale').count(), 0, 'no stale label on a fresh run');
         assert.deepEqual(r.hosts, [true, true]);
         assert.deepEqual(r.fresh, ['', 'Model data · updated 30m ago', false, false]);
         assert.deepEqual(r.warn, ['', '⚠️ Model data · updated 1h 35m ago', true, false]);

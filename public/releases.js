@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.15.2",
+  "title": "MOS During Outages",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "5ab0633",
+  "summary": "v5.15.2: when the MOS source is down, show the last saved run (up to 12 h old) with a clear warning instead of nothing",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚠️",
+    "title": "MOS during outages",
+    "desc": "If the MOS data source is down, the MOS card shows the last run the app saved (up to 12 hours old) with a warning and its age, instead of going blank. Hours already past are hidden."
+   }
+  ],
+  "notes": [
+   "api/mos: every good result also saved as efb:mos2:last:{ICAO} (12 h); when IEM fails and that exists, 200 with stale: true and Cache-Control no-store (not written to the 10-min cache); otherwise 502 as before",
+   "MOS card: .mos-stale warning under the run-age line when d.stale (age line already turns amber after 3 h, red after 6 h)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.15.1",
   "title": "Tidier Settings",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "5ab0633",
   "prev": "faf8be2",
   "summary": "v5.15.1: Christmas options and Startup Aircraft fold into one line in Settings; tap to open",
   "commits": 1,

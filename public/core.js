@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.15.1',  // ← set once in index.html
-            title: 'METAR GO — v5.15.1'
+            version: window.APP_VERSION || '5.15.2',  // ← set once in index.html
+            title: 'METAR GO — v5.15.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -4084,6 +4084,8 @@
             // Age of the newest model run: LAMP runs every hour (amber after 3 h); NBM-only airports use the NBM run.
             const ageRun = d.lamp && d.lamp.run ? ['LAMP', d.lamp.run, 180, 360] : d.nbm && d.nbm.run ? ['NBM', d.nbm.run, 600, 960] : null;
             if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${_mosHour(ageRun[1]).z.replace('Z', '00Z')} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
+            // Source (IEM) down: the server sent the last good run it kept (up to 12 h old). Say so plainly.
+            if (d.stale) html += `<div class="mos-stale" role="status">⚠️ The MOS source is down right now. This is the last run we saved — check its age above. Hours already past are hidden.</div>`;
             if (R.li.length) {
                 const rows = R.li.map(i => R.lampAll[i]);
                 const cats = rows.map(r => r.cat);

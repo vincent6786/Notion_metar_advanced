@@ -984,6 +984,19 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         assert.equal(r.code, 200, 'one model is enough');
         assert.equal(r.body.lamp, null);
         assert.equal(r.body.nbm.rows.length, 1);
+        assert.equal(r.body.stale, undefined, 'fresh result is not marked stale');
+        // Source goes down after the 10-minute cache expires: serve the last good result, marked stale, not cached
+        assert.ok(redis.store.has('efb:mos2:last:KHLF'), 'last good result kept');
+        const lastTtl = redis.store.get('efb:mos2:last:KHLF');
+        assert.ok(lastTtl.exp - Date.now() > 11 * 3600e3 && lastTtl.exp - Date.now() <= 12 * 3600e3, 'kept for 12 hours');
+        redis.store.delete('efb:mos2:KHLF');
+        globalThis.fetch = mosFetch({ LAV: () => new Response('down', { status: 503 }), NBS: () => new Response('down', { status: 503 }) }, origFetch);
+        r = await call('mos', { query: { icao: 'KHLF' } });
+        assert.equal(r.code, 200, 'last good result while the source is down');
+        assert.equal(r.body.stale, true);
+        assert.equal(r.body.nbm.rows.length, 1);
+        assert.equal(redis.store.has('efb:mos2:KHLF'), false, 'stale answer is not cached as fresh');
+        assert.equal(r.headers['cache-control'], 'no-store', 'browsers re-ask, so recovery shows up at once');
     } finally { globalThis.fetch = origFetch; }
 });
 
