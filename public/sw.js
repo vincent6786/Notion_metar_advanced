@@ -4,8 +4,8 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.15.3';
-const CACHE_VERSION = 'metar-go-v5.15.3';
+const APP_VER       = '5.16.0';
+const CACHE_VERSION = 'metar-go-v5.16.0';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
@@ -38,6 +38,7 @@ const STATIC_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
     // Self-hosted icons + launch screen image
     '/plane.png',
+    '/aircraft/launch/eva-b787-9.webp',   // default launch aircraft
     '/aircraft/list.js' + V,
     '/icon-192.png',
     '/icon-512.png',

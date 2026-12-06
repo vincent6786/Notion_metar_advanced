@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.16.0",
+  "title": "EVA Air Fleet & Shuffle",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "e2623e1",
+  "summary": "v5.16.0: 11 EVA Air aircraft and liveries for the launch screen; One / Shuffle picks / Surprise me; picker grouped by airline",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "✈️",
+    "title": "11 EVA Air aircraft",
+    "desc": "Pick from the EVA Air fleet for the launch screen, including the Sanrio special liveries (Pinky, Besties, Lolly, Celebration and Joyful Dream jets) and the 777F freighter."
+   },
+   {
+    "icon": "🔀",
+    "title": "Shuffle your favourites",
+    "desc": "Settings → Visuals → Startup Aircraft: keep One aircraft, Shuffle the ones you tick, or let Surprise me pick any. Aircraft are grouped by airline, with airline filters."
+   },
+   {
+    "icon": "⚡",
+    "title": "No waiting for pictures",
+    "desc": "The next launch's aircraft downloads quietly in the background, so the takeoff never waits. Pictures are small (about 15–20 KB each) and the picker only loads them when you open it."
+   }
+  ],
+  "notes": [
+   "public/aircraft/list.js: airline / type / livery per entry; launch/*.webp 640×213 (13–21 KB) and thumb/*.webp 320×107 (4–6 KB) made from the uploaded PNGs (trimmed, centred); default launch image is aircraft/launch/eva-b787-9.webp (precached)",
+   "Modes in efb_launch_mode (one | rotate | all, synced) + efb_launch_picks (synced); 5.15 'random' maps to Surprise me; launch inline script prefers efb_launch_next (device-local) when allowed; prepareNextLaunchAircraft() 3 s after load and after every Settings change picks the next one (never the one just shown when there is a choice) and pre-loads it into the service-worker cache",
+   "Picker renders only while the fold is open (thumbnails load on open); airline chips (+ ★ Selected in Shuffle) and airline headings; radio cards in One, checkboxes in Shuffle, dimmed in Surprise me"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.15.3",
   "title": "MOS Backup Source",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "e2623e1",
   "prev": "622c743",
   "summary": "v5.15.3: when the usual MOS source (IEM) is down, LAMP comes straight from NOAA's bulletin (next 25 h)",
   "commits": 1,
@@ -2606,6 +2638,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.16": {
+  "title": "EVA Air Fleet & Shuffle",
+  "highlights": [
+   "✈️ 11 EVA Air aircraft and liveries on the launch screen: One, Shuffle picks or Surprise me"
+  ]
+ },
  "5.15": {
   "title": "Choose Your Aircraft",
   "highlights": [

@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.15.3">
+    <link rel="stylesheet" href="/styles.css?v=5.16.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.15.3';</script>
+    <script>window.APP_VERSION = '5.16.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.15.3"></script>
+<script src="/init.js?v=5.16.0"></script>
 
     
 
@@ -128,27 +128,39 @@
                 <div class="launch-light"></div>
             </div>
             <img class="launch-aircraft-img"
-                 src="/plane.png"
+                 src="/aircraft/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.15.3"></script>
+            <script src="/aircraft/list.js?v=5.16.0"></script>
             <script>
-            // Swap the launch image to the aircraft picked in Settings before the splash shows.
+            // Show the aircraft chosen in Settings (One / Shuffle picks / Surprise me) before the splash appears.
+            // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
             (function () {
-                var list = window.LAUNCH_AIRCRAFT || [], img = document.querySelector('#launchScreen .launch-aircraft-img'), pick = null, a = null;
-                try { pick = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}
-                if (!img || !list.length || !pick) return;
-                if (pick === 'random') a = list[Math.floor(Math.random() * list.length)];
-                else for (var i = 0; i < list.length; i++) if (list[i].id === pick) a = list[i];
-                if (!a || a.src === img.getAttribute('src')) return;
-                img.onerror = function () { img.onerror = null; img.src = list[0].src; };   // missing file → default plane
-                img.src = a.src; img.alt = a.name;
+                var list = window.LAUNCH_AIRCRAFT || [], img = document.querySelector('#launchScreen .launch-aircraft-img');
+                var ls = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+                if (!img || !list.length) return;
+                var byId = {}, i, pool = [], a = null;
+                for (i = 0; i < list.length; i++) if (list[i] && list[i].id && list[i].src) byId[list[i].id] = list[i];
+                var one = ls('efb_launch_aircraft'), mode = ls('efb_launch_mode');
+                if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : 'one';
+                if (mode === 'all') { for (i = 0; i < list.length; i++) if (byId[list[i].id]) pool.push(list[i]); }
+                else if (mode === 'rotate') { var p = []; try { p = JSON.parse(ls('efb_launch_picks') || '[]') || []; } catch (e) {} for (i = 0; i < p.length; i++) if (byId[p[i]]) pool.push(byId[p[i]]); }
+                else if (byId[one]) pool.push(byId[one]);
+                if (!pool.length) pool.push(list[0]);
+                var nx = byId[ls('efb_launch_next')];
+                for (i = 0; i < pool.length; i++) if (pool[i] === nx) a = nx;
+                if (!a) a = pool[Math.floor(Math.random() * pool.length)];
+                window.__launchAircraft = a.id;
+                img.alt = [a.airline, a.type, a.livery].filter(Boolean).join(' ') || 'Aircraft';
+                if (a.src === img.getAttribute('src')) return;
+                img.onerror = function () { img.onerror = null; img.src = list[0].src; };   // missing file → default aircraft
+                img.src = a.src;
             })();
             </script>
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.15.3</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.16.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -2185,8 +2197,8 @@
                 <details class="set-fold" id="launchAircraftFold">
                     <summary><span class="sf-title">✈️ Startup Aircraft</span><span class="sf-cur" id="launchAircraftCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
                     <div class="sf-body">
-                        <div id="launchAircraftList" class="la-list" role="radiogroup" aria-label="Startup aircraft"></div>
-                        <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
+                        <div id="launchAircraftList"></div>
                     </div>
                 </details>
             </div>
@@ -4386,14 +4398,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.15.3"></script>
-<script src="/core.js?v=5.15.3"></script>
-<script src="/app.js?v=5.15.3"></script>
+<script src="/releases.js?v=5.16.0"></script>
+<script src="/core.js?v=5.16.0"></script>
+<script src="/app.js?v=5.16.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.15.3"></script>
-<script src="/airportfrequencies.js?v=5.15.3"></script>
-<script src="/metar-db.js?v=5.15.3"></script>
-<script src="/tools-extension.js?v=5.15.3"></script>
+<script src="/airport-db.js?v=5.16.0"></script>
+<script src="/airportfrequencies.js?v=5.16.0"></script>
+<script src="/metar-db.js?v=5.16.0"></script>
+<script src="/tools-extension.js?v=5.16.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

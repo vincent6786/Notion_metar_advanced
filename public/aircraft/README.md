@@ -1,27 +1,47 @@
 # Startup aircraft
 
-This folder holds the aircraft users can pick in **Settings → Visuals → Startup Aircraft**. That aircraft is the one that takes off on the launch screen.
+This folder holds the aircraft users can pick in **Settings → Visuals → Startup Aircraft**. They can choose:
 
-## Image requirements
+- **One:** the same aircraft on every launch.
+- **Shuffle picks:** a random one of the aircraft they ticked.
+- **Surprise me:** any aircraft at random.
 
-- PNG with a **transparent background**
-- **Side view, nose pointing right**, the whole aircraft in frame with little empty space around it
-- About **1024 × 340 px** (the same shape as `/plane.png`)
-- Under about **250 KB** (every user downloads the one they pick)
-- File name: lowercase letters, digits and dashes, for example `eva-a321.png`
+The picker groups aircraft by airline, with airline chips to filter.
 
-## Add an aircraft (GitHub website)
+## Files
 
-1. Open this folder (`public/aircraft/`) on the branch you work on.
-2. Click **Add file → Upload files** and upload the PNG.
-3. Open `list.js`, click the pencil (edit), and add one line inside the list:
-   ```js
-   { id: 'eva-a321', name: 'EVA Air A321', src: '/aircraft/eva-a321.png' },
-   ```
-4. Commit. Users see the new aircraft after the next app update. Bump the version as usual so phones reload the files.
+| File | What it is | Downloaded by users? |
+|---|---|---|
+| `<name>.png` | The original you uploaded. It is kept as the source. | No |
+| `launch/<name>.webp` | The launch-screen image, 640 × 213 px, about 15–20 KB. | Once per aircraft, in the background before it is first shown |
+| `thumb/<name>.webp` | The picture in the Settings picker, 320 × 107 px, about 5 KB. | Only when the user opens the Startup Aircraft section |
+| `list.js` | The list of aircraft: id, airline, type, livery and image paths. | Yes (tiny) |
 
-"Random each launch" appears automatically once the list has 2 or more aircraft. If an image is missing or a file name is mistyped, the app falls back to the default aircraft (the first one in the list).
+The plane on the launch screen is only 200 px wide, so the 640 px WebP stays sharp even on a 3× phone screen.
+
+## Add an aircraft
+
+1. On GitHub, switch to the dev branch (`claude/great-wozniak-bfvrgm`). Upload the PNG to this folder with **Add file → Upload files**.
+   - Transparent background.
+   - Side view, **nose pointing right**.
+   - Any size of 1024 px wide or more. It gets resized.
+   - File name in lowercase with dashes, starting with the airline. For example `eva-a321.png` or `cal-a350-900.png`.
+2. Ask Claude to add the uploaded aircraft. Claude trims each image, makes the `launch/` and `thumb/` WebP files, adds the lines to `list.js`, checks the result and merges.
+
+To do it by hand instead, add a line to `list.js` with `src` pointing straight at your PNG:
+
+```js
+{ id: 'cal-a350', airline: 'China Airlines', type: 'A350-900', src: '/aircraft/cal-a350-900.png' },
+```
+
+That works, but every phone then downloads the full PNG, often 150–800 KB, instead of about 20 KB.
+
+## Rules
+
+- **Don't rename an `id` once it's live.** Users' choices are saved by id. An unknown id falls back to the first aircraft.
+- The first entry in `list.js` is the default aircraft.
+- If an image is missing or its file name is mistyped, the launch screen shows the default aircraft instead.
 
 ## Remove an aircraft
 
-Delete its line in `list.js` (you can also delete the PNG). Users who had picked it automatically get the default aircraft instead.
+Delete its line in `list.js`. You can also delete its files. Anyone who had picked it gets the default aircraft, or the rest of their shuffle picks.

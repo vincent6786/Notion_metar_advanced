@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.15.3',  // ← set once in index.html
-            title: 'METAR GO — v5.15.3'
+            version: window.APP_VERSION || '5.16.0',  // ← set once in index.html
+            title: 'METAR GO — v5.16.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -750,7 +750,7 @@
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
-            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str'
+            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -5472,33 +5472,111 @@
          }
          _applyTafDecoded();
 
-         // ── Startup aircraft picker (5.15.0). The list lives in index.html (window.LAUNCH_AIRCRAFT);
-         //    the launch screen reads efb_launch_aircraft before it shows. Random appears once there are 2+ aircraft. ──
+         // ── Startup aircraft (5.16.0). List: public/aircraft/list.js (window.LAUNCH_AIRCRAFT).
+         //    Modes (efb_launch_mode): 'one' = efb_launch_aircraft every launch; 'rotate' = shuffle the picks in
+         //    efb_launch_picks; 'all' = any aircraft at random. The launch screen (inline script in index.html)
+         //    shows efb_launch_next when it is allowed: after each launch we choose the next one and download it
+         //    in the background, so the launch never waits for an image. Thumbnails load only when the section opens. ──
+         let _laFilter = 'all';
+         const _laList = () => Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT.filter(a => a && a.id && a.src) : [];
+         const _laName = a => a ? `${a.airline ? a.airline + ' ' : ''}${a.type || a.name || a.id}${a.livery ? ' · ' + a.livery : ''}` : '';
+         function _laGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+         function _laState() {
+            const list = _laList(), ids = new Set(list.map(a => a.id));
+            let one = _laGet('efb_launch_aircraft');
+            let mode = _laGet('efb_launch_mode');
+            if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : 'one';   // 5.15 "Random each launch" = Surprise me
+            if (!ids.has(one)) one = list.length ? list[0].id : null;
+            let picks = []; try { picks = JSON.parse(_laGet('efb_launch_picks') || '[]'); } catch (e) {}
+            picks = Array.isArray(picks) ? picks.filter(id => ids.has(id)) : [];
+            return { list, mode, one, picks };
+         }
+         function _laPool(st) {
+            const byId = id => st.list.find(a => a.id === id);
+            const pool = st.mode === 'all' ? st.list : st.mode === 'rotate' ? st.picks.map(byId) : [byId(st.one)];
+            return pool.filter(Boolean).length ? pool.filter(Boolean) : st.list.slice(0, 1);
+         }
+         // Choose the aircraft for the NEXT launch (not the one just shown, when there is a choice) and download it now.
+         function prepareNextLaunchAircraft() {
+            const pool = _laPool(_laState());
+            if (!pool.length) return null;
+            const choices = pool.length > 1 ? pool.filter(a => a.id !== window.__launchAircraft) : pool;
+            const next = choices[Math.floor(Math.random() * choices.length)];
+            try { localStorage.setItem('efb_launch_next', next.id); } catch (e) {}
+            try { const im = new Image(); im.decoding = 'async'; im.src = next.src; } catch (e) {}   // the service worker keeps it
+            return next.id;
+         }
          function renderLaunchAircraftPicker() {
             const row = document.getElementById('launchAircraftRow'), box = document.getElementById('launchAircraftList');
-            const list = Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT : [];
             if (!row || !box) return;
-            row.hidden = list.length === 0;
+            const st = _laState();
+            row.hidden = st.list.length === 0;
             if (row.hidden) return;
-            let cur = null; try { cur = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}
-            if (cur !== 'random' && !list.some(a => a.id === cur)) cur = list[0].id;
-            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const curEl = document.getElementById('launchAircraftCur');
-            if (curEl) curEl.textContent = cur === 'random' ? 'Random each launch' : (list.find(a => a.id === cur) || list[0]).name;
-            const card = (id, label, inner) => `<button type="button" class="la-card${cur === id ? ' sel' : ''}" role="radio" aria-checked="${cur === id}" data-id="${esc(id)}" onclick="pickLaunchAircraft(this.dataset.id)">${inner}<span class="la-name">${esc(label)}</span></button>`;
-            box.innerHTML = list.map(a => card(a.id, a.name, `<img src="${esc(a.src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`)).join('')
-                + (list.length > 1 ? card('random', 'Random each launch', '<span class="la-dice" aria-hidden="true">🎲</span>')
-                                   : '<div class="la-more">More aircraft will be added here.</div>');
+            if (curEl) curEl.textContent = st.mode === 'all' ? `Any of ${st.list.length} · random`
+                : st.mode === 'rotate' ? (st.picks.length ? `Shuffling ${st.picks.length} aircraft` : 'Pick aircraft to shuffle')
+                : _laName(st.list.find(a => a.id === st.one));
+            const fold = document.getElementById('launchAircraftFold');
+            if (fold && !fold.open) return;   // pictures load only once the section is opened
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const airlines = [...new Set(st.list.map(a => a.airline || 'Other'))];
+            const showChips = airlines.length > 1 || st.mode === 'rotate';
+            if (_laFilter === 'picked' && st.mode !== 'rotate') _laFilter = 'all';
+            if (_laFilter !== 'all' && _laFilter !== 'picked' && !airlines.includes(_laFilter)) _laFilter = 'all';
+            const segBtn = (m, t, s) => `<button type="button" class="la-mode${st.mode === m ? ' on' : ''}" role="radio" aria-checked="${st.mode === m}" data-mode="${m}" onclick="setLaunchMode(this.dataset.mode)"><b>${t}</b><small>${s}</small></button>`;
+            const chip = (f, label, n) => `<button type="button" class="la-chip${_laFilter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="setLaunchFilter(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
+            const card = a => {
+                const on = st.mode === 'rotate' ? st.picks.includes(a.id) : st.mode === 'one' && st.one === a.id;
+                const mark = st.mode === 'rotate' ? `<span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span>` : st.mode === 'one' ? '<span class="la-rd" aria-hidden="true"></span>' : '';
+                const role = st.mode === 'rotate' ? 'checkbox' : 'radio';
+                return `<button type="button" class="la-card${on ? ' sel' : ''}" role="${role}" aria-checked="${on}"${st.mode === 'all' ? ' aria-disabled="true" tabindex="-1"' : ''} data-id="${esc(a.id)}" onclick="pickLaunchAircraft(this.dataset.id)">`
+                    + `${mark}<img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'">`
+                    + `<span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.name || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`;
+            };
+            const shown = _laFilter === 'picked' ? st.list.filter(a => st.picks.includes(a.id)) : _laFilter === 'all' ? st.list : st.list.filter(a => (a.airline || 'Other') === _laFilter);
+            let grid = '';
+            if (_laFilter === 'all') {
+                for (const al of airlines) {
+                    const items = shown.filter(a => (a.airline || 'Other') === al);
+                    const picked = st.mode === 'rotate' ? ` · ${items.filter(a => st.picks.includes(a.id)).length} picked` : '';
+                    grid += `<div class="la-grp">${esc(al)}<span>${items.length} aircraft${picked}</span></div><div class="la-list">${items.map(card).join('')}</div>`;
+                }
+            } else grid = shown.length ? `<div class="la-list">${shown.map(card).join('')}</div>` : '<div class="la-empty">No aircraft picked yet.</div>';
+            const note = st.mode === 'all' ? `Every launch shows one of all ${st.list.length} aircraft at random, including new ones as they are added.`
+                : st.mode === 'rotate' ? `Tap aircraft to add or remove them. Each launch shows one of your picks at random. ${st.picks.length} picked.`
+                : 'Tap an aircraft to use it on every launch.';
+            box.innerHTML = `<div class="la-modes" role="radiogroup" aria-label="On each launch">${segBtn('one', 'One', 'same every time')}${segBtn('rotate', 'Shuffle picks', 'one of yours')}${segBtn('all', 'Surprise me', 'any aircraft')}</div>`
+                + (showChips ? `<div class="la-lbl">Airline</div><div class="la-chips">${st.mode === 'rotate' ? chip('picked', '★ Selected', st.picks.length) : ''}${chip('all', 'All', st.list.length)}${airlines.map(al => chip(al, al, st.list.filter(a => (a.airline || 'Other') === al).length)).join('')}</div>` : '')
+                + `<div class="la-grid${st.mode === 'all' ? ' la-dim' : ''}">${grid}</div><div class="la-note">${note}</div>`;
          }
-         function pickLaunchAircraft(id) {
-            const list = Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT : [];
-            if (id !== 'random' && !list.some(a => a.id === id)) return;
-            syncPref('efb_launch_aircraft', id);
+         function setLaunchMode(m) {
+            if (m !== 'one' && m !== 'rotate' && m !== 'all') return;
+            const st = _laState();
+            if (m === 'rotate' && !st.picks.length && st.one) syncPref('efb_launch_picks', [st.one]);   // start the shuffle from the current aircraft
+            if (m === 'one' && _laGet('efb_launch_aircraft') === 'random' && st.one) syncPref('efb_launch_aircraft', st.one);
+            syncPref('efb_launch_mode', m);
             renderLaunchAircraftPicker();
-            const a = list.find(x => x.id === id);
-            if (typeof showToast === 'function') showToast(id === 'random' ? 'Startup aircraft: random each launch' : 'Startup aircraft: ' + a.name);
+            prepareNextLaunchAircraft();
+         }
+         function setLaunchFilter(f) { _laFilter = String(f || 'all'); renderLaunchAircraftPicker(); }
+         function pickLaunchAircraft(id) {
+            const st = _laState();
+            const a = st.list.find(x => x.id === id);
+            if (!a || st.mode === 'all') return;
+            if (st.mode === 'rotate') {
+                const picks = st.picks.includes(id) ? st.picks.filter(x => x !== id) : st.picks.concat(id);
+                syncPref('efb_launch_picks', picks);
+            } else {
+                syncPref('efb_launch_aircraft', id);
+                if (typeof showToast === 'function') showToast('Startup aircraft: ' + _laName(a));
+            }
+            renderLaunchAircraftPicker();
+            prepareNextLaunchAircraft();
          }
          renderLaunchAircraftPicker();
+         document.getElementById('launchAircraftFold')?.addEventListener('toggle', renderLaunchAircraftPicker);
+         // After this launch: line up (and download) the next one, once the app has settled.
+         window.addEventListener('load', () => setTimeout(prepareNextLaunchAircraft, 3000));
 
          function renderMetar(d) {
             renderMetarKeyRow(d);
