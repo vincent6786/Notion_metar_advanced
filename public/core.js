@@ -2564,7 +2564,8 @@
             return (name ? name.charAt(0).toUpperCase() + name.slice(1) : 'App') + (tool && tool.textContent.trim() ? ' · ' + tool.textContent.trim().slice(0, 30) : '');
         }
         // What gets attached: the airport and the exact text on screen for it, app version, device, screen, recent errors.
-        function _rpContext(icao) {
+        // icao '' + noFallback → no airport attached ("None" in the picker); icao '' alone → the airport loaded on the Weather tab.
+        function _rpContext(icao, noFallback) {
             const ctx = { screen: _rpScreen(), ver: window.APP_VERSION || '', errors: (window._efbErrors || []).slice(-5), raw: {} };
             const mode = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'app' : 'browser';
             ctx.mode = mode;
@@ -2577,7 +2578,7 @@
                     if (card && card.textContent.trim()) ctx.raw.taf = card.textContent.trim();
                 }
                 const curIcao = lastMetarObj && (lastMetarObj.station || (lastMetarObj.raw || '').split(' ')[0]);
-                if (!code && curIcao) code = String(curIcao).toUpperCase();
+                if (!code && curIcao && !noFallback) code = String(curIcao).toUpperCase();
                 if (code && curIcao && String(curIcao).toUpperCase() === code) {
                     if (!ctx.raw.metar && lastMetarObj.raw) ctx.raw.metar = lastMetarObj.raw;
                     if (!ctx.raw.taf && tafDataCache && tafDataCache.raw) ctx.raw.taf = tafDataCache.raw;
@@ -2628,9 +2629,32 @@
 
         function openReport(icao) {
             if (!getStoredAccessCode()) { if (typeof showToast === 'function') showToast('Enter your access code first'); return; }
-            const ctx = _rpContext(icao);
+            let ctx = _rpContext(icao);
             const { ov, sh } = _rpSheet('reportSheet');
             _rpHead(sh, 'Report a problem', ov);
+
+            // Airport picker: the loaded airport + dashboard airports + None. Its METAR/TAF on screen is attached.
+            const dash = (typeof multiAirports !== 'undefined' && Array.isArray(multiAirports)) ? multiAirports : [];
+            const airports = [...new Set([ctx.icao, ...dash].filter(Boolean).map(a => String(a).toUpperCase()))].slice(0, 30);
+            let ta, renderBox;
+            if (airports.length) {
+                sh.appendChild(_rpEl('div', 'rp-lbl', 'Airport (optional)'));
+                const ap = _rpEl('div', 'rp-chips rp-airports'); ap.id = 'reportAirports';
+                [...airports, ''].forEach(a => {
+                    const b = _rpEl('button', 'rp-chip' + ((ctx.icao || '') === a ? ' sel' : ''), a || 'None'); b.type = 'button'; b.dataset.icao = a;
+                    b.onclick = () => {
+                        ctx = _rpContext(a, true);
+                        ap.querySelectorAll('.rp-chip').forEach(c => c.classList.toggle('sel', c === b));
+                        if (ta) ta.placeholder = ctx.icao ? `What looks wrong at ${ctx.icao}?` : 'What happened, or what would help?';
+                        if (renderBox) renderBox();
+                    };
+                    ap.appendChild(b);
+                });
+                sh.appendChild(ap);
+                sh.appendChild(_rpEl('div', 'rp-note rp-note-left', 'Its METAR/TAF on screen will be attached.'));
+                sh.appendChild(_rpEl('div', 'rp-lbl', 'Category'));
+            }
+
             let cat = ctx.icao && ctx.raw ? 'data' : null;
             const chips = _rpEl('div', 'rp-chips');
             RP_CATS.forEach(([k, label]) => {
@@ -2640,7 +2664,7 @@
             });
             sh.appendChild(chips);
             sh.appendChild(_rpEl('div', 'rp-lbl', "What's wrong?"));
-            const ta = _rpEl('textarea', 'rp-ta'); ta.id = 'reportMsg'; ta.maxLength = 1000; ta.rows = 3;
+            ta = _rpEl('textarea', 'rp-ta'); ta.id = 'reportMsg'; ta.maxLength = 1000; ta.rows = 3;
             ta.placeholder = ctx.icao ? `What looks wrong at ${ctx.icao}?` : 'What happened, or what would help?';
             sh.appendChild(ta);
 
@@ -2649,13 +2673,17 @@
             const bh = _rpEl('div', 'rp-ctx-h'); bh.appendChild(_rpEl('span', '', 'Sent with your report'));
             const tog = _rpEl('span', '', 'Show ▾'); bh.appendChild(tog); box.appendChild(bh);
             const bb = _rpEl('div', 'rp-ctx-b'); bb.hidden = true;
-            const line = (label, val) => { const d = _rpEl('div'); d.appendChild(_rpEl('b', '', label + ' ')); d.appendChild(document.createTextNode(val)); bb.appendChild(d); };
-            if (ctx.icao) line('Airport', ctx.icao + (ctx.raw ? ' · weather text shown' : ''));
-            if (ctx.raw && ctx.raw.metar) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.metar));
-            if (ctx.raw && ctx.raw.taf) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.taf));
-            line('App', `${ctx.ver} · ${_rpDeviceLabel()} · ${ctx.mode}`);
-            line('Screen:', ctx.screen);
-            line('Recent errors:', ctx.errors.length ? ctx.errors.join(' | ') : 'none');
+            renderBox = () => {
+                bb.replaceChildren();
+                const line = (label, val) => { const d = _rpEl('div'); d.appendChild(_rpEl('b', '', label + ' ')); d.appendChild(document.createTextNode(val)); bb.appendChild(d); };
+                if (ctx.icao) line('Airport', ctx.icao + (ctx.raw ? ' · weather text shown' : ' · no weather text loaded'));
+                if (ctx.raw && ctx.raw.metar) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.metar));
+                if (ctx.raw && ctx.raw.taf) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.taf));
+                line('App', `${ctx.ver} · ${_rpDeviceLabel()} · ${ctx.mode}`);
+                line('Screen:', ctx.screen);
+                line('Recent errors:', ctx.errors.length ? ctx.errors.join(' | ') : 'none');
+            };
+            renderBox();
             box.appendChild(bb);
             bh.onclick = () => { bb.hidden = !bb.hidden; tog.textContent = bb.hidden ? 'Show ▾' : 'Hide ▴'; };
             sh.appendChild(box);

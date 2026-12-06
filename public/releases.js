@@ -7,22 +7,28 @@
 window.RELEASES = [
  {
   "v": "5.14.0",
-  "title": "Raw METAR First",
+  "title": "Compact Phone View",
   "date": "2026-12-06",
   "sha": null,
   "prev": "9ab5057",
-  "summary": "v5.14.0: on phones the METAR view shows the raw METAR and key numbers first; decoded cards fold away",
+  "summary": "v5.14.0: compact phone view — raw METAR and key numbers first; cleaner dashboard with Report in the toolbar",
   "commits": 1,
   "items": [
    {
     "icon": "📄",
     "title": "Raw METAR first",
     "desc": "On phones the METAR view now starts with the raw METAR and one row of key numbers (wind, visibility, ceiling, temperature/dew point, altimeter), then runway crosswind. The decoded cards are under Decoded view — tap to open; the app remembers your choice."
+   },
+   {
+    "icon": "🗂",
+    "title": "Cleaner dashboard",
+    "desc": "More airports fit on screen: the report age sits next to the flight category, and ⚑ Report moved next to Refresh — pick the airport in the report."
    }
   ],
   "notes": [
    "Phones only (max-width 819px): METAR views (#tab-metar, #weather-metar-pane) reordered with CSS order; .metar-grid folded behind .metar-decode-toggle (efb_metar_decoded); iPad/desktop unchanged",
-   "renderMetarKeyRow: wind / vis / ceiling / T-Td / altimeter written as the METAR gives them (VRB, Calm, M for minus, A or Q); flight category badge next to RAW METAR"
+   "renderMetarKeyRow: wind / vis / ceiling / T-Td / altimeter written as the METAR gives them (VRB, Calm, M for minus, A or Q); flight category badge next to RAW METAR",
+   "Dashboard: raw card age moved into the header next to the category badge (all sizes); per-card Report removed; #dashReportBtn in the toolbar opens Report with an airport picker (loaded + dashboard airports + None); phones hide the intro sentence and tighten card spacing"
   ],
   "stats": null
  },
@@ -2499,7 +2505,7 @@ window.RELEASE_GROUPS = {
  "5.14": {
   "title": "Compact Phone View",
   "highlights": [
-   "📄 Raw METAR and key numbers first on phones; decoded cards one tap away"
+   "📄 Raw METAR and key numbers first on phones; decoded cards one tap away; cleaner dashboard"
   ]
  },
  "5.13": {

@@ -1584,8 +1584,8 @@
              TAB: MULTI-AIRPORT DASHBOARD (Optional)
         ================================================================ -->
         <div id="tab-dashboard" class="view-section">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                <div style="color:var(--sub-text);font-size:13px;line-height:1.5;">
+            <div class="dash-toolbar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <div class="dash-intro" style="color:var(--sub-text);font-size:13px;line-height:1.5;">
                     Track multiple airports at once. Tap to load
                 </div>
                 <button id="multiRefreshBtn" onclick="forceRefreshDashboard()"
@@ -1600,7 +1600,11 @@
                                font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0;">
                     ⇅ Reorder
                 </button>
-                
+                <button id="dashReportBtn" type="button" onclick="openReport()" title="Report a problem"
+                        style="background:transparent; border:1px solid var(--border); color:var(--sub-text); padding:7px 12px; border-radius:8px;
+                               font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0; margin-left:6px;">
+                    ⚑ Report
+                </button>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
                 <div style="display:flex;gap:8px;align-items:center;">

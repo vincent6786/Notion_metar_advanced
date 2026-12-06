@@ -5156,11 +5156,6 @@
             return `<button class="${cls}" type="button" title="${ttl}"
                 onclick="event.stopPropagation();toggleFavorite('${icao}')">${fav ? '★' : '☆'}</button>`;
         }
-        // Report flag — opens "Report a problem" with this airport and its weather text attached
-        function _dashReportBtnHtml(icao) {
-            return `<button class="dash-report" type="button" title="Report a problem with ${icao}"
-                onclick="event.stopPropagation();openReport('${icao}')">⚑ Report</button>`;
-        }
         // Folder button — opens the per-card group picker
         function _dashFolderBtnHtml(icao) {
             const has = (typeof getGroupsForAirport === 'function') && getGroupsForAirport(icao).length > 0;
@@ -5236,6 +5231,7 @@
                                     : ''}
                             </div>
                             <div style="background:${rulesBg};color:${rulesColor};font-size:11px;font-weight:900;padding:3px 9px;border-radius:5px;letter-spacing:0.5px;">${rules}</div>
+                            <div class="dash-age" style="color:${ageColor};">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago</div>
                         </div>
                         <div style="display:flex;align-items:center;gap:6px;">
                             ${_dashStarBtnHtml(icao)}
@@ -5244,10 +5240,6 @@
                         </div>
                     </div>
                     <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:normal;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
-                    <div class="dash-age-row">
-                        <div class="multi-age" style="color:${ageColor};">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago · Tap to load full data</div>
-                        ${_dashReportBtnHtml(icao)}
-                    </div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
                     <div class="dash-taf-row" style="margin-top:8px;">
@@ -5501,7 +5493,6 @@
 
                         </div>
                     </div>
-                    <div class="dash-age-row dash-age-row-end">${_dashReportBtnHtml(icao)}</div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
                     <div class="dash-taf-row" style="margin-top:8px;">

@@ -3208,7 +3208,7 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
     }
 });
 
-test('report a problem: card flag attaches airport + METAR, Settings rows, My reports shows reply as text and clears the badge', { timeout: 90000 }, async () => {
+test('report a problem: toolbar Report + airport picker attaches METAR, Settings rows, My reports shows reply as text and clears the badge; compact dashboard', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -3253,16 +3253,28 @@ test('report a problem: card flag attaches airport + METAR, Settings rows, My re
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(base + '/', { waitUntil: 'load' });
-        await page.waitForSelector('.multi-card[data-icao="KSFO"] .dash-report', { timeout: 20000 });
+        await page.waitForSelector('.multi-card[data-icao="KSFO"] .dash-age', { timeout: 20000 });
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // test only: keep popups out of the way
         // reply badge from get_config
         await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '1 reply'; });
         await page.evaluate(() => { document.querySelectorAll('.xm-note,#annBanner').forEach(e => e.remove()); document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active')); });
 
-        // ⚑ on the card: opens the sheet with the airport + its METAR, "Wrong weather data" preselected
-        await page.click('.multi-card[data-icao="KSFO"] .dash-report');
-        await page.waitForSelector('#reportSheet .rp-sheet');
-        assert.equal(await page.locator('#reportSheet .rp-chip.sel').textContent(), 'Wrong weather data');
+        // Compact dashboard (phone): age next to the category badge, no "Tap to load full data", no per-card Report, no intro sentence
+        assert.match(await page.textContent('.multi-card[data-icao="KSFO"] .multi-header'), /VFR\s*\d+m ago/);
+        assert.doesNotMatch(await page.textContent('#multiGrid'), /Tap to load full data/);
+        assert.equal(await page.locator('#multiGrid .dash-report, #multiGrid .dash-age-row').count(), 0);
+        assert.equal(await page.isVisible('#tab-dashboard .dash-intro'), false);
+        const tb = await page.evaluate(() => ['multiRefreshBtn', 'btnReorderDashboard', 'dashReportBtn'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top)));
+        assert.equal(new Set(tb).size, 1, 'Refresh, Reorder, Report on one row');
+
+        // ⚑ Report in the toolbar: airport picker (dashboard airports + None); picking KSFO attaches its METAR
+        await page.click('#dashReportBtn');
+        await page.waitForSelector('#reportSheet #reportAirports');
+        assert.deepEqual(await page.locator('#reportAirports .rp-chip').allTextContents(), ['KSFO', 'KLAX', 'None']);
+        assert.equal(await page.locator('#reportAirports .rp-chip.sel').textContent(), 'None');
+        await page.click('#reportAirports [data-icao="KSFO"]');
+        await page.click('#reportSheet .rp-chips:not(#reportAirports) [data-cat="data"]');
+        assert.equal(await page.locator('#reportSheet .rp-chips:not(#reportAirports) .rp-chip.sel').textContent(), 'Wrong weather data');
         await page.click('#reportSheet .rp-ctx-h');
         const ctxText = await page.textContent('#reportSheet .rp-ctx-b');
         assert.match(ctxText, /Airport KSFO/); assert.match(ctxText, /KSFO 061856Z/); assert.match(ctxText, /Recent errors: none/);
@@ -3295,10 +3307,13 @@ test('report a problem: card flag attaches airport + METAR, Settings rows, My re
         await page.waitForFunction(() => document.getElementById('myReportsBadge').hidden);
         assert.equal(posts.filter(p => p.body.action === 'report_read').length, 1);
         await page.click('#myReportsSheet .rp-x');
-        // Settings "Report a problem" with no airport: no category preselected
+        // Settings "Report a problem": None preselected (no airport loaded), no category preselected; None → no airport attached
         await page.click('#reportProblemRow');
         await page.waitForSelector('#reportSheet .rp-chip');
-        assert.equal(await page.locator('#reportSheet .rp-chip.sel').count(), 0);
+        assert.equal(await page.locator('#reportSheet .rp-chips:not(#reportAirports) .rp-chip.sel').count(), 0);
+        assert.equal(await page.locator('#reportAirports .rp-chip.sel').textContent(), 'None');
+        await page.click('#reportSheet .rp-ctx-h');
+        assert.doesNotMatch(await page.textContent('#reportSheet .rp-ctx-b'), /Airport/);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
