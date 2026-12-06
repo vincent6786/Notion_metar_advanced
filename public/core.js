@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.12.1',  // ← set once in index.html
-            title: 'METAR GO — v5.12.1'
+            version: window.APP_VERSION || '5.13.0',  // ← set once in index.html
+            title: 'METAR GO — v5.13.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2533,6 +2533,215 @@
         function getStoredAccessCode() {
             return localStorage.getItem('efb_access_code') || null;
         }
+
+        // ================================================================
+        // REPORT A PROBLEM — users → admin console (api/access report_*)
+        // ================================================================
+        // Last few JavaScript errors on this phone, attached to reports (shown to the user first).
+        window._efbErrors = window._efbErrors || [];
+        function _rpNoteError(m) {
+            m = String(m || '').slice(0, 200);
+            if (!m) return;
+            window._efbErrors.push(m);
+            if (window._efbErrors.length > 5) window._efbErrors.shift();
+        }
+        window.addEventListener('error', e => _rpNoteError(e && (e.message || (e.error && e.error.message))));
+        window.addEventListener('unhandledrejection', e => _rpNoteError('Promise: ' + (e && e.reason && (e.reason.message || e.reason))));
+
+        const RP_CATS = [['data', 'Wrong weather data'], ['broken', 'Something broken'], ['idea', 'Idea']];
+        const RP_STATUS = { new: 'Sent', seen: 'Seen', fixed: 'Fixed', wontfix: "Won't fix" };
+
+        function _rpEl(tag, cls, text) {
+            const el = document.createElement(tag);
+            if (cls) el.className = cls;
+            if (text != null) el.textContent = String(text);
+            return el;
+        }
+        function _rpScreen() {
+            const tab = document.querySelector('.view-section.active');
+            const name = tab && tab.id ? tab.id.replace(/^tab-/, '') : '';
+            const tool = document.querySelector('.modal.active .modal-title, .modal.active h2, .modal.active h3');
+            return (name ? name.charAt(0).toUpperCase() + name.slice(1) : 'App') + (tool && tool.textContent.trim() ? ' · ' + tool.textContent.trim().slice(0, 30) : '');
+        }
+        // What gets attached: the airport and the exact text on screen for it, app version, device, screen, recent errors.
+        function _rpContext(icao) {
+            const ctx = { screen: _rpScreen(), ver: window.APP_VERSION || '', errors: (window._efbErrors || []).slice(-5), raw: {} };
+            const mode = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'app' : 'browser';
+            ctx.mode = mode;
+            let code = icao ? String(icao).toUpperCase() : '';
+            try {
+                if (code) {
+                    const c = (typeof multiDataCache !== 'undefined' && multiDataCache[code]) || null;
+                    if (c && c.metar && c.metar.raw) ctx.raw.metar = c.metar.raw;
+                    const card = document.querySelector(`.multi-card[data-icao="${code}"] .dash-taf-raw`);
+                    if (card && card.textContent.trim()) ctx.raw.taf = card.textContent.trim();
+                }
+                const curIcao = lastMetarObj && (lastMetarObj.station || (lastMetarObj.raw || '').split(' ')[0]);
+                if (!code && curIcao) code = String(curIcao).toUpperCase();
+                if (code && curIcao && String(curIcao).toUpperCase() === code) {
+                    if (!ctx.raw.metar && lastMetarObj.raw) ctx.raw.metar = lastMetarObj.raw;
+                    if (!ctx.raw.taf && tafDataCache && tafDataCache.raw) ctx.raw.taf = tafDataCache.raw;
+                }
+            } catch (e) {}
+            if (code) ctx.icao = code;
+            if (!ctx.raw.metar && !ctx.raw.taf) delete ctx.raw;
+            return ctx;
+        }
+        function _rpDeviceLabel() {
+            const ua = navigator.userAgent || '';
+            const ios = ua.match(/OS (\d+)[_.](\d+)/);
+            if (/iPhone/.test(ua)) return 'iPhone' + (ios ? ` · iOS ${ios[1]}.${ios[2]}` : '');
+            if (/iPad/.test(ua)) return 'iPad' + (ios ? ` · iPadOS ${ios[1]}.${ios[2]}` : '');
+            const a = ua.match(/Android (\d+)/); if (a) return 'Android ' + a[1];
+            if (/Macintosh/.test(ua)) return 'Mac';
+            if (/Windows/.test(ua)) return 'Windows';
+            return 'Other device';
+        }
+        async function _rpApi(body) {
+            const code = getStoredAccessCode();
+            const res = await fetchWithTimeout('/api/access', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-app-version': window.APP_VERSION || '',
+                           'x-app-mode': ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone) ? 'app' : 'browser' },
+                body: JSON.stringify({ ...body, code })
+            }, 15000);
+            let data = {}; try { data = await res.json(); } catch (e) {}
+            if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+            return data;
+        }
+        function _rpSheet(id) {
+            document.getElementById(id)?.remove();
+            const ov = _rpEl('div', 'rp-ov'); ov.id = id;
+            const sh = _rpEl('div', 'rp-sheet'); sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
+            sh.appendChild(_rpEl('div', 'rp-grab'));
+            ov.appendChild(sh);
+            ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+            document.body.appendChild(ov);
+            return { ov, sh };
+        }
+        function _rpHead(sh, title, ov) {
+            const h = _rpEl('div', 'rp-head');
+            h.appendChild(_rpEl('div', 'rp-title', title));
+            const x = _rpEl('button', 'rp-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = () => ov.remove();
+            h.appendChild(x); sh.appendChild(h);
+        }
+
+        function openReport(icao) {
+            if (!getStoredAccessCode()) { if (typeof showToast === 'function') showToast('Enter your access code first'); return; }
+            const ctx = _rpContext(icao);
+            const { ov, sh } = _rpSheet('reportSheet');
+            _rpHead(sh, 'Report a problem', ov);
+            let cat = ctx.icao && ctx.raw ? 'data' : null;
+            const chips = _rpEl('div', 'rp-chips');
+            RP_CATS.forEach(([k, label]) => {
+                const b = _rpEl('button', 'rp-chip' + (k === cat ? ' sel' : ''), label); b.type = 'button'; b.dataset.cat = k;
+                b.onclick = () => { cat = k; chips.querySelectorAll('.rp-chip').forEach(c => c.classList.toggle('sel', c === b)); };
+                chips.appendChild(b);
+            });
+            sh.appendChild(chips);
+            sh.appendChild(_rpEl('div', 'rp-lbl', "What's wrong?"));
+            const ta = _rpEl('textarea', 'rp-ta'); ta.id = 'reportMsg'; ta.maxLength = 1000; ta.rows = 3;
+            ta.placeholder = ctx.icao ? `What looks wrong at ${ctx.icao}?` : 'What happened, or what would help?';
+            sh.appendChild(ta);
+
+            // "Sent with your report" — exactly what is attached
+            const box = _rpEl('div', 'rp-ctx');
+            const bh = _rpEl('div', 'rp-ctx-h'); bh.appendChild(_rpEl('span', '', 'Sent with your report'));
+            const tog = _rpEl('span', '', 'Show ▾'); bh.appendChild(tog); box.appendChild(bh);
+            const bb = _rpEl('div', 'rp-ctx-b'); bb.hidden = true;
+            const line = (label, val) => { const d = _rpEl('div'); d.appendChild(_rpEl('b', '', label + ' ')); d.appendChild(document.createTextNode(val)); bb.appendChild(d); };
+            if (ctx.icao) line('Airport', ctx.icao + (ctx.raw ? ' · weather text shown' : ''));
+            if (ctx.raw && ctx.raw.metar) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.metar));
+            if (ctx.raw && ctx.raw.taf) bb.appendChild(_rpEl('div', 'rp-mono', ctx.raw.taf));
+            line('App', `${ctx.ver} · ${_rpDeviceLabel()} · ${ctx.mode}`);
+            line('Screen:', ctx.screen);
+            line('Recent errors:', ctx.errors.length ? ctx.errors.join(' | ') : 'none');
+            box.appendChild(bb);
+            bh.onclick = () => { bb.hidden = !bb.hidden; tog.textContent = bb.hidden ? 'Show ▾' : 'Hide ▴'; };
+            sh.appendChild(box);
+
+            const msg = _rpEl('div', 'rp-err'); msg.id = 'reportErr'; sh.appendChild(msg);
+            const send = _rpEl('button', 'rp-btn', 'Send report'); send.type = 'button'; send.id = 'reportSend';
+            send.onclick = async () => {
+                msg.textContent = '';
+                if (!cat) { msg.textContent = 'Pick what kind of report this is.'; return; }
+                if (!ta.value.trim()) { msg.textContent = 'Write a few words about it.'; ta.focus(); return; }
+                send.disabled = true; send.textContent = 'Sending…';
+                try {
+                    await _rpApi({ action: 'report_submit', cat, msg: ta.value.trim(), ctx });
+                    _rpSent(sh, ov);
+                } catch (e) {
+                    msg.textContent = (e && e.message) || 'Could not send. Check your connection and try again.';
+                    send.disabled = false; send.textContent = 'Send report';
+                }
+            };
+            sh.appendChild(send);
+            const cancel = _rpEl('button', 'rp-cancel', 'Cancel'); cancel.type = 'button'; cancel.onclick = () => ov.remove();
+            sh.appendChild(cancel);
+            sh.appendChild(_rpEl('div', 'rp-note', 'Goes only to the app admin.'));
+        }
+        function _rpSent(sh, ov) {
+            sh.replaceChildren(_rpEl('div', 'rp-grab'));
+            const ok = _rpEl('div', 'rp-ok'); ok.id = 'reportSent';
+            ok.appendChild(_rpEl('div', 'tick', '✓'));
+            ok.appendChild(_rpEl('h2', '', 'Thanks — report sent'));
+            ok.appendChild(_rpEl('p', '', "You'll see a reply under Settings → My reports."));
+            sh.appendChild(ok);
+            const done = _rpEl('button', 'rp-btn', 'Done'); done.type = 'button'; done.onclick = () => ov.remove();
+            sh.appendChild(done);
+        }
+
+        // Unread replies badge (count arrives with get_config). A toast once when a new reply arrives.
+        function setReportReplies(n) {
+            n = parseInt(n, 10) || 0;
+            const b = document.getElementById('myReportsBadge');
+            if (b) { b.textContent = n === 1 ? '1 reply' : `${n} replies`; b.hidden = n === 0; }
+            let last = 0; try { last = parseInt(localStorage.getItem('efb_report_replies_seen'), 10) || 0; } catch (e) {}
+            if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to your report — Settings → My reports', 5000);
+            try { localStorage.setItem('efb_report_replies_seen', String(n)); } catch (e) {}
+        }
+
+        async function openMyReports() {
+            if (!getStoredAccessCode()) { if (typeof showToast === 'function') showToast('Enter your access code first'); return; }
+            const { ov, sh } = _rpSheet('myReportsSheet');
+            _rpHead(sh, 'My reports', ov);
+            const list = _rpEl('div', 'rp-list'); list.id = 'myReportsList';
+            list.appendChild(_rpEl('div', 'rp-note', 'Loading…'));
+            sh.appendChild(list);
+            let reports = [];
+            try { reports = (await _rpApi({ action: 'report_mine' })).reports || []; }
+            catch (e) { list.replaceChildren(_rpEl('div', 'rp-err', (e && e.message) || 'Could not load your reports.')); return; }
+            list.replaceChildren();
+            if (!reports.length) list.appendChild(_rpEl('div', 'rp-note', "You haven't sent any reports yet."));
+            const catName = Object.fromEntries(RP_CATS);
+            reports.forEach(r => {
+                const card = _rpEl('div', 'rp-card' + (r.unread ? ' unread' : ''));
+                const top = _rpEl('div', 'rp-top');
+                const left = _rpEl('div');
+                const ct = _rpEl('div', 'rp-cat');
+                if (r.unread) ct.appendChild(_rpEl('span', 'rp-dot'));
+                const d = r.at ? new Date(r.at) : null;
+                const when = d && isFinite(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+                ct.appendChild(document.createTextNode([catName[r.cat] || 'Report', r.icao, when].filter(Boolean).join(' · ')));
+                left.appendChild(ct);
+                top.appendChild(left);
+                top.appendChild(_rpEl('span', 'rp-pill ' + (r.status === 'fixed' ? 'fixed' : r.status === 'new' ? 'new' : 'seen'), RP_STATUS[r.status] || 'Sent'));
+                card.appendChild(top);
+                card.appendChild(_rpEl('div', 'rp-msg', r.msg));
+                if (r.reply) {
+                    const rb = _rpEl('div', 'rp-reply');
+                    rb.appendChild(_rpEl('small', '', 'Reply from admin'));
+                    rb.appendChild(document.createTextNode(r.reply));
+                    card.appendChild(rb);
+                }
+                list.appendChild(card);
+            });
+            sh.appendChild(_rpEl('div', 'rp-note', 'Only you and the app admin can see your reports.'));
+            if (reports.some(r => r.unread)) {
+                try { await _rpApi({ action: 'report_read' }); setReportReplies(0); } catch (e) {}
+            }
+        }
+
         // Second copy of the access code in IndexedDB (like the Backup Code): iOS can clear localStorage on its own.
         async function _accessDb() { if (!EFB_DB.db) { try { await EFB_DB.init(); } catch (e) {} } }
         async function saveAccessCodeCopy(code) { try { await _accessDb(); await EFB_DB.set('_efb_access_code', code); } catch (e) {} }

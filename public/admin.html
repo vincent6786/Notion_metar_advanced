@@ -330,6 +330,34 @@
     transition: all 0.2s;
   }
   .tab-btn.active { background: var(--accent); color: #fff; }
+  /* Six tabs: on a phone the bar scrolls sideways instead of squeezing the labels */
+  .tab-bar { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tab-bar::-webkit-scrollbar { display: none; }
+  .tab-btn { flex: 1 0 auto; white-space: nowrap; position: relative; }
+  .tab-badge { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; }
+  .tab-badge[hidden] { display: none; }
+
+  /* ── Reports tab ── */
+  .rp-a-card { background: var(--card2); border: 1px solid var(--border2); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .rp-a-card.is-new { border-color: rgba(255,159,10,0.45); }
+  .rp-a-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rp-a-cat { font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+  .rp-a-cat.data { color: #ff9f0a; } .rp-a-cat.broken { color: var(--danger); } .rp-a-cat.idea { color: var(--accent); }
+  .rp-a-pill { font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--border2); color: var(--sub); white-space: nowrap; }
+  .rp-a-pill.new { color: #ff9f0a; border-color: rgba(255,159,10,0.45); background: rgba(255,159,10,0.1); }
+  .rp-a-pill.fixed { color: var(--success); border-color: rgba(50,215,75,0.4); background: rgba(50,215,75,0.1); }
+  .rp-a-pill.seen { color: var(--accent); border-color: rgba(10,132,255,0.4); background: rgba(10,132,255,0.1); }
+  .rp-a-who { font-size: 13px; margin-top: 6px; color: var(--sub); overflow-wrap: anywhere; }
+  .rp-a-who b { font-family: var(--mono); color: var(--text); }
+  .rp-a-msg { font-size: 14px; line-height: 1.45; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rp-a-dev { font-size: 11px; color: var(--sub); margin-top: 6px; overflow-wrap: anywhere; }
+  .rp-a-err { font-size: 11px; color: var(--danger); margin-top: 4px; overflow-wrap: anywhere; }
+  .rp-a-data summary { font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; margin-top: 8px; }
+  .rp-a-mono { font-family: var(--mono); font-size: 11px; line-height: 1.5; background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rp-a-ctl { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .rp-a-replyrow { display: flex; gap: 8px; }
+  .rp-a-replyrow textarea { flex: 1; min-width: 0; resize: vertical; min-height: 40px; }
+  .rp-a-sent { font-size: 12px; color: var(--sub); white-space: pre-wrap; overflow-wrap: anywhere; }
 
   /* ── API key bars ── */
   .key-bar {
@@ -517,6 +545,7 @@
       <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
       <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
       <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
+      <button class="tab-btn" id="tabBtnReports" onclick="switchTab('reports')">📮 Reports<span class="tab-badge" id="reportsBadge" hidden>0</span></button>
     </div>
 
     <!-- ── USERS TAB ── -->
@@ -612,6 +641,18 @@
     <div id="tabEvents" style="display:none;">
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">API Anomaly Log · last 100 events · 48h window</div>
       <div id="eventsContent"><div class="empty">Loading...</div></div>
+    </div>
+
+    <!-- ── REPORTS TAB — what users send from Settings → Report a problem ── -->
+    <div id="tabReports" style="display:none;">
+      <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
+        <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
+        <button class="filter-chip" data-f="new" onclick="setReportFilter('new')">New</button>
+        <button class="filter-chip" data-f="seen" onclick="setReportFilter('seen')">Seen</button>
+        <button class="filter-chip" data-f="fixed" onclick="setReportFilter('fixed')">Fixed</button>
+        <button class="filter-chip" data-f="wontfix" onclick="setReportFilter('wontfix')">Won't fix</button>
+      </div>
+      <div id="reportsList"><div class="empty">Loading…</div></div>
     </div>
 
     <!-- ── CONTROL TAB ── -->
@@ -713,6 +754,7 @@ async function doLogin() {
     window._statsData = statsData;
     updateApiUsageBanner(statsData);
     loadUsers();
+    loadReports(true);   // fills the red count on the Reports tab
   } catch(e) {
     msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Network error';
     btn.disabled = false; btn.textContent = 'Unlock →';
@@ -741,6 +783,8 @@ function switchTab(tab) {
   document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
   document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
   document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
+  document.getElementById('tabReports').style.display = tab === 'reports' ? 'block' : 'none';
+  document.getElementById('tabBtnReports').classList.toggle('active', tab === 'reports');
   document.getElementById('tabBtnControl').classList.toggle('active', tab === 'control');
   document.getElementById('tabBtnEvents').classList.toggle('active', tab === 'events');
   document.getElementById('tabBtnUsers').classList.toggle('active', tab === 'users');
@@ -750,6 +794,7 @@ function switchTab(tab) {
   if (tab === 'tools') loadToolsConfig();
   if (tab === 'events') loadEvents();
   if (tab === 'control') loadControl();
+  if (tab === 'reports') loadReports();
   // NOTE: Users tab no longer reloads on every visit — data already loaded;
   //       pull-to-refresh achieved via manual loadUsers() after mutations.
 }
@@ -1295,6 +1340,93 @@ async function toggleToolVisibility(toolId, hide) {
 }
 
 // ── Admin call helper (new features) ─────────────────────────────────────
+// ── Reports (from users: Settings → Report a problem) ─────────────────────
+let _reports = [];
+let _reportFilter = 'all';
+const RP_CAT_NAME = { data: 'Wrong weather data', broken: 'Something broken', idea: 'Idea' };
+const RP_STATUS_NAME = { new: 'New', seen: 'Seen', fixed: 'Fixed', wontfix: "Won't fix" };
+
+async function loadReports(badgeOnly) {
+  const el = document.getElementById('reportsList');
+  if (!badgeOnly && el) el.innerHTML = `<div class="empty">Loading…</div>`;
+  try {
+    const data = await adminCall({ action: 'report_list' });
+    _reports = data.reports || [];
+    updateReportCounts();
+    if (!badgeOnly) renderReports();
+  } catch (e) {
+    if (!badgeOnly && el) el.innerHTML = `<div class="empty" style="color:var(--danger);">⚠️ ${esc(e.message || 'Failed to load')}</div>`;
+  }
+}
+function updateReportCounts() {
+  const c = { all: _reports.length, new: 0, seen: 0, fixed: 0, wontfix: 0 };
+  _reports.forEach(r => { if (c[r.status] !== undefined) c[r.status]++; });
+  const b = document.getElementById('reportsBadge');
+  if (b) { b.textContent = c.new; b.hidden = c.new === 0; }
+  document.querySelectorAll('#rpFilters .filter-chip').forEach(btn => {
+    const f = btn.dataset.f;
+    const base = f === 'all' ? 'All' : RP_STATUS_NAME[f];
+    btn.textContent = c[f] ? `${base} (${c[f]})` : base;
+    btn.classList.toggle('active', f === _reportFilter);
+  });
+}
+function setReportFilter(f) { _reportFilter = f; updateReportCounts(); renderReports(); }
+
+function renderReports() {
+  const el = document.getElementById('reportsList');
+  if (!el) return;
+  const list = _reports.filter(r => _reportFilter === 'all' || r.status === _reportFilter);
+  if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from Settings → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
+  el.innerHTML = list.map(r => {
+    const ctx = r.ctx || {};
+    const dev = [ctx.ver, ctx.dev, ctx.mode, ctx.screen].filter(Boolean).join(' · ');
+    const raw = ctx.raw || {};
+    const rawTxt = ['metar', 'taf', 'mos'].filter(k => raw[k]).map(k => `${k.toUpperCase()}\n${raw[k]}`).join('\n\n');
+    const id = esc(r.id);
+    return `<div class="rp-a-card ${r.status === 'new' ? 'is-new' : ''}" data-report="${id}">
+      <div class="rp-a-top">
+        <span class="rp-a-cat ${esc(r.cat)}">${esc(RP_CAT_NAME[r.cat] || r.cat)}</span>
+        <span class="rp-a-pill ${esc(r.status)}">${esc(RP_STATUS_NAME[r.status] || r.status)}</span>
+      </div>
+      <div class="rp-a-who"><b>${esc(r.code)}</b>${r.name ? ' · ' + esc(r.name) : ''} · ${esc(relTime(r.at))}${ctx.icao ? ' · ' + esc(ctx.icao) : ''}</div>
+      <div class="rp-a-msg">${esc(r.msg)}</div>
+      ${dev ? `<div class="rp-a-dev">${esc(dev)}</div>` : ''}
+      ${ctx.errors && ctx.errors.length ? `<div class="rp-a-err">Errors: ${esc(ctx.errors.join(' | '))}</div>` : ''}
+      ${rawTxt ? `<details class="rp-a-data"><summary>Data shown</summary><div class="rp-a-mono">${esc(rawTxt)}</div></details>` : ''}
+      <div class="rp-a-ctl">
+        <select onchange="reportSetStatus('${id}', this.value)" aria-label="Status">
+          ${Object.entries(RP_STATUS_NAME).map(([k, v]) => `<option value="${k}" ${k === r.status ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+        ${r.reply ? `<div class="rp-a-sent">Your reply${r.user_read ? ' (read)' : ' (not read yet)'}: ${esc(r.reply)}</div>` : ''}
+        <div class="rp-a-replyrow">
+          <textarea maxlength="500" rows="1" placeholder="${r.reply ? 'Change reply…' : 'Reply to user…'}" id="rpReply-${id}"></textarea>
+          <button class="btn btn-sm" style="background:var(--accent);color:#fff;" onclick="reportSendReply('${id}', this)">Send reply</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function reportUpdate(id, patch) {
+  const data = await adminCall({ action: 'report_update', id, ...patch });
+  const i = _reports.findIndex(r => r.id === id);
+  if (i >= 0 && data.report) _reports[i] = data.report;
+  updateReportCounts();
+  renderReports();
+}
+async function reportSetStatus(id, status) {
+  try { await reportUpdate(id, { status }); toast('✅ Status saved'); }
+  catch (e) { toast('⚠️ ' + (e.message || 'Failed')); loadReports(); }
+}
+async function reportSendReply(id, btn) {
+  const ta = document.getElementById('rpReply-' + id);
+  const reply = (ta && ta.value || '').trim();
+  if (!reply) { ta && ta.focus(); return; }
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try { await reportUpdate(id, { reply }); toast('💬 Reply sent — the user sees it in My reports'); }
+  catch (e) { toast('⚠️ ' + (e.message || 'Failed')); btn.disabled = false; btn.textContent = 'Send reply'; }
+}
+
 async function adminCall(body) {
   const res = await fetch('/api/access', {
     method: 'POST',

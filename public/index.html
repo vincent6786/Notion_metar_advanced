@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.12.1">
+    <link rel="stylesheet" href="/styles.css?v=5.13.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.12.1';</script>
+    <script>window.APP_VERSION = '5.13.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.12.1"></script>
+<script src="/init.js?v=5.13.0"></script>
 
     
 
@@ -133,7 +133,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.12.1</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.13.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -2411,6 +2411,17 @@
             <button class="tool-btn" onclick="copyReinstall('all')">📋 Copy all</button>
         </div>
 
+        <!-- Help & feedback: reports go to the admin console (Reports tab) -->
+        <div class="section-title">Help & Feedback</div>
+        <div class="info-card rp-rows">
+            <button type="button" class="rp-row" id="reportProblemRow" onclick="openReport()">
+                <span class="rp-row-ic">⚑</span><span class="rp-row-tx">Report a problem<small>Wrong data, something broken, or an idea</small></span><span class="rp-row-go">›</span>
+            </button>
+            <button type="button" class="rp-row" id="myReportsRow" onclick="openMyReports()">
+                <span class="rp-row-ic">💬</span><span class="rp-row-tx">My reports<small>Status and replies from the admin</small></span><span class="rp-badge" id="myReportsBadge" hidden>1 reply</span><span class="rp-row-go">›</span>
+            </button>
+        </div>
+
         <!-- Data & Storage -->
         <div class="section-title">Data & Storage</div>
         <div class="info-card">
@@ -4325,14 +4336,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.12.1"></script>
-<script src="/core.js?v=5.12.1"></script>
-<script src="/app.js?v=5.12.1"></script>
+<script src="/releases.js?v=5.13.0"></script>
+<script src="/core.js?v=5.13.0"></script>
+<script src="/app.js?v=5.13.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.12.1"></script>
-<script src="/airportfrequencies.js?v=5.12.1"></script>
-<script src="/metar-db.js?v=5.12.1"></script>
-<script src="/tools-extension.js?v=5.12.1"></script>
+<script src="/airport-db.js?v=5.13.0"></script>
+<script src="/airportfrequencies.js?v=5.13.0"></script>
+<script src="/metar-db.js?v=5.13.0"></script>
+<script src="/tools-extension.js?v=5.13.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

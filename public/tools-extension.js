@@ -4718,6 +4718,7 @@ async function fetchToolVisibility() {
         window._hiddenTools = data.hidden_tools || [];
         applyToolVisibility();
         if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);
+        if (typeof setReportReplies === 'function') setReportReplies(data.report_replies);
     } catch(e) {
         console.warn('[Tools] Failed to fetch visibility config:', e);
     }

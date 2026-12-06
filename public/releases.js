@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.13.0",
+  "title": "Report a Problem",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "c17f279",
+  "summary": "v5.13.0: report a problem from Settings or an airport card; replies from the admin under My reports",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⚑",
+    "title": "Report a problem",
+    "desc": "Something looks wrong? Tap ⚑ Report on an airport card, or Settings → Report a problem. The airport and the weather text you saw are attached, so the admin can check exactly what you saw."
+   },
+   {
+    "icon": "💬",
+    "title": "Replies",
+    "desc": "See the status of your reports and replies from the admin under Settings → My reports."
+   }
+  ],
+  "notes": [
+   "api/access: report_submit / report_mine / report_read (active access code), report_list / report_update (admin); stored 180 days, 10 reports per code per day, plain text only",
+   "Attached (shown to the user before sending): airport, METAR/TAF text on screen, app version, device, installed app or browser, screen, last 5 JavaScript errors",
+   "get_config returns report_replies (unread replies) for the Settings badge; admin console Reports tab with status, reply and a count of new reports"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.12.1",
   "title": "Admin Fix",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "c17f279",
   "prev": "92ead17",
   "summary": "v5.12.1: admin console user page is easier to leave on a phone",
   "commits": 1,
@@ -2448,6 +2475,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.13": {
+  "title": "Report a Problem",
+  "highlights": [
+   "⚑ Report wrong data or a bug from any airport card or Settings; see the admin's replies under My reports"
+  ]
+ },
  "5.12": {
   "title": "Announcements",
   "highlights": [

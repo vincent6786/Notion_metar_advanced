@@ -92,6 +92,56 @@ function parseDataSource(v) {
     return (v === 'avwx' || v === 'awc') ? v : false;
 }
 
+// ── Reports (users → admin) ─────────────────────────────────────────────
+const REPORT_TTL = 180 * 86400;             // kept 180 days
+const REPORT_DAILY_LIMIT = 10;              // per access code per UTC day
+const REPORT_CATS = ['data', 'broken', 'idea'];
+const REPORT_STATUSES = ['new', 'seen', 'fixed', 'wontfix'];
+
+// Plain text only: drop control characters (keep newlines in the message), trim, cap length.
+function cleanText(v, max, keepNewlines) {
+    const re = keepNewlines ? /[\u0000-\u0009\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g;
+    return String(v == null ? '' : v).replace(re, ' ').trim().slice(0, max);
+}
+
+// "iPhone · iOS 18.2" etc. from the User-Agent (same idea as api/weather.js deviceOf; kept local to avoid cross-file imports)
+function reportDevice(ua) {
+    ua = String(ua || '');
+    const ios = ua.match(/OS (\d+)[_.](\d+)/);
+    if (/iPhone/.test(ua)) return 'iPhone' + (ios ? ` · iOS ${ios[1]}.${ios[2]}` : '');
+    if (/iPad/.test(ua)) return 'iPad' + (ios ? ` · iPadOS ${ios[1]}.${ios[2]}` : '');
+    const and = ua.match(/Android (\d+)/);
+    if (and) return `Android ${and[1]}`;
+    if (/Macintosh/.test(ua)) return 'Mac or iPad (desktop mode)';
+    if (/Windows/.test(ua)) return 'Windows';
+    return ua ? 'Other' : '';
+}
+
+// Context the app attaches (user sees it before sending). Everything is capped and plain text.
+function cleanReportContext(ctx, req) {
+    ctx = ctx && typeof ctx === 'object' ? ctx : {};
+    const out = {};
+    const icao = String(ctx.icao || '').toUpperCase();
+    if (/^[A-Z0-9]{3,4}$/.test(icao)) out.icao = icao;
+    const raw = ctx.raw && typeof ctx.raw === 'object' ? ctx.raw : {};
+    const r = {};
+    for (const k of ['metar', 'taf', 'mos']) { const t = cleanText(raw[k], 2000, true); if (t) r[k] = t; }
+    if (Object.keys(r).length) out.raw = r;
+    out.screen = cleanText(ctx.screen, 40);
+    out.ver = cleanText(req.headers['x-app-version'] || ctx.ver, 20);
+    const mode = req.headers['x-app-mode'] || ctx.mode;
+    out.mode = mode === 'app' ? 'app' : (mode === 'browser' ? 'browser' : '');
+    out.dev = reportDevice(req.headers['user-agent']);
+    out.errors = (Array.isArray(ctx.errors) ? ctx.errors : []).slice(-5).map(e => cleanText(e, 200)).filter(Boolean);
+    return out;
+}
+
+// What the user sees in "My reports" (no context, no other users' data)
+function publicReport(r) {
+    return { id: r.id, at: r.at, cat: r.cat, icao: (r.ctx && r.ctx.icao) || null, msg: r.msg, status: r.status,
+             reply: r.reply || null, replied_at: r.replied_at || null, unread: !!(r.reply && !r.user_read) };
+}
+
 async function checkValidateRateLimit(ip) {
     const key = `efb:validatelimit:${ip}:${getHourKey()}`;
     try {
@@ -134,12 +184,67 @@ export default async function handler(req, res) {
     if (action === 'get_config') {
         const [hidden, ann] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement')]);
         let tools = Array.isArray(hidden) ? hidden : [];
+        let replies = 0;
         const c = sanitizeCode(code);
         if (c.length >= 4) {
-            try { const u = await kv.get(`efb:users:${c}`); if (u && u.active && Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])]; } catch (e) {}
+            try {
+                const [u, unread] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`);
+                if (u && u.active) {
+                    if (Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])];
+                    replies = parseInt(unread, 10) || 0;
+                }
+            } catch (e) {}
         }
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
-        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null });
+        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies });
+    }
+
+    // ── REPORTS (user side) — needs an active access code, no admin password ──
+    if (action === 'report_submit' || action === 'report_mine' || action === 'report_read') {
+        const c = sanitizeCode(code);
+        if (c.length < 4) return res.status(400).json({ error: 'Code required' });
+        const user = await kv.get(`efb:users:${c}`);
+        if (!user || !user.active) return res.status(403).json({ error: 'Invalid code' });
+
+        if (action === 'report_submit') {
+            const cat = REPORT_CATS.includes(body.cat) ? body.cat : null;
+            const msg = cleanText(body.msg, 1000, true);
+            if (!cat) return res.status(400).json({ error: 'Pick a category' });
+            if (!msg) return res.status(400).json({ error: 'Write what happened' });
+            const rl = `efb:reports:rl:${c}:${getTodayKey()}`;
+            const n = await kv.incr(rl);
+            if (n === 1) await kv.expire(rl, 2 * 86400);
+            if (n > REPORT_DAILY_LIMIT) return res.status(429).json({ error: 'Daily report limit reached. Try again tomorrow.' });
+            const id = Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+            const report = { id, code: c, name: user.name || '', at: new Date().toISOString(), cat, msg,
+                             ctx: cleanReportContext(body.ctx, req), status: 'new', reply: null, replied_at: null, user_read: true };
+            const p = kv.pipeline();
+            p.set(`efb:reports:${id}`, report, { ex: REPORT_TTL });
+            p.lpush('efb:reports:index', id);
+            p.ltrim('efb:reports:index', 0, 999);
+            p.lpush(`efb:reports:user:${c}`, id);
+            p.ltrim(`efb:reports:user:${c}`, 0, 49);
+            p.expire(`efb:reports:user:${c}`, REPORT_TTL);
+            await p.exec();
+            return res.json({ success: true, id });
+        }
+
+        const ids = await kv.lrange(`efb:reports:user:${c}`, 0, 49);
+        const list = ids && ids.length ? (await kv.mget(...ids.map(i => `efb:reports:${i}`))).filter(r => r && r.code === c) : [];
+
+        if (action === 'report_mine') {
+            return res.json({ reports: list.map(publicReport) });
+        }
+
+        // report_read: the user opened "My reports" — mark replies read, clear the badge
+        const p = kv.pipeline();
+        let changed = 0;
+        for (const r of list) {
+            if (r.reply && !r.user_read) { r.user_read = true; p.set(`efb:reports:${r.id}`, r, { ex: REPORT_TTL }); changed++; }
+        }
+        p.del(`efb:reports:unread:${c}`);
+        await p.exec();
+        return res.json({ success: true, marked: changed });
     }
 
     // ── Everything below requires admin password ──────────────────────────
@@ -190,6 +295,40 @@ export default async function handler(req, res) {
         const liveAnn = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now()) ? ann : null;
         return res.json({ announcement: liveAnn, maintenance: { on: !!(mnt && mnt.on), message: (mnt && mnt.message) || '', env: process.env.MAINTENANCE_MODE === 'true' },
                           hidden_tools: Array.isArray(hidden) ? hidden : [] });
+    }
+
+    // ── REPORTS (admin side) ──────────────────────────────────────────────
+    if (action === 'report_list') {
+        const ids = await kv.lrange('efb:reports:index', 0, 499);
+        const list = ids && ids.length ? (await kv.mget(...ids.map(i => `efb:reports:${i}`))).filter(Boolean) : [];
+        const counts = { all: list.length, new: 0, seen: 0, fixed: 0, wontfix: 0 };
+        for (const r of list) if (counts[r.status] !== undefined) counts[r.status]++;
+        return res.json({ reports: list, counts });
+    }
+    if (action === 'report_update') {
+        const id = String(body.id || '').replace(/[^a-z0-9]/g, '').slice(0, 30);
+        const r = id ? await kv.get(`efb:reports:${id}`) : null;
+        if (!r) return res.status(404).json({ error: 'Report not found' });
+        if (body.status !== undefined) {
+            if (!REPORT_STATUSES.includes(body.status)) return res.status(400).json({ error: 'Invalid status' });
+            r.status = body.status;
+        }
+        let newReply = false;
+        if (body.reply !== undefined) {
+            const reply = cleanText(body.reply, 500, true);
+            if (reply !== (r.reply || '')) {
+                r.reply = reply || null;
+                r.replied_at = reply ? new Date().toISOString() : null;
+                newReply = !!reply && r.user_read !== false;   // count each report once until the user reads it
+                r.user_read = !reply;
+            }
+            if (reply && r.status === 'new') r.status = 'seen';
+        }
+        const p = kv.pipeline();
+        p.set(`efb:reports:${id}`, r, { ex: REPORT_TTL });
+        if (newReply) { p.incr(`efb:reports:unread:${r.code}`); p.expire(`efb:reports:unread:${r.code}`, REPORT_TTL); }
+        await p.exec();
+        return res.json({ success: true, report: r });
     }
 
     // ── USER_DETAIL — one user's last 30 / 90 days (charts in the console) ──

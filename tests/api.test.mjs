@@ -1070,3 +1070,73 @@ test('admin: announcement shown through get_config until cleared or expired; mai
         await admin({ action: 'set_config', hidden_tools: [] });
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
+
+// ── reports: user sends → admin lists, replies → user sees reply + badge ──
+test('reports: submit (validated, plain text, rate-limited), admin list/update, user sees reply and unread badge', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const user = (body, code = 'REP-01', headers = {}) => call('access', { method: 'POST', headers: { ...ip(90), ...headers }, body: { ...body, code } });
+    const admin = body => call('access', { method: 'POST', headers: ip(91), body: { ...body, password: 'pw' } });
+    try {
+        addUser('REP-01', { name: 'Ann' });
+        addUser('REP-02', { name: 'Bob' });
+        addUser('REP-OFF', { active: false });
+        const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15';
+        let r = await user({ action: 'report_submit', cat: 'data', msg: 'TAF shows BKN008\nbut tower says clear <b>x</b>\u0007',
+            ctx: { icao: 'ksfo', raw: { metar: 'KSFO 061856Z 28012KT', taf: 'TAF KSFO ...', junk: 'no' }, screen: 'dashboard', errors: ['TypeError: x', 'e2'], ver: 'fake' } },
+            'rep-01', { 'user-agent': ua, 'x-app-version': '5.13.0', 'x-app-mode': 'app' });
+        assert.equal(r.code, 200); assert.ok(r.body.id);
+        const id = r.body.id;
+        // validation
+        assert.equal((await user({ action: 'report_submit', cat: 'nope', msg: 'x' })).code, 400);
+        assert.equal((await user({ action: 'report_submit', cat: 'idea', msg: '   ' })).code, 400);
+        assert.equal((await user({ action: 'report_submit', cat: 'idea', msg: 'x' }, 'REP-OFF')).code, 403, 'revoked code');
+        assert.equal((await user({ action: 'report_submit', cat: 'idea', msg: 'x' }, 'NOPE-99')).code, 403, 'unknown code');
+        assert.equal((await user({ action: 'report_mine' }, '')).code, 400);
+        // the admin password is not needed (or accepted as a substitute) for user actions, and user codes can't reach admin actions
+        assert.equal((await user({ action: 'report_list' })).code, 401);
+
+        // admin sees the stored report, cleaned
+        r = await admin({ action: 'report_list' });
+        assert.equal(r.code, 200);
+        const rep = r.body.reports.find(x => x.id === id);
+        assert.equal(rep.code, 'REP-01'); assert.equal(rep.name, 'Ann'); assert.equal(rep.cat, 'data'); assert.equal(rep.status, 'new');
+        assert.equal(rep.msg, 'TAF shows BKN008\nbut tower says clear <b>x</b>', 'newline kept, control char dropped, stored as text');
+        assert.deepEqual(rep.ctx.raw, { metar: 'KSFO 061856Z 28012KT', taf: 'TAF KSFO ...' }, 'only metar/taf/mos kept');
+        assert.equal(rep.ctx.icao, 'KSFO'); assert.equal(rep.ctx.screen, 'dashboard');
+        assert.equal(rep.ctx.ver, '5.13.0', 'header wins over body'); assert.equal(rep.ctx.mode, 'app'); assert.equal(rep.ctx.dev, 'iPhone · iOS 18.2');
+        assert.deepEqual(rep.ctx.errors, ['TypeError: x', 'e2']);
+        assert.equal(r.body.counts.new >= 1, true);
+
+        // user's own list: no context, no other users' reports
+        await user({ action: 'report_submit', cat: 'idea', msg: 'Bob idea' }, 'REP-02');
+        r = await user({ action: 'report_mine' });
+        assert.equal(r.body.reports.length, 1);
+        assert.deepEqual(Object.keys(r.body.reports[0]).sort(), ['at', 'cat', 'icao', 'id', 'msg', 'replied_at', 'reply', 'status', 'unread']);
+        assert.equal(r.body.reports[0].unread, false);
+        assert.equal((await user({ action: 'get_config' })).body.report_replies, 0);
+
+        // admin replies → status seen, unread badge 1 (editing the reply doesn't double count)
+        r = await admin({ action: 'report_update', id, reply: 'Thanks, looking into it' });
+        assert.equal(r.code, 200); assert.equal(r.body.report.status, 'seen');
+        await admin({ action: 'report_update', id, reply: 'Thanks, fixed in 5.13.1', status: 'fixed' });
+        assert.equal((await user({ action: 'get_config' })).body.report_replies, 1);
+        assert.equal((await user({ action: 'get_config' }, 'REP-02')).body.report_replies, 0, 'other user unaffected');
+        r = await user({ action: 'report_mine' });
+        assert.deepEqual([r.body.reports[0].status, r.body.reports[0].reply, r.body.reports[0].unread], ['fixed', 'Thanks, fixed in 5.13.1', true]);
+        // user opens My reports → read
+        r = await user({ action: 'report_read' });
+        assert.equal(r.body.marked, 1);
+        assert.equal((await user({ action: 'get_config' })).body.report_replies, 0);
+        assert.equal((await user({ action: 'report_mine' })).body.reports[0].unread, false);
+        // admin input checks
+        assert.equal((await admin({ action: 'report_update', id, status: 'bogus' })).code, 400);
+        assert.equal((await admin({ action: 'report_update', id: 'missing1' })).code, 404);
+
+        // daily limit: 10 per code per day
+        for (let i = 0; i < 9; i++) assert.equal((await user({ action: 'report_submit', cat: 'idea', msg: 'm' + i })).code, 200);
+        assert.equal((await user({ action: 'report_submit', cat: 'idea', msg: 'one too many' })).code, 429);
+        // stored with a TTL (180 days)
+        const e = redis.store.get(`efb:reports:${id}`);
+        assert.ok(e.exp > Date.now() + 179 * 86400e3 && e.exp < Date.now() + 181 * 86400e3);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});

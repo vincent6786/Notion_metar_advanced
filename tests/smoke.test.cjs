@@ -3207,3 +3207,174 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         server.close();
     }
 });
+
+test('report a problem: card flag attaches airport + METAR, Settings rows, My reports shows reply as text and clears the badge', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const METAR = 'KSFO 061856Z 28012G20KT 10SM FEW015 SCT250 17/09 A3002 RMK AO2 SLP165 T01720089';
+        const mk = icao => ({ station: icao, raw: METAR.replace('KSFO', icao), flight_rules: 'VFR', time: { dt: new Date().toISOString() },
+            wind_direction: { value: 280 }, wind_speed: { value: 12 }, wind_gust: { value: 20 }, visibility: { value: 10 },
+            clouds: [{ type: 'FEW', altitude: 15 }], temperature: { value: 17 }, dewpoint: { value: 9 }, altimeter: { value: 30.02 },
+            units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt' } });
+        const posts = [];
+        let replies = 1;
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') {
+                const body = JSON.parse(route.request().postData() || '{}');
+                if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], announcement: null, report_replies: replies } });
+                if (body.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Ann' } });
+                posts.push({ body, headers: route.request().headers() });
+                if (body.action === 'report_submit') return route.fulfill({ json: { success: true, id: 'abc' } });
+                if (body.action === 'report_mine') return route.fulfill({ json: { reports: [
+                    { id: 'r1', at: '2030-01-02T10:00:00Z', cat: 'data', icao: 'KSFO', msg: 'TAF wrong', status: 'fixed', reply: 'Fixed <img src=x onerror="window.__xss=1">', unread: true },
+                    { id: 'r2', at: '2030-01-04T10:00:00Z', cat: 'idea', icao: null, msg: 'Sunset time', status: 'seen', reply: null, unread: false }] } });
+                if (body.action === 'report_read') { replies = 0; return route.fulfill({ json: { success: true, marked: 1 } }); }
+                return route.fulfill({ json: {} });
+            }
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type'), c = u.searchParams.get('station') || '';
+                if (t === 'metar_batch') { const o = {}; for (const s of c.split(',')) o[s] = mk(s); return route.fulfill({ json: o }); }
+                if (t === 'metar') return route.fulfill({ json: mk(c) });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => {
+            const s = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+            s('efb_multi_airports', ['KSFO', 'KLAX']); s('efb_default_station', 'KSFO'); s('efb_multi_dashboard_enabled', true);
+            localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForSelector('.multi-card[data-icao="KSFO"] .dash-report', { timeout: 20000 });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // test only: keep popups out of the way
+        // reply badge from get_config
+        await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '1 reply'; });
+        await page.evaluate(() => { document.querySelectorAll('.xm-note,#annBanner').forEach(e => e.remove()); document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active')); });
+
+        // ⚑ on the card: opens the sheet with the airport + its METAR, "Wrong weather data" preselected
+        await page.click('.multi-card[data-icao="KSFO"] .dash-report');
+        await page.waitForSelector('#reportSheet .rp-sheet');
+        assert.equal(await page.locator('#reportSheet .rp-chip.sel').textContent(), 'Wrong weather data');
+        await page.click('#reportSheet .rp-ctx-h');
+        const ctxText = await page.textContent('#reportSheet .rp-ctx-b');
+        assert.match(ctxText, /Airport KSFO/); assert.match(ctxText, /KSFO 061856Z/); assert.match(ctxText, /Recent errors: none/);
+        // empty message is not sent
+        await page.click('#reportSend');
+        assert.match(await page.textContent('#reportErr'), /few words/);
+        assert.equal(posts.filter(p => p.body.action === 'report_submit').length, 0);
+        await page.fill('#reportMsg', 'TAF shows BKN008 but tower says clear');
+        await page.click('#reportSend');
+        await page.waitForSelector('#reportSent');
+        const sub = posts.find(p => p.body.action === 'report_submit');
+        assert.equal(sub.body.code, 'TEST-01'); assert.equal(sub.body.cat, 'data'); assert.equal(sub.body.msg, 'TAF shows BKN008 but tower says clear');
+        assert.equal(sub.body.ctx.icao, 'KSFO'); assert.match(sub.body.ctx.raw.metar, /^KSFO 061856Z/);
+        assert.equal(sub.body.ctx.ver, await page.evaluate(() => window.APP_VERSION));
+        assert.equal(sub.headers['x-app-version'], await page.evaluate(() => window.APP_VERSION));
+        assert.ok(['app', 'browser'].includes(sub.body.ctx.mode));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (sheet)');
+        await page.click('#reportSheet .rp-btn');
+        assert.equal(await page.locator('#reportSheet').count(), 0);
+
+        // Settings rows → My reports: reply shown as text, unread marked read, badge cleared
+        await page.evaluate(() => setTab('settings'));
+        await page.click('#myReportsRow');
+        await page.waitForSelector('#myReportsList .rp-card');
+        assert.equal(await page.locator('#myReportsList .rp-card').count(), 2);
+        assert.equal(await page.locator('#myReportsList .rp-card.unread .rp-dot').count(), 1);
+        assert.match(await page.textContent('#myReportsList .rp-card >> nth=0'), /Fixed <img src=x onerror/);
+        assert.equal(await page.locator('#myReportsList img').count(), 0);
+        assert.equal(await page.evaluate(() => window.__xss), undefined);
+        await page.waitForFunction(() => document.getElementById('myReportsBadge').hidden);
+        assert.equal(posts.filter(p => p.body.action === 'report_read').length, 1);
+        await page.click('#myReportsSheet .rp-x');
+        // Settings "Report a problem" with no airport: no category preselected
+        await page.click('#reportProblemRow');
+        await page.waitForSelector('#reportSheet .rp-chip');
+        assert.equal(await page.locator('#reportSheet .rp-chip.sel').count(), 0);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('admin console: Reports tab lists reports (text only), badge counts new, status and reply saved', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const calls = [];
+        let reports = [
+            { id: 'r1', code: 'ALPHA-01', name: 'Ann', at: new Date(Date.now() - 600e3).toISOString(), cat: 'data', msg: 'TAF wrong <script>window.__xss=1</script>', status: 'new', reply: null, user_read: true,
+              ctx: { icao: 'KSFO', raw: { metar: 'KSFO 061856Z 28012KT' }, ver: '5.13.0', dev: 'iPhone · iOS 18.2', mode: 'app', screen: 'Dashboard', errors: ['TypeError: boom'] } },
+            { id: 'r2', code: 'BRAVO-02', name: 'Bob', at: new Date(Date.now() - 7200e3).toISOString(), cat: 'idea', msg: 'Sunset time', status: 'new', reply: null, user_read: true, ctx: {} },
+            { id: 'r3', code: 'BRAVO-02', name: 'Bob', at: new Date(Date.now() - 86400e3).toISOString(), cat: 'broken', msg: 'Map blank', status: 'fixed', reply: 'Fixed', user_read: true, ctx: {} }];
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') {
+                if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+                return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            }
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'report_list') return route.fulfill({ json: { reports } });
+            if (body.action === 'report_update') {
+                calls.push(body);
+                const r = { ...reports.find(x => x.id === body.id) };
+                if (body.status) r.status = body.status;
+                if (body.reply) { r.reply = body.reply; r.user_read = false; if (r.status === 'new') r.status = 'seen'; }
+                reports = reports.map(x => x.id === r.id ? r : x);
+                return route.fulfill({ json: { success: true, report: r } });
+            }
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.waitForFunction(() => { const b = document.getElementById('reportsBadge'); return b && !b.hidden && b.textContent === '2'; });
+        await page.click('#tabBtnReports');
+        await page.waitForSelector('#reportsList .rp-a-card');
+        assert.equal(await page.locator('#reportsList .rp-a-card').count(), 3);
+        const first = await page.textContent('#reportsList .rp-a-card >> nth=0');
+        assert.match(first, /ALPHA-01/); assert.match(first, /Ann/); assert.match(first, /KSFO/);
+        assert.match(first, /<script>window.__xss=1<\/script>/, 'message shown as text');
+        assert.match(first, /5\.13\.0 · iPhone · iOS 18\.2 · app · Dashboard/);
+        assert.match(first, /TypeError: boom/);
+        assert.equal(await page.evaluate(() => window.__xss), undefined);
+        assert.equal(await page.locator('#reportsList script').count(), 0);
+        // filters
+        await page.click('#rpFilters [data-f="fixed"]');
+        assert.equal(await page.locator('#reportsList .rp-a-card').count(), 1);
+        assert.match(await page.textContent('#rpFilters [data-f="new"]'), /New \(2\)/);
+        await page.click('#rpFilters [data-f="all"]');
+        // reply → saved, status moves to seen, badge drops to 1
+        await page.fill('#rpReply-r1', 'Thanks, checking the TAF parser');
+        await page.click('[data-report="r1"] .rp-a-replyrow button');
+        await page.waitForFunction(() => document.getElementById('reportsBadge').textContent === '1');
+        assert.deepEqual(calls[0], { action: 'report_update', id: 'r1', reply: 'Thanks, checking the TAF parser', password: SECRET });
+        assert.match(await page.textContent('[data-report="r1"]'), /Your reply \(not read yet\): Thanks, checking/);
+        // status select
+        await page.selectOption('[data-report="r2"] select', 'wontfix');
+        await page.waitForFunction(() => document.getElementById('reportsBadge').hidden);
+        assert.equal(calls[1].status, 'wontfix');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (reports)');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
