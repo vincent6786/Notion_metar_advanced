@@ -392,7 +392,19 @@
   .drawer-lbl  { font-size: 11px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
   .drawer-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
   .drawer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .drawer { max-height: 92vh; overflow-y: auto; }
+  .drawer { max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
+  /* Sticky top bar so close / previous / next stay reachable while scrolling a long user page */
+  .drawer-top { position: sticky; top: 0; z-index: 2; background: #1a1a1c; touch-action: none; }
+  .drawer-nav { display: flex; align-items: center; gap: 6px; }
+  .drawer-navbtn {
+    min-width: 40px; height: 36px; padding: 0 10px; border-radius: 10px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border2);
+    color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .drawer-navbtn:disabled { opacity: 0.3; cursor: default; }
+  .drawer-close { color: var(--accent); font-size: 14px; }
+  .drawer-pos { font-size: 11px; color: var(--sub); white-space: nowrap; }
+  body.drawer-lock { overflow: hidden; }
 
   /* ── Last seen / usage / control ── */
   .seen-line { font-size: 11px; color: var(--sub); margin-top: 2px; }
@@ -424,10 +436,19 @@
 <!-- ── EDIT USER DRAWER ── -->
 <div class="drawer-overlay" id="editDrawer" onclick="closeDrawer(event)">
   <div class="drawer">
+    <div class="drawer-top" id="drawerTop">
     <div class="drawer-handle"></div>
     <div class="drawer-header">
-      <div class="drawer-title">Edit User</div>
-      <div class="drawer-code" id="drawerCode">—</div>
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <div class="drawer-code" id="drawerCode">—</div>
+        <span class="drawer-pos" id="drawerPos"></span>
+      </div>
+      <div class="drawer-nav">
+        <button class="drawer-navbtn" id="drawerPrev" onclick="drawerStep(-1)" aria-label="Previous user">‹</button>
+        <button class="drawer-navbtn" id="drawerNext" onclick="drawerStep(1)" aria-label="Next user">›</button>
+        <button class="drawer-navbtn drawer-close" id="drawerClose" onclick="_closeDrawer()" aria-label="Close">Done</button>
+      </div>
+    </div>
     </div>
     <div class="drawer-body">
 
@@ -885,6 +906,7 @@ function renderFilteredUsers(users, q) {
       : `${all.length} user${all.length !== 1 ? 's' : ''}`;
   }
 
+  window._visibleCodes = users.map(u => u.code);   // order used by the drawer's ‹ › buttons
   const list = document.getElementById('userList');
   if (!users.length) {
     list.innerHTML = `<div class="empty">${all.length ? '🔍 No users match your search.' : 'No codes yet — create one above.'}</div>`;
@@ -1038,10 +1060,51 @@ function openDrawer(code) {
     statusBtn.style.cssText = 'background:rgba(50,215,75,0.12);border:1px solid rgba(50,215,75,0.3);color:var(--success);width:100%;';
   }
 
-  document.getElementById('editDrawer').classList.add('open');
+  // Position in the list as currently filtered/sorted, for ‹ › navigation
+  const order = (window._visibleCodes && window._visibleCodes.includes(code)) ? window._visibleCodes : users.map(x => x.code);
+  const idx = order.indexOf(code);
+  document.getElementById('drawerPos').textContent = order.length > 1 ? `${idx + 1} of ${order.length}` : '';
+  document.getElementById('drawerPrev').disabled = idx <= 0;
+  document.getElementById('drawerNext').disabled = idx < 0 || idx >= order.length - 1;
+
+  const ov = document.getElementById('editDrawer');
+  const wasOpen = ov.classList.contains('open');
+  ov.classList.add('open');
+  ov.querySelector('.drawer').scrollTop = 0;
+  document.body.classList.add('drawer-lock');
   loadUsage(code, 30);
-  setTimeout(() => document.getElementById('drawerName').focus(), 350);
+  // Only auto-focus the name box with a mouse: on a phone it pops the keyboard over the page.
+  if (!wasOpen && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    setTimeout(() => document.getElementById('drawerName').focus(), 350);
+  }
 }
+
+function drawerStep(dir) {
+  const order = window._visibleCodes || [];
+  const i = order.indexOf(_drawerCode);
+  const next = order[i + dir];
+  if (i < 0 || !next) return;
+  openDrawer(next);
+}
+
+// Swipe down on the drawer's top bar to close it (phones).
+(function () {
+  const top = document.getElementById('drawerTop');
+  if (!top) return;
+  let y0 = null;
+  top.addEventListener('touchstart', e => { if (!e.target.closest('button')) y0 = e.touches[0].clientY; }, { passive: true });
+  top.addEventListener('touchend', e => {
+    if (y0 === null) return;
+    const dy = e.changedTouches[0].clientY - y0;
+    y0 = null;
+    if (dy > 60) _closeDrawer();
+  }, { passive: true });
+})();
+
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('editDrawer').classList.contains('open')) return;
+  if (e.key === 'Escape') _closeDrawer();
+});
 
 function closeDrawer(e) {
   if (e && e.target !== document.getElementById('editDrawer')) return;
@@ -1049,6 +1112,7 @@ function closeDrawer(e) {
 }
 function _closeDrawer() {
   document.getElementById('editDrawer').classList.remove('open');
+  document.body.classList.remove('drawer-lock');
   _drawerCode = null;
 }
 

@@ -3163,7 +3163,26 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         const tu = calls.find(c => c.action === 'update' && c.hidden_tools);
         assert.deepEqual(tu.hidden_tools, ['crosswind']);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (drawer)');
-        await page.evaluate(() => _closeDrawer());
+
+        // Drawer navigation on a phone: Done / ‹ › stay on screen after scrolling to the bottom of a long user page
+        assert.equal(await page.textContent('#drawerPos'), '1 of 3');
+        assert.equal(await page.locator('#drawerPrev').isDisabled(), true);
+        assert.notEqual(await page.evaluate(() => document.activeElement && document.activeElement.id), 'drawerName', 'no keyboard pop-up on a phone');
+        await page.evaluate(() => { const d = document.querySelector('#editDrawer .drawer'); d.scrollTop = d.scrollHeight; });
+        await page.waitForTimeout(100);
+        const box = await page.locator('#drawerClose').boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= 844, `Done button on screen after scrolling (y=${box && box.y})`);
+        await page.click('#drawerNext');
+        await page.waitForFunction(() => document.getElementById('drawerCode').textContent === 'BRAVO-02');
+        assert.equal(await page.textContent('#drawerPos'), '2 of 3');
+        assert.equal(await page.evaluate(() => document.querySelector('#editDrawer .drawer').scrollTop), 0);
+        await page.click('#drawerNext');
+        await page.waitForFunction(() => document.getElementById('drawerCode').textContent === 'CHARLIE-03');
+        assert.equal(await page.locator('#drawerNext').isDisabled(), true);
+        await page.click('#drawerPrev');
+        await page.waitForFunction(() => document.getElementById('drawerCode').textContent === 'BRAVO-02');
+        await page.click('#drawerClose');
+        await page.waitForFunction(() => !document.getElementById('editDrawer').classList.contains('open') && !document.body.classList.contains('drawer-lock'));
 
         // control tab
         await page.click('#tabBtnControl');

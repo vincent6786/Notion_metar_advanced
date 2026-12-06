@@ -6,10 +6,25 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.12.1",
+  "title": "Admin Fix",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "92ead17",
+  "summary": "v5.12.1: admin console user page is easier to leave on a phone",
+  "commits": 1,
+  "items": [],
+  "notes": [
+   "Admin console user page: sticky top bar with Done and previous/next user buttons (follows the list's current filter and sort), swipe down on the top bar to close, Escape closes",
+   "Admin console: the name box no longer grabs focus on touch screens (stopped the keyboard covering the page); background no longer scrolls behind the user page"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.12.0",
   "title": "Announcements",
   "date": "2026-12-05",
-  "sha": null,
+  "sha": "92ead17",
   "prev": "7edd509",
   "summary": "v5.12.0: announcements from the admin; maintenance notes; admin console usage history and controls",
   "commits": 1,
