@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.14.1',  // ← set once in index.html
-            title: 'METAR GO — v5.14.1'
+            version: window.APP_VERSION || '5.15.0',  // ← set once in index.html
+            title: 'METAR GO — v5.15.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -750,7 +750,7 @@
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
-            efb_xmas_switch_2026: 'json'
+            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -5467,6 +5467,31 @@
             _applyTafDecoded();
          }
          _applyTafDecoded();
+
+         // ── Startup aircraft picker (5.15.0). The list lives in index.html (window.LAUNCH_AIRCRAFT);
+         //    the launch screen reads efb_launch_aircraft before it shows. Hidden until there are 2+ aircraft. ──
+         function renderLaunchAircraftPicker() {
+            const row = document.getElementById('launchAircraftRow'), box = document.getElementById('launchAircraftList');
+            const list = Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT : [];
+            if (!row || !box) return;
+            row.hidden = list.length < 2;
+            if (row.hidden) return;
+            let cur = null; try { cur = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}
+            if (cur !== 'random' && !list.some(a => a.id === cur)) cur = list[0].id;
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const card = (id, label, inner) => `<button type="button" class="la-card${cur === id ? ' sel' : ''}" role="radio" aria-checked="${cur === id}" data-id="${esc(id)}" onclick="pickLaunchAircraft(this.dataset.id)">${inner}<span class="la-name">${esc(label)}</span></button>`;
+            box.innerHTML = list.map(a => card(a.id, a.name, `<img src="${esc(a.src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`)).join('')
+                + card('random', 'Random each launch', '<span class="la-dice" aria-hidden="true">🎲</span>');
+         }
+         function pickLaunchAircraft(id) {
+            const list = Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT : [];
+            if (id !== 'random' && !list.some(a => a.id === id)) return;
+            syncPref('efb_launch_aircraft', id);
+            renderLaunchAircraftPicker();
+            const a = list.find(x => x.id === id);
+            if (typeof showToast === 'function') showToast(id === 'random' ? 'Startup aircraft: random each launch' : 'Startup aircraft: ' + a.name);
+         }
+         renderLaunchAircraftPicker();
 
          function renderMetar(d) {
             renderMetarKeyRow(d);

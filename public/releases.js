@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.15.0",
+  "title": "Choose Your Aircraft",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "a06fe39",
+  "summary": "v5.15.0: pick the aircraft on the launch screen (Settings → Visuals → Startup Aircraft), or random each launch",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "✈️",
+    "title": "Choose your startup aircraft",
+    "desc": "Pick which aircraft takes off on the launch screen in Settings → Visuals → Startup Aircraft, or let the app pick one at random each time it opens."
+   }
+  ],
+  "notes": [
+   "window.LAUNCH_AIRCRAFT list (id, name, src) in index.html next to the launch image; inline script swaps the image before the splash shows; unknown id → default; image load error → /plane.png",
+   "Settings → Visuals: #launchAircraftRow picker (hidden until 2+ aircraft) with thumbnails + Random; efb_launch_aircraft synced with cloud settings ('str')"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.14.1",
   "title": "Raw TAF First",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "a06fe39",
   "prev": "0bd434f",
   "summary": "v5.14.1: phone TAF view starts with the raw TAF, issued time and GO/NO-GO; forecast chart under Decoded view",
   "commits": 1,
@@ -2523,6 +2544,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.15": {
+  "title": "Choose Your Aircraft",
+  "highlights": [
+   "✈️ Pick the aircraft on the launch screen, or random each launch"
+  ]
+ },
  "5.14": {
   "title": "Compact Phone View",
   "highlights": [

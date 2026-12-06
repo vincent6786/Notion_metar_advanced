@@ -3543,3 +3543,72 @@ test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart 
         server.close();
     }
 });
+
+test('startup aircraft: picker hidden with one aircraft; pick one → launch screen uses it after reload; missing file falls back', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const mkCtx = async (extra) => {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            if (extra) await ctx.route(`${base}/`, async route => {
+                const r = await route.fetch();
+                const body = (await r.text()).replace("{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }", "{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }" + extra);
+                return route.fulfill({ response: r, body });
+            });
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); });
+            return ctx;
+        };
+        // Only the built-in aircraft → no picker
+        const c1 = await mkCtx(null);
+        const p1 = await c1.newPage();
+        await p1.goto(base + '/', { waitUntil: 'load' });
+        assert.equal(await p1.evaluate(() => document.getElementById('launchAircraftRow').hidden), true, 'picker hidden with one aircraft');
+        await c1.close();
+
+        const c2 = await mkCtx(", { id: 'test-jet', name: 'Test <Jet>', src: '/icon-192.png' }, { id: 'gone-jet', name: 'Gone Jet', src: '/aircraft/missing.png' }");
+        const page = await c2.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        const launchSrc = () => page.evaluate(() => new Promise(res => {
+            const read = () => { const i = document.querySelector('#launchScreen .launch-aircraft-img'); return i ? i.getAttribute('src') : null; };
+            if (document.readyState !== 'loading') return res(read());
+            document.addEventListener('DOMContentLoaded', () => res(read()));
+        }));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.evaluate(() => setTab('settings'));
+        assert.equal(await page.evaluate(() => document.getElementById('launchAircraftRow').hidden), false, 'picker shown with 2+ aircraft');
+        const names = await page.$$eval('#launchAircraftList .la-card .la-name', els => els.map(e => e.textContent));
+        assert.deepEqual(names, ['EVA Air 787-9', 'Test <Jet>', 'Gone Jet', 'Random each launch'], 'names escaped, Random last');
+        assert.equal(await page.getAttribute('#launchAircraftList .la-card.sel', 'data-id'), 'eva-787', 'built-in aircraft selected by default');
+        await page.click('#launchAircraftList .la-card[data-id="test-jet"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_launch_aircraft')), 'test-jet');
+        assert.equal(await page.getAttribute('#launchAircraftList .la-card.sel', 'data-id'), 'test-jet');
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        assert.equal(await launchSrc(), '/icon-192.png', 'launch screen uses the picked aircraft');
+
+        // Picked file missing → default plane
+        await page.evaluate(() => localStorage.setItem('efb_launch_aircraft', 'gone-jet'));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => { const i = document.querySelector('#launchScreen .launch-aircraft-img'); return !i || i.getAttribute('src') === '/plane.png'; }, null, { timeout: 5000 });
+        // Unknown id (aircraft removed from the list) → default plane, picker falls back to the first entry
+        await page.evaluate(() => localStorage.setItem('efb_launch_aircraft', 'no-such-jet'));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        assert.equal(await launchSrc(), '/plane.png');
+        await page.waitForLoadState('load');
+        assert.equal(await page.getAttribute('#launchAircraftList .la-card.sel', 'data-id'), 'eva-787');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

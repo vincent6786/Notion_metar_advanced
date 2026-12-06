@@ -4278,3 +4278,12 @@
     .taf-decode-toggle .mdt-arrow { color: var(--sub-text); transition: transform .2s; }
     .decoded-open > .taf-decode-toggle .mdt-arrow { transform: rotate(180deg); }
 }
+
+/* ── Startup aircraft picker (5.15.0) ── */
+.la-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.la-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.la-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 10px 8px; background: rgba(255,255,255,0.04); border: 1.5px solid var(--border); border-radius: 10px; color: var(--text, #fff); font: inherit; cursor: pointer; }
+.la-card img { width: 100%; height: 40px; object-fit: contain; }
+.la-card .la-dice { font-size: 28px; line-height: 40px; }
+.la-card .la-name { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; }
+.la-card.sel { border-color: var(--accent); background: rgba(10,132,255,0.12); }

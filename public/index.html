@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.14.1">
+    <link rel="stylesheet" href="/styles.css?v=5.15.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.14.1';</script>
+    <script>window.APP_VERSION = '5.15.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.14.1"></script>
+<script src="/init.js?v=5.15.0"></script>
 
     
 
@@ -130,10 +130,30 @@
             <img class="launch-aircraft-img"
                  src="/plane.png"
                  alt="Aircraft">
+            <script>
+            // ── Startup aircraft (Settings → Visuals → Startup Aircraft) ──
+            // To add one: upload a side-view PNG (transparent background, nose pointing RIGHT, about 1024×340 px,
+            // under ~250 KB) to public/aircraft/ in GitHub, then add one line below. id = short unique name
+            // (letters, digits, dashes); the picker appears in Settings once there are 2 or more aircraft.
+            window.LAUNCH_AIRCRAFT = [
+                { id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }
+                // , { id: 'example-a321', name: 'Example Air A321', src: '/aircraft/example-a321.png' }
+            ];
+            (function () {
+                var list = window.LAUNCH_AIRCRAFT || [], img = document.querySelector('#launchScreen .launch-aircraft-img'), pick = null, a = null;
+                try { pick = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}
+                if (!img || !list.length || !pick) return;
+                if (pick === 'random') a = list[Math.floor(Math.random() * list.length)];
+                else for (var i = 0; i < list.length; i++) if (list[i].id === pick) a = list[i];
+                if (!a || a.src === img.getAttribute('src')) return;
+                img.onerror = function () { img.onerror = null; img.src = list[0].src; };   // missing file → default plane
+                img.src = a.src; img.alt = a.name;
+            })();
+            </script>
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.14.1</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.15.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -2153,6 +2173,11 @@
             <div id="xmasOptions" class="xm-options" hidden></div>
             <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
                 Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.
+            </div>
+            <div id="launchAircraftRow" class="la-row" hidden>
+                <div style="font-weight:700;margin-bottom:8px;">Startup Aircraft</div>
+                <div id="launchAircraftList" class="la-list" role="radiogroup" aria-label="Startup aircraft"></div>
+                <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
             </div>
         </div>
 
@@ -4350,14 +4375,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.14.1"></script>
-<script src="/core.js?v=5.14.1"></script>
-<script src="/app.js?v=5.14.1"></script>
+<script src="/releases.js?v=5.15.0"></script>
+<script src="/core.js?v=5.15.0"></script>
+<script src="/app.js?v=5.15.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.14.1"></script>
-<script src="/airportfrequencies.js?v=5.14.1"></script>
-<script src="/metar-db.js?v=5.14.1"></script>
-<script src="/tools-extension.js?v=5.14.1"></script>
+<script src="/airport-db.js?v=5.15.0"></script>
+<script src="/airportfrequencies.js?v=5.15.0"></script>
+<script src="/metar-db.js?v=5.15.0"></script>
+<script src="/tools-extension.js?v=5.15.0"></script>
 
 <!-- Tool card hover effects -->
 <style>
