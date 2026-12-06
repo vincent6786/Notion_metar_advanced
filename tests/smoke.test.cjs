@@ -3378,3 +3378,73 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
         server.close();
     }
 });
+
+test('phone METAR "raw first": key numbers row, decoded cards folded (remembered); wide screens keep the full layout', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const metar = { station: 'KSFO', raw: 'KSFO 061856Z 28012G20KT 10SM BKN015 OVC250 M02/M05 A3002 RMK AO2', flight_rules: 'MVFR', type: 'METAR',
+            time: { dt: new Date(Date.now() - 5 * 60e3).toISOString() }, wind_direction: { value: 280, repr: '280' }, wind_speed: { value: 12 }, wind_gust: { value: 20 },
+            visibility: { value: 10 }, clouds: [{ type: 'BKN', altitude: 15 }, { type: 'OVC', altitude: 250 }], temperature: { value: -2 }, dewpoint: { value: -5 },
+            altimeter: { value: 30.02 }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt' }, wx_codes: [] };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type');
+                if (t === 'metar') return route.fulfill({ json: metar });
+                if (t === 'station') return route.fulfill({ json: { icao: 'KSFO', name: 'San Francisco Intl', latitude: 37.62, longitude: -122.38, elevation_ft: 13,
+                    runways: [{ ident1: '28L', ident2: '10R', bearing1: 284, bearing2: 104, length_ft: 11870 }] } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });
+        await page.waitForFunction(() => document.getElementById('metarKeyRow').textContent.length > 0);
+        const keys = await page.evaluate(() => [...document.querySelectorAll('#metarKeyRow .mk-cell')].map(c => c.querySelector('.mk-l').textContent + '=' + c.querySelector('.mk-v').textContent));
+        assert.deepEqual(keys, ['Wind=280/12G20', 'Vis=10SM', 'Ceil=BKN015', 'T/Td=M02/M05', 'Alt=A3002']);
+        assert.equal(await page.textContent('#metarCatBadge'), 'MVFR');
+
+        // Look at whichever METAR view is on screen (Weather tab when the dashboard is on, METAR tab when off)
+        const viewId = await page.evaluate(() => document.getElementById('toggleMultiDashboard')?.checked ? 'weather-metar-pane' : 'tab-metar');
+        await page.evaluate(id => setTab(id === 'tab-metar' ? 'metar' : 'weather'), viewId);
+        if (viewId === 'weather-metar-pane') await page.evaluate(() => switchWeatherPane('metar'));
+        const sel = `#${viewId}`;
+        const vis = s => page.evaluate(q => { const el = document.querySelector(q); return !!el && getComputedStyle(el).display !== 'none' && el.offsetHeight > 0; }, s);
+        assert.equal(await vis(`${sel} > .metar-keyrow`), true, 'key row shown on phone');
+        assert.equal(await vis(`${sel} > .metar-grid`), false, 'decoded cards folded by default');
+        assert.equal(await vis(`${sel} .wind-vis-container`), true, 'runway / crosswind kept');
+        // raw METAR comes before the runway block on phones
+        const order = await page.evaluate(q => { const r = document.querySelector(q + ' > .raw-text').getBoundingClientRect().top, w = document.querySelector(q + ' > .wind-vis-container').getBoundingClientRect().top; return r < w; }, sel);
+        assert.equal(order, true, 'raw METAR above runway block');
+        await page.click(`${sel} > .metar-decode-toggle`);
+        assert.equal(await vis(`${sel} > .metar-grid`), true, 'decoded view opens');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_metar_decoded')), '1');
+        await page.reload({ waitUntil: 'load' });
+        assert.equal(await page.evaluate(id => document.getElementById(id).classList.contains('decoded-open'), viewId), true, 'remembered after reload');
+        await page.evaluate(() => toggleMetarDecoded());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+
+        // Wide screen (iPad / desktop): no key row or fold, decoded cards always shown
+        await page.setViewportSize({ width: 1024, height: 900 });
+        await page.waitForTimeout(200);
+        await page.evaluate(id => setTab(id === 'tab-metar' ? 'metar' : 'weather'), viewId);
+        if (viewId === 'weather-metar-pane') await page.evaluate(() => switchWeatherPane('metar'));
+        assert.equal(await vis(`${sel} > .metar-keyrow`), false);
+        assert.equal(await vis(`${sel} > .metar-decode-toggle`), false);
+        assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .metar-grid')).display !== 'none', sel), true);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

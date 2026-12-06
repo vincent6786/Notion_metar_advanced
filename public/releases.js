@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.14.0",
+  "title": "Raw METAR First",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "9ab5057",
+  "summary": "v5.14.0: on phones the METAR view shows the raw METAR and key numbers first; decoded cards fold away",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "📄",
+    "title": "Raw METAR first",
+    "desc": "On phones the METAR view now starts with the raw METAR and one row of key numbers (wind, visibility, ceiling, temperature/dew point, altimeter), then runway crosswind. The decoded cards are under Decoded view — tap to open; the app remembers your choice."
+   }
+  ],
+  "notes": [
+   "Phones only (max-width 819px): METAR views (#tab-metar, #weather-metar-pane) reordered with CSS order; .metar-grid folded behind .metar-decode-toggle (efb_metar_decoded); iPad/desktop unchanged",
+   "renderMetarKeyRow: wind / vis / ceiling / T-Td / altimeter written as the METAR gives them (VRB, Calm, M for minus, A or Q); flight category badge next to RAW METAR"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.13.0",
   "title": "Report a Problem",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "9ab5057",
   "prev": "c17f279",
   "summary": "v5.13.0: report a problem from Settings or an airport card; replies from the admin under My reports",
   "commits": 1,
@@ -2475,6 +2496,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.14": {
+  "title": "Compact Phone View",
+  "highlights": [
+   "📄 Raw METAR and key numbers first on phones; decoded cards one tap away"
+  ]
+ },
  "5.13": {
   "title": "Report a Problem",
   "highlights": [

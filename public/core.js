@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.13.0',  // ← set once in index.html
-            title: 'METAR GO — v5.13.0'
+            version: window.APP_VERSION || '5.14.0',  // ← set once in index.html
+            title: 'METAR GO — v5.14.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3197,6 +3197,7 @@
                 if (fm) fm.innerText = 'Analyzing conditions...';
             });
         
+            ['metarKeyRow', 'metarKeyRow2', 'metarCatBadge', 'metarCatBadge2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
             // Value cards skeleton
             ['mWind','mVis','mCeil','mAlt','mTempC'].forEach(base => {
                 [base, base + '2'].forEach(id => {
@@ -3250,6 +3251,7 @@
                 t('valHW', '--'); t('valXW', '--');
             });
             ['mWind', 'mVis', 'mCeil', 'mAlt', 'mTempC', 'mWx'].forEach(b => { set(b, '--'); set(b + '2', '--'); });
+            ['metarKeyRow', 'metarKeyRow2', 'metarCatBadge', 'metarCatBadge2'].forEach(id => set(id, ''));
             ['mTempF', 'mAge', 'mSpread', 'mHumidity', 'mSpeciBadge'].forEach(b => { set(b, ''); set(b + '2', ''); });
             // Runway list and wind rose: wind is unknown, which is not the same as calm
             ['rwySelect', 'rwySelect2'].forEach(id => set(id, '<option value="">No wind data</option>'));
@@ -5382,7 +5384,52 @@
         // ================================================================
         // 16b. METAR RENDERING
         // ================================================================
+         // ── Phone "raw first" METAR (5.14.0): one row of the numbers pilots scan, written as the METAR gives them ──
+         function renderMetarKeyRow(d) {
+            const rows = ['metarKeyRow', 'metarKeyRow2'].map(id => document.getElementById(id)).filter(Boolean);
+            const badges = ['metarCatBadge', 'metarCatBadge2'].map(id => document.getElementById(id)).filter(Boolean);
+            const p2 = n => String(Math.abs(Math.round(n))).padStart(2, '0');
+            const tmp = n => n == null ? '//' : (n < 0 ? 'M' : '') + p2(n);
+            let wind = '--';
+            const spd = d.wind_speed?.value, dirRepr = d.wind_direction?.repr, dir = d.wind_direction?.value, gust = d.wind_gust?.value;
+            if (spd != null) {
+                if (spd === 0) wind = 'Calm';
+                else wind = (dirRepr === 'VRB' || dir == null ? 'VRB' : String(dir).padStart(3, '0')) + '/' + spd + (gust ? 'G' + gust : '');
+            }
+            const vu = (d.units?.visibility || 'sm').toLowerCase(), vv = d.visibility?.value;
+            const vis = vv == null ? '--' : vu === 'm' ? (vv >= 9999 ? '9999' : String(vv)) : vu === 'km' ? (vv >= 10 ? '10km+' : vv + 'km') : (vv >= 10 ? '10SM' : vv + 'SM');
+            const c = d.clouds?.find(l => ['BKN', 'OVC', 'VV'].includes(l.type));
+            const ceil = c ? c.type + (c.altitude == null ? '///' : String(c.altitude).padStart(3, '0')) : 'none';
+            const t = d.temperature?.value, td = d.dewpoint?.value;
+            const tt = t == null ? '--' : tmp(t) + '/' + tmp(td);
+            const a = d.altimeter?.value, au = (d.units?.altimeter || '').toLowerCase();
+            const alt = a == null ? '--' : (au === 'inhg' || a < 100) ? 'A' + Math.round(a * 100) : 'Q' + Math.round(a);
+            const cells = [['Wind', wind], ['Vis', vis], ['Ceil', ceil], ['T/Td', tt], ['Alt', alt]];
+            rows.forEach(row => {
+                row.replaceChildren(...cells.map(([k, v]) => {
+                    const cell = document.createElement('div'); cell.className = 'mk-cell';
+                    const l = document.createElement('div'); l.className = 'mk-l'; l.textContent = k;
+                    const val = document.createElement('div'); val.className = 'mk-v'; val.textContent = v;
+                    cell.append(l, val); return cell;
+                }));
+            });
+            const rules = ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(d.flight_rules) ? d.flight_rules : '';
+            badges.forEach(b => { b.textContent = rules; b.className = 'metar-cat-badge' + (rules ? ' cat-' + rules.toLowerCase() : ''); });
+         }
+         function _applyMetarDecoded() {
+            let open = false; try { open = localStorage.getItem('efb_metar_decoded') === '1'; } catch (e) {}
+            ['tab-metar', 'weather-metar-pane'].forEach(id => document.getElementById(id)?.classList.toggle('decoded-open', open));
+            document.querySelectorAll('.metar-decode-toggle').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
+         }
+         function toggleMetarDecoded() {
+            let open = false; try { open = localStorage.getItem('efb_metar_decoded') === '1'; } catch (e) {}
+            try { localStorage.setItem('efb_metar_decoded', open ? '0' : '1'); } catch (e) {}
+            _applyMetarDecoded();
+         }
+         _applyMetarDecoded();
+
          function renderMetar(d) {
+            renderMetarKeyRow(d);
             const rawContainer = document.getElementById('rawMetar');
             const now = new Date(), metarTime = new Date(d.time.dt);
             const minAgo = Math.floor((now - metarTime) / 60000);
