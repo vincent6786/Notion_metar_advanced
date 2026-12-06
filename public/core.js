@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.16.1',  // ← set once in index.html
-            title: 'METAR GO — v5.16.1'
+            version: window.APP_VERSION || '5.17.0',  // ← set once in index.html
+            title: 'METAR GO — v5.17.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -750,7 +750,8 @@
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
-            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json'
+            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -3504,6 +3505,7 @@
                     updateLocalWxAuthorityButtons(icao);
                     mirrorToWeatherTab();
                     try { localStorage.setItem('efb_last_load_ts', Date.now()); } catch(e) {} // only after a successful load
+                    try { if (typeof runwayOnRefresh === 'function') runwayOnRefresh(); } catch (e) {}   // runway scene: a movement after each refresh
                     } catch(renderErr) {
                         console.error('[loadData] Render error:', renderErr);
                         showToast('⚠️ Data loaded but render failed — check console');
@@ -5582,6 +5584,151 @@
          document.getElementById('launchAircraftFold')?.addEventListener('toggle', renderLaunchAircraftPicker);
          // After this launch: line up (and download) the next one, once the app has settled.
          window.addEventListener('load', () => setTimeout(prepareNextLaunchAircraft, 3000));
+
+         // ── Runway scene (5.17.0): a runway along the bottom of the screen in every theme; now and then an aircraft
+         //    from public/aircraft/list.js lands or takes off. Settings: efb_runway (off|calm|busy|refresh, default calm),
+         //    efb_runway_ops (both|land|takeoff), efb_runway_mode (all|picks) + efb_runway_picks. Never runs in Cockpit Night
+         //    (night vision), with Reduce Motion, while the launch screen shows or while the app is in the background. ──
+         let _rwTimer = null, _rwLast = 0, _rwBusy = false, _rwLastId = null, _rwFilter = 'all';
+         const _rwReduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+         function _rwState() {
+            const list = _laList(), ids = new Set(list.map(a => a.id));
+            let activity = _laGet('efb_runway'); if (!['off', 'calm', 'busy', 'refresh'].includes(activity)) activity = 'calm';
+            let ops = _laGet('efb_runway_ops'); if (!['both', 'land', 'takeoff'].includes(ops)) ops = 'both';
+            let mode = _laGet('efb_runway_mode'); if (mode !== 'picks') mode = 'all';
+            const raw = _laGet('efb_runway_picks');
+            let picks = []; if (raw == null) picks = list.map(a => a.id); else { try { picks = JSON.parse(raw); } catch (e) {} }
+            picks = Array.isArray(picks) ? picks.filter(id => ids.has(id)) : [];
+            return { list, activity, ops, mode, picks };
+         }
+         function _rwBlocked() {
+            if (document.body.classList.contains('cockpit-dark')) return 'cockpit';
+            if (_rwReduced()) return 'motion';
+            return null;
+         }
+         function _rwOn(st) { return st.activity !== 'off' && !_rwBlocked() && st.list.length > 0; }
+         function runwayApply() {
+            const st = _rwState(), on = _rwOn(st);
+            let sc = document.querySelector('body > .rw-scene');
+            if (on && !sc) {
+                sc = document.createElement('div'); sc.className = 'rw-scene'; sc.setAttribute('aria-hidden', 'true');
+                sc.innerHTML = '<div class="rw-strip"></div>';
+                document.body.appendChild(sc);
+            } else if (!on && sc && !_rwBusy) sc.remove();
+            document.body.classList.toggle('rw-on', on);
+            _rwSchedule();
+            renderRunwayPicker();
+         }
+         function _rwSchedule() {
+            clearTimeout(_rwTimer); _rwTimer = null;
+            const st = _rwState();
+            if (!_rwOn(st) || st.activity === 'refresh' || document.hidden) return;
+            const [a, b] = st.activity === 'busy' ? [35, 55] : [70, 130];
+            _rwTimer = setTimeout(() => runwayMovement(), (a + Math.random() * (b - a)) * 1000);
+         }
+         const _rwSplash = () => { const el = document.getElementById('launchScreen'); return !!el && el.style.display !== 'none'; };   // hidden, not removed, after launch
+         function runwayOnRefresh() {
+            const st = _rwState();
+            if (!_rwOn(st) || Date.now() - _rwLast < 20000) return;
+            setTimeout(() => runwayMovement(), _rwSplash() ? 5000 : 1500);
+         }
+         // One landing or takeoff. kind: 'land' | 'takeoff' (default from Settings). preview: play even if the scene is off.
+         async function runwayMovement(kind, preview) {
+            const st = _rwState();
+            if (_rwBusy) return false;
+            if (!preview && (!_rwOn(st) || document.hidden)) return false;
+            if (_rwBlocked() || !st.list.length) return false;
+            if (_rwSplash()) { setTimeout(() => runwayMovement(kind, preview), 2500); return false; }
+            const pool = st.mode === 'picks' && st.picks.length ? st.list.filter(a => st.picks.includes(a.id)) : st.list;
+            const choices = pool.length > 1 ? pool.filter(a => a.id !== _rwLastId) : pool;
+            const ac = choices[Math.floor(Math.random() * choices.length)];
+            if (!kind) kind = st.ops === 'both' ? (Math.random() < 0.5 ? 'land' : 'takeoff') : st.ops;
+            _rwBusy = true; _rwLast = Date.now(); _rwLastId = ac.id;
+            let sc = document.querySelector('body > .rw-scene'), temp = false;
+            if (!sc) { sc = document.createElement('div'); sc.className = 'rw-scene rw-temp'; sc.setAttribute('aria-hidden', 'true'); sc.innerHTML = '<div class="rw-strip"></div>'; document.body.appendChild(sc); temp = true; }
+            const img = new Image();
+            img.className = 'rw-plane'; img.alt = ''; img.decoding = 'async'; img.dataset.kind = kind; img.dataset.id = ac.id;
+            img.src = ac.src;
+            const done = () => { img.remove(); if (temp || !_rwOn(_rwState())) { if (!document.querySelector('.rw-plane')) sc.remove(); } _rwBusy = false; _rwSchedule(); };
+            try { await Promise.race([img.decode(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]); }
+            catch (e) { done(); return false; }   // image not ready: skip this one rather than pop in late
+            sc.appendChild(img);
+            const W = window.innerWidth, w = img.getBoundingClientRect().width || 84;
+            const dur = Math.min(16000, 7000 + W * 5);
+            const k = (o, x, y, r, op, e, s) => ({ offset: o, transform: `translate(${Math.round(x)}px, ${Math.round(y)}px) rotate(${r}deg) scale(${s || 1})`, opacity: op, easing: e || 'linear' });
+            const frames = kind === 'land' ? [
+                k(0,    -w,        -64, -1,   0),
+                k(0.06, -w * 0.4,  -54, -1.5, 1),
+                k(0.38, W * 0.30,  -6,  -3,   1, 'ease-out'),
+                k(0.45, W * 0.38,   0,  -2.5, 1),
+                k(0.52, W * 0.45,   0,   0,   1, 'ease-out'),
+                k(0.90, W * 0.80,   0,   0,   1, 'ease-in'),
+                k(1,    W * 0.84,  -3,   0,   0, 'linear', 0.9),
+            ] : [
+                k(0,    -w,         0,   0,   0, 'ease-in'),
+                k(0.06, -w * 0.6,   0,   0,   1, 'ease-in'),
+                k(0.55, W * 0.50,   0,   0,   1),
+                k(0.62, W * 0.60,   0,  -7,   1),
+                k(0.72, W * 0.72, -12,  -9,   1),
+                k(0.92, W * 0.98, -70, -10,   1),
+                k(1,    W + w * 0.2, -90, -10, 0),
+            ];
+            if (kind === 'land') setTimeout(() => {   // tyre smoke at touchdown
+                if (!img.isConnected) return;
+                const p = document.createElement('span'); p.className = 'rw-puff'; p.style.left = Math.round(W * 0.38 + w * 0.55) + 'px';
+                sc.appendChild(p); setTimeout(() => p.remove(), 1200);
+            }, dur * 0.45);
+            const anim = img.animate(frames, { duration: dur, fill: 'forwards' });
+            anim.onfinish = done; anim.oncancel = done;
+            return true;
+         }
+         function renderRunwayPicker() {
+            const row = document.getElementById('runwayRow'), box = document.getElementById('runwayBody');
+            if (!row || !box) return;
+            const st = _rwState(), blocked = _rwBlocked();
+            row.hidden = st.list.length === 0;
+            const ACT = { off: 'Off', calm: 'Calm', busy: 'Busy', refresh: 'On refresh' };
+            const cur = document.getElementById('runwayCur');
+            if (cur) cur.textContent = st.activity === 'off' ? 'Off'
+                : blocked === 'cockpit' ? 'Off in Cockpit Night' : blocked === 'motion' ? 'Off (Reduce Motion)'
+                : `${ACT[st.activity]} · ${st.mode === 'all' ? 'all aircraft' : st.picks.length + ' picked'}`;
+            const fold = document.getElementById('runwayFold');
+            if (fold && !fold.open) return;
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const seg = (name, val, items) => `<div class="la-modes rw-seg" role="radiogroup">${items.map(([v, t, s]) => `<button type="button" class="la-mode${val === v ? ' on' : ''}" role="radio" aria-checked="${val === v}" data-k="${name}" data-v="${v}" onclick="setRunwayPref(this.dataset.k, this.dataset.v)"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
+            let html = '';
+            if (blocked) html += `<div class="rw-blocked">${blocked === 'cockpit' ? 'The runway scene is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so the runway scene is off.'}</div>`;
+            html += '<div class="la-lbl">How often</div>' + seg('efb_runway', st.activity, [['off', 'Off'], ['calm', 'Calm', '~1–2 min'], ['busy', 'Busy', '~45 s'], ['refresh', 'Refresh', 'when you refresh']]);
+            html += '<div class="la-lbl">Movements</div>' + seg('efb_runway_ops', st.ops, [['both', 'Both'], ['land', 'Landings'], ['takeoff', 'Takeoffs']]);
+            html += '<div class="la-lbl">Aircraft</div>' + seg('efb_runway_mode', st.mode, [['all', 'All aircraft', `${st.list.length}, random`], ['picks', 'My picks', `${st.picks.length} ticked`]]);
+            if (st.mode === 'picks') {
+                const airlines = [...new Set(st.list.map(a => a.airline || 'Other'))];
+                if (_rwFilter !== 'all' && !airlines.includes(_rwFilter)) _rwFilter = 'all';
+                if (airlines.length > 1) html += `<div class="la-chips" style="margin-top:10px">${['all'].concat(airlines).map(f => `<button type="button" class="la-chip${_rwFilter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="_rwFilter=this.dataset.f;renderRunwayPicker()">${f === 'all' ? 'All' : esc(f)}<b>${f === 'all' ? st.list.length : st.list.filter(a => (a.airline || 'Other') === f).length}</b></button>`).join('')}</div>`;
+                const shown = _rwFilter === 'all' ? st.list : st.list.filter(a => (a.airline || 'Other') === _rwFilter);
+                html += `<div class="la-list rw-list">${shown.map(a => { const on = st.picks.includes(a.id); return `<button type="button" class="la-card${on ? ' sel' : ''}" role="checkbox" aria-checked="${on}" data-id="${esc(a.id)}" onclick="toggleRunwayPick(this.dataset.id)"><span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span><img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'"><span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`; }).join('')}</div>`;
+                if (!st.picks.length) html += '<div class="la-note">Nothing ticked: all aircraft fly until you tick some.</div>';
+            }
+            html += `<button type="button" class="rw-watch" onclick="runwayMovement(null, true)"${blocked ? ' disabled' : ''}>▶ Watch one now</button>`;
+            box.innerHTML = html;
+         }
+         function setRunwayPref(k, v) {
+            if (!['efb_runway', 'efb_runway_ops', 'efb_runway_mode'].includes(k)) return;
+            syncPref(k, v);
+            runwayApply();
+         }
+         function toggleRunwayPick(id) {
+            const st = _rwState();
+            if (!st.list.some(a => a.id === id)) return;
+            syncPref('efb_runway_picks', st.picks.includes(id) ? st.picks.filter(x => x !== id) : st.picks.concat(id));
+            renderRunwayPicker();
+         }
+         document.getElementById('runwayFold')?.addEventListener('toggle', renderRunwayPicker);
+         document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(_rwTimer); _rwTimer = null; } else _rwSchedule(); });
+         try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', runwayApply); } catch (e) {}
+         // Theme changes (Cockpit Night turns it off) come in as body class changes.
+         { let lastCockpit = null; new MutationObserver(() => { const c = document.body.classList.contains('cockpit-dark'); if (c !== lastCockpit) { lastCockpit = c; runwayApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+         runwayApply();
 
          function renderMetar(d) {
             renderMetarKeyRow(d);

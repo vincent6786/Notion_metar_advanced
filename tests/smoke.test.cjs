@@ -3680,3 +3680,119 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         server.close();
     }
 });
+
+test('runway scene: on (calm, all aircraft) by default in every theme; off in Cockpit Night and with Reduce Motion; landings/takeoffs animate and clean up; Settings', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const mkCtx = async (extra) => {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, ...extra });
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); });
+            return ctx;
+        };
+        const ctx = await mkCtx();
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTheme('default'));
+        // Default: on, calm, all aircraft; nothing saved until the user changes it
+        assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on')), 'on by default');
+        assert.equal(await page.locator('body > .rw-scene .rw-strip').count(), 1);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), null);
+        const box = await page.evaluate(() => { const r = document.querySelector('.rw-scene').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, pe: getComputedStyle(document.querySelector('.rw-scene')).pointerEvents }; });
+        assert.equal(Math.round(box.bottom), 844, 'sits on the bottom edge'); assert.ok(box.top > 780, 'thin strip'); assert.equal(box.pe, 'none', 'taps pass through');
+        await page.evaluate(() => setTab('settings'));
+        assert.equal(await page.textContent('#runwayCur'), 'Calm · all aircraft');
+        assert.equal(await page.locator('#runwayBody .la-mode').count(), 0, 'nothing rendered while closed');
+        // A landing: plane image animates, tyre puff at touchdown, removed when done
+        assert.equal(await page.evaluate(() => runwayMovement('land')), true);
+        await page.waitForSelector('.rw-scene img.rw-plane[data-kind="land"]');
+        assert.ok(await page.evaluate(() => document.querySelector('.rw-plane').getAnimations().length === 1), 'animated');
+        assert.ok(await page.evaluate(() => (window.LAUNCH_AIRCRAFT || []).some(a => a.src === document.querySelector('.rw-plane').getAttribute('src'))), 'an aircraft from the list');
+        assert.equal(await page.evaluate(() => runwayMovement('takeoff')), false, 'one at a time');
+        await page.evaluate(() => { const a = document.querySelector('.rw-plane').getAnimations()[0]; a.currentTime = a.effect.getTiming().duration * 0.46; });
+        await page.waitForSelector('.rw-puff', { timeout: 20000 }).catch(() => {});   // timer-based; not asserted (fast-forwarding the animation does not move timers)
+        await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
+        await page.waitForFunction(() => !document.querySelector('.rw-plane'));
+        assert.equal(await page.locator('body > .rw-scene').count(), 1, 'scene stays after the plane leaves');
+        // Every theme shows it; Cockpit Night removes it
+        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'christmas', 'default']) {
+            await page.evaluate(n => setTheme(n), t);
+            assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on') && getComputedStyle(document.querySelector('.rw-scene')).display !== 'none'), `visible in ${t}`);
+        }
+        await page.evaluate(() => setTheme('cockpit'));
+        await page.waitForFunction(() => !document.querySelector('.rw-scene') && !document.body.classList.contains('rw-on'));
+        assert.equal(await page.evaluate(() => runwayMovement('land', true)), false, 'no movements in Cockpit Night, even a preview');
+        await page.evaluate(() => { document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        assert.equal(await page.textContent('#runwayCur'), 'Off in Cockpit Night');
+        assert.match(await page.textContent('#runwayBody .rw-blocked'), /Cockpit Night/);
+        assert.ok(await page.evaluate(() => document.querySelector('#runwayBody .rw-watch').disabled));
+        await page.evaluate(() => setTheme('christmas'));
+        await page.waitForFunction(() => document.body.classList.contains('rw-on') && !!document.querySelector('.rw-scene'));
+        // Christmas: the runway replaces the snow strip (trees stay)
+        if (await page.locator('.xm-floor .xm-drift').count()) assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-drift')).display), 'none', 'snow strip hidden under the runway');
+        await page.evaluate(() => setTheme('default'));
+
+        // Settings: Landings only; My picks; Off
+        await page.click('#runwayBody .la-mode[data-k="efb_runway_ops"][data-v="land"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway_ops')), 'land');
+        for (let k = 0; k < 3; k++) {
+            await page.evaluate(() => runwayMovement());
+            await page.waitForSelector('.rw-plane');
+            assert.equal(await page.getAttribute('.rw-plane', 'data-kind'), 'land', 'Landings only');
+            await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
+            await page.waitForFunction(() => !document.querySelector('.rw-plane'));
+        }
+        await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="picks"]');
+        assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 12, 'all ticked to start');
+        for (const id of ['eva-787', 'eva-787-10', 'eva-777', 'eva-a333', 'eva-a321', 'eva-777f', 'eva-777-besties', 'eva-777-lolly', 'eva-a333-celebration', 'eva-a333-joyful']) await page.click(`#runwayBody .la-card[data-id="${id}"]`);
+        assert.deepEqual((await page.evaluate(() => JSON.parse(localStorage.getItem('efb_runway_picks')))).sort(), ['eva-787-star', 'eva-a321-pinky']);
+        assert.equal(await page.textContent('#runwayCur'), 'Calm · 2 picked');
+        for (let k = 0; k < 3; k++) {
+            await page.evaluate(() => runwayMovement());
+            await page.waitForSelector('.rw-plane');
+            assert.ok(['eva-787-star', 'eva-a321-pinky'].includes(await page.getAttribute('.rw-plane', 'data-id')), 'only picked aircraft fly');
+            await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
+            await page.waitForFunction(() => !document.querySelector('.rw-plane'));
+        }
+        await page.click('#runwayBody .la-mode[data-k="efb_runway"][data-v="off"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), 'off');
+        assert.equal(await page.locator('body > .rw-scene').count(), 0, 'Off removes the runway');
+        assert.equal(await page.textContent('#runwayCur'), 'Off');
+        // Watch one now still previews while Off, then cleans up
+        await page.click('#runwayBody .rw-watch');
+        await page.waitForSelector('.rw-scene .rw-plane');
+        await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
+        await page.waitForFunction(() => !document.querySelector('.rw-scene'));
+        // Saved across reloads
+        await page.reload({ waitUntil: 'load' });
+        assert.equal(await page.evaluate(() => document.body.classList.contains('rw-on')), false, 'Off remembered');
+        await page.evaluate(() => { localStorage.setItem('efb_runway', 'busy'); runwayApply(); });
+        assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on')));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+
+        // Reduce Motion: no scene, Settings says why
+        const rctx = await mkCtx({ reducedMotion: 'reduce' });
+        const rp = await rctx.newPage();
+        await rp.goto(base + '/', { waitUntil: 'load' });
+        await rp.waitForFunction(() => typeof runwayApply === 'function');
+        assert.equal(await rp.locator('body > .rw-scene').count(), 0, 'no runway with Reduce Motion');
+        assert.equal(await rp.textContent('#runwayCur'), 'Off (Reduce Motion)');
+        await rctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

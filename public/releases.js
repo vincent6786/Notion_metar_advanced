@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.17.0",
+  "title": "Runway Scene",
+  "date": "2026-12-06",
+  "sha": null,
+  "prev": "b8f1438",
+  "summary": "v5.17.0: a runway along the bottom of the screen in every theme; now and then an aircraft from the fleet lands or takes off",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛬",
+    "title": "Runway scene",
+    "desc": "A runway now runs along the bottom of the screen in every theme. Every minute or two, one of the aircraft from the startup fleet lands or takes off. In the Christmas theme the runway takes the place of the snow."
+   },
+   {
+    "icon": "⚙️",
+    "title": "Your choice of traffic",
+    "desc": "Settings → Visuals → Runway scene: how often (Off, Calm, Busy or only when you refresh), landings, takeoffs or both, and all aircraft or only the ones you tick. Tap “Watch one now” to see one straight away."
+   },
+   {
+    "icon": "🌙",
+    "title": "Quiet at night",
+    "desc": "The runway is off in Cockpit Night to protect night vision, and when your device has Reduce Motion turned on."
+   }
+  ],
+  "notes": [
+   "core.js: runway block after the startup-aircraft picker; prefs efb_runway (off|calm|busy|refresh, default calm), efb_runway_ops (both|land|takeoff), efb_runway_mode (all|picks), efb_runway_picks (absent = all), all in SYNC_KEYS; body > .rw-scene + body.rw-on; one movement at a time via Web Animations (translate/rotate keyframes), image decoded first (6 s timeout, else skipped), no repeat of the last aircraft; calm 70–130 s, busy 35–55 s, refresh = after loadData succeeds (20 s minimum gap); paused while hidden or while the launch screen shows; MutationObserver on body class for cockpit-dark; prefers-reduced-motion listener",
+   "styles.css: .rw-scene fixed bottom strip (z 1190, under the Christmas trees, pointer-events none), per-theme colours, phosphor green filter on the plane, Christmas snow banks and .xm-drift hidden while rw-on; page padding for the strip when the Christmas ground isn't already making room",
+   "index.html: Settings → Visuals → Runway scene fold (#runwayFold), rendered only when opened"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.16.1",
   "title": "Star Alliance 787",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "b8f1438",
   "prev": "a25bdeb",
   "summary": "v5.16.1: launch screen shuffles the whole EVA Air fleet by default; EVA 787-9 Star Alliance livery added",
   "commits": 1,
@@ -2663,6 +2695,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.17": {
+  "title": "Runway Scene",
+  "highlights": [
+   "🛬 A runway along the bottom of the screen in every theme, with occasional landings and takeoffs from the fleet"
+  ]
+ },
  "5.16": {
   "title": "EVA Air Fleet & Shuffle",
   "highlights": [
