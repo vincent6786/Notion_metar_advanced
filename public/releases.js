@@ -22,7 +22,7 @@ window.RELEASES = [
   ],
   "notes": [
    "window.LAUNCH_AIRCRAFT list (id, name, src) in index.html next to the launch image; inline script swaps the image before the splash shows; unknown id → default; image load error → /plane.png",
-   "Settings → Visuals: #launchAircraftRow picker (hidden until 2+ aircraft) with thumbnails + Random; efb_launch_aircraft synced with cloud settings ('str')"
+   "Settings → Visuals: #launchAircraftRow picker with thumbnails (Random each launch once there are 2+ aircraft); efb_launch_aircraft synced with cloud settings ('str')"
   ],
   "stats": null
  },

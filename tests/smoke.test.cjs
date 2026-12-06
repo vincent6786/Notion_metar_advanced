@@ -3544,7 +3544,7 @@ test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart 
     }
 });
 
-test('startup aircraft: picker hidden with one aircraft; pick one → launch screen uses it after reload; missing file falls back', { timeout: 90000 }, async () => {
+test('startup aircraft: one aircraft → no Random; pick one → launch screen uses it after reload; missing file falls back', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -3569,7 +3569,9 @@ test('startup aircraft: picker hidden with one aircraft; pick one → launch scr
         const c1 = await mkCtx(null);
         const p1 = await c1.newPage();
         await p1.goto(base + '/', { waitUntil: 'load' });
-        assert.equal(await p1.evaluate(() => document.getElementById('launchAircraftRow').hidden), true, 'picker hidden with one aircraft');
+        assert.equal(await p1.evaluate(() => document.getElementById('launchAircraftRow').hidden), false, 'picker shown with one aircraft');
+        assert.deepEqual(await p1.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id)), ['eva-787'], 'no Random with one aircraft');
+        assert.equal(await p1.locator('#launchAircraftList .la-more').count(), 1);
         await c1.close();
 
         const c2 = await mkCtx(", { id: 'test-jet', name: 'Test <Jet>', src: '/icon-192.png' }, { id: 'gone-jet', name: 'Gone Jet', src: '/aircraft/missing.png' }");

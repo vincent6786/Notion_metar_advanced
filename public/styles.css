@@ -4287,3 +4287,4 @@
 .la-card .la-dice { font-size: 28px; line-height: 40px; }
 .la-card .la-name { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; }
 .la-card.sel { border-color: var(--accent); background: rgba(10,132,255,0.12); }
+.la-more { display: flex; align-items: center; justify-content: center; min-height: 84px; padding: 10px; border: 1.5px dashed var(--border); border-radius: 10px; font-size: 12px; color: var(--sub-text); text-align: center; }
