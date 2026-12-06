@@ -130,15 +130,10 @@
             <img class="launch-aircraft-img"
                  src="/plane.png"
                  alt="Aircraft">
+            <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
+            <script src="/aircraft/list.js?v=5.15.0"></script>
             <script>
-            // ── Startup aircraft (Settings → Visuals → Startup Aircraft) ──
-            // To add one: upload a side-view PNG (transparent background, nose pointing RIGHT, about 1024×340 px,
-            // under ~250 KB) to public/aircraft/ in GitHub, then add one line below. id = short unique name
-            // (letters, digits, dashes). "Random each launch" appears in Settings once there are 2 or more.
-            window.LAUNCH_AIRCRAFT = [
-                { id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }
-                // , { id: 'example-a321', name: 'Example Air A321', src: '/aircraft/example-a321.png' }
-            ];
+            // Swap the launch image to the aircraft picked in Settings before the splash shows.
             (function () {
                 var list = window.LAUNCH_AIRCRAFT || [], img = document.querySelector('#launchScreen .launch-aircraft-img'), pick = null, a = null;
                 try { pick = localStorage.getItem('efb_launch_aircraft'); } catch (e) {}

@@ -38,6 +38,7 @@ const STATIC_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
     // Self-hosted icons + launch screen image
     '/plane.png',
+    '/aircraft/list.js' + V,
     '/icon-192.png',
     '/icon-512.png',
     '/apple-touch-icon.png',

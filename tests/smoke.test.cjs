@@ -3557,7 +3557,7 @@ test('startup aircraft: one aircraft → no Random; pick one → launch screen u
                 if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
                 return route.fulfill({ status: 503, json: { error: 'test' } });
             });
-            if (extra) await ctx.route(`${base}/`, async route => {
+            if (extra) await ctx.route(`${base}/aircraft/list.js**`, async route => {
                 const r = await route.fetch();
                 const body = (await r.text()).replace("{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }", "{ id: 'eva-787', name: 'EVA Air 787-9', src: '/plane.png' }" + extra);
                 return route.fulfill({ response: r, body });
