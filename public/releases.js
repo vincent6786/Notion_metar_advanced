@@ -33,6 +33,11 @@ window.RELEASES = [
     "icon": "📊",
     "title": "Dashboard tip for new users",
     "desc": "After you set your default airport for the first time, the app offers to turn on the Dashboard, with your airport as the first card."
+   },
+   {
+    "icon": "📶",
+    "title": "Shorter usage chip",
+    "desc": "The API usage chip on the Dashboard now reads \"218 / 1000 hr\" (was \"this hr\")."
    }
   ],
   "notes": [

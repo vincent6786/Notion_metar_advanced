@@ -1638,7 +1638,7 @@
                 fill.style.background = pct >= 85 ? 'var(--danger)'
                                        : pct >= 60 ? 'var(--warn)'
                                        : 'var(--success)';
-                text.innerText = `${used} / ${limit} this hr`;
+                text.innerText = `${used} / ${limit} hr`;
                 chip.title = `Per-user hourly limit. Daily total today: ${data.daily?.used ?? 0}. Resets at the top of the next UTC hour.`;
                 chip.style.display = '';
             } catch(e) {
