@@ -5700,6 +5700,30 @@
             document.getElementById('onboardingModal')?.classList.remove('active');
         }
 
+        // 5.24.0: after a user saves their default airport, suggest the Dashboard once (if it's off).
+        // "Turn on" switches it on and, if the list is empty, adds the default airport as the first card.
+        let _dashTipIcao = '';
+        function suggestDashboard(icao) {
+            if (document.getElementById('toggleMultiDashboard')?.checked) return;
+            try { if (localStorage.getItem('efb_dash_tip')) return; localStorage.setItem('efb_dash_tip', String(Date.now())); } catch (e) { return; }
+            _dashTipIcao = String(icao || '').toUpperCase();
+            const ap = document.getElementById('dashTipIcao'); if (ap) ap.textContent = _dashTipIcao || 'your airport';
+            setTimeout(() => document.getElementById('dashTipModal')?.classList.add('active'), 1200);
+        }
+        function closeDashTip() { document.getElementById('dashTipModal')?.classList.remove('active'); }
+        async function acceptDashTip() {
+            closeDashTip();
+            const t = document.getElementById('toggleMultiDashboard'); if (!t) return;
+            t.checked = true;
+            await toggleMultiDashboard();
+            if (_dashTipIcao && multiAirports.length === 0) {
+                multiAirports = [_dashTipIcao];
+                await saveMultiAirports();
+                renderMultiDashboard();
+                refreshMultiData();
+            }
+        }
+
         function closeOnboardingAndGo(tab, targetId) {
             dismissOnboarding();
             setTab(tab);

@@ -7,11 +7,13 @@ This folder holds the aircraft users can pick in **Settings → Visuals → Star
 - **Favorites:** a random one of the aircraft they starred (☆). Favorites are shared with the runway scene.
 - **Surprise me:** any aircraft at random.
 
-The picker groups aircraft by airline or by type (the user chooses), with chips to filter. The type group comes from `type`: `A350-900` goes under Airbus A350 and `777-300ER` under Boeing 777. For anything else the first word is used (`E190-E2` → E190). To choose the group yourself, add `family`, for example `family: 'De Havilland Dash 8'`.
+The picker groups aircraft by airline, by type or by maker (the user chooses), with chips to filter. The type group comes from `type`: `A350-900` goes under Airbus A350 and `777-300ER` under Boeing 777. For anything else the first word is used (`E190-E2` → E190). To choose the group yourself, add `family`, for example `family: 'De Havilland Dash 8'`.
+
+The maker (manufacturer) group comes from `maker`, for example `maker: 'Lockheed'`. Without it, `A…` types go under Airbus and `7x7` types under Boeing; anything else goes under Other.
 
 ### Special aircraft
 
-For special liveries and one-off aircraft from any airline, carrier or air force, add `special: true`. They get their own **Special** group (after the airlines) when grouping by airline, with a ✨ on the card, and still sit with their type when grouping by type. Put the operator in `airline` and the type in `type` as usual. Military types like `F-16V` or `C-130H` are grouped as F-16 and C-130.
+For special liveries and one-off aircraft from any airline, carrier or air force, add `special: true`. They get their own **Special** group (after the airlines) when grouping by airline, with a ✨ on the card, and still sit with their type when grouping by type. Put the operator in `airline` and the type in `type` as usual. Special aircraft are never in the default shuffle, even when their airline is (EVA Air's DA40 trainer, for example). Military types like `F-16V` or `C-130H` are grouped as F-16 and C-130.
 
 ```js
 { id: 'rocaf-c130', airline: 'Republic of China Air Force', type: 'C-130H', livery: 'Hercules', special: true,

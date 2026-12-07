@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.23.2',  // ← set once in index.html
-            title: 'METAR GO — v5.23.2'
+            version: window.APP_VERSION || '5.24.0',  // ← set once in index.html
+            title: 'METAR GO — v5.24.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2932,6 +2932,7 @@
             const val   = input.value.trim().toUpperCase();
             const msg   = document.getElementById('saveMsg');
             if (val.length >= 3) {
+                let firstDefault = false; try { firstDefault = !(await Storage.get('efb_default_station')); } catch (e) {}
                 await Storage.set('efb_default_station', val);
                 msg.innerText = "✅ Saved!"; msg.style.color = "var(--success)";
                 showToast(`✅ Default airport set to ${val}`);
@@ -2939,6 +2940,7 @@
                 if (document.getElementById('icao').value === "") { document.getElementById('icao').value = val; loadData(); }
                 // Load runway options for the new default airport
                 loadPreferredRunwaySettings(val);
+                if (firstDefault && typeof suggestDashboard === 'function') suggestDashboard(val);   // 5.24.0: next step for new users
             } else { msg.innerText = "⚠️ Invalid ICAO"; msg.style.color = "var(--warn)"; }
             setTimeout(() => { msg.innerText = ""; }, 3000);
         }
@@ -5527,7 +5529,7 @@
             if (!ids.has(one)) one = list.length ? list[0].id : null;
             const raw = _laGet('efb_launch_picks');
             let picks = [];
-            if (raw == null) picks = list.filter(a => !def.shuffleAirline || a.airline === def.shuffleAirline).map(a => a.id);   // default shuffle set
+            if (raw == null) picks = list.filter(a => !def.shuffleAirline || (a.airline === def.shuffleAirline && !a.special)).map(a => a.id);   // default shuffle set
             else { try { picks = JSON.parse(raw); } catch (e) {} }
             picks = Array.isArray(picks) ? picks.filter(id => ids.has(id)) : [];
             return { list, mode, one, picks };
@@ -5548,9 +5550,16 @@
             return next.id;
          }
          // ── Shared by the Startup Aircraft and Runway pickers (5.20.0): group by airline or aircraft type, ★ favourites.
-         //    efb_ac_group (airline|type), efb_ac_favs (ids). The type group comes from each aircraft's `type`
+         //    efb_ac_group (airline|type|maker), efb_ac_favs (ids). The type group comes from each aircraft's `type`
          //    (A350-1000 → Airbus A350, 787-10 → Boeing 787) or an optional `family` field in list.js, so new uploads sort themselves.
-         function _acGroupBy() { return _laGet('efb_ac_group') === 'type' ? 'type' : 'airline'; }
+         const AC_GROUPS = [['airline', 'Airline'], ['type', 'Type'], ['maker', 'Maker']];
+         function _acGroupBy() { const g = _laGet('efb_ac_group'); return AC_GROUPS.some(x => x[0] === g) ? g : 'airline'; }
+         // Manufacturer (5.24.0): `maker` in list.js, else worked out from the type (A350 → Airbus, 787 → Boeing).
+         function _acMaker(a) {
+            if (a.maker) return String(a.maker);
+            const t = String(a.type || '').trim();
+            return /^A\s?\d{3}/i.test(t) ? 'Airbus' : /^7[0-9]7/.test(t) ? 'Boeing' : 'Other';
+         }
          function _acFamily(a) {
             if (a.family) return String(a.family);
             const t = String(a.type || '').trim(), A = t.match(/^A\s?(\d{3})/i), B = t.match(/^(7[0-9]7)/), M = t.match(/^([A-Z]{1,3}-\d{1,3})/i);
@@ -5562,10 +5571,11 @@
          // special: true in aircraft/list.js = special livery or aircraft from any airline, carrier or air force:
          // grouped together as "Special" (after the airlines) when grouping by airline; by type they sit with their type.
          const AC_SPECIAL = 'Special';
-         function _acKey(a, by) { return by === 'type' ? _acFamily(a) : a.special ? AC_SPECIAL : (a.airline || 'Other'); }
+         function _acKey(a, by) { return by === 'type' ? _acFamily(a) : by === 'maker' ? _acMaker(a) : a.special ? AC_SPECIAL : (a.airline || 'Other'); }
          function _acKeys(list, by) {
             const k = [...new Set(list.map(a => _acKey(a, by)))];
             if (by === 'type') return k.sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+            if (by === 'maker') return k.filter(x => x !== 'Other').sort((x, y) => x.localeCompare(y)).concat(k.includes('Other') ? ['Other'] : []);
             return k.filter(x => x !== AC_SPECIAL).concat(k.includes(AC_SPECIAL) ? [AC_SPECIAL] : []);
          }
          function _acFavs(list) {
@@ -5582,7 +5592,7 @@
             prepareNextLaunchAircraft();
          }
          function setAcGroup(by) {
-            if (by !== 'airline' && by !== 'type') return;
+            if (!AC_GROUPS.some(x => x[0] === by)) return;
             syncPref('efb_ac_group', by);
             _laFilter = 'all'; if (typeof _rwFilter !== 'undefined') _rwFilter = 'all';
             renderLaunchAircraftPicker();
@@ -5595,14 +5605,14 @@
             const chip = (f, label, n) => `<button type="button" class="la-chip${filter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="${onFilter}(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
             const q = _acQ[onFilter] || '';
             return `<div class="la-search-wrap"><input type="search" class="la-search" data-p="${esc(onFilter)}" value="${esc(q)}" placeholder="Search aircraft (name, type, livery)" aria-label="Search aircraft" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="_acSearch(this)"></div>`
-                + `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${[['airline', 'Airline'], ['type', 'Type']].map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
+                + `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${AC_GROUPS.map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
                 + `<div class="la-chips">${(extra || []).map(e => chip(e[0], e[1], e[2])).join('')}${chip('all', 'All', list.length)}${keys.map(k => chip(k, k, list.filter(a => _acKey(a, by) === k).length)).join('')}</div>`;
          }
          // Search by name (every word must match airline, type, livery or family; spaces and dashes ignored): filters the cards already on screen (no re-render, so typing keeps focus);
          // re-applied after every render. One query per picker, kept while the page is open.
          const _acQ = {};
          const _acNorm = v => String(v || '').toLowerCase().replace(/[\s\-_]+/g, '');
-         function _acHay(a) { return _acNorm([a.airline, a.type, a.name, a.livery, a.id, _acFamily(a), a.special ? 'special' : ''].join(' ')); }
+         function _acHay(a) { return _acNorm([a.airline, a.type, a.name, a.livery, a.id, _acFamily(a), _acMaker(a), a.special ? 'special' : ''].join(' ')); }
          function _acSearch(inp) { _acQ[inp.dataset.p] = inp.value; _acApplySearch(inp.closest('.la-pick-box') || inp.parentNode.parentNode); }
          function _acApplySearch(box) {
             const inp = box && box.querySelector('.la-search'); if (!inp) return;

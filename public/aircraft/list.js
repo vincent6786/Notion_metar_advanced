@@ -13,6 +13,7 @@
 //   src     launch image;  thumb = picker image (optional: falls back to src)
 //   special optional: true = special aircraft (any airline, carrier or air force): grouped under "Special"
 //   family  optional: type group when grouping by type (otherwise worked out from type)
+//   maker   optional: manufacturer when grouping by maker (otherwise Airbus/Boeing worked out from type)
 // The FIRST entry is the fallback aircraft (missing image, unknown id). Keep a comma between entries.
 window.LAUNCH_AIRCRAFT = [
     { id: 'eva-787',              airline: 'EVA Air', type: '787-9',     src: '/aircraft/eva-air/launch/eva-b787-9.webp',                  thumb: '/aircraft/eva-air/thumb/eva-b787-9.webp' },
@@ -43,6 +44,28 @@ window.LAUNCH_AIRCRAFT = [
     { id: 'jxa-a321neo',           airline: 'STARLUX',        type: 'A321neo',                                    src: '/aircraft/starlux/launch/jxa-a321neo.webp', thumb: '/aircraft/starlux/thumb/jxa-a321neo.webp' },
     { id: 'jxa-a350-gold',         airline: 'STARLUX',        type: 'A350-1000',   livery: 'AirSorayama Gold',    src: '/aircraft/starlux/launch/jxa-a350-1000-airsorayama-gold.webp', thumb: '/aircraft/starlux/thumb/jxa-a350-1000-airsorayama-gold.webp' },
     { id: 'jxa-a350-silver',       airline: 'STARLUX',        type: 'A350-1000',   livery: 'AirSorayama Silver',  src: '/aircraft/starlux/launch/jxa-a350-1000-airsorayama-silver.webp', thumb: '/aircraft/starlux/thumb/jxa-a350-1000-airsorayama-silver.webp' },
+    // ✨ Special aircraft (special/ folder)
+    { id: 'beluga-1', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Beluga 1', src: '/aircraft/special/launch/airbus-beluga-1.webp', thumb: '/aircraft/special/thumb/airbus-beluga-1.webp' },
+    { id: 'beluga-2', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Beluga 2', src: '/aircraft/special/launch/airbus-beluga-2.webp', thumb: '/aircraft/special/thumb/airbus-beluga-2.webp' },
+    { id: 'beluga-3', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Think Mobility', src: '/aircraft/special/launch/airbus-beluga-3.webp', thumb: '/aircraft/special/thumb/airbus-beluga-3.webp' },
+    { id: 'beluga-4', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Beluga 4', src: '/aircraft/special/launch/airbus-beluga-4.webp', thumb: '/aircraft/special/thumb/airbus-beluga-4.webp' },
+    { id: 'beluga-4-super', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Super Transporter', src: '/aircraft/special/launch/airbus-beluga-4-super-transporter.webp', thumb: '/aircraft/special/thumb/airbus-beluga-4-super-transporter.webp' },
+    { id: 'beluga-5', special: true, airline: 'Airbus', type: 'A300-600ST Beluga', maker: 'Airbus', livery: 'Beluga 5', src: '/aircraft/special/launch/airbus-beluga-5.webp', thumb: '/aircraft/special/thumb/airbus-beluga-5.webp' },
+    { id: 'beluga-xl', special: true, airline: 'Airbus', type: 'A330-743L BelugaXL', maker: 'Airbus', src: '/aircraft/special/launch/airbus-belugaxl.webp', thumb: '/aircraft/special/thumb/airbus-belugaxl.webp' },
+    { id: 'super-guppy', special: true, airline: 'Airbus', type: 'Super Guppy Turbine', maker: 'Aero Spacelines', family: 'Super Guppy', livery: 'Airbus Skylink', src: '/aircraft/special/launch/airbus-super-guppy.webp', thumb: '/aircraft/special/thumb/airbus-super-guppy.webp' },
+    { id: 'an-124', special: true, airline: 'Antonov Airlines', type: 'An-124-100 Ruslan', maker: 'Antonov', family: 'Antonov An-124', src: '/aircraft/special/launch/antonov-an124.webp', thumb: '/aircraft/special/thumb/antonov-an124.webp' },
+    { id: 'an-225', special: true, airline: 'Antonov Airlines', type: 'An-225 Mriya', maker: 'Antonov', family: 'Antonov An-225', src: '/aircraft/special/launch/antonov-an225.webp', thumb: '/aircraft/special/thumb/antonov-an225.webp' },
+    { id: 'boeing-dreamlifter', special: true, airline: 'Boeing', type: '747-400LCF Dreamlifter', maker: 'Boeing', src: '/aircraft/special/launch/boeing-b747-lcf-dreamlifter.webp', thumb: '/aircraft/special/thumb/boeing-b747-lcf-dreamlifter.webp' },
+    { id: 'usaf-vc25b', special: true, airline: 'U.S. Air Force', type: 'VC-25B', maker: 'Boeing', family: 'Boeing 747', livery: 'Air Force One', src: '/aircraft/special/launch/boeing-vc25b.webp', thumb: '/aircraft/special/thumb/boeing-vc25b.webp' },
+    { id: 'usaf-e4b', special: true, airline: 'U.S. Air Force', type: 'E-4B Nightwatch', maker: 'Boeing', family: 'Boeing 747', src: '/aircraft/special/launch/boeing-e4b.webp', thumb: '/aircraft/special/thumb/boeing-e4b.webp' },
+    { id: 'usaf-e3', special: true, airline: 'U.S. Air Force', type: 'E-3 Sentry', maker: 'Boeing', family: 'Boeing 707', src: '/aircraft/special/launch/boeing-e-3-sentry.webp', thumb: '/aircraft/special/thumb/boeing-e-3-sentry.webp' },
+    { id: 'usn-e6b', special: true, airline: 'U.S. Navy', type: 'E-6B Mercury', maker: 'Boeing', family: 'Boeing 707', src: '/aircraft/special/launch/boeing-e6b-mercury.webp', thumb: '/aircraft/special/thumb/boeing-e6b-mercury.webp' },
+    { id: 'jasdf-e767', special: true, airline: 'Japan Air Self-Defense Force', type: 'E-767', maker: 'Boeing', family: 'Boeing 767', livery: '40th Anniversary', src: '/aircraft/special/launch/boeing-e767-40th-anniversary.webp', thumb: '/aircraft/special/thumb/boeing-e767-40th-anniversary.webp' },
+    { id: 'usaf-c5', special: true, airline: 'U.S. Air Force', type: 'C-5 Galaxy', maker: 'Lockheed', family: 'Lockheed C-5', src: '/aircraft/special/launch/lockheed-c5-galaxy.webp', thumb: '/aircraft/special/thumb/lockheed-c5-galaxy.webp' },
+    { id: 'caf-b29-fifi', special: true, airline: 'Commemorative Air Force', type: 'B-29 Superfortress', maker: 'Boeing', family: 'Boeing B-29', livery: 'FIFI', src: '/aircraft/special/launch/boeing-b29-fifi.webp', thumb: '/aircraft/special/thumb/boeing-b29-fifi.webp' },
+    { id: 'aai-l1011', special: true, airline: 'Air Atlanta Icelandic', type: 'L-1011-100 TriStar', maker: 'Lockheed', family: 'Lockheed L-1011', src: '/aircraft/special/launch/lockheed-l1011-100.webp', thumb: '/aircraft/special/thumb/lockheed-l1011-100.webp' },
+    { id: 'dlh-ju52', special: true, airline: 'Lufthansa', type: 'Ju 52/3m', maker: 'Junkers', family: 'Junkers Ju 52', livery: 'Berlin-Tempelhof', src: '/aircraft/special/launch/lufthansa-junkers-ju52.webp', thumb: '/aircraft/special/thumb/lufthansa-junkers-ju52.webp' },
+    { id: 'eva-da40', special: true, airline: 'EVA Air', type: 'DA40', maker: 'Diamond', family: 'Diamond DA40', livery: 'Flight Training Academy', src: '/aircraft/special/launch/eva-da40.webp', thumb: '/aircraft/special/thumb/eva-da40.webp' },
 ];
 
 // What users get until they choose in Settings: shuffle every aircraft of this airline.

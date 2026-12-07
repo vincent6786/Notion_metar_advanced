@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.23.2">
+    <link rel="stylesheet" href="/styles.css?v=5.24.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.23.2';</script>
+    <script>window.APP_VERSION = '5.24.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.23.2"></script>
+<script src="/init.js?v=5.24.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.23.2"></script>
+            <script src="/aircraft/list.js?v=5.24.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -147,7 +147,7 @@
                 if (mode === 'all') { for (i = 0; i < list.length; i++) if (byId[list[i].id]) pool.push(list[i]); }
                 else if (mode === 'rotate') {
                     var p = [];
-                    if (raw == null) { for (i = 0; i < list.length; i++) if (byId[list[i].id] && (!def.shuffleAirline || list[i].airline === def.shuffleAirline)) p.push(list[i].id); }
+                    if (raw == null) { for (i = 0; i < list.length; i++) if (byId[list[i].id] && (!def.shuffleAirline || (list[i].airline === def.shuffleAirline && !list[i].special))) p.push(list[i].id); }
                     else { try { p = JSON.parse(raw) || []; } catch (e) {} }
                     for (i = 0; i < p.length; i++) if (byId[p[i]]) pool.push(byId[p[i]]);
                 }
@@ -170,7 +170,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.23.2</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.24.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -3049,6 +3049,26 @@
             </div>
         </div>
 
+        <!-- Dashboard suggestion after the default airport is saved (5.24.0) -->
+        <div id="dashTipModal" class="whatsnew-overlay" role="dialog" aria-modal="true" aria-labelledby="dashTipTitle" onclick="if(event.target===this)closeDashTip()">
+            <div class="whatsnew-card">
+                <div class="whatsnew-badge">📊 Next step</div>
+                <div class="whatsnew-title" id="dashTipTitle">Try Dashboard Mode</div>
+                <div class="whatsnew-sub">Watch several airports at once: <b id="dashTipIcao">your airport</b> plus any others you fly to.</div>
+                <div class="whatsnew-list">
+                    <div class="whatsnew-item">
+                        <div class="whatsnew-icon">🗂</div>
+                        <div class="whatsnew-item-text">
+                            <div class="whatsnew-item-title">Every airport on one screen</div>
+                            <div class="whatsnew-item-desc">Flight category, wind and TAF for each card, grouped by country, continent or your own groups, on a grid or a map.</div>
+                        </div>
+                    </div>
+                </div>
+                <button class="whatsnew-btn" id="dashTipYes" onclick="acceptDashTip()">Turn on Dashboard</button>
+                <button class="whatsnew-btn" style="background:transparent;color:var(--sub-text);border:1px solid var(--border);margin-top:8px;" onclick="closeDashTip()">Not now (Settings → Multi-Airport Dashboard)</button>
+            </div>
+        </div>
+
         <!-- ================================================================
              US AIRPORT IN-APP BROWSER MODAL
         ================================================================ -->
@@ -4483,14 +4503,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.23.2"></script>
-<script src="/core.js?v=5.23.2"></script>
-<script src="/app.js?v=5.23.2"></script>
+<script src="/releases.js?v=5.24.0"></script>
+<script src="/core.js?v=5.24.0"></script>
+<script src="/app.js?v=5.24.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.23.2"></script>
-<script src="/airportfrequencies.js?v=5.23.2"></script>
-<script src="/metar-db.js?v=5.23.2"></script>
-<script src="/tools-extension.js?v=5.23.2"></script>
+<script src="/airport-db.js?v=5.24.0"></script>
+<script src="/airportfrequencies.js?v=5.24.0"></script>
+<script src="/metar-db.js?v=5.24.0"></script>
+<script src="/tools-extension.js?v=5.24.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

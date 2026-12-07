@@ -162,7 +162,7 @@ const PRESET_RULES = {
     efb_launch_aircraft: 'id',
     efb_launch_picks: 'ids',
     efb_ac_favs: 'ids',
-    efb_ac_group: ['airline', 'type'],
+    efb_ac_group: ['airline', 'type', 'maker'],
     efb_runway: ['off', 'calm', 'busy', 'refresh'],
     efb_runway_ops: ['both', 'land', 'takeoff'],
     efb_runway_mode: ['all', 'favs', 'picks'],

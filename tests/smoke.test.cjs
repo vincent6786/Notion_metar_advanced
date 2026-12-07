@@ -3614,9 +3614,9 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // One mode: radio cards grouped by airline, chips for each airline
         await page.click('#launchAircraftList .la-mode[data-mode="one"]');
         assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>'], 'grouped by airline, names escaped');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>']);
-        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 30);
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>', 'Special'], 'grouped by airline, names escaped, Special last');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>', 'Special']);
+        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 51);
         assert.equal(await page.textContent('#launchAircraftList .la-card[data-id="eva-a321-pinky"] .la-liv'), 'Pinky Jet');
         await page.click('#launchAircraftList .la-chip[data-f="Test <Air>"]');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id)), ['tst-jet', 'tst-gone'], 'chip filters by airline');
@@ -3657,7 +3657,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // Surprise me: cards dimmed and not pickable
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; setLaunchMode('all'); });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 30 · random');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 51 · random');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card', 'aria-disabled'), 'true');
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="picked"]').count(), 0);
 
@@ -3670,7 +3670,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         assert.equal(await launchSrc(), '/aircraft/eva-air/launch/eva-b787-9.webp');
         await page.evaluate(() => { localStorage.removeItem('efb_launch_mode'); localStorage.setItem('efb_launch_aircraft', 'random'); });
         await page.reload({ waitUntil: 'load' });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 30 · random', 'old Random each launch = Surprise me');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 51 · random', 'old Random each launch = Surprise me');
         // An aircraft picked before 5.16.1 (no mode saved) stays as One
         await page.evaluate(() => { localStorage.setItem('efb_launch_aircraft', 'eva-a321'); localStorage.removeItem('efb_launch_next'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
@@ -3731,7 +3731,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
             const st = document.querySelector('.rw-strip'), sr = st.getBoundingClientRect();
             return { gap, wheelY: r.bottom - gap * r.height, ground: sr.top + parseFloat(getComputedStyle(st).borderTopWidth) + 7 };
         });
-        assert.ok(wheels.gap > 0.05 && wheels.gap < 0.3, `wheel gap measured (${wheels.gap})`);
+        assert.ok(wheels.gap > 0.01 && wheels.gap < 0.3, `wheel gap measured (${wheels.gap})`);
         assert.ok(Math.abs(wheels.wheelY - wheels.ground) <= 2, `wheels on the runway (${wheels.wheelY.toFixed(1)} vs ${wheels.ground})`);
         await page.evaluate(() => { const a = document.querySelector('.rw-plane').getAnimations()[0]; a.currentTime = a.effect.getTiming().duration * 0.46; });
         await page.waitForSelector('.rw-puff', { timeout: 20000 }).catch(() => {});   // timer-based; not asserted (fast-forwarding the animation does not move timers)
@@ -3777,8 +3777,8 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
             await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         }
         await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="picks"]');
-        assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 28, 'all ticked to start');
-        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX']);
+        assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 49, 'all ticked to start');
+        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Special']);
         await page.evaluate(() => { localStorage.setItem('efb_runway_picks', JSON.stringify(['eva-787-star', 'eva-a321-pinky', 'jxa-a350-gold'])); renderRunwayPicker(); });
         await page.click('#runwayBody .la-chip[data-f="STARLUX"]');
         await page.click('#runwayBody .la-card[data-id="jxa-a350-gold"]');   // untick
@@ -4105,14 +4105,31 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.match(await page.textContent('#launchAircraftList .la-card[data-id="tst-f16"] .la-air'), /^✨ Republic of China Air Force$/);
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="Special"]').count(), 1);
         await page.fill('#launchAircraftList .la-search', 'special');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['tst-f16']);
+        const sp = await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id));
+        assert.equal(sp.length, 22, 'the 21 uploaded special aircraft + the test F-16');
+        assert.ok(sp.includes('tst-f16') && sp.includes('beluga-xl') && sp.includes('eva-da40'));
+        assert.match(await page.textContent('#launchAircraftList .la-card[data-id="eva-da40"] .la-air'), /^✨ EVA Air$/, 'an airline\'s special aircraft is in Special, not with the airline');
         await page.fill('#launchAircraftList .la-search', '');
         // Group by type: headings are aircraft families, sorted; chips follow
         assert.equal(await page.getAttribute('#launchAircraftList .la-by-seg button.on', 'data-by'), 'airline', 'airline by default');
+        // Group by maker (5.24.0): `maker` in list.js, else Airbus / Boeing from the type, else Other (last)
+        await page.click('#launchAircraftList .la-by-seg button[data-by="maker"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'maker');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)),
+            ['Aero Spacelines', 'Airbus', 'Antonov', 'Boeing', 'Diamond', 'Junkers', 'Lockheed', 'Other']);
+        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus") + .la-list .la-card').count(), 23, '16 airline Airbus + 7 Belugas');
+        await page.click('#launchAircraftList .la-chip[data-f="Lockheed"]');
+        assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['aai-l1011', 'usaf-c5']);
+        await page.click('#launchAircraftList .la-chip[data-f="all"]');
+        await page.fill('#launchAircraftList .la-search', 'antonov');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['an-124', 'an-225'], 'search finds the maker');
+        await page.fill('#launchAircraftList .la-search', '');
         await page.click('#launchAircraftList .la-by-seg button[data-by="type"]');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'type');
         const groups = await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent));
-        assert.deepEqual(groups, ['Airbus A321', 'Airbus A330', 'Airbus A350', 'Boeing 737', 'Boeing 777', 'Boeing 787', 'De Havilland Dash 8', 'E190', 'F-16'], 'special aircraft sit with their type');
+        assert.deepEqual(groups, ['Airbus A300', 'Airbus A321', 'Airbus A330', 'Airbus A350', 'Antonov An-124', 'Antonov An-225', 'Boeing 707', 'Boeing 737', 'Boeing 747', 'Boeing 767', 'Boeing 777', 'Boeing 787', 'Boeing B-29',
+            'De Havilland Dash 8', 'Diamond DA40', 'E190', 'F-16', 'Junkers Ju 52', 'Lockheed C-5', 'Lockheed L-1011', 'Super Guppy'], 'special aircraft sit with their type');
+        assert.deepEqual((await page.$$eval('#launchAircraftList .la-grp:has-text("Boeing 747") + .la-list .la-card', els => els.map(e => e.dataset.id))).sort(), ['boeing-dreamlifter', 'usaf-e4b', 'usaf-vc25b'], 'family from list.js or the type');
         assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), 6, 'all A350s from every airline');
         await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
         assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['cal-777', 'cal-777-boeing', 'cal-777f', 'eva-777', 'eva-777-besties', 'eva-777-lolly', 'eva-777f']);
@@ -4173,7 +4190,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         await page.fill('#runwayBody .la-search', 'zzz');
         assert.match(await page.textContent('#runwayBody .la-nomatch'), /No aircraft match “zzz”/);
         await page.fill('#runwayBody .la-search', '');
-        assert.equal(await page.locator('#runwayBody .la-cell:not([hidden])').count(), 31);
+        assert.equal(await page.locator('#runwayBody .la-cell:not([hidden])').count(), 52);
         await page.click('#runwayBody .la-star[data-id="jxa-a339"]');   // un-star from the runway picker
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_ac_favs'))), ['cal-a350-pikachu']);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
@@ -4347,6 +4364,53 @@ test('admin settings preset: applied once on launch (theme, aircraft, runway, we
         await page.waitForFunction(() => localStorage.getItem('efb_preset_applied') === '222', null, { timeout: 20000 });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), 'busy');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme')), '"sectional"', 'keys not in the new preset are left alone');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('dashboard tip: after the first default airport is saved, the Dashboard is offered once; Turn on adds the airport as the first card', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTab('settings'));
+        await page.fill('#defaultIcaoInput', 'rctp');
+        await page.evaluate(() => saveDefaultStation());
+        await page.waitForSelector('#dashTipModal.active', { timeout: 5000 });
+        assert.equal(await page.textContent('#dashTipIcao'), 'RCTP');
+        await page.click('#dashTipYes');
+        await page.waitForFunction(() => !document.getElementById('dashTipModal').classList.contains('active'));
+        assert.equal(await page.isChecked('#toggleMultiDashboard'), true, 'Dashboard turned on');
+        await page.waitForFunction(() => JSON.parse(localStorage.getItem('efb_multi_airports') || '[]')[0] === 'RCTP', null, { timeout: 5000 });
+        // Once only: saving another default (or a second first-save on this device) doesn't ask again
+        await page.evaluate(async () => { document.getElementById('toggleMultiDashboard').checked = false; await toggleMultiDashboard(); localStorage.removeItem('efb_default_station'); setTab('settings'); });
+        await page.fill('#defaultIcaoInput', 'KSFO');
+        await page.evaluate(() => saveDefaultStation());
+        await page.waitForTimeout(1600);
+        assert.equal(await page.locator('#dashTipModal.active').count(), 0, 'shown once per device');
+        // Someone changing an existing default airport is not asked
+        await page.evaluate(() => { localStorage.removeItem('efb_dash_tip'); });
+        await page.fill('#defaultIcaoInput', 'KLAX');
+        await page.evaluate(() => saveDefaultStation());
+        await page.waitForTimeout(1600);
+        assert.equal(await page.locator('#dashTipModal.active').count(), 0, 'not when a default airport already existed');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

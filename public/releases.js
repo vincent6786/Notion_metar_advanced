@@ -5,11 +5,45 @@
 // title = short plain-English name shown in Version History (no version number).
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
+{
+  "v": "5.24.0",
+  "title": "Special Aircraft Arrive",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "a6891d0",
+  "summary": "v5.24.0: 21 special aircraft (Belugas, Super Guppy, An-124/An-225, Dreamlifter, VC-25B, E-4B, E-3, E-6B, E-767, C-5, B-29 FIFI, L-1011, Ju 52, EVA DA40); group the pickers by manufacturer; new users are offered the Dashboard after setting their default airport",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "✨",
+    "title": "21 special aircraft",
+    "desc": "The Special group now has the Airbus Belugas and BelugaXL, the Super Guppy, the Antonov An-124 and An-225, Boeing's Dreamlifter, the VC-25B, E-4B, E-3 Sentry, E-6B and E-767, the C-5 Galaxy, B-29 FIFI, an L-1011 TriStar, Lufthansa's Ju 52 and EVA Air's DA40 trainer. Pick them for the launch screen or the runway."
+   },
+   {
+    "icon": "🏭",
+    "title": "Group aircraft by manufacturer",
+    "desc": "In the Startup Aircraft and Runway pickers, Group by now has Maker as well as Airline and Type: Airbus, Boeing, Antonov, Lockheed and more. Searching for a manufacturer works too."
+   },
+   {
+    "icon": "📊",
+    "title": "Dashboard tip for new users",
+    "desc": "After you set your default airport for the first time, the app offers to turn on the Dashboard, with your airport as the first card."
+   }
+  ],
+  "notes": [
+   "aircraft/special: 21 PNGs uploaded on main (73ea551, merged into dev); 7 renamed to lowercase; launch 640×213 and thumb 320×107 WebP made with Pillow (LANCZOS, q82/q80). list.js: entries with special: true, maker, family (VC-25B/E-4B → Boeing 747, E-3/E-6B → Boeing 707, E-767 → Boeing 767).",
+   "core.js: AC_GROUPS [airline, type, maker]; _acMaker(a) = a.maker, else Airbus (A3xx) / Boeing (7x7) from the type, else Other (sorted last); search includes the maker. Default shuffle (LAUNCH_DEFAULTS.shuffleAirline) leaves out special aircraft, so the EVA DA40 isn't in the default EVA rotation.",
+   "access.js preset whitelist and admin.html: efb_ac_group accepts maker.",
+   "app.js suggestDashboard(icao): called by saveDefaultStation only when no default airport was saved before; shown once per device (localStorage efb_dash_tip) and only while the Dashboard is off. acceptDashTip() turns it on and adds the airport if the list is empty. #dashTipModal in index.html.",
+   "releases.js: 5.23.2 sha set to a6891d0."
+  ],
+  "stats": null
+ },
  {
   "v": "5.23.2",
   "title": "A Real Windsock",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "a6891d0",
   "prev": "b7529e9",
   "summary": "v5.23.2: the runway windsock fills band by band like a real one (one band per ~3 kt, straight out at 15 kt); gusts fill it further",
   "commits": 1,
@@ -2951,6 +2985,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.24": {
+  "title": "Special Aircraft & Manufacturers",
+  "highlights": [
+   "✨ 21 special aircraft, from the Beluga to the B-29",
+   "🏭 Group aircraft by manufacturer",
+   "📊 New users are offered the Dashboard"
+  ]
+ },
  "5.23": {
   "title": "Special Aircraft & Admin Setup",
   "highlights": [
