@@ -39,9 +39,9 @@ Settings, themes and launch screen
 
 - Settings sync between devices with a PIN backup code, or restore on a new phone using your access code
 - Themes, including a Christmas theme with snow options and decorations (snowmen fight one round, then melt and are rebuilt, or keep fighting)
-- Startup aircraft picker: one aircraft, shuffle picks or surprise me (EVA Air, China Airlines, STARLUX and others)
+- Startup aircraft picker: one aircraft, shuffle picks, favorites or surprise me, grouped by airline or aircraft type (EVA Air, China Airlines, STARLUX and others)
 - Runway scene along the bottom of the screen with occasional landings and takeoffs, plus an optional control tower and a windsock that shows the METAR wind
-- Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind (paused in the Christmas theme)
+- Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind (off by default; paused in the Christmas theme)
 - Update popup and Version History inside the app
 - Quota chip showing your own API usage
 

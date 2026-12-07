@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.20.0",
+  "title": "Aircraft Types & Favorites",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "be79c78",
+  "summary": "v5.20.0: group aircraft by airline or type, ★ favorite aircraft (Favorites launch mode, Favorites on the runway), straight rain, live weather off by default",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🗂️",
+    "title": "Group by aircraft type",
+    "desc": "The Startup Aircraft and Runway scene pickers can now be grouped by airline or by aircraft type (Airbus A350, Boeing 777 …). Tap Group by → Type. New aircraft land in the right group automatically."
+   },
+   {
+    "icon": "⭐",
+    "title": "Favorite aircraft",
+    "desc": "Tap the ☆ on any aircraft to make it a favorite. Choose Favorites in Startup Aircraft to shuffle only those on the launch screen, or Favorites in the Runway scene to fly only those. One list, shared by both, and synced like your other settings."
+   },
+   {
+    "icon": "🌧️",
+    "title": "Live weather is opt-in",
+    "desc": "Live weather now starts off. Turn it on in Settings → Visuals → Live weather. Rain falls straight down."
+   }
+  ],
+  "notes": [
+   "core.js: shared picker helpers _acGroupBy (efb_ac_group airline|type, synced), _acFamily (optional a.family in aircraft/list.js, else 'Airbus A###' / 'Boeing 7x7' from the type name, else its first word), _acChipsHtml/_acFilterList/_acGridHtml/_acCell. ★ favorites in efb_ac_favs (json, synced) via toggleAcFav(); the star never changes Picked. Startup Aircraft modes one | rotate | favs | all (index.html launch script reads efb_ac_favs for favs); runway modes all | picks | favs.",
+   "core.js: efb_wx_fx now defaults to off (only 'on' turns it on); rain particles have vx 0 (no lean with wind).",
+   "tests: new picker test (type grouping incl. unknown types and family override, stars, Favorites mode in both pickers, launch screen from favorites); live weather test checks off by default and straight rain."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.19.0",
   "title": "Live Weather & Tower",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "be79c78",
   "prev": "7c84cd7",
   "summary": "v5.19.0: live weather effects from the METAR, runway tower + windsock, gusty approaches, snowball fight finale (one round, then melt)",
   "commits": 1,
@@ -17,7 +49,7 @@ window.RELEASES = [
    {
     "icon": "🌦️",
     "title": "Live weather",
-    "desc": "Rain, snow, thunderstorms, fog and strong wind now show over the app, taken from the METAR of the airport you've loaded. Settings → Visuals → Live weather lets you turn it off or try each one for 8 seconds. Paused in the Christmas theme, which has its own snow."
+    "desc": "Rain, snow, thunderstorms, fog and strong wind now show over the app, taken from the METAR of the airport you've loaded. Settings → Visuals → Live weather lets you turn it on or try each one for 8 seconds. Paused in the Christmas theme, which has its own snow."
    },
    {
     "icon": "🗼",
@@ -2785,6 +2817,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.20": {
+  "title": "Aircraft Types & Favorites",
+  "highlights": [
+   "🗂️ Group the aircraft pickers by airline or by type",
+   "⭐ Favorite aircraft for the launch screen and the runway scene"
+  ]
+ },
  "5.19": {
   "title": "Live Weather & Tower",
   "highlights": [

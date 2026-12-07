@@ -4,9 +4,10 @@ This folder holds the aircraft users can pick in **Settings → Visuals → Star
 
 - **One:** the same aircraft on every launch.
 - **Shuffle picks:** a random one of the aircraft they ticked.
+- **Favorites:** a random one of the aircraft they starred (☆). Favorites are shared with the runway scene.
 - **Surprise me:** any aircraft at random.
 
-The picker groups aircraft by airline, with airline chips to filter.
+The picker groups aircraft by airline or by type (the user chooses), with chips to filter. The type group comes from `type`: `A350-900` goes under Airbus A350 and `777-300ER` under Boeing 777. For anything else the first word is used (`E190-E2` → E190). To choose the group yourself, add `family`, for example `family: 'De Havilland Dash 8'`.
 
 ## Files
 
@@ -38,7 +39,7 @@ That works, but every phone then downloads the full PNG, often 150–800 KB, ins
 
 ## Rules
 
-- **Don't rename an `id` once it's live.** Users' choices are saved by id. An unknown id falls back to the first aircraft.
+- **Don't rename an `id` once it's live.** Users' choices and favorites are saved by id. An unknown id falls back to the first aircraft.
 - The first entry in `list.js` is the default aircraft.
 - If an image is missing or its file name is mistyped, the launch screen shows the default aircraft instead.
 

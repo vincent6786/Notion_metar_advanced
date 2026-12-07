@@ -3615,7 +3615,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         await page.click('#launchAircraftList .la-mode[data-mode="one"]');
         assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>'], 'grouped by airline, names escaped');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>']);
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>']);
         assert.equal(await page.locator('#launchAircraftList .la-card').count(), 30);
         assert.equal(await page.textContent('#launchAircraftList .la-card[data-id="eva-a321-pinky"] .la-liv'), 'Pinky Jet');
         await page.click('#launchAircraftList .la-chip[data-f="Test <Air>"]');
@@ -3768,7 +3768,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         }
         await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="picks"]');
         assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 28, 'all ticked to start');
-        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'China Airlines', 'STARLUX']);
+        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX']);
         await page.evaluate(() => { localStorage.setItem('efb_runway_picks', JSON.stringify(['eva-787-star', 'eva-a321-pinky', 'jxa-a350-gold'])); renderRunwayPicker(); });
         await page.click('#runwayBody .la-chip[data-f="STARLUX"]');
         await page.click('#runwayBody .la-card[data-id="jxa-a350-gold"]');   // untick
@@ -3824,7 +3824,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         assert.equal(await rp.textContent('#runwayCur'), 'Off (Reduce Motion)');
         await rp.evaluate(() => { currentWind = { dir: 180, spd: 25, gust: 35 }; wxSetFromMetar({ raw: 'KJFK 071751Z 18025G35KT 1/2SM +TSRA FG OVC005', station: 'KJFK' }); wxPreview('storm'); });
         assert.equal(await rp.locator('body > canvas.wx-fx, body > .wx-fog').count(), 0, 'no live weather (or previews) with Reduce Motion');
-        assert.equal(await rp.textContent('#wxCur'), 'Off (Reduce Motion)');
+        assert.equal(await rp.textContent('#wxCur'), 'Off', 'off by default (and blocked by Reduce Motion anyway)');
         await rctx.close();
     } finally {
         await browser.close();
@@ -3928,8 +3928,13 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         assert.deepEqual(P.drizzle, [1, 0, 0, 0, 0]);
         assert.equal(P.words, 'Thunderstorm · heavy rain · fog · wind 25G35 kt');
 
-        // Loaded METAR → canvas + fog layer; Settings shows the conditions
+        // Off by default: nothing drawn until it's turned on
         await page.evaluate(() => { currentWind = { dir: 180, spd: 25, gust: 35 }; wxSetFromMetar({ raw: 'KJFK 071751Z 18025G35KT 1/2SM +TSRA FG OVC005', station: 'KJFK' }); });
+        assert.equal(await page.locator('body > canvas.wx-fx, body > .wx-fog').count(), 0, 'off by default');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_wx_fx')), null);
+        assert.equal(await page.textContent('#wxCur'), 'Off');
+        await page.evaluate(() => setWxPref('on'));
+        // Loaded METAR → canvas + fog layer; Settings shows the conditions
         assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'effects canvas');
         assert.equal(await page.locator('body > .wx-fog').count(), 1, 'fog layer');
         assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.wx-fx')).pointerEvents), 'none', 'taps pass through');
@@ -3944,6 +3949,7 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         assert.match(await page.textContent('#wxBody .rw-blocked'), /Christmas theme has its own snow/);
         await page.click('#wxBody .wx-try-btn[data-k="rain"]');   // a preview still plays in Christmas
         assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'preview shows');
+        assert.ok(await page.evaluate(() => { const r = _wxParts.filter(p => p.k === 'r'); return r.length > 10 && r.every(p => p.vx === 0); }), 'rain falls straight down, even with wind');
         await page.evaluate(() => { _wxPreview = null; setTheme('cockpit'); });
         await page.waitForFunction(() => !document.querySelector('.wx-fx'));
         assert.ok(await page.evaluate(() => document.querySelector('#wxBody .wx-try-btn').disabled), 'no previews in Cockpit Night');
@@ -4021,6 +4027,87 @@ test('Christmas snowball fight: one round then both hit, topple and melt (defaul
         await page.waitForTimeout(8000);
         assert.equal(await page.locator('.xm-floor .xm-f-sm.xm-fin').count(), 0, 'no finale with Keep going');
         assert.equal(await page.locator('.xm-floor .xm-f-sm').count(), 2, 'still there');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('aircraft pickers: group by airline or type (from the type name), ★ favorites shared by Startup Aircraft and the runway, Favorites launch mode', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        // A future upload with an unusual type and one with an explicit family
+        await ctx.route(`${base}/aircraft/list.js**`, async route => {
+            const r = await route.fetch();
+            const body = (await r.text()).replace(/\n\];\n/, "\n    { id: 'tst-e190', airline: 'Test Air', type: 'E190-E2', src: '/icon-192.png' },\n    { id: 'tst-dash', airline: 'Test Air', type: 'Q400', family: 'De Havilland Dash 8', src: '/icon-192.png' },\n];\n");
+            return route.fulfill({ response: r, body });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        assert.deepEqual(await page.evaluate(() => ['A350-1000', 'A330-900neo', '787-10', '777F', '737-800', 'A321neo', 'E190-E2'].map(t => _acFamily({ type: t }))),
+            ['Airbus A350', 'Airbus A330', 'Boeing 787', 'Boeing 777', 'Boeing 737', 'Airbus A321', 'E190'], 'type families from the type name');
+        await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
+        // Group by type: headings are aircraft families, sorted; chips follow
+        assert.equal(await page.getAttribute('#launchAircraftList .la-by-seg button.on', 'data-by'), 'airline', 'airline by default');
+        await page.click('#launchAircraftList .la-by-seg button[data-by="type"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'type');
+        const groups = await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent));
+        assert.deepEqual(groups, ['Airbus A321', 'Airbus A330', 'Airbus A350', 'Boeing 737', 'Boeing 777', 'Boeing 787', 'De Havilland Dash 8', 'E190']);
+        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), 6, 'all A350s from every airline');
+        await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
+        assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['cal-777', 'cal-777-boeing', 'cal-777f', 'eva-777', 'eva-777-besties', 'eva-777-lolly', 'eva-777f']);
+        // ★ favorites: the star doesn't change the selection
+        const picksBefore = await page.evaluate(() => localStorage.getItem('efb_launch_picks'));
+        await page.click('#launchAircraftList .la-star[data-id="cal-777-boeing"]');
+        await page.click('#launchAircraftList .la-star[data-id="eva-777-lolly"]');
+        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_ac_favs'))), ['cal-777-boeing', 'eva-777-lolly']);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_launch_picks')), picksBefore, 'starring is not picking');
+        assert.equal(await page.getAttribute('#launchAircraftList .la-star[data-id="eva-777-lolly"]', 'aria-pressed'), 'true');
+        await page.click('#launchAircraftList .la-chip[data-f="favs"]');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id)), ['eva-777-lolly', 'cal-777-boeing']);
+        // Favorites launch mode: the next launch is one of them; tapping a card adds/removes a favorite
+        await page.click('#launchAircraftList .la-mode[data-mode="favs"]');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 2 favorites');
+        for (let k = 0; k < 3; k++) assert.ok(['cal-777-boeing', 'eva-777-lolly'].includes(await page.evaluate(() => prepareNextLaunchAircraft())));
+        await page.click('#launchAircraftList .la-chip[data-f="all"]');
+        await page.click('#launchAircraftList .la-card[data-id="jxa-a350-gold"]');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 3 favorites');
+        await page.evaluate(() => { localStorage.setItem('efb_ac_favs', JSON.stringify(['jxa-a350-gold'])); localStorage.removeItem('efb_launch_next'); });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        assert.equal(await page.evaluate(() => document.querySelector('#launchScreen .launch-aircraft-img').getAttribute('src')), '/aircraft/launch/jxa-a350-1000-airsorayama-gold.webp', 'launch screen uses the favorites');
+        await page.waitForLoadState('load');
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        // Runway: Favorites flies only the starred aircraft; same grouping and stars
+        await page.evaluate(() => { localStorage.setItem('efb_runway', 'calm'); localStorage.setItem('efb_ac_favs', JSON.stringify(['cal-a350-pikachu', 'jxa-a339'])); runwayApply(); setTab('settings'); document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="favs"]');
+        assert.equal(await page.textContent('#runwayCur'), 'Calm · 2 favorites');
+        assert.equal(await page.getAttribute('#runwayBody .la-by-seg button.on', 'data-by'), 'type', 'grouping shared');
+        for (let k = 0; k < 3; k++) {
+            await page.evaluate(() => runwayMovement('land'));
+            await page.waitForSelector('.rw-plane');
+            assert.ok(['cal-a350-pikachu', 'jxa-a339'].includes(await page.getAttribute('.rw-plane', 'data-id')), 'only favorites fly');
+            await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
+            await page.waitForFunction(() => !document.querySelector('.rw-plane'));
+        }
+        await page.click('#runwayBody .la-star[data-id="jxa-a339"]');   // un-star from the runway picker
+        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_ac_favs'))), ['cal-a350-pikachu']);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

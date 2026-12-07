@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.19.0',  // ← set once in index.html
-            title: 'METAR GO — v5.19.0'
+            version: window.APP_VERSION || '5.20.0',  // ← set once in index.html
+            title: 'METAR GO — v5.20.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -751,7 +751,7 @@
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
-            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str'
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -5489,7 +5489,7 @@
             let one = _laGet('efb_launch_aircraft');
             let mode = _laGet('efb_launch_mode');
             // No choice saved yet: 5.15 "Random each launch" = Surprise me; an aircraft picked before = One; else LAUNCH_DEFAULTS
-            if (mode !== 'one' && mode !== 'rotate' && mode !== 'all') mode = one === 'random' ? 'all' : ids.has(one) ? 'one' : (def.mode || 'one');
+            if (mode !== 'one' && mode !== 'rotate' && mode !== 'all' && mode !== 'favs') mode = one === 'random' ? 'all' : ids.has(one) ? 'one' : (def.mode || 'one');
             if (!ids.has(one)) one = list.length ? list[0].id : null;
             const raw = _laGet('efb_launch_picks');
             let picks = [];
@@ -5500,7 +5500,7 @@
          }
          function _laPool(st) {
             const byId = id => st.list.find(a => a.id === id);
-            const pool = st.mode === 'all' ? st.list : st.mode === 'rotate' ? st.picks.map(byId) : [byId(st.one)];
+            const pool = st.mode === 'all' ? st.list : st.mode === 'rotate' ? st.picks.map(byId) : st.mode === 'favs' ? _acFavs(st.list).map(byId) : [byId(st.one)];
             return pool.filter(Boolean).length ? pool.filter(Boolean) : st.list.slice(0, 1);
          }
          // Choose the aircraft for the NEXT launch (not the one just shown, when there is a choice) and download it now.
@@ -5513,51 +5513,109 @@
             try { const im = new Image(); im.decoding = 'async'; im.src = next.src; } catch (e) {}   // the service worker keeps it
             return next.id;
          }
+         // ── Shared by the Startup Aircraft and Runway pickers (5.20.0): group by airline or aircraft type, ★ favourites.
+         //    efb_ac_group (airline|type), efb_ac_favs (ids). The type group comes from each aircraft's `type`
+         //    (A350-1000 → Airbus A350, 787-10 → Boeing 787) or an optional `family` field in list.js, so new uploads sort themselves.
+         function _acGroupBy() { return _laGet('efb_ac_group') === 'type' ? 'type' : 'airline'; }
+         function _acFamily(a) {
+            if (a.family) return String(a.family);
+            const t = String(a.type || '').trim(), A = t.match(/^A\s?(\d{3})/i), B = t.match(/^(7[0-9]7)/);
+            if (A) return 'Airbus A' + A[1];
+            if (B) return 'Boeing ' + B[1];
+            return t.split(/[-\s]/)[0] || 'Other';
+         }
+         function _acKey(a, by) { return by === 'type' ? _acFamily(a) : (a.airline || 'Other'); }
+         function _acKeys(list, by) { const k = [...new Set(list.map(a => _acKey(a, by)))]; return by === 'type' ? k.sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : k; }
+         function _acFavs(list) {
+            const ids = new Set((list || _laList()).map(a => a.id));
+            let f = []; try { f = JSON.parse(_laGet('efb_ac_favs') || '[]'); } catch (e) {}
+            return Array.isArray(f) ? f.filter(id => ids.has(id)) : [];
+         }
+         function toggleAcFav(id) {
+            const list = _laList(); if (!list.some(a => a.id === id)) return;
+            const f = _acFavs(list);
+            syncPref('efb_ac_favs', f.includes(id) ? f.filter(x => x !== id) : f.concat(id));
+            renderLaunchAircraftPicker();
+            if (typeof renderRunwayPicker === 'function') renderRunwayPicker();
+            prepareNextLaunchAircraft();
+         }
+         function setAcGroup(by) {
+            if (by !== 'airline' && by !== 'type') return;
+            syncPref('efb_ac_group', by);
+            _laFilter = 'all'; if (typeof _rwFilter !== 'undefined') _rwFilter = 'all';
+            renderLaunchAircraftPicker();
+            if (typeof renderRunwayPicker === 'function') renderRunwayPicker();
+         }
+         // Group-by toggle + filter chips. extra = [[filterKey, label, count]] shown first (✓ Picked, ★ Favorites).
+         function _acChipsHtml(list, filter, onFilter, extra) {
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const by = _acGroupBy(), keys = _acKeys(list, by);
+            const chip = (f, label, n) => `<button type="button" class="la-chip${filter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="${onFilter}(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
+            return `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${[['airline', 'Airline'], ['type', 'Type']].map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
+                + `<div class="la-chips">${(extra || []).map(e => chip(e[0], e[1], e[2])).join('')}${chip('all', 'All', list.length)}${keys.map(k => chip(k, k, list.filter(a => _acKey(a, by) === k).length)).join('')}</div>`;
+         }
+         // Which aircraft a filter shows; and the filter reset when its group no longer exists.
+         function _acFilterList(list, filter, sets) {
+            if (filter === 'all') return list;
+            if (sets && sets[filter]) return list.filter(a => sets[filter].includes(a.id));
+            const by = _acGroupBy(); return list.filter(a => _acKey(a, by) === filter);
+         }
+         function _acValidFilter(list, filter, specials) {
+            if (filter === 'all' || (specials || []).includes(filter)) return filter;
+            return _acKeys(list, _acGroupBy()).includes(filter) ? filter : 'all';
+         }
+         // Card with a ★ button beside it (the card itself selects; the star only favourites).
+         function _acCell(a, cardHtml, favs) {
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const on = favs.includes(a.id);
+            return `<div class="la-cell">${cardHtml}<button type="button" class="la-star${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${on ? 'Remove from' : 'Add to'} favorites: ${esc(_laName(a))}" data-id="${esc(a.id)}" onclick="toggleAcFav(this.dataset.id)">${on ? '★' : '☆'}</button></div>`;
+         }
+         // Grouped grid (filter 'all') or a flat one.
+         function _acGridHtml(list, shown, filter, cellFn, groupSuffix) {
+            const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            if (filter !== 'all') return shown.length ? `<div class="la-list">${shown.map(cellFn).join('')}</div>` : '';
+            const by = _acGroupBy();
+            return _acKeys(list, by).map(k => { const items = shown.filter(a => _acKey(a, by) === k); return `<div class="la-grp">${esc(k)}<span>${items.length} aircraft${groupSuffix ? groupSuffix(items) : ''}</span></div><div class="la-list">${items.map(cellFn).join('')}</div>`; }).join('');
+         }
+
          function renderLaunchAircraftPicker() {
             const row = document.getElementById('launchAircraftRow'), box = document.getElementById('launchAircraftList');
             if (!row || !box) return;
-            const st = _laState();
+            const st = _laState(), favs = _acFavs(st.list);
             row.hidden = st.list.length === 0;
             if (row.hidden) return;
             const curEl = document.getElementById('launchAircraftCur');
             if (curEl) curEl.textContent = st.mode === 'all' ? `Any of ${st.list.length} · random`
                 : st.mode === 'rotate' ? (st.picks.length ? `Shuffling ${st.picks.length} aircraft` : 'Pick aircraft to shuffle')
+                : st.mode === 'favs' ? (favs.length ? `Shuffling ${favs.length} favorite${favs.length === 1 ? '' : 's'}` : 'Star aircraft to shuffle')
                 : _laName(st.list.find(a => a.id === st.one));
             const fold = document.getElementById('launchAircraftFold');
             if (fold && !fold.open) return;   // pictures load only once the section is opened
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-            const airlines = [...new Set(st.list.map(a => a.airline || 'Other'))];
-            const showChips = airlines.length > 1 || st.mode === 'rotate';
             if (_laFilter === 'picked' && st.mode !== 'rotate') _laFilter = 'all';
-            if (_laFilter !== 'all' && _laFilter !== 'picked' && !airlines.includes(_laFilter)) _laFilter = 'all';
+            _laFilter = _acValidFilter(st.list, _laFilter, ['picked', 'favs']);
             const segBtn = (m, t, s) => `<button type="button" class="la-mode${st.mode === m ? ' on' : ''}" role="radio" aria-checked="${st.mode === m}" data-mode="${m}" onclick="setLaunchMode(this.dataset.mode)"><b>${t}</b><small>${s}</small></button>`;
-            const chip = (f, label, n) => `<button type="button" class="la-chip${_laFilter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="setLaunchFilter(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
+            const multi = st.mode === 'rotate' || st.mode === 'favs';
             const card = a => {
-                const on = st.mode === 'rotate' ? st.picks.includes(a.id) : st.mode === 'one' && st.one === a.id;
-                const mark = st.mode === 'rotate' ? `<span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span>` : st.mode === 'one' ? '<span class="la-rd" aria-hidden="true"></span>' : '';
-                const role = st.mode === 'rotate' ? 'checkbox' : 'radio';
-                return `<button type="button" class="la-card${on ? ' sel' : ''}" role="${role}" aria-checked="${on}"${st.mode === 'all' ? ' aria-disabled="true" tabindex="-1"' : ''} data-id="${esc(a.id)}" onclick="pickLaunchAircraft(this.dataset.id)">`
+                const on = st.mode === 'rotate' ? st.picks.includes(a.id) : st.mode === 'favs' ? favs.includes(a.id) : st.mode === 'one' && st.one === a.id;
+                const mark = multi ? `<span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span>` : st.mode === 'one' ? '<span class="la-rd" aria-hidden="true"></span>' : '';
+                return _acCell(a, `<button type="button" class="la-card${on ? ' sel' : ''}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}"${st.mode === 'all' ? ' aria-disabled="true" tabindex="-1"' : ''} data-id="${esc(a.id)}" onclick="pickLaunchAircraft(this.dataset.id)">`
                     + `${mark}<img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'">`
-                    + `<span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.name || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`;
+                    + `<span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.name || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs);
             };
-            const shown = _laFilter === 'picked' ? st.list.filter(a => st.picks.includes(a.id)) : _laFilter === 'all' ? st.list : st.list.filter(a => (a.airline || 'Other') === _laFilter);
-            let grid = '';
-            if (_laFilter === 'all') {
-                for (const al of airlines) {
-                    const items = shown.filter(a => (a.airline || 'Other') === al);
-                    const picked = st.mode === 'rotate' ? ` · ${items.filter(a => st.picks.includes(a.id)).length} picked` : '';
-                    grid += `<div class="la-grp">${esc(al)}<span>${items.length} aircraft${picked}</span></div><div class="la-list">${items.map(card).join('')}</div>`;
-                }
-            } else grid = shown.length ? `<div class="la-list">${shown.map(card).join('')}</div>` : '<div class="la-empty">No aircraft picked yet.</div>';
+            const shown = _acFilterList(st.list, _laFilter, { picked: st.picks, favs });
+            const grid = _acGridHtml(st.list, shown, _laFilter, card, st.mode === 'rotate' ? items => ` · ${items.filter(a => st.picks.includes(a.id)).length} picked` : null)
+                || `<div class="la-empty">${_laFilter === 'favs' ? 'No favorites yet: tap ☆ on any aircraft.' : 'No aircraft picked yet.'}</div>`;
             const note = st.mode === 'all' ? `Every launch shows one of all ${st.list.length} aircraft at random, including new ones as they are added.`
                 : st.mode === 'rotate' ? `Tap aircraft to add or remove them. Each launch shows one of your picks at random. ${st.picks.length} picked.`
-                : 'Tap an aircraft to use it on every launch.';
-            box.innerHTML = `<div class="la-modes" role="radiogroup" aria-label="On each launch">${segBtn('one', 'One', 'same every time')}${segBtn('rotate', 'Shuffle picks', 'one of yours')}${segBtn('all', 'Surprise me', 'any aircraft')}</div>`
-                + (showChips ? `<div class="la-lbl">Airline</div><div class="la-chips">${st.mode === 'rotate' ? chip('picked', '★ Selected', st.picks.length) : ''}${chip('all', 'All', st.list.length)}${airlines.map(al => chip(al, al, st.list.filter(a => (a.airline || 'Other') === al).length)).join('')}</div>` : '')
+                : st.mode === 'favs' ? `Each launch shows one of your ★ favorites at random (${favs.length}). Tap an aircraft or its ☆ to add or remove it; favorites are shared with the runway scene.`
+                : 'Tap an aircraft to use it on every launch. ☆ adds it to your favorites.';
+            box.innerHTML = `<div class="la-modes la-modes4" role="radiogroup" aria-label="On each launch">${segBtn('one', 'One', 'same every time')}${segBtn('rotate', 'Shuffle picks', 'one of yours')}${segBtn('favs', '★ Favorites', `${favs.length} starred`)}${segBtn('all', 'Surprise me', 'any aircraft')}</div>`
+                + _acChipsHtml(st.list, _laFilter, 'setLaunchFilter', [...(st.mode === 'rotate' ? [['picked', '✓ Picked', st.picks.length]] : []), ['favs', '★ Favorites', favs.length]])
                 + `<div class="la-grid${st.mode === 'all' ? ' la-dim' : ''}">${grid}</div><div class="la-note">${note}</div>`;
          }
          function setLaunchMode(m) {
-            if (m !== 'one' && m !== 'rotate' && m !== 'all') return;
+            if (m !== 'one' && m !== 'rotate' && m !== 'all' && m !== 'favs') return;
             const st = _laState();
             if (m === 'rotate' && !st.picks.length && st.one) syncPref('efb_launch_picks', [st.one]);   // start the shuffle from the current aircraft
             if (m === 'one' && _laGet('efb_launch_aircraft') === 'random' && st.one) syncPref('efb_launch_aircraft', st.one);
@@ -5570,6 +5628,7 @@
             const st = _laState();
             const a = st.list.find(x => x.id === id);
             if (!a || st.mode === 'all') return;
+            if (st.mode === 'favs') { toggleAcFav(id); return; }
             if (st.mode === 'rotate') {
                 const picks = st.picks.includes(id) ? st.picks.filter(x => x !== id) : st.picks.concat(id);
                 syncPref('efb_launch_picks', picks);
@@ -5595,7 +5654,7 @@
             const list = _laList(), ids = new Set(list.map(a => a.id));
             let activity = _laGet('efb_runway'); if (!['off', 'calm', 'busy', 'refresh'].includes(activity)) activity = 'calm';
             let ops = _laGet('efb_runway_ops'); if (!['both', 'land', 'takeoff'].includes(ops)) ops = 'both';
-            let mode = _laGet('efb_runway_mode'); if (mode !== 'picks') mode = 'all';
+            let mode = _laGet('efb_runway_mode'); if (mode !== 'picks' && mode !== 'favs') mode = 'all';
             const raw = _laGet('efb_runway_picks');
             let picks = []; if (raw == null) picks = list.map(a => a.id); else { try { picks = JSON.parse(raw); } catch (e) {} }
             picks = Array.isArray(picks) ? picks.filter(id => ids.has(id)) : [];
@@ -5707,7 +5766,8 @@
             if (!preview && (!_rwOn(st) || document.hidden)) return false;
             if (_rwBlocked() || !st.list.length) return false;
             if (_rwSplash()) { setTimeout(() => runwayMovement(kind, preview), 2500); return false; }
-            const pool = st.mode === 'picks' && st.picks.length ? st.list.filter(a => st.picks.includes(a.id)) : st.list;
+            const favs = _acFavs(st.list);
+            const pool = st.mode === 'picks' && st.picks.length ? st.list.filter(a => st.picks.includes(a.id)) : st.mode === 'favs' && favs.length ? st.list.filter(a => favs.includes(a.id)) : st.list;
             const choices = pool.length > 1 ? pool.filter(a => a.id !== _rwLastId) : pool;
             const ac = choices[Math.floor(Math.random() * choices.length)];
             if (!kind) kind = st.ops === 'both' ? (Math.random() < 0.5 ? 'land' : 'takeoff') : st.ops;
@@ -5747,7 +5807,7 @@
             const cur = document.getElementById('runwayCur');
             if (cur) cur.textContent = st.activity === 'off' ? 'Off'
                 : blocked === 'cockpit' ? 'Off in Cockpit Night' : blocked === 'motion' ? 'Off (Reduce Motion)'
-                : `${ACT[st.activity]} · ${st.mode === 'all' ? 'all aircraft' : st.picks.length + ' picked'}`;
+                : `${ACT[st.activity]} · ${st.mode === 'all' ? 'all aircraft' : st.mode === 'favs' ? _acFavs(st.list).length + ' favorites' : st.picks.length + ' picked'}`;
             const fold = document.getElementById('runwayFold');
             if (fold && !fold.open) return;
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -5758,18 +5818,22 @@
             html += '<div class="la-lbl">Movements</div>' + seg('efb_runway_ops', st.ops, [['both', 'Both'], ['land', 'Landings'], ['takeoff', 'Takeoffs']]);
             const tower = _laGet('efb_runway_tower') === 'on' ? 'on' : 'off';
             html += '<div class="la-lbl">Tower &amp; windsock</div>' + `<div class="la-modes rw-seg" role="radiogroup">${[['off', 'Off'], ['on', 'Show', 'sock shows the METAR wind']].map(([v, t, sub]) => `<button type="button" class="la-mode${tower === v ? ' on' : ''}" role="radio" aria-checked="${tower === v}" data-v="${v}" onclick="setRunwayTower(this.dataset.v)"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
-            html += '<div class="la-lbl">Aircraft</div>' + seg('efb_runway_mode', st.mode, [['all', 'All aircraft', `${st.list.length}, random`], ['picks', 'My picks', `${st.picks.length} ticked`]]);
-            if (st.mode === 'picks') {
-                const airlines = [...new Set(st.list.map(a => a.airline || 'Other'))];
-                if (_rwFilter !== 'all' && !airlines.includes(_rwFilter)) _rwFilter = 'all';
-                if (airlines.length > 1) html += `<div class="la-chips" style="margin-top:10px">${['all'].concat(airlines).map(f => `<button type="button" class="la-chip${_rwFilter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="_rwFilter=this.dataset.f;renderRunwayPicker()">${f === 'all' ? 'All' : esc(f)}<b>${f === 'all' ? st.list.length : st.list.filter(a => (a.airline || 'Other') === f).length}</b></button>`).join('')}</div>`;
-                const shown = _rwFilter === 'all' ? st.list : st.list.filter(a => (a.airline || 'Other') === _rwFilter);
-                html += `<div class="la-list rw-list">${shown.map(a => { const on = st.picks.includes(a.id); return `<button type="button" class="la-card${on ? ' sel' : ''}" role="checkbox" aria-checked="${on}" data-id="${esc(a.id)}" onclick="toggleRunwayPick(this.dataset.id)"><span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span><img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'"><span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`; }).join('')}</div>`;
-                if (!st.picks.length) html += '<div class="la-note">Nothing ticked: all aircraft fly until you tick some.</div>';
+            const favs = _acFavs(st.list);
+            html += '<div class="la-lbl">Aircraft</div>' + seg('efb_runway_mode', st.mode, [['all', 'All aircraft', `${st.list.length}, random`], ['favs', '★ Favorites', `${favs.length} starred`], ['picks', 'My picks', `${st.picks.length} ticked`]]);
+            if (st.mode !== 'all') {
+                _rwFilter = _acValidFilter(st.list, _rwFilter, ['favs']);
+                html += `<div style="margin-top:10px">${_acChipsHtml(st.list, _rwFilter, '_rwSetFilter', [['favs', '★ Favorites', favs.length]])}</div>`;
+                const shown = _acFilterList(st.list, _rwFilter, { favs });
+                const sel = st.mode === 'favs' ? favs : st.picks;
+                const cell = a => { const on = sel.includes(a.id); return _acCell(a, `<button type="button" class="la-card${on ? ' sel' : ''}" role="checkbox" aria-checked="${on}" data-id="${esc(a.id)}" onclick="${st.mode === 'favs' ? 'toggleAcFav' : 'toggleRunwayPick'}(this.dataset.id)"><span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span><img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'"><span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs); };
+                html += `<div class="la-grid rw-list">${_acGridHtml(st.list, shown, _rwFilter, cell) || `<div class="la-empty">${_rwFilter === 'favs' ? 'No favorites yet: tap ☆ on any aircraft.' : 'Nothing here.'}</div>`}</div>`;
+                if (!sel.length) html += `<div class="la-note">${st.mode === 'favs' ? 'No favorites yet: all aircraft fly until you star some.' : 'Nothing ticked: all aircraft fly until you tick some.'}</div>`;
+                else if (st.mode === 'favs') html += '<div class="la-note">Favorites are shared with Startup Aircraft.</div>';
             }
             html += `<button type="button" class="rw-watch" onclick="runwayMovement(null, true)"${blocked ? ' disabled' : ''}>▶ Watch one now</button>`;
             box.innerHTML = html;
          }
+         function _rwSetFilter(f) { _rwFilter = String(f || 'all'); renderRunwayPicker(); }
          function setRunwayPref(k, v) {
             if (!['efb_runway', 'efb_runway_ops', 'efb_runway_mode'].includes(k)) return;
             syncPref(k, v);
@@ -5789,7 +5853,7 @@
          runwayApply();
 
          // ── Live weather effects (5.19.0): rain, snow, thunderstorms, fog and wind from the loaded airport's METAR, drawn on one
-         //    canvas over the app. Setting efb_wx_fx (on|off, default on). Paused in the Christmas theme (it has its own snow),
+         //    canvas over the app. Setting efb_wx_fx (on|off, default off since 5.20.0). Paused in the Christmas theme (it has its own snow),
          //    in Cockpit Night, with Reduce Motion and while the app is in the background. Also drives the runway windsock and
          //    a little turbulence on landings in gusty wind. ──
          // var, not let: the runway block above (runwayApply → runwayDecor, runwayMovement) reads these while core.js is still loading
@@ -5832,7 +5896,7 @@
             const b = _wxBlocked();
             if (b === 'cockpit' || b === 'motion') return null;
             if (_wxPreview) return _wxPreview;
-            if (b || _laGet('efb_wx_fx') === 'off') return null;
+            if (b || _laGet('efb_wx_fx') !== 'on') return null;   // off unless turned on (default off since 5.20.0)
             return _wxAny(_wxCond) ? _wxCond : null;
          }
          function wxSetFromMetar(d) {
@@ -5873,10 +5937,10 @@
             const dpr = Math.min(2, window.devicePixelRatio || 1);
             _wxCv.width = Math.round(W * dpr); _wxCv.height = Math.round(H * dpr);
             _wxCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
-            const lean = -Math.min(0.6, 0.12 + c.spd * 0.02), parts = [], R = Math.random;
+            const parts = [], R = Math.random;   // rain falls straight down (no slant)
             const rainN = Math.round([0, 45, 100, 170][c.rain] * area), snowN = Math.round([0, 35, 70, 120][c.snow] * area);
             const windN = c.wind ? Math.round((c.wind === 2 ? 22 : 11) * Math.min(area, 1.6)) : 0;
-            for (let i = 0; i < rainN; i++) { const v = 650 + R() * 350; parts.push({ k: 'r', x: R() * W, y: R() * H, v, vx: v * lean, l: 9 + R() * 10, a: 0.18 + R() * 0.22 }); }
+            for (let i = 0; i < rainN; i++) { const v = 650 + R() * 350; parts.push({ k: 'r', x: R() * W, y: R() * H, v, vx: 0, l: 9 + R() * 10, a: 0.18 + R() * 0.22 }); }
             for (let i = 0; i < snowN; i++) parts.push({ k: 's', x: R() * W, y: R() * H, v: 30 + R() * 45, vx: -c.spd * 2.2 - R() * 10, r: 1 + R() * 2.2, ph: R() * 6.3, a: 0.5 + R() * 0.4 });
             for (let i = 0; i < windN; i++) parts.push({ k: 'w', x: R() * W, y: H * (0.1 + R() * 0.8), v: 420 + R() * 380 + c.spd * 8, l: 50 + R() * 110, a: 0.16 + R() * 0.2, ph: R() * 6.3 });
             _wxParts = parts;
@@ -5894,7 +5958,7 @@
             for (const p of _wxParts) {
                 if (p.k === 'r') {
                     p.y += p.v * dt; p.x += p.vx * dt;
-                    if (p.y > H + 20) { p.y = -20 - Math.random() * 60; p.x = Math.random() * (W + 200); }
+                    if (p.y > H + 20) { p.y = -20 - Math.random() * 60; p.x = Math.random() * W; }
                     if (p.x < -40) p.x += W + 80;
                     const k = p.l / p.v;
                     g.strokeStyle = `rgba(185,205,235,${p.a})`; g.lineWidth = 1;
@@ -5922,7 +5986,7 @@
          function renderWxPicker() {
             const row = document.getElementById('wxRow'), box = document.getElementById('wxBody');
             if (!row || !box) return;
-            const on = _laGet('efb_wx_fx') !== 'off', b = _wxBlocked(), c = _wxCond;
+            const on = _laGet('efb_wx_fx') === 'on', b = _wxBlocked(), c = _wxCond;
             const cur = document.getElementById('wxCur');
             const now = c && _wxAny(c) ? c.words.join(' · ') : c ? 'Nothing to show' : '';
             if (cur) cur.textContent = !on ? 'Off' : b === 'christmas' ? 'Paused (Christmas)' : b === 'cockpit' ? 'Off in Cockpit Night' : b === 'motion' ? 'Off (Reduce Motion)' : (now || 'On');
