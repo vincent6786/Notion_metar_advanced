@@ -4428,26 +4428,25 @@ body.theme-contrast .rw-scene { --rw-tower: #fff; --rw-tower-dk: #000; --rw-glas
 @media (prefers-reduced-motion: reduce) { .rw-tower .t-bcn, .rw-sock .s-flap { animation: none !important; } }
 
 /* ── Snowball fight finale (5.19.0, in-app ground only): both throw at once, both hit, topple over, melt into puddles (7.2 s).
-   Then hidden until rebuilt (.xm-rebuild grows them back out of the snow). JS: fightCycle() in index.html. ── */
-.xm-floor.xm-finale .xm-sm-in, .xm-floor.xm-finale .xm-arm, .xm-floor.xm-finale .xm-held, .xm-floor.xm-finale .xm-hat, .xm-floor.xm-finale .xm-splat,
-.xm-floor.xm-finale .xm-ball, .xm-floor.xm-finale .xm-ball i, .xm-floor.xm-finale .xm-poof { animation-delay: 0s !important; animation-iteration-count: 1; animation-fill-mode: forwards; }
-.xm-floor.xm-finale .xm-sm-in { animation: xmFinBody 7.2s ease-in-out forwards; }
-.xm-floor.xm-finale .xm-arm { animation: xmFinArm 7.2s ease-in-out forwards; }
-.xm-floor.xm-finale .xm-held { animation: xmFinHeld 7.2s linear forwards; }
-.xm-floor.xm-finale .xm-hat { animation: xmFinHat 7.2s ease-out forwards; }
-.xm-floor.xm-finale .xm-splat { animation: xmFinSplat 7.2s ease-out forwards; }
-.xm-floor.xm-finale .xm-b-miss, .xm-floor.xm-finale .xm-b-miss i, .xm-floor.xm-finale .xm-p-miss { animation: none; opacity: 0; }
-.xm-floor.xm-finale .xm-b-hit { animation: xmFinX 7.2s linear forwards; }
-.xm-floor.xm-finale .xm-b-hit i { animation: xmFinY 7.2s forwards; }
-.xm-floor.xm-finale .xm-p-hit { animation: xmFinPoof 7.2s ease-out forwards; }
-.xm-floor.xm-finale .xm-f-sm::after { animation: xmPuddle 7.2s ease-out forwards; }
-.xm-floor .xm-f-sm::after { content: ''; position: absolute; left: -20%; right: -20%; bottom: 1px; height: 5px; border-radius: 50%; background: rgba(185,212,232,0.7); opacity: 0; pointer-events: none; }
+   Fresh nodes per stage (.xm-fin finale, .xm-reb rebuild), so no running animation is ever swapped. JS: stageFight() in index.html. ── */
+.xm-fin .xm-sm-in, .xm-fin .xm-arm, .xm-fin .xm-held, .xm-fin .xm-hat, .xm-fin .xm-splat,
+.xm-throw.xm-fin .xm-ball, .xm-throw.xm-fin .xm-ball i, .xm-throw.xm-fin .xm-poof { animation-delay: 0s !important; }
+.xm-fin .xm-sm-in { animation: xmFinBody 7.2s ease-in-out forwards; }
+.xm-fin .xm-arm { animation: xmFinArm 7.2s ease-in-out forwards; }
+.xm-fin .xm-held { animation: xmFinHeld 7.2s linear forwards; }
+.xm-fin .xm-hat { animation: xmFinHat 7.2s ease-out forwards; }
+.xm-fin .xm-splat { animation: xmFinSplat 7.2s ease-out forwards; }
+.xm-throw.xm-fin .xm-b-miss, .xm-throw.xm-fin .xm-b-miss i, .xm-throw.xm-fin .xm-p-miss { animation: none; opacity: 0; }
+.xm-throw.xm-fin .xm-b-hit { animation: xmFinX 7.2s linear forwards; }
+.xm-throw.xm-fin .xm-b-hit i { animation: xmFinY 7.2s forwards; }
+.xm-throw.xm-fin .xm-p-hit { animation: xmFinPoof 7.2s ease-out forwards; }
+.xm-floor .xm-f-sm.xm-fin::after { content: ''; position: absolute; left: -20%; right: -20%; bottom: 1px; height: 5px; border-radius: 50%; background: rgba(185,212,232,0.7); opacity: 0; pointer-events: none; animation: xmPuddle 7.2s ease-out forwards; }
 /* timeline: wind-up 0–7 %, throw 8 %, balls fly 8–17 %, hit 17 %, topple 17–32 %, lie still, melt 45–92 %, puddle dries to 100 % */
 @keyframes xmFinBody {
     0% { transform: none; } 6% { transform: translateX(-1px) rotate(-9deg); } 8% { transform: translateX(3px) rotate(8deg); } 13% { transform: none; }
     17% { transform: translateX(-5px) rotate(-15deg) scaleY(0.92); } 21% { transform: translateX(-3px) rotate(-8deg); }
-    30% { transform: translateX(-9px) translateY(2px) rotate(-84deg); } 33% { transform: translateX(-9px) translateY(0) rotate(-78deg); } 36%, 45% { transform: translateX(-9px) translateY(2px) rotate(-82deg); opacity: 1; filter: none; }
-    92%, 100% { transform: translateX(-9px) translateY(6px) rotate(-82deg) scale(0.55); opacity: 0; filter: blur(1.5px); } }
+    30% { transform: translateX(-9px) translateY(2px) rotate(-84deg); } 33% { transform: translateX(-9px) translateY(0) rotate(-78deg); } 36%, 45% { transform: translateX(-9px) translateY(2px) rotate(-82deg); opacity: 1; }
+    92%, 100% { transform: translateX(-9px) translateY(6px) rotate(-82deg) scale(0.55); opacity: 0; } }
 @keyframes xmFinArm { 0% { transform: rotate(0); } 6% { transform: rotate(-115deg); } 8% { transform: rotate(30deg); } 13% { transform: rotate(0); } 20%, 100% { transform: rotate(35deg); } }
 @keyframes xmFinHeld { 0%, 1% { opacity: 0; } 1.5%, 7.8% { opacity: 1; } 8%, 100% { opacity: 0; } }
 @keyframes xmFinHat { 0%, 16.8% { transform: none; } 21% { transform: translate(-8px, -16px) rotate(-60deg); } 27% { transform: translate(-14px, 4px) rotate(-120deg); } 30%, 100% { transform: translate(-15px, 9px) rotate(-150deg); } }
@@ -4457,13 +4456,8 @@ body.theme-contrast .rw-scene { --rw-tower: #fff; --rw-tower-dk: #000; --rw-glas
                     12.5% { transform: translateY(var(--arc)); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); } 17%, 100% { transform: translateY(0); } }
 @keyframes xmFinPoof { 0%, 16.8% { opacity: 0; transform: scale(0.2); } 17.6% { opacity: 1; transform: scale(0.8); } 24%, 100% { opacity: 0; transform: scale(2); } }
 @keyframes xmPuddle { 0%, 45% { opacity: 0; transform: translateX(-9px) scaleX(0.3); } 75% { opacity: 1; transform: translateX(-9px) scaleX(1.1); } 100% { opacity: 0; transform: translateX(-9px) scaleX(1.25); } }
-.xm-floor.xm-gone .xm-f-sm, .xm-floor.xm-gone .xm-throw { visibility: hidden; }
-/* melted / rebuilding: every fight animation stopped, so they all restart together (in step) when the fight resumes */
-.xm-floor.xm-gone .xm-sm-in, .xm-floor.xm-gone .xm-arm, .xm-floor.xm-gone .xm-held, .xm-floor.xm-gone .xm-hat, .xm-floor.xm-gone .xm-splat,
-.xm-floor.xm-gone .xm-ball, .xm-floor.xm-gone .xm-ball i, .xm-floor.xm-gone .xm-poof,
-.xm-floor.xm-rebuild .xm-arm, .xm-floor.xm-rebuild .xm-held, .xm-floor.xm-rebuild .xm-hat, .xm-floor.xm-rebuild .xm-splat,
-.xm-floor.xm-rebuild .xm-ball, .xm-floor.xm-rebuild .xm-ball i, .xm-floor.xm-rebuild .xm-poof { animation: none; }
-.xm-floor.xm-rebuild .xm-throw { visibility: hidden; }
-.xm-floor.xm-rebuild .xm-sm-in { animation: xmRebuild 1.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
-.xm-floor.xm-rebuild .xm-held, .xm-floor.xm-rebuild .xm-splat { opacity: 0; }
+/* rebuilt: grow back out of the snow (still), then fresh fight nodes take over */
+.xm-reb .xm-sm-in { animation: xmRebuild 1.6s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.xm-reb .xm-arm, .xm-reb .xm-hat { animation: none; }
+.xm-reb .xm-held, .xm-reb .xm-splat { animation: none; opacity: 0; }
 @keyframes xmRebuild { from { transform: scale(0.2, 0.05); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }

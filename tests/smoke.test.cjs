@@ -4004,11 +4004,11 @@ test('Christmas snowball fight: one round then both hit, topple and melt (defaul
         await page.evaluate(() => setTheme('christmas'));
         await page.waitForSelector('.xm-floor .xm-f-sm');
         const t0 = Date.now();
-        await page.waitForFunction(() => document.querySelector('.xm-floor').classList.contains('xm-finale'), null, { timeout: 10000 });
+        await page.waitForFunction(() => document.querySelectorAll('.xm-floor .xm-f-sm.xm-fin').length === 2, null, { timeout: 10000 });
         assert.ok(Date.now() - t0 < 8000, 'finale after one round');
-        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-sm-in')).animationName), 'xmFinBody');
-        await page.waitForFunction(() => document.querySelector('.xm-floor').classList.contains('xm-gone'), null, { timeout: 10000 });
-        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-f-sm')).visibility), 'hidden', 'melted away');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-fin .xm-sm-in')).animationName), 'xmFinBody');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-throw.xm-fin.xm-back .xm-b-hit')).animationDelay), '0s', 'both throw at the same time');
+        await page.waitForFunction(() => !document.querySelector('.xm-floor .xm-f-sm') && !document.querySelector('.xm-floor .xm-throw'), null, { timeout: 10000 });   // melted away
         assert.equal(await page.locator('.xm-floor .xm-f-tree').count() > 0, true, 'trees stay');
         // Settings: Keep going → the endless fight, no finale
         await page.evaluate(() => { setTab('settings'); });
@@ -4017,9 +4017,10 @@ test('Christmas snowball fight: one round then both hit, topple and melt (defaul
         assert.ok(segs.includes('One round, then melt') && segs.includes('Keep going'));
         await page.evaluate(() => XMAS.set('fight', 'endless'));
         await page.waitForSelector('.xm-floor .xm-f-sm');
-        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-f-sm')).visibility), 'visible', 'back, fighting');
+        assert.equal(await page.locator('.xm-floor .xm-f-sm:not(.xm-fin)').count(), 2, 'back, fighting');
         await page.waitForTimeout(8000);
-        assert.equal(await page.evaluate(() => document.querySelector('.xm-floor').className.match(/xm-(finale|gone)/)), null, 'no finale with Keep going');
+        assert.equal(await page.locator('.xm-floor .xm-f-sm.xm-fin').count(), 0, 'no finale with Keep going');
+        assert.equal(await page.locator('.xm-floor .xm-f-sm').count(), 2, 'still there');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

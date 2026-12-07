@@ -245,15 +245,25 @@
         }
         // In-app snowball fight, "One round, then melt" (default): one round of throws, then both throw at once, both get hit,
         // topple over and melt away; rebuilt after REBUILD_MS and it starts again. "Keep going" = the endless CSS loop.
+        // Each stage gets fresh nodes (no switching of running animations on the SVG parts; WebKit didn't like that).
         var fightTimers = [], REBUILD_MS = 180000;
+        function stageFight(fl, stage) {   // stage: 'fight' | 'fin' | 'reb' | 'none'
+            fl.querySelectorAll('.xm-f-sm, .xm-throw').forEach(function (n) { n.remove(); });
+            if (stage === 'none') return;
+            var tmp = document.createElement('div');
+            if (stage === 'reb') { tmp.appendChild(snowman('xm-f-sm xm-f-sml xm-reb')); tmp.appendChild(snowman('xm-f-sm xm-f-smr xm-right xm-reb')); }
+            else fight(tmp, 'xm-f-sm xm-f-sml' + (stage === 'fin' ? ' xm-fin' : ''), 'xm-f-sm xm-f-smr xm-right' + (stage === 'fin' ? ' xm-fin' : ''), 'xm-t-fl' + (stage === 'fin' ? ' xm-fin' : ''));
+            var before = fl.querySelector('.xm-fr2, .xm-fr1');
+            while (tmp.firstChild) fl.insertBefore(tmp.firstChild, before);
+        }
         function fightCycle(fl) {
             fightTimers.forEach(clearTimeout); fightTimers = [];
             if (reduced() || opts().fight === 'endless') return;
             var t = 0, at = function (ms, fn) { t += ms; fightTimers.push(setTimeout(function () { if (fl.isConnected) fn(); }, t)); };
-            at(6400, function () { fl.classList.add('xm-finale'); });                                   // after one round (each throws twice)
-            at(7200, function () { fl.classList.remove('xm-finale'); fl.classList.add('xm-gone'); });   // melted
-            at(REBUILD_MS, function () { fl.classList.remove('xm-gone'); fl.classList.add('xm-rebuild'); });
-            at(1600, function () { fl.classList.remove('xm-rebuild'); fightCycle(fl); });             // rebuilt: fight again
+            at(6400, function () { stageFight(fl, 'fin'); });      // after one round (each throws twice): the finale
+            at(7200, function () { stageFight(fl, 'none'); });     // melted
+            at(REBUILD_MS, function () { stageFight(fl, 'reb'); });
+            at(1600, function () { stageFight(fl, 'fight'); fightCycle(fl); });   // rebuilt: fight again
         }
         function drift() { var d = el('div', 'xm-drift', ART.drift); d.appendChild(el('div', 'xm-drift-fill')); return d; }
 
