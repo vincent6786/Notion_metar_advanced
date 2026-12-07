@@ -5603,11 +5603,19 @@
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const by = _acGroupBy(), keys = _acKeys(list, by);
             const chip = (f, label, n) => `<button type="button" class="la-chip${filter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="${onFilter}(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
+            const open = !!_acGrpOpen[onFilter], inGrp = keys.includes(filter), byName = (AC_GROUPS.find(x => x[0] === by) || [, 'Group'])[1];
+            const more = `<button type="button" class="la-more${inGrp ? ' on' : ''}" data-p="${esc(onFilter)}" aria-expanded="${open}" onclick="_acToggleGroups(this.dataset.p)">${esc(inGrp ? filter : byName + 's')}<b>${inGrp ? list.filter(a => _acKey(a, by) === filter).length : keys.length}</b><i aria-hidden="true">▾</i></button>`;
             const q = _acQ[onFilter] || '';
             return `<div class="la-search-wrap"><input type="search" class="la-search" data-p="${esc(onFilter)}" value="${esc(q)}" placeholder="Search aircraft (name, type, livery)" aria-label="Search aircraft" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="_acSearch(this)"></div>`
                 + `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${AC_GROUPS.map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
-                + `<div class="la-chips">${(extra || []).map(e => chip(e[0], e[1], e[2])).join('')}${chip('all', 'All', list.length)}${keys.map(k => chip(k, k, list.filter(a => _acKey(a, by) === k).length)).join('')}</div>`;
+                + `<div class="la-chips">${(extra || []).map(e => chip(e[0], e[1], e[2])).join('')}${chip('all', 'All', list.length)}${more}</div>`
+                + `<div class="la-grp-panel"${open ? '' : ' hidden'}>${keys.map(k => chip(k, k, list.filter(a => _acKey(a, by) === k).length)).join('')}</div>`;
          }
+         // 5.24.0: the airline / type / maker chips sit in a panel behind one button (they ran far off to the right).
+         // Open state per picker survives re-renders; choosing a group closes it.
+         const _acGrpOpen = {};
+         function _acToggleGroups(p) { _acGrpOpen[p] = !_acGrpOpen[p]; const b = document.querySelector(`.la-more[data-p="${p}"]`); if (!b) return;
+            b.setAttribute('aria-expanded', String(_acGrpOpen[p])); const pn = b.closest('.la-chips').nextElementSibling; if (pn) pn.hidden = !_acGrpOpen[p]; }
          // Search by name (every word must match airline, type, livery or family; spaces and dashes ignored): filters the cards already on screen (no re-render, so typing keeps focus);
          // re-applied after every render. One query per picker, kept while the page is open.
          const _acQ = {};
@@ -5694,7 +5702,7 @@
             renderLaunchAircraftPicker();
             prepareNextLaunchAircraft();
          }
-         function setLaunchFilter(f) { _laFilter = String(f || 'all'); renderLaunchAircraftPicker(); }
+         function setLaunchFilter(f) { _laFilter = String(f || 'all'); _acGrpOpen.setLaunchFilter = false; renderLaunchAircraftPicker(); }
          function pickLaunchAircraft(id) {
             const st = _laState();
             const a = st.list.find(x => x.id === id);
@@ -5905,7 +5913,7 @@
             box.innerHTML = html;
             box.classList.add('la-pick-box'); _acApplySearch(box);
          }
-         function _rwSetFilter(f) { _rwFilter = String(f || 'all'); renderRunwayPicker(); }
+         function _rwSetFilter(f) { _rwFilter = String(f || 'all'); _acGrpOpen._rwSetFilter = false; renderRunwayPicker(); }
          function setRunwayPref(k, v) {
             if (!['efb_runway', 'efb_runway_ops', 'efb_runway_mode'].includes(k)) return;
             syncPref(k, v);
