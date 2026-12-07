@@ -507,6 +507,41 @@ test('weather usage: miss counts calls+avwx, cache hit counts calls+cached only 
     });
 });
 
+test('weather Redis budget: a cache hit costs ≤ 7 commands (was 11); counters still get their TTLs; AVWX key usage counted', async () => {
+    await withWx(async () => {
+        addUser('USRZ-01');
+        const inner = globalThis.fetch;
+        let cmds = 0;
+        globalThis.fetch = async (url, opts) => {
+            if (String(url).startsWith(redis.url)) { try { const b = JSON.parse(opts.body); cmds += Array.isArray(b[0]) ? b.length : 1; if (process.env.DBG_CMDS) console.log('CMD', JSON.stringify(b).slice(0, 160)); } catch (e) { cmds++; } }
+            return inner(url, opts);
+        };
+        try {
+            const keyUse0 = val(`avwx:usage:${today()}:key1`);
+            await wx('USRZ-01', 'KZZZ');          // miss
+            await settle();
+            const d = today(), now = Date.now();
+            for (const k of [`efb:users:USRZ-01:calls:${d}`, `efb:users:USRZ-01:avwx:${d}`, `efb:users:USRZ-01:hrs:${d}`, `efb:users:USRZ-01:icao:${d.slice(0, 7)}`, `efb:users:USRZ-01:live:${d}`, `avwx:usage:${d}:key1`, `avwx:total:${d}`])
+                assert.ok(redis.store.get(k)?.exp > now, 'TTL on ' + k);
+            assert.equal(val(`avwx:usage:${d}:key1`), keyUse0 + 1, 'AVWX key usage +1 per live call');
+            await wx('USRZ-01', 'KZZZ');             // first hit of the day also sets the 'cached' counter's TTL
+            await settle();
+            cmds = 0;
+            const r = await wx('USRZ-01', 'KZZZ');   // steady hit: validate 1 + activity 3 (seen, hour, airport; no TTLs) + cache read 1 + usage 2 = 7 (was 11)
+            await settle();
+            assert.equal(r.headers['x-wx-cache'], 'HIT');
+            assert.ok(cmds <= 7, `cache hit used ${cmds} Redis commands`);
+            assert.equal(val(`efb:users:USRZ-01:calls:${d}`), 3);
+            cmds = 0;
+            const u = await call('my-usage', { headers: { 'x-access-code': 'USRZ-01' } });
+            assert.equal(cmds, 1, 'my-usage is one MGET');
+            assert.equal(u.body.daily.used, 3);
+            assert.equal(u.body.daily.cached, 2);
+            assert.equal(u.body.hourly.used, 1);
+        } finally { globalThis.fetch = inner; }
+    });
+});
+
 test('weather limits: over the limit → 429, blocked counted, calls not; per-user hourly_limit', async () => {
     await withWx(async () => {
         process.env.ACCESS_HOURLY_LIMIT = '1000';

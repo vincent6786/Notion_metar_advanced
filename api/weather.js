@@ -84,11 +84,22 @@ async function countUsage(code, ...fields) {
     if (key.length < 4) return;
     const date = getTodayKey();
     try {
-        await Promise.all(fields.flatMap(f => {
-            const k = `efb:users:${key}:${f}:${date}`;
-            return [kv.incr(k), kv.expire(k, HISTORY_TTL)];
-        }));
+        // One pipeline of INCRs; the TTL is set only when a counter is new (or every 100th
+        // count, which repairs a key whose EXPIRE was lost). Was INCR+EXPIRE per field.
+        const keys = fields.map(f => `efb:users:${key}:${f}:${date}`);
+        const p = kv.pipeline();
+        keys.forEach(k => p.incr(k));
+        await expireNew(await p.exec(), keys, HISTORY_TTL);
     } catch (e) { console.error('[Usage] count failed:', e.message); }
+}
+// After a pipeline of INCR/HINCRBY: set the TTL on the keys whose count just started
+// (value 1), plus every 100th count as a repair. Usually costs nothing.
+async function expireNew(results, keys, ttl) {
+    const due = [...new Set(keys.filter((k, i) => { const n = Number(results && results[i]); return n === 1 || n % 100 === 0; }))];
+    if (!due.length) return;
+    const p = kv.pipeline();
+    due.forEach(k => p.expire(k, ttl));
+    await p.exec();
 }
 
 // ── Activity for the admin console (one pipeline = one Redis round trip per request) ──
@@ -117,10 +128,14 @@ async function trackActivity(req, code, stations) {
         const mode = h['x-app-mode'] === 'app' ? 'app' : h['x-app-mode'] === 'browser' ? 'browser' : null;
         const p = kv.pipeline();
         p.set(`efb:users:${key}:seen`, { at: d.toISOString(), ver, dev: deviceOf(h['user-agent']), mode }, { ex: HISTORY_TTL });
-        p.hincrby(`efb:users:${key}:hrs:${day}`, hh, 1); p.expire(`efb:users:${key}:hrs:${day}`, HISTORY_TTL);
+        const hrsKey = `efb:users:${key}:hrs:${day}`, icaoKey = `efb:users:${key}:icao:${month}`;
+        p.hincrby(hrsKey, hh, 1);
         const icaos = [...new Set((stations || []).map(x => String(x).toUpperCase()).filter(x => /^[A-Z0-9]{4}$/.test(x)))].slice(0, 40);
-        if (icaos.length) { icaos.forEach(i => p.hincrby(`efb:users:${key}:icao:${month}`, i, 1)); p.expire(`efb:users:${key}:icao:${month}`, 100 * 86400); }
-        await p.exec();
+        icaos.forEach(i => p.hincrby(icaoKey, i, 1));
+        // TTLs only when a field is new (see expireNew), not on every request
+        const r = (await p.exec()) || [];
+        await expireNew(r.slice(1, 2), [hrsKey], HISTORY_TTL);
+        if (icaos.length) await expireNew(r.slice(2), icaos.map(() => icaoKey), 100 * 86400);
     } catch (e) { console.error('[Usage] activity failed:', e.message); }
 }
 
@@ -142,7 +157,7 @@ async function checkRateLimit(accessCode, ip, user) {
             if (userCount === 1) await kv.expire(userKey, 7200); // 2h TTL
             // Same count kept 91 days per hour of the day: the admin console compares each day's busiest hour with the limit
             const liveKey = `efb:users:${code}:live:${hourKey.slice(0, 10)}`;
-            await Promise.all([kv.hincrby(liveKey, hourKey.slice(11, 13), 1), kv.expire(liveKey, HISTORY_TTL)]);
+            await expireNew([await kv.hincrby(liveKey, hourKey.slice(11, 13), 1)], [liveKey], HISTORY_TTL);
             if (userCount > userLimit) {
                 return { allowed: false, by: 'user', count: userCount, limit: userLimit };
             }
@@ -200,10 +215,11 @@ async function incrementKeyUsage(keyIndex) {
         const today = getTodayKey();
         const keyUsageKey = `avwx:usage:${today}:key${keyIndex + 1}`;
         const totalKey    = `avwx:total:${today}`;
-        await kv.incr(keyUsageKey);
-        await kv.incr(totalKey);
-        await kv.expire(keyUsageKey, 172800);
-        await kv.expire(totalKey,    172800);
+        const p = kv.pipeline();
+        p.incr(keyUsageKey); p.incr(totalKey);
+        const r = await p.exec();
+        await expireNew(r, [keyUsageKey, totalKey], 172800);
+        return Number(r && r[0]) || 0;   // the key's usage after this call
     } catch (e) { console.warn('[AVWX] usage write failed:', e.message); }
 }
 // Bench a key for the rest of the day (quota hit, or revoked/invalid key).
@@ -216,11 +232,14 @@ async function selectBestKey() {
     const today = getTodayKey();
     // Round-robin index stored in Redis so all instances stay in sync
     const rrKey  = `avwx:rr:${today}`;
-    const usages = await Promise.all(API_KEYS.map((_, i) => getKeyUsage(i)));
-
+    // One MGET for every key's usage and the round-robin pointer (was one GET each)
+    let usages = API_KEYS.map(() => 0), startRaw = null;
+    try {
+        const vals = await kv.mget(...API_KEYS.map((_, i) => `avwx:usage:${today}:key${i + 1}`), rrKey);
+        usages = API_KEYS.map((_, i) => parseInt(vals[i], 10) || 0);
+        startRaw = vals[API_KEYS.length];
+    } catch (e) { console.warn('[AVWX] usage read failed:', e.message); startRaw = Math.floor(Math.random() * API_KEYS.length); }
     // Try up to N keys starting from the round-robin position (Redis down → random start)
-    let startRaw = null;
-    try { startRaw = await kv.get(rrKey); } catch (e) { startRaw = Math.floor(Math.random() * API_KEYS.length); }
     const start    = startRaw != null ? (parseInt(startRaw, 10) || 0) % API_KEYS.length : 0;
 
     for (let offset = 0; offset < API_KEYS.length; offset++) {
@@ -297,8 +316,7 @@ async function fetchWithRotation(url, station) {
     }
     try {
         const data  = await fetchWithKey(keyIndex, url, station);
-        await incrementKeyUsage(keyIndex);
-        const usage = await getKeyUsage(keyIndex);
+        const usage = (await incrementKeyUsage(keyIndex)) || await getKeyUsage(keyIndex);
         return { ...data, _meta: { key_used: keyIndex+1, key_usage: usage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - usage } };
     } catch (err) {
         if (isClientError(err)) throw err;
@@ -310,8 +328,7 @@ async function fetchWithRotation(url, station) {
             try {
                 await logApiEvent('rotation', keyIndex, station, null, `fell back to key #${i + 1}`);
                 const data     = await fetchWithKey(i, url, station);
-                await incrementKeyUsage(i);
-                const newUsage = await getKeyUsage(i);
+                const newUsage = (await incrementKeyUsage(i)) || await getKeyUsage(i);
                 return { ...data, _meta: { key_used: i+1, key_usage: newUsage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - newUsage } };
             } catch (e) {
                 if (isClientError(e)) throw e;

@@ -52,15 +52,18 @@ export default async function handler(req, res) {
     try {
         const today    = getTodayKey();
         const hourKey  = getHourKey();
-        const [user, hourly, daily, cached, avwx, awc, blocked] = await Promise.all([
-            kv.get(`efb:users:${code}`),
-            kv.get(`efb:ratelimit:user:${code}:${hourKey}`),
-            kv.get(`efb:users:${code}:calls:${today}`),
-            kv.get(`efb:users:${code}:cached:${today}`),
-            kv.get(`efb:users:${code}:avwx:${today}`),
-            kv.get(`efb:users:${code}:awc:${today}`),
-            kv.get(`efb:users:${code}:blocked:${today}`),
-        ]);
+        // One MGET (1 Redis command) instead of 7 GETs
+        const vals = await kv.mget(
+            `efb:users:${code}`,
+            `efb:ratelimit:user:${code}:${hourKey}`,
+            `efb:users:${code}:calls:${today}`,
+            `efb:users:${code}:cached:${today}`,
+            `efb:users:${code}:avwx:${today}`,
+            `efb:users:${code}:awc:${today}`,
+            `efb:users:${code}:blocked:${today}`,
+        );
+        let [user, hourly, daily, cached, avwx, awc, blocked] = vals || [];
+        if (typeof user === 'string') { try { user = JSON.parse(user); } catch (e) { user = null; } }
         const hl = user && typeof user === 'object' ? Number(user.hourly_limit) : 0;
         const hourlyLimit = (Number.isInteger(hl) && hl > 0) ? hl : ACCESS_HOURLY_LIMIT;
         const hourlyUsed = parseInt(hourly, 10) || 0;

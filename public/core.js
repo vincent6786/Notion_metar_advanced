@@ -1647,10 +1647,10 @@
             }
         }
         function startUsageChipPolling() {
-            // Refresh the chip every 30s while the dashboard tab is visible.
+            // Refresh the chip every 5 min while the dashboard tab is visible (was 60 s: each read is a Redis command on the free tier).
             if (_usageRefreshInterval) return;
             updateMyUsageChip();
-            _usageRefreshInterval = setInterval(() => { if (document.visibilityState === 'visible') updateMyUsageChip(); }, 60000);
+            _usageRefreshInterval = setInterval(() => { if (document.visibilityState === 'visible') updateMyUsageChip(); }, 300000);
         }
         function stopUsageChipPolling() {
             if (_usageRefreshInterval) { clearInterval(_usageRefreshInterval); _usageRefreshInterval = null; }
@@ -5551,8 +5551,26 @@
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const by = _acGroupBy(), keys = _acKeys(list, by);
             const chip = (f, label, n) => `<button type="button" class="la-chip${filter === f ? ' on' : ''}" data-f="${esc(f)}" onclick="${onFilter}(this.dataset.f)">${esc(label)}<b>${n}</b></button>`;
-            return `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${[['airline', 'Airline'], ['type', 'Type']].map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
+            const q = _acQ[onFilter] || '';
+            return `<div class="la-search-wrap"><input type="search" class="la-search" data-p="${esc(onFilter)}" value="${esc(q)}" placeholder="Search aircraft (name, type, livery)" aria-label="Search aircraft" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" oninput="_acSearch(this)"></div>`
+                + `<div class="la-by"><span class="la-lbl">Group by</span><span class="la-by-seg" role="radiogroup">${[['airline', 'Airline'], ['type', 'Type']].map(([v, t]) => `<button type="button" class="${by === v ? 'on' : ''}" role="radio" aria-checked="${by === v}" data-by="${v}" onclick="setAcGroup(this.dataset.by)">${t}</button>`).join('')}</span></div>`
                 + `<div class="la-chips">${(extra || []).map(e => chip(e[0], e[1], e[2])).join('')}${chip('all', 'All', list.length)}${keys.map(k => chip(k, k, list.filter(a => _acKey(a, by) === k).length)).join('')}</div>`;
+         }
+         // Search by name (every word must match airline, type, livery or family; spaces and dashes ignored): filters the cards already on screen (no re-render, so typing keeps focus);
+         // re-applied after every render. One query per picker, kept while the page is open.
+         const _acQ = {};
+         const _acNorm = v => String(v || '').toLowerCase().replace(/[\s\-_]+/g, '');
+         function _acHay(a) { return _acNorm([a.airline, a.type, a.name, a.livery, a.id, _acFamily(a)].join(' ')); }
+         function _acSearch(inp) { _acQ[inp.dataset.p] = inp.value; _acApplySearch(inp.closest('.la-pick-box') || inp.parentNode.parentNode); }
+         function _acApplySearch(box) {
+            const inp = box && box.querySelector('.la-search'); if (!inp) return;
+            const words = inp.value.toLowerCase().split(/\s+/).map(_acNorm).filter(Boolean), q = words.length, grid = box.querySelector('.la-grid'); if (!grid) return;
+            let n = 0;
+            grid.querySelectorAll('.la-cell').forEach(c => { const hit = !q || words.every(w => c.dataset.q.includes(w)); c.hidden = !hit; if (hit) n++; });
+            grid.querySelectorAll('.la-grp').forEach(g => { const l = g.nextElementSibling; const any = !l || !q || [...l.querySelectorAll('.la-cell')].some(c => !c.hidden); g.hidden = !any; if (l) l.hidden = !any; });
+            let none = grid.querySelector('.la-nomatch');
+            if (q && !n && grid.querySelector('.la-cell')) { if (!none) { none = document.createElement('div'); none.className = 'la-empty la-nomatch'; grid.appendChild(none); } none.textContent = `No aircraft match “${inp.value.trim()}”${box.querySelector('.la-chip.on:not([data-f="all"])') ? ' in this filter. Try All.' : '.'}`; }
+            else if (none) none.remove();
          }
          // Which aircraft a filter shows; and the filter reset when its group no longer exists.
          function _acFilterList(list, filter, sets) {
@@ -5568,7 +5586,7 @@
          function _acCell(a, cardHtml, favs) {
             const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const on = favs.includes(a.id);
-            return `<div class="la-cell">${cardHtml}<button type="button" class="la-star${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${on ? 'Remove from' : 'Add to'} favorites: ${esc(_laName(a))}" data-id="${esc(a.id)}" onclick="toggleAcFav(this.dataset.id)">${on ? '★' : '☆'}</button></div>`;
+            return `<div class="la-cell" data-q="${esc(_acHay(a))}">${cardHtml}<button type="button" class="la-star${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${on ? 'Remove from' : 'Add to'} favorites: ${esc(_laName(a))}" data-id="${esc(a.id)}" onclick="toggleAcFav(this.dataset.id)">${on ? '★' : '☆'}</button></div>`;
          }
          // Grouped grid (filter 'all') or a flat one.
          function _acGridHtml(list, shown, filter, cellFn, groupSuffix) {
@@ -5613,6 +5631,7 @@
             box.innerHTML = `<div class="la-modes la-modes4" role="radiogroup" aria-label="On each launch">${segBtn('one', 'One', 'same every time')}${segBtn('rotate', 'Shuffle picks', 'one of yours')}${segBtn('favs', '★ Favorites', `${favs.length} starred`)}${segBtn('all', 'Surprise me', 'any aircraft')}</div>`
                 + _acChipsHtml(st.list, _laFilter, 'setLaunchFilter', [...(st.mode === 'rotate' ? [['picked', '✓ Picked', st.picks.length]] : []), ['favs', '★ Favorites', favs.length]])
                 + `<div class="la-grid${st.mode === 'all' ? ' la-dim' : ''}">${grid}</div><div class="la-note">${note}</div>`;
+            box.classList.add('la-pick-box'); _acApplySearch(box);
          }
          function setLaunchMode(m) {
             if (m !== 'one' && m !== 'rotate' && m !== 'all' && m !== 'favs') return;
@@ -5832,6 +5851,7 @@
             }
             html += `<button type="button" class="rw-watch" onclick="runwayMovement(null, true)"${blocked ? ' disabled' : ''}>▶ Watch one now</button>`;
             box.innerHTML = html;
+            box.classList.add('la-pick-box'); _acApplySearch(box);
          }
          function _rwSetFilter(f) { _rwFilter = String(f || 'all'); renderRunwayPicker(); }
          function setRunwayPref(k, v) {
