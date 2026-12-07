@@ -11,7 +11,7 @@ window.RELEASES = [
   "date": "2026-12-07",
   "sha": null,
   "prev": "be79c78",
-  "summary": "v5.20.0: group aircraft by airline or type, ★ favorite aircraft (Favorites launch mode, Favorites on the runway), straight rain, live weather off by default",
+  "summary": "v5.20.0: group aircraft by airline or type, ★ favorite aircraft (Favorites launch mode, Favorites on the runway), rain only (straight, no wind streaks), live weather off by default",
   "commits": 1,
   "items": [
    {
@@ -27,12 +27,12 @@ window.RELEASES = [
    {
     "icon": "🌧️",
     "title": "Live weather is opt-in",
-    "desc": "Live weather now starts off. Turn it on in Settings → Visuals → Live weather. Rain falls straight down."
+    "desc": "Live weather now starts off. Turn it on in Settings → Visuals → Live weather. Rain falls straight down, and only rain shows: wind streaks appear only when it's windy and dry (the windsock still shows the wind)."
    }
   ],
   "notes": [
    "core.js: shared picker helpers _acGroupBy (efb_ac_group airline|type, synced), _acFamily (optional a.family in aircraft/list.js, else 'Airbus A###' / 'Boeing 7x7' from the type name, else its first word), _acChipsHtml/_acFilterList/_acGridHtml/_acCell. ★ favorites in efb_ac_favs (json, synced) via toggleAcFav(); the star never changes Picked. Startup Aircraft modes one | rotate | favs | all (index.html launch script reads efb_ac_favs for favs); runway modes all | picks | favs.",
-   "core.js: efb_wx_fx now defaults to off (only 'on' turns it on); rain particles have vx 0 (no lean with wind).",
+   "core.js: efb_wx_fx now defaults to off (only 'on' turns it on); rain particles have vx 0 (no lean with wind); wind streaks only when there is no rain/snow/storm, and the Rain preview is rain only (was rain + 14 kt wind).",
    "tests: new picker test (type grouping incl. unknown types and family override, stars, Favorites mode in both pickers, launch screen from favorites); live weather test checks off by default and straight rain."
   ],
   "stats": null

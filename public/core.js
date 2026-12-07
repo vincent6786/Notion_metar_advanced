@@ -5906,7 +5906,7 @@
             wxApply(); runwayDecor();
          }
          function wxPreview(kind) {
-            const P = { rain: { rain: 2, wind: 1, spd: 14, gust: 0 }, snow: { snow: 2, spd: 6 }, storm: { storm: 2, rain: 3, wind: 2, spd: 22, gust: 34 }, fog: { fog: 2 }, wind: { wind: 2, spd: 24, gust: 36 } };
+            const P = { rain: { rain: 2 }, snow: { snow: 2, spd: 6 }, storm: { storm: 2, rain: 3, wind: 2, spd: 22, gust: 34 }, fog: { fog: 2 }, wind: { wind: 2, spd: 24, gust: 36 } };
             if (!P[kind]) return;
             _wxPreview = Object.assign({ rain: 0, snow: 0, storm: 0, fog: 0, wind: 0, spd: 0, gust: 0, preview: kind }, P[kind]);
             clearTimeout(_wxPrevTimer); _wxPrevTimer = setTimeout(() => { _wxPreview = null; wxApply(); runwayDecor(); }, 8000);
@@ -5928,7 +5928,7 @@
             }
             renderWxPicker();
          }
-         // Rain and snow lean with the wind; the scene's wind always blows to the left (the planes land into it).
+         // Rain falls straight down; snow drifts left with the wind (the planes land into it).
          function _wxSeed(c) {
             const W = innerWidth, H = innerHeight, area = Math.min(2.5, (W * H) / (390 * 844));
             const key = [c.rain, c.snow, c.storm, c.wind, W, H].join();
@@ -5939,7 +5939,8 @@
             _wxCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
             const parts = [], R = Math.random;   // rain falls straight down (no slant)
             const rainN = Math.round([0, 45, 100, 170][c.rain] * area), snowN = Math.round([0, 35, 70, 120][c.snow] * area);
-            const windN = c.wind ? Math.round((c.wind === 2 ? 22 : 11) * Math.min(area, 1.6)) : 0;
+            // Wind streaks only in dry wind: with rain, snow or a storm just the precipitation shows (the windsock still shows the wind)
+            const windN = c.wind && !c.rain && !c.snow && !c.storm ? Math.round((c.wind === 2 ? 22 : 11) * Math.min(area, 1.6)) : 0;
             for (let i = 0; i < rainN; i++) { const v = 650 + R() * 350; parts.push({ k: 'r', x: R() * W, y: R() * H, v, vx: 0, l: 9 + R() * 10, a: 0.18 + R() * 0.22 }); }
             for (let i = 0; i < snowN; i++) parts.push({ k: 's', x: R() * W, y: R() * H, v: 30 + R() * 45, vx: -c.spd * 2.2 - R() * 10, r: 1 + R() * 2.2, ph: R() * 6.3, a: 0.5 + R() * 0.4 });
             for (let i = 0; i < windN; i++) parts.push({ k: 'w', x: R() * W, y: H * (0.1 + R() * 0.8), v: 420 + R() * 380 + c.spd * 8, l: 50 + R() * 110, a: 0.16 + R() * 0.2, ph: R() * 6.3 });

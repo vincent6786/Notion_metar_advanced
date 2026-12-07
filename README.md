@@ -39,9 +39,10 @@ Settings, themes and launch screen
 
 - Settings sync between devices with a PIN backup code, or restore on a new phone using your access code
 - Themes, including a Christmas theme with snow options and decorations (snowmen fight one round, then melt and are rebuilt, or keep fighting)
-- Startup aircraft picker: one aircraft, shuffle picks, favorites or surprise me, grouped by airline or aircraft type (EVA Air, China Airlines, STARLUX and others)
-- Runway scene along the bottom of the screen with occasional landings and takeoffs, plus an optional control tower and a windsock that shows the METAR wind
-- Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind (off by default; paused in the Christmas theme)
+- Launch screen aircraft from EVA Air, China Airlines and STARLUX: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
+- Aircraft pickers grouped by airline or by aircraft type (Airbus A350, Boeing 777 …), with a ★ on every aircraft to mark favorites; favorites are shared by the launch screen and the runway scene
+- Runway scene along the bottom of the screen with occasional landings and takeoffs (all aircraft, your picks or your favorites), plus an optional control tower and a windsock that shows the METAR wind
+- Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind. Off by default (Settings, Visuals, Live weather), with an 8-second preview of each. Rain and snow show on their own; wind streaks appear only in dry wind. Paused in the Christmas theme, off in Cockpit Night and with Reduce Motion
 - Update popup and Version History inside the app
 - Quota chip showing your own API usage
 
@@ -166,4 +167,4 @@ app-icon.png, diamond.png   Icon images at the repo root
 
 ## Adding aircraft
 
-Startup aircraft live in `public/aircraft/`; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one.
+Startup aircraft live in `public/aircraft/`; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one. Add a line to `public/aircraft/list.js` and the new aircraft appears in both pickers and the runway scene, in the right airline and type group. Use the optional `family` field to choose its type group yourself.

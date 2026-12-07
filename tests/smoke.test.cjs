@@ -3950,6 +3950,9 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         await page.click('#wxBody .wx-try-btn[data-k="rain"]');   // a preview still plays in Christmas
         assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'preview shows');
         assert.ok(await page.evaluate(() => { const r = _wxParts.filter(p => p.k === 'r'); return r.length > 10 && r.every(p => p.vx === 0); }), 'rain falls straight down, even with wind');
+        assert.equal(await page.evaluate(() => _wxParts.filter(p => p.k === 'w').length), 0, 'rain preview: rain only, no wind streaks');
+        await page.click('#wxBody .wx-try-btn[data-k="wind"]');
+        assert.ok(await page.evaluate(() => _wxParts.some(p => p.k === 'w') && !_wxParts.some(p => p.k === 'r')), 'wind preview: streaks only');
         await page.evaluate(() => { _wxPreview = null; setTheme('cockpit'); });
         await page.waitForFunction(() => !document.querySelector('.wx-fx'));
         assert.ok(await page.evaluate(() => document.querySelector('#wxBody .wx-try-btn').disabled), 'no previews in Cockpit Night');
