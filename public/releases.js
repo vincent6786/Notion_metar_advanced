@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.19.0",
+  "title": "Live Weather & Tower",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "7c84cd7",
+  "summary": "v5.19.0: live weather effects from the METAR, runway tower + windsock, gusty approaches, snowball fight finale (one round, then melt)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🌦️",
+    "title": "Live weather",
+    "desc": "Rain, snow, thunderstorms, fog and strong wind now show over the app, taken from the METAR of the airport you've loaded. Settings → Visuals → Live weather lets you turn it off or try each one for 8 seconds. Paused in the Christmas theme, which has its own snow."
+   },
+   {
+    "icon": "🗼",
+    "title": "Tower and windsock",
+    "desc": "Turn on a control tower with a blinking beacon and a windsock beside the runway (Settings → Visuals → Runway scene). The sock hangs limp in calm air, stands straight out at 15 kt or more and flaps in gusts, just like the real one. In gusty wind, landing aircraft bob a little on the approach."
+   },
+   {
+    "icon": "⛄",
+    "title": "Snowball fight finale",
+    "desc": "The snowmen at the bottom now fight one round, then both throw at once, both get hit, topple over and melt. They're rebuilt three minutes later. Prefer the endless fight? Christmas options → Snowball fight → Keep going."
+   }
+  ],
+  "notes": [
+   "core.js: wxParseMetar(raw, wind) reads only the observation's weather groups (stops at RMK/TEMPO/BECMG/NOSIG and colour states, starts after the DDHHMMZ group): rain/drizzle/ice pellets/hail → rain 1–3, SN/SG → snow 1–3, TS → storm (VC = distant flashes only), FG → fog 2 (MI/BC/PR FG = 1), BR/HZ/FU/DU/SA → fog 1; wind from the decoded wind: windy 2 at ≥20 kt or gusts ≥25, 1 at ≥12 or ≥18. Hooked at the top of renderMetar. One canvas (.wx-fx, z 1185, DPR ≤ 2, particle counts scale with screen area, paused while hidden) + a CSS fog layer; lightning is a soft brightening (max 0.13, every 7–18 s). efb_wx_fx on|off (default on, synced). Blocked in Cockpit Night and Reduce Motion (previews too) and paused in Christmas (previews allowed).",
+   "core.js/styles.css: efb_runway_tower on|off (default off, synced): inline-SVG tower (blinking beacon) and windsock on the far edge of the runway; sock angle −72° → 0° from 0 → 15 kt, flaps slow/fast by gusts; _rwPath(…, windy) adds a small bob/pitch wobble to approaches that fades out before the flare. _wx* state and tower drawings are var/function so the runway code can use them while core.js loads.",
+   "index.html/styles.css: Christmas option fight: 'finale' (default) | 'endless'. fightCycle(): one 6.4 s round → .xm-finale (7.2 s: simultaneous throws, both hit, topple, melt into puddles) → .xm-gone → rebuilt after 3 min (.xm-rebuild) → repeat; all fight animations stop while gone/rebuilding so they restart in step. Launch screen unchanged.",
+   "README.md rewritten for 5.x (features, how it works, endpoints, environment variable names, development, layout)"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.18.0",
   "title": "China Airlines & STARLUX",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "7c84cd7",
   "prev": "47bb89a",
   "summary": "v5.18.0: China Airlines and STARLUX fleets added; runway scene wheels on the runway on iPad; METAR GO name top-left on iPad and desktop (tap = back to the dashboard)",
   "commits": 1,
@@ -2752,6 +2785,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.19": {
+  "title": "Live Weather & Tower",
+  "highlights": [
+   "🌦️ Rain, snow, storms, fog and wind over the app from the loaded airport's METAR",
+   "🗼 Runway tower and a windsock that shows the real wind; snowball fight finale"
+  ]
+ },
  "5.18": {
   "title": "China Airlines & STARLUX",
   "highlights": [

@@ -2378,7 +2378,7 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
                 assert.equal(d.versionTrees, 0, 'no trees beside the version label');
                 assert.equal(d.hat, 1, 'Santa hat on the M'); assert.equal(d.title, 'METAR GO'); assert.match(d.version, /^VERSION \d+\.\d+\.\d+$/, "launch label is only the version");
                 assert.equal(d.overlapsRunway, false, 'trees and snowmen keep clear of the aircraft and runway');
-                assert.equal(d.floor, 6, 'snowy ground: 4 trees + a snowman in each corner'); assert.equal(d.panel, true); assert.equal(d.btns, 7); assert.equal(d.checks, 5);
+                assert.equal(d.floor, 6, 'snowy ground: 4 trees + a snowman in each corner'); assert.equal(d.panel, true); assert.equal(d.btns, 9, 'snow 4 + lasts 3 + snowball fight 2'); assert.equal(d.checks, 5);
                 // Christmas options fold: collapsed with a one-line summary; stays open while options change; summary updates
                 const f = await page.evaluate(() => { const det = () => document.querySelector('#xmasOptions details.set-fold'); const closed = !det().open;
                     det().open = true; XMAS._fold(true); XMAS.set('hat', false);
@@ -3822,6 +3822,9 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await rp.waitForFunction(() => typeof runwayApply === 'function');
         assert.equal(await rp.locator('body > .rw-scene').count(), 0, 'no runway with Reduce Motion');
         assert.equal(await rp.textContent('#runwayCur'), 'Off (Reduce Motion)');
+        await rp.evaluate(() => { currentWind = { dir: 180, spd: 25, gust: 35 }; wxSetFromMetar({ raw: 'KJFK 071751Z 18025G35KT 1/2SM +TSRA FG OVC005', station: 'KJFK' }); wxPreview('storm'); });
+        assert.equal(await rp.locator('body > canvas.wx-fx, body > .wx-fog').count(), 0, 'no live weather (or previews) with Reduce Motion');
+        assert.equal(await rp.textContent('#wxCur'), 'Off (Reduce Motion)');
         await rctx.close();
     } finally {
         await browser.close();
@@ -3871,6 +3874,152 @@ test('app name on iPad / desktop: logo + METAR GO top-left, tap goes back to the
         assert.ok(await page.evaluate(() => { const sp = document.querySelector('#appBrand span'); return sp.getBoundingClientRect().width > 0 && sp.scrollWidth <= sp.clientWidth; }), 'fits at 834 px');
         await page.setViewportSize({ width: 390, height: 844 });
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('appBrand')).display), 'none', 'hidden on phones');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cockpit Night, Reduce Motion), runway tower + windsock, gusty approaches', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTheme('default'));
+        // Parsing: only the observation's weather groups count
+        const P = await page.evaluate(() => {
+            const p = (raw, w) => { const c = wxParseMetar(raw, w || { spd: 5, gust: 0 }); return [c.rain, c.snow, c.storm, c.fog, c.wind]; };
+            return {
+                lightRainGusty: p('KSFO 071756Z 28015G27KT 10SM -RA BKN020 12/08 A3001 RMK AO2 TSB45', { spd: 15, gust: 27 }),
+                heavyStormFog: p('KJFK 071751Z 18008KT 1/2SM +TSRA FG OVC005 08/07 A2990'),
+                nearbyStorm: p('RCTP 071730Z 05012KT 9999 VCTS FEW020CB 22/18 Q1015'),
+                mist: p('EGLL 071750Z 24005KT 3000 BR BKN004 06/05 Q1020'),
+                blowingSnow: p('CYYZ 071800Z 30022G30KT 1SM -SHSN BLSN OVC010 M05/M08 A2980', { spd: 22, gust: 30 }),
+                shallowFog: p('KDEN 071753Z 00000KT 10SM MIFG SKC M02/M03 A3020'),
+                clear: p('METAR KSEA 071753Z 00000KT 10SM CLR 08/02 A3011'),
+                tempoOnly: p('RJTT 071800Z 34008KT 9999 FEW030 15/08 Q1018 TEMPO SHRA'),
+                drizzle: p('LFPG 071800Z 20008KT 6000 DZ OVC008 09/08 Q1009'),
+                words: wxParseMetar('KJFK 071751Z 18025G35KT 1/2SM +TSRA FG OVC005', { spd: 25, gust: 35 }).words.join(' · '),
+            };
+        });
+        assert.deepEqual(P.lightRainGusty, [1, 0, 0, 0, 2], 'TS in remarks ignored; gusts 27 kt = windy');
+        assert.deepEqual(P.heavyStormFog, [3, 0, 2, 2, 0]);
+        assert.deepEqual(P.nearbyStorm, [0, 0, 1, 0, 0], 'VCTS: distant flashes only (wind comes from the decoded wind, 5 kt here)');
+        assert.deepEqual(P.mist, [0, 0, 0, 1, 0]);
+        assert.deepEqual(P.blowingSnow, [0, 2, 0, 0, 2]);
+        assert.deepEqual(P.shallowFog, [0, 0, 0, 1, 0], 'shallow fog = light');
+        assert.deepEqual(P.clear, [0, 0, 0, 0, 0]);
+        assert.deepEqual(P.tempoOnly, [0, 0, 0, 0, 0], 'TEMPO trend ignored');
+        assert.deepEqual(P.drizzle, [1, 0, 0, 0, 0]);
+        assert.equal(P.words, 'Thunderstorm · heavy rain · fog · wind 25G35 kt');
+
+        // Loaded METAR → canvas + fog layer; Settings shows the conditions
+        await page.evaluate(() => { currentWind = { dir: 180, spd: 25, gust: 35 }; wxSetFromMetar({ raw: 'KJFK 071751Z 18025G35KT 1/2SM +TSRA FG OVC005', station: 'KJFK' }); });
+        assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'effects canvas');
+        assert.equal(await page.locator('body > .wx-fog').count(), 1, 'fog layer');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.wx-fx')).pointerEvents), 'none', 'taps pass through');
+        await page.evaluate(() => setTab('settings'));
+        assert.equal(await page.textContent('#wxCur'), 'Thunderstorm · heavy rain · fog · wind 25G35 kt');
+        await page.click('#wxFold > summary');
+        assert.match(await page.textContent('#wxBody .wx-now'), /KJFK.*Thunderstorm/);
+        // Off in Christmas (paused, says why), Cockpit Night; the Off setting removes it
+        await page.evaluate(() => setTheme('christmas'));
+        await page.waitForFunction(() => !document.querySelector('.wx-fx') && !document.querySelector('.wx-fog'));
+        assert.equal(await page.textContent('#wxCur'), 'Paused (Christmas)');
+        assert.match(await page.textContent('#wxBody .rw-blocked'), /Christmas theme has its own snow/);
+        await page.click('#wxBody .wx-try-btn[data-k="rain"]');   // a preview still plays in Christmas
+        assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'preview shows');
+        await page.evaluate(() => { _wxPreview = null; setTheme('cockpit'); });
+        await page.waitForFunction(() => !document.querySelector('.wx-fx'));
+        assert.ok(await page.evaluate(() => document.querySelector('#wxBody .wx-try-btn').disabled), 'no previews in Cockpit Night');
+        await page.evaluate(() => setTheme('default'));
+        await page.waitForSelector('body > canvas.wx-fx');
+        await page.click('#wxBody .la-mode[data-v="off"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_wx_fx')), 'off');
+        assert.equal(await page.locator('body > canvas.wx-fx, body > .wx-fog').count(), 0, 'Off removes the effects');
+        assert.equal(await page.textContent('#wxCur'), 'Off');
+        await page.click('#wxBody .la-mode[data-v="on"]');
+        // Clear METAR → nothing drawn
+        await page.evaluate(() => { currentWind = { dir: 0, spd: 0, gust: 0 }; wxSetFromMetar({ raw: 'KSEA 071753Z 00000KT 10SM CLR 08/02 A3011', station: 'KSEA' }); });
+        assert.equal(await page.locator('body > canvas.wx-fx, body > .wx-fog').count(), 0, 'clear: nothing to show');
+        assert.equal(await page.textContent('#wxCur'), 'Nothing to show');
+
+        // Tower + windsock: off by default; Show adds both; the sock follows the METAR wind
+        assert.equal(await page.locator('.rw-scene .rw-tower').count(), 0, 'no tower by default');
+        await page.evaluate(() => { document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        await page.click('#runwayBody .la-mode[data-v="on"][onclick^="setRunwayTower"]');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway_tower')), 'on');
+        assert.equal(await page.locator('.rw-scene .rw-tower svg').count(), 1);
+        assert.equal(await page.locator('.rw-scene .rw-sock svg').count(), 1);
+        assert.ok(!(await page.evaluate(() => document.querySelector('.rw-scene').textContent.includes('undefined'))), 'drawings, not text');
+        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '-72.0deg', 'calm: sock hangs down');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-flap'), 'none');
+        await page.evaluate(() => { currentWind = { dir: 270, spd: 18, gust: 28 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27018G28KT 10SM FEW020', station: 'KSFO' }); });
+        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '0.0deg', '15 kt+: straight out');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-flap'), 'fast');
+        const tw = await page.evaluate(() => { const t = document.querySelector('.rw-tower').getBoundingClientRect(), st = document.querySelector('.rw-strip').getBoundingClientRect(); return { bottom: t.bottom, stripTop: st.top, right: t.right }; });
+        assert.ok(Math.abs(tw.bottom - tw.stripTop) <= 2 && tw.right <= 390, 'tower stands on the far edge of the runway');
+        // Gusty: the approach bobs a little, touchdown is still on the runway
+        const g = await page.evaluate(() => { const ys = f => f.map(k => +k.transform.match(/, ([-\d.]+)px\)/)[1]); const calm = ys(_rwPath('land', 390, 84, 0, 0)), gusty = ys(_rwPath('land', 390, 84, 0, 2)); return { diff: Math.max(...calm.map((y, i) => Math.abs(y - gusty[i]))), touch: gusty[Math.round(0.34 * 90)], end: gusty[90] }; });
+        assert.ok(g.diff > 1 && g.diff < 6, `gusty approach bobs (${g.diff})`);
+        assert.ok(Math.abs(g.touch) < 0.5 && Math.abs(g.end) < 0.5, 'still touches down on the runway');
+        await page.click('#runwayBody .la-mode[data-v="off"][onclick^="setRunwayTower"]');
+        assert.equal(await page.locator('.rw-scene .rw-tower, .rw-scene .rw-sock').count(), 0);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('Christmas snowball fight: one round then both hit, topple and melt (default); "Keep going" keeps the endless fight', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status' ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTheme('christmas'));
+        await page.waitForSelector('.xm-floor .xm-f-sm');
+        const t0 = Date.now();
+        await page.waitForFunction(() => document.querySelector('.xm-floor').classList.contains('xm-finale'), null, { timeout: 10000 });
+        assert.ok(Date.now() - t0 < 8000, 'finale after one round');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-sm-in')).animationName), 'xmFinBody');
+        await page.waitForFunction(() => document.querySelector('.xm-floor').classList.contains('xm-gone'), null, { timeout: 10000 });
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-f-sm')).visibility), 'hidden', 'melted away');
+        assert.equal(await page.locator('.xm-floor .xm-f-tree').count() > 0, true, 'trees stay');
+        // Settings: Keep going → the endless fight, no finale
+        await page.evaluate(() => { setTab('settings'); });
+        await page.evaluate(() => { const d = document.querySelector('#xmasOptions details'); if (d) { d.open = true; XMAS._fold(true); } });
+        const segs = await page.$$eval('#xmasOptions .xm-seg-btn', els => els.map(e => e.textContent));
+        assert.ok(segs.includes('One round, then melt') && segs.includes('Keep going'));
+        await page.evaluate(() => XMAS.set('fight', 'endless'));
+        await page.waitForSelector('.xm-floor .xm-f-sm');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-f-sm')).visibility), 'visible', 'back, fighting');
+        await page.waitForTimeout(8000);
+        assert.equal(await page.evaluate(() => document.querySelector('.xm-floor').className.match(/xm-(finale|gone)/)), null, 'no finale with Keep going');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

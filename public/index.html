@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.18.0">
+    <link rel="stylesheet" href="/styles.css?v=5.19.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.18.0';</script>
+    <script>window.APP_VERSION = '5.19.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.18.0"></script>
+<script src="/init.js?v=5.19.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.18.0"></script>
+            <script src="/aircraft/list.js?v=5.19.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -166,7 +166,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.18.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.19.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -175,7 +175,7 @@
     // the header edge and a low snowy ground at the bottom of the screen; all pointer-events none.
     (function () {
         var KEY = 'efb_xmas';
-        var DEF = { snow: 'medium', dur: 'always', trees: true, snowman: true, bells: true, lights: true, hat: true };
+        var DEF = { snow: 'medium', dur: 'always', trees: true, snowman: true, bells: true, lights: true, hat: true, fight: 'finale' };
         var SPLASH_N = { off: 0, light: 30, medium: 70, heavy: 140 }, AMBIENT_N = { off: 0, light: 12, medium: 24, heavy: 44 };
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         // Before setTheme() first runs the saved theme decides (the launch screen); after that, the body class.
@@ -243,6 +243,18 @@
                 host.appendChild(tr);
             });
         }
+        // In-app snowball fight, "One round, then melt" (default): one round of throws, then both throw at once, both get hit,
+        // topple over and melt away; rebuilt after REBUILD_MS and it starts again. "Keep going" = the endless CSS loop.
+        var fightTimers = [], REBUILD_MS = 180000;
+        function fightCycle(fl) {
+            fightTimers.forEach(clearTimeout); fightTimers = [];
+            if (reduced() || opts().fight === 'endless') return;
+            var t = 0, at = function (ms, fn) { t += ms; fightTimers.push(setTimeout(function () { if (fl.isConnected) fn(); }, t)); };
+            at(6400, function () { fl.classList.add('xm-finale'); });                                   // after one round (each throws twice)
+            at(7200, function () { fl.classList.remove('xm-finale'); fl.classList.add('xm-gone'); });   // melted
+            at(REBUILD_MS, function () { fl.classList.remove('xm-gone'); fl.classList.add('xm-rebuild'); });
+            at(1600, function () { fl.classList.remove('xm-rebuild'); fightCycle(fl); });             // rebuilt: fight again
+        }
         function drift() { var d = el('div', 'xm-drift', ART.drift); d.appendChild(el('div', 'xm-drift-fill')); return d; }
 
         // Launch screen: Santa hat on the "M", trees and a snowball fight on a snowy ground at the
@@ -289,6 +301,7 @@
                 if (o.snowman) fight(fl, 'xm-f-sm xm-f-sml', 'xm-f-sm xm-f-smr xm-right', 'xm-t-fl');   // one in each corner, facing in, having a snowball fight
                 if (o.trees) { fl.appendChild(el('span', 'xm-f-tree xm-small xm-fr2', ART.tree)); fl.appendChild(el('span', 'xm-f-tree xm-fr1', ART.tree)); }
                 document.body.appendChild(fl);
+                if (o.snowman) fightCycle(fl);
             }
             document.body.classList.toggle('xm-has-floor', !!(o.trees || o.snowman));
             if (o.dur === 'always' && o.snow !== 'off') { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.snow) { stopAmbient(); ambient = window.letItSnow(document.body, AMBIENT_N[o.snow], 0, 'snow-ambient'); if (ambient) ambient.dataset.n = o.snow; } }
@@ -350,6 +363,7 @@
             box.innerHTML = '<details class="set-fold xm-fold"' + (optsOpen ? ' open' : '') + ' ontoggle="XMAS._fold(this.open)"><summary><span class="sf-title xm-opt-title">🎄 Christmas options</span><span class="sf-cur">' + sum + '</span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">' +
                 '<div class="xm-opt-lbl">Snow</div>' + seg('snow', o.snow, [['off', 'Off'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]) +
                 '<div class="xm-opt-lbl">Snow lasts</div>' + seg('dur', o.dur, [['launch', 'Launch only'], ['15s', '15 s after launch'], ['always', 'Always']]) +
+                (o.snowman ? '<div class="xm-opt-lbl">Snowball fight</div>' + seg('fight', o.fight, [['finale', 'One round, then melt'], ['endless', 'Keep going']]) : '') +
                 '<div class="xm-opt-lbl">Decorations</div><div class="xm-checks">' + ck('trees', '🎄 Christmas trees') + ck('snowman', '⛄ Snowmen & snowball fight') + ck('hat', '🎅 Santa hat on the logo') + ck('bells', '🔔 Bells & mistletoe') + ck('lights', '✨ String lights') + '</div>' +
                 '<button type="button" class="xm-preview" onclick="XMAS.preview()">▶ Preview launch screen</button>' +
                 (reduced() ? '<div class="xm-opt-note">Reduce Motion is on: snow and animations are hidden.</div>' : '<div class="xm-opt-note">"Always" uses a lighter snowfall over the app and a little more battery.</div>') +
@@ -1499,7 +1513,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app, a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -2217,6 +2231,15 @@
                     <div class="sf-body">
                         <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">A runway along the bottom of the screen; now and then an aircraft lands or takes off. Off in Cockpit Night and when your device has Reduce Motion on.</div>
                         <div id="runwayBody"></div>
+                    </div>
+                </details>
+            </div>
+            <div id="wxRow" class="la-row">
+                <details class="set-fold" id="wxFold">
+                    <summary><span class="sf-title">🌦️ Live weather</span><span class="sf-cur" id="wxCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">Rain, snow, thunderstorms, fog and strong wind from the loaded airport's METAR, shown over the app. Paused in the Christmas theme (it has its own snow), off in Cockpit Night and with Reduce Motion.</div>
+                        <div id="wxBody"></div>
                     </div>
                 </details>
             </div>
@@ -4416,14 +4439,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.18.0"></script>
-<script src="/core.js?v=5.18.0"></script>
-<script src="/app.js?v=5.18.0"></script>
+<script src="/releases.js?v=5.19.0"></script>
+<script src="/core.js?v=5.19.0"></script>
+<script src="/app.js?v=5.19.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.18.0"></script>
-<script src="/airportfrequencies.js?v=5.18.0"></script>
-<script src="/metar-db.js?v=5.18.0"></script>
-<script src="/tools-extension.js?v=5.18.0"></script>
+<script src="/airport-db.js?v=5.19.0"></script>
+<script src="/airportfrequencies.js?v=5.19.0"></script>
+<script src="/metar-db.js?v=5.19.0"></script>
+<script src="/tools-extension.js?v=5.19.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

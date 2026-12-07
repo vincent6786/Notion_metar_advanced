@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.18.0',  // ← set once in index.html
-            title: 'METAR GO — v5.18.0'
+            version: window.APP_VERSION || '5.19.0',  // ← set once in index.html
+            title: 'METAR GO — v5.19.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -751,7 +751,7 @@
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
-            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json'
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -5616,6 +5616,7 @@
                 document.body.appendChild(sc);
             } else if (!on && sc && !_rwBusy) sc.remove();
             document.body.classList.toggle('rw-on', on);
+            if (typeof runwayDecor === 'function') runwayDecor();
             _rwSchedule();
             renderRunwayPicker();
          }
@@ -5651,7 +5652,7 @@
          }
          // Keyframes for one movement, sampled from smooth curves (no joins where the speed jumps).
          // Plane nose points right; negative rotate = nose up. y: 0 = wheels on the runway, negative = up.
-         function _rwPath(kind, W, w, gap) {
+         function _rwPath(kind, W, w, gap, windy) {
             const N = 90, out = [];
             const ss = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };   // smoothstep
             const hermite = (u, p0, m0, p1, m1) => { const u2 = u * u, u3 = u2 * u; return (2*u3 - 3*u2 + 1) * p0 + (u3 - 2*u2 + u) * m0 + (-2*u3 + 3*u2) * p1 + (u3 - u2) * m1; };
@@ -5675,9 +5676,12 @@
                     let y = 0;
                     if (u < uf) y = -H * (1 - u);                                   // straight glide
                     else if (u < 1) y = -H * hermite((u - uf) / (1 - uf), 1 - uf, -(1 - uf), 0, -0.04 * (1 - uf));   // flare: sink rate eases to almost nothing
+                    // gusty wind: a little bobbing on the approach, smoothing out before the flare
+                    if (windy) { const fade = 1 - ss((u - 0.45) / 0.4); y += (windy === 2 ? 3.5 : 1.8) * Math.sin(t * 47) * Math.sin(t * 13 + 1) * fade; }
                     ys.push(y);
                     // pitch: slight nose up on approach, more in the flare, nose gear lowers gently after touchdown
-                    rs.push(t <= tT ? -1.5 - 2.5 * ss((u - uf) / (1 - uf)) : -4 * (1 - ss((t - tT) / 0.09)));
+                    rs.push((t <= tT ? -1.5 - 2.5 * ss((u - uf) / (1 - uf)) : -4 * (1 - ss((t - tT) / 0.09)))
+                        + (windy && t < tT ? (windy === 2 ? 1.6 : 0.8) * Math.sin(t * 31 + 2) * (1 - ss((u - 0.45) / 0.4)) : 0));
                 }
             } else {
                 const tR = 0.62, tL = 0.67;   // rotate, then lift off; the path ends just past the right edge
@@ -5723,7 +5727,8 @@
             const gap = _rwWheelGap(img) * h;
             img.style.transformOrigin = `60% ${Math.round(h - gap)}px`;   // pitch around the main gear
             const dur = Math.min(18000, 8000 + W * 5);
-            const frames = _rwPath(kind, W, w, gap);
+            const wxc = (typeof _wxPreview !== 'undefined' && _wxPreview) || (typeof _wxCond !== 'undefined' && _wxCond) || null;
+            const frames = _rwPath(kind, W, w, gap, wxc ? wxc.wind : 0);
             if (kind === 'land') setTimeout(() => {   // tyre smoke at touchdown
                 if (!img.isConnected) return;
                 const p = document.createElement('span'); p.className = 'rw-puff'; p.style.left = Math.round(frames.touchX + w * 0.58) + 'px';
@@ -5751,6 +5756,8 @@
             if (blocked) html += `<div class="rw-blocked">${blocked === 'cockpit' ? 'The runway scene is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so the runway scene is off.'}</div>`;
             html += '<div class="la-lbl">How often</div>' + seg('efb_runway', st.activity, [['off', 'Off'], ['calm', 'Calm', '~1–2 min'], ['busy', 'Busy', '~45 s'], ['refresh', 'Refresh', 'when you refresh']]);
             html += '<div class="la-lbl">Movements</div>' + seg('efb_runway_ops', st.ops, [['both', 'Both'], ['land', 'Landings'], ['takeoff', 'Takeoffs']]);
+            const tower = _laGet('efb_runway_tower') === 'on' ? 'on' : 'off';
+            html += '<div class="la-lbl">Tower &amp; windsock</div>' + `<div class="la-modes rw-seg" role="radiogroup">${[['off', 'Off'], ['on', 'Show', 'sock shows the METAR wind']].map(([v, t, sub]) => `<button type="button" class="la-mode${tower === v ? ' on' : ''}" role="radio" aria-checked="${tower === v}" data-v="${v}" onclick="setRunwayTower(this.dataset.v)"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
             html += '<div class="la-lbl">Aircraft</div>' + seg('efb_runway_mode', st.mode, [['all', 'All aircraft', `${st.list.length}, random`], ['picks', 'My picks', `${st.picks.length} ticked`]]);
             if (st.mode === 'picks') {
                 const airlines = [...new Set(st.list.map(a => a.airline || 'Other'))];
@@ -5781,6 +5788,181 @@
          { let lastCockpit = null; new MutationObserver(() => { const c = document.body.classList.contains('cockpit-dark'); if (c !== lastCockpit) { lastCockpit = c; runwayApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
          runwayApply();
 
+         // ── Live weather effects (5.19.0): rain, snow, thunderstorms, fog and wind from the loaded airport's METAR, drawn on one
+         //    canvas over the app. Setting efb_wx_fx (on|off, default on). Paused in the Christmas theme (it has its own snow),
+         //    in Cockpit Night, with Reduce Motion and while the app is in the background. Also drives the runway windsock and
+         //    a little turbulence on landings in gusty wind. ──
+         // var, not let: the runway block above (runwayApply → runwayDecor, runwayMovement) reads these while core.js is still loading
+         var _wxCond = null, _wxPreview = null, _wxPrevTimer = null, _wxRaf = 0, _wxCv = null, _wxParts = [], _wxLastT = 0, _wxFlash = 0, _wxNextFlash = 0;
+         // METAR text → what to show. Only the weather groups of the observation count (not RMK / TEMPO / BECMG trends).
+         function wxParseMetar(raw, wind) {
+            const c = { rain: 0, snow: 0, storm: 0, fog: 0, wind: 0, spd: 0, gust: 0, words: [] };
+            let toks = String(raw || '').toUpperCase().split(/\s+/);
+            const cut = toks.findIndex(t => /^(RMK|TEMPO|BECMG|NOSIG|BLU|WHT|GRN|YLO\d?|AMB|RED)$/.test(t)); if (cut >= 0) toks = toks.slice(0, cut);
+            const ti = toks.findIndex(t => /^\d{6}Z$/.test(t)); if (ti >= 0) toks = toks.slice(ti + 1);
+            const WX = /^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)*(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*$/;
+            for (const t of toks) {
+                if (t.length < 2 || !WX.test(t) || !/(TS|DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|DU|SA|HZ)/.test(t)) continue;
+                const vc = t.startsWith('VC'), lvl = t.startsWith('+') ? 3 : t.startsWith('-') ? 1 : 2;
+                if (/TS/.test(t)) c.storm = Math.max(c.storm, vc ? 1 : 2);
+                if (vc) continue;
+                if (/(RA|UP|PL|GR|GS|IC)/.test(t)) c.rain = Math.max(c.rain, lvl);
+                else if (/DZ/.test(t)) c.rain = Math.max(c.rain, 1);
+                if (/(SN|SG)/.test(t)) c.snow = Math.max(c.snow, lvl);
+                if (/FG/.test(t) && !/(MI|BC|PR)FG/.test(t)) c.fog = 2; else if (/(FG|BR|HZ|FU|DU|SA)/.test(t)) c.fog = Math.max(c.fog, 1);
+            }
+            c.spd = Math.round(+(wind && wind.spd) || 0); c.gust = Math.round(+(wind && wind.gust) || 0);
+            c.wind = (c.gust >= 25 || c.spd >= 20) ? 2 : (c.gust >= 18 || c.spd >= 12) ? 1 : 0;
+            const I = ['', 'Light ', '', 'Heavy '];
+            if (c.storm === 2) c.words.push('Thunderstorm'); else if (c.storm === 1) c.words.push('Storm nearby');
+            if (c.snow) c.words.push(I[c.snow] + 'snow'); if (c.rain) c.words.push(I[c.rain] + 'rain');
+            if (c.fog) c.words.push(c.fog === 2 ? 'Fog' : 'Mist / haze');
+            if (c.wind) c.words.push(`wind ${c.spd}${c.gust ? 'G' + c.gust : ''} kt`);
+            c.words = c.words.map((w, i) => i ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1));
+            return c;
+         }
+         const _wxAny = c => !!c && (c.rain || c.snow || c.storm || c.fog || c.wind);
+         function _wxBlocked() {
+            if (document.body.classList.contains('cockpit-dark')) return 'cockpit';
+            if (_rwReduced()) return 'motion';
+            if (document.body.classList.contains('theme-christmas')) return 'christmas';
+            return null;
+         }
+         function _wxActive() {   // what to draw right now (a preview wins), or null
+            const b = _wxBlocked();
+            if (b === 'cockpit' || b === 'motion') return null;
+            if (_wxPreview) return _wxPreview;
+            if (b || _laGet('efb_wx_fx') === 'off') return null;
+            return _wxAny(_wxCond) ? _wxCond : null;
+         }
+         function wxSetFromMetar(d) {
+            if (!d || !d.raw) return;
+            _wxCond = wxParseMetar(d.raw, typeof currentWind !== 'undefined' ? currentWind : null);
+            _wxCond.icao = String(d.station || document.getElementById('icao')?.value || '').toUpperCase();
+            wxApply(); runwayDecor();
+         }
+         function wxPreview(kind) {
+            const P = { rain: { rain: 2, wind: 1, spd: 14, gust: 0 }, snow: { snow: 2, spd: 6 }, storm: { storm: 2, rain: 3, wind: 2, spd: 22, gust: 34 }, fog: { fog: 2 }, wind: { wind: 2, spd: 24, gust: 36 } };
+            if (!P[kind]) return;
+            _wxPreview = Object.assign({ rain: 0, snow: 0, storm: 0, fog: 0, wind: 0, spd: 0, gust: 0, preview: kind }, P[kind]);
+            clearTimeout(_wxPrevTimer); _wxPrevTimer = setTimeout(() => { _wxPreview = null; wxApply(); runwayDecor(); }, 8000);
+            wxApply(); runwayDecor();
+         }
+         function wxApply() {
+            const c = _wxActive();
+            let fog = document.querySelector('body > .wx-fog');
+            if (c && c.fog) { if (!fog) { fog = document.createElement('div'); fog.className = 'wx-fog'; fog.setAttribute('aria-hidden', 'true'); document.body.appendChild(fog); } fog.dataset.lvl = c.fog; }
+            else if (fog) fog.remove();
+            const moving = c && (c.rain || c.snow || c.storm || c.wind);
+            if (!moving || document.hidden) {
+                cancelAnimationFrame(_wxRaf); _wxRaf = 0;
+                if (!moving && _wxCv) { _wxCv.remove(); _wxCv = null; _wxParts = []; }
+            } else {
+                if (!_wxCv) { _wxCv = document.createElement('canvas'); _wxCv.className = 'wx-fx'; _wxCv.setAttribute('aria-hidden', 'true'); document.body.appendChild(_wxCv); }
+                _wxSeed(c);
+                if (!_wxRaf) { _wxLastT = 0; _wxRaf = requestAnimationFrame(_wxFrame); }
+            }
+            renderWxPicker();
+         }
+         // Rain and snow lean with the wind; the scene's wind always blows to the left (the planes land into it).
+         function _wxSeed(c) {
+            const W = innerWidth, H = innerHeight, area = Math.min(2.5, (W * H) / (390 * 844));
+            const key = [c.rain, c.snow, c.storm, c.wind, W, H].join();
+            if (_wxCv.dataset.key === key) return;
+            _wxCv.dataset.key = key;
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            _wxCv.width = Math.round(W * dpr); _wxCv.height = Math.round(H * dpr);
+            _wxCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+            const lean = -Math.min(0.6, 0.12 + c.spd * 0.02), parts = [], R = Math.random;
+            const rainN = Math.round([0, 45, 100, 170][c.rain] * area), snowN = Math.round([0, 35, 70, 120][c.snow] * area);
+            const windN = c.wind ? Math.round((c.wind === 2 ? 22 : 11) * Math.min(area, 1.6)) : 0;
+            for (let i = 0; i < rainN; i++) { const v = 650 + R() * 350; parts.push({ k: 'r', x: R() * W, y: R() * H, v, vx: v * lean, l: 9 + R() * 10, a: 0.18 + R() * 0.22 }); }
+            for (let i = 0; i < snowN; i++) parts.push({ k: 's', x: R() * W, y: R() * H, v: 30 + R() * 45, vx: -c.spd * 2.2 - R() * 10, r: 1 + R() * 2.2, ph: R() * 6.3, a: 0.5 + R() * 0.4 });
+            for (let i = 0; i < windN; i++) parts.push({ k: 'w', x: R() * W, y: H * (0.1 + R() * 0.8), v: 420 + R() * 380 + c.spd * 8, l: 50 + R() * 110, a: 0.16 + R() * 0.2, ph: R() * 6.3 });
+            _wxParts = parts;
+            _wxNextFlash = performance.now() + 2500 + R() * 6000;
+         }
+         function _wxFrame(now) {
+            _wxRaf = 0;
+            const c = _wxActive();
+            if (!c || !_wxCv || document.hidden) return;
+            const dt = _wxLastT ? Math.min(0.05, (now - _wxLastT) / 1000) : 0.016; _wxLastT = now;
+            const W = innerWidth, H = innerHeight, g = _wxCv.getContext('2d');
+            if (_wxCv.width !== Math.round(W * Math.min(2, window.devicePixelRatio || 1))) { delete _wxCv.dataset.key; _wxSeed(c); }
+            g.clearRect(0, 0, W, H);
+            g.lineCap = 'round';
+            for (const p of _wxParts) {
+                if (p.k === 'r') {
+                    p.y += p.v * dt; p.x += p.vx * dt;
+                    if (p.y > H + 20) { p.y = -20 - Math.random() * 60; p.x = Math.random() * (W + 200); }
+                    if (p.x < -40) p.x += W + 80;
+                    const k = p.l / p.v;
+                    g.strokeStyle = `rgba(185,205,235,${p.a})`; g.lineWidth = 1;
+                    g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * k, p.y - p.v * k); g.stroke();
+                } else if (p.k === 's') {
+                    p.ph += dt * 1.6; p.y += p.v * dt; p.x += (p.vx + Math.sin(p.ph) * 14) * dt;
+                    if (p.y > H + 6) { p.y = -6; p.x = Math.random() * (W + 100); }
+                    if (p.x < -10) p.x += W + 20;
+                    g.fillStyle = `rgba(255,255,255,${p.a})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill();
+                } else {
+                    p.ph += dt * 3; p.x -= p.v * dt;
+                    if (p.x + p.l < 0) { p.x = W + Math.random() * 200; p.y = H * (0.1 + Math.random() * 0.8); }
+                    const y = p.y + Math.sin(p.ph) * 3;
+                    const gr = g.createLinearGradient(p.x, 0, p.x + p.l, 0);
+                    gr.addColorStop(0, 'rgba(220,230,240,0)'); gr.addColorStop(0.3, `rgba(220,230,240,${p.a})`); gr.addColorStop(1, 'rgba(220,230,240,0)');
+                    g.strokeStyle = gr; g.lineWidth = 1.4; g.beginPath(); g.moveTo(p.x, y); g.lineTo(p.x + p.l, y + Math.sin(p.ph + 1) * 2); g.stroke();
+                }
+            }
+            if (c.storm) {   // lightning: a soft, brief brightening now and then (no strobe)
+                if (now > _wxNextFlash) { _wxFlash = c.storm === 2 ? 0.13 : 0.06; _wxNextFlash = now + 7000 + Math.random() * 11000; }
+                if (_wxFlash > 0.003) { g.fillStyle = `rgba(225,232,255,${_wxFlash})`; g.fillRect(0, 0, W, H); _wxFlash *= Math.pow(0.02, dt); }
+            }
+            _wxRaf = requestAnimationFrame(_wxFrame);
+         }
+         function renderWxPicker() {
+            const row = document.getElementById('wxRow'), box = document.getElementById('wxBody');
+            if (!row || !box) return;
+            const on = _laGet('efb_wx_fx') !== 'off', b = _wxBlocked(), c = _wxCond;
+            const cur = document.getElementById('wxCur');
+            const now = c && _wxAny(c) ? c.words.join(' · ') : c ? 'Nothing to show' : '';
+            if (cur) cur.textContent = !on ? 'Off' : b === 'christmas' ? 'Paused (Christmas)' : b === 'cockpit' ? 'Off in Cockpit Night' : b === 'motion' ? 'Off (Reduce Motion)' : (now || 'On');
+            const fold = document.getElementById('wxFold');
+            if (fold && !fold.open) return;
+            const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+            let html = `<div class="la-modes rw-seg" role="radiogroup">${[['on', 'On', 'from the METAR'], ['off', 'Off']].map(([v, t, sub]) => `<button type="button" class="la-mode${(on ? 'on' : 'off') === v ? ' on' : ''}" role="radio" aria-checked="${(on ? 'on' : 'off') === v}" data-v="${v}" onclick="setWxPref(this.dataset.v)"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
+            html += `<div class="wx-now">${c ? `<b>${esc(c.icao || 'This airport')}</b> now: ${esc(_wxAny(c) ? c.words.join(' · ') : 'clear enough, light wind: nothing to show')}` : 'Load an airport to see its weather here.'}</div>`;
+            if (b) html += `<div class="rw-blocked">${b === 'christmas' ? 'The Christmas theme has its own snow, so live weather is paused. Pick another theme to see it.' : b === 'cockpit' ? 'Live weather is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so live weather is off.'}</div>`;
+            const dis = b === 'cockpit' || b === 'motion' ? ' disabled' : '';
+            html += `<div class="la-lbl">Try it (8 seconds)</div><div class="wx-try">${[['rain', '🌧️ Rain'], ['snow', '🌨️ Snow'], ['storm', '⛈️ Storm'], ['fog', '🌫️ Fog'], ['wind', '💨 Wind']].map(([k, t]) => `<button type="button" class="wx-try-btn${_wxPreview && _wxPreview.preview === k ? ' on' : ''}" data-k="${k}" onclick="wxPreview(this.dataset.k)"${dis}>${t}</button>`).join('')}</div>`;
+            box.innerHTML = html;
+         }
+         function setWxPref(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_wx_fx', v); wxApply(); }
+         document.getElementById('wxFold')?.addEventListener('toggle', renderWxPicker);
+         document.addEventListener('visibilitychange', wxApply);
+         window.addEventListener('resize', () => { if (_wxCv) { delete _wxCv.dataset.key; wxApply(); } });
+         try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', wxApply); } catch (e) {}
+         { let last = ''; new MutationObserver(() => { const k = ['cockpit-dark', 'theme-christmas'].map(x => document.body.classList.contains(x)).join(); if (k !== last) { last = k; wxApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+         wxApply();
+
+         // Runway extras: control tower (efb_runway_tower on|off, default off) + windsock showing the METAR wind.
+         function _rwTowerSvg() { return '<svg viewBox="0 0 40 80" aria-hidden="true"><line class="t-ant" x1="20" y1="3" x2="20" y2="14"/><circle class="t-bcn" cx="20" cy="3" r="2.2"/><path class="t-roof" d="M9 14h22l3 4H6z"/><path class="t-glass" d="M6 18h28l-3 12H9z"/><path class="t-mull" d="M13.5 18.5l1 11M20 18.5v11M26.5 18.5l-1 11"/><path class="t-body" d="M9 30h22l-2 4H11z"/><path class="t-body" d="M14 34h12l2 46H12z"/><path class="t-win" d="M18.5 44h3v3h-3zM18.5 56h3v3h-3z"/></svg>'; }   // functions (hoisted): runwayDecor can run while core.js is still loading
+         function _rwSockSvg() { return '<svg viewBox="0 0 44 34" aria-hidden="true"><line class="s-pole" x1="38" y1="4" x2="38" y2="34"/><g class="s-dir"><g class="s-flap"><path class="s-a" d="M38 3.5v6l-5.5-.6v-4.8z"/><path class="s-b" d="M32.5 4.1v4.8l-5.5-.6v-3.6z"/><path class="s-a" d="M27 4.7v3.6l-5.5-.6v-2.4z"/><path class="s-b" d="M21.5 5.3v2.4l-5 -.5v-1.4z"/></g></g></svg>'; }
+         function runwayDecor() {
+            const sc = document.querySelector('body > .rw-scene');
+            const st = _rwState(), want = !!sc && _laGet('efb_runway_tower') === 'on';
+            let tw = sc && sc.querySelector('.rw-tower'), sk = sc && sc.querySelector('.rw-sock');
+            if (!want) { tw?.remove(); sk?.remove(); return; }
+            if (!tw) { tw = document.createElement('div'); tw.className = 'rw-tower'; tw.innerHTML = _rwTowerSvg(); sc.insertBefore(tw, sc.firstChild); }
+            if (!sk) { sk = document.createElement('div'); sk.className = 'rw-sock'; sk.innerHTML = _rwSockSvg(); sc.insertBefore(sk, sc.firstChild); }
+            const c = _wxPreview || _wxCond, spd = c ? c.spd : 0, gust = c ? c.gust : 0;
+            // Limp in calm air, straight out at 15 kt or more (like a real sock); flaps faster in gusts.
+            const ang = -72 * (1 - Math.min(spd, 15) / 15);
+            sk.style.setProperty('--sock-ang', ang.toFixed(1) + 'deg');
+            sk.dataset.flap = spd < 3 ? 'none' : (gust >= 20 || spd >= 20) ? 'fast' : 'slow';
+            sk.title = c ? `Wind ${spd}${gust ? 'G' + gust : ''} kt` : '';
+         }
+         function setRunwayTower(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_runway_tower', v); runwayDecor(); renderRunwayPicker(); }
+
          // App name (iPad / desktop top-left): back to the home tab (Dashboard when it's on, otherwise METAR), scrolled to the top.
          function goHome() {
             const dash = document.getElementById('toggleMultiDashboard')?.checked;
@@ -5790,6 +5972,7 @@
          }
 
          function renderMetar(d) {
+            try { if (typeof wxSetFromMetar === 'function') wxSetFromMetar(d); } catch (e) { console.warn('[wx]', e); }
             renderMetarKeyRow(d);
             const rawContainer = document.getElementById('rawMetar');
             const now = new Date(), metarTime = new Date(d.time.dt);
