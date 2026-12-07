@@ -25,6 +25,11 @@ window.RELEASES = [
     "desc": "In the Startup Aircraft and Runway pickers, Group by now has Maker as well as Airline and Type: Airbus, Boeing, Antonov, Lockheed and more. Searching for a manufacturer works too."
    },
    {
+    "icon": "🗂",
+    "title": "Tidier aircraft filters",
+    "desc": "The airline, type or maker chips no longer run off the right edge. Tap the Airlines / Types / Makers button to open the full list, pick one, and the list closes again; the button shows what you picked."
+   },
+   {
     "icon": "📊",
     "title": "Dashboard tip for new users",
     "desc": "After you set your default airport for the first time, the app offers to turn on the Dashboard, with your airport as the first card."
@@ -35,7 +40,8 @@ window.RELEASES = [
    "core.js: AC_GROUPS [airline, type, maker]; _acMaker(a) = a.maker, else Airbus (A3xx) / Boeing (7x7) from the type, else Other (sorted last); search includes the maker. Default shuffle (LAUNCH_DEFAULTS.shuffleAirline) leaves out special aircraft, so the EVA DA40 isn't in the default EVA rotation.",
    "access.js preset whitelist and admin.html: efb_ac_group accepts maker.",
    "app.js suggestDashboard(icao): called by saveDefaultStation only when no default airport was saved before; shown once per device (localStorage efb_dash_tip) and only while the Dashboard is off. acceptDashTip() turns it on and adds the airport if the list is empty. #dashTipModal in index.html.",
-   "releases.js: 5.23.2 sha set to a6891d0."
+   "core.js _acChipsHtml: group chips moved into .la-grp-panel (flex-wrap, hidden until the .la-more button opens it; open state per picker in _acGrpOpen, closed when a group is chosen); the button shows the chosen group and its count, else Airlines / Types / Makers and the number of groups. styles.css: .la-chips wraps instead of scrolling sideways.",
+  "releases.js: 5.23.2 sha set to a6891d0."
   ],
   "stats": null
  },
