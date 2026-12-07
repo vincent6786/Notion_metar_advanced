@@ -6073,7 +6073,7 @@
 
          // Runway extras: control tower (efb_runway_tower on|off, default off) + windsock showing the METAR wind.
          function _rwTowerSvg() { return '<svg viewBox="0 0 40 80" aria-hidden="true"><line class="t-ant" x1="20" y1="3" x2="20" y2="14"/><circle class="t-bcn" cx="20" cy="3" r="2.2"/><path class="t-roof" d="M9 14h22l3 4H6z"/><path class="t-glass" d="M6 18h28l-3 12H9z"/><path class="t-mull" d="M13.5 18.5l1 11M20 18.5v11M26.5 18.5l-1 11"/><path class="t-body" d="M9 30h22l-2 4H11z"/><path class="t-body" d="M14 34h12l2 46H12z"/><path class="t-win" d="M18.5 44h3v3h-3zM18.5 56h3v3h-3z"/></svg>'; }   // functions (hoisted): runwayDecor can run while core.js is still loading
-         function _rwSockSvg() { return '<svg viewBox="0 0 44 34" aria-hidden="true"><line class="s-pole" x1="38" y1="4" x2="38" y2="34"/><g class="s-dir"><g class="s-flap"><path class="s-a" d="M38 3.5v6l-5.5-.6v-4.8z"/><path class="s-b" d="M32.5 4.1v4.8l-5.5-.6v-3.6z"/><path class="s-a" d="M27 4.7v3.6l-5.5-.6v-2.4z"/><path class="s-b" d="M21.5 5.3v2.4l-5 -.5v-1.4z"/></g></g></svg>'; }
+         function _rwSockSvg() { return '<svg viewBox="0 0 44 34" aria-hidden="true"><line class="s-pole" x1="38" y1="4" x2="38" y2="34"/><g class="s-dir"><g class="s-gust"><g class="s-flap"><path class="s-a" d="M38 3.5v6l-5.5-.6v-4.8z"/><path class="s-b" d="M32.5 4.1v4.8l-5.5-.6v-3.6z"/><path class="s-a" d="M27 4.7v3.6l-5.5-.6v-2.4z"/><path class="s-b" d="M21.5 5.3v2.4l-5 -.5v-1.4z"/></g></g></g></svg>'; }
          function runwayDecor() {
             const sc = document.querySelector('body > .rw-scene');
             const st = _rwState(), want = !!sc && _laGet('efb_runway_tower') === 'on';
@@ -6086,6 +6086,10 @@
             const ang = -72 * (1 - Math.min(spd, 15) / 15);
             sk.style.setProperty('--sock-ang', ang.toFixed(1) + 'deg');
             sk.dataset.flap = spd < 3 ? 'none' : (gust >= 20 || spd >= 20) ? 'fast' : 'slow';
+            // Gusts (METAR G group): every few seconds the sock lifts to the gust angle, then sags back
+            const gustAng = -72 * (1 - Math.min(Math.max(gust, spd), 15) / 15);
+            sk.style.setProperty('--sock-gust', (gustAng - ang).toFixed(1) + 'deg');
+            sk.dataset.gust = gust > spd && gustAng - ang > 2 ? '1' : '0';
             sk.title = c ? `Wind ${spd}${gust ? 'G' + gust : ''} kt` : '';
          }
          function setRunwayTower(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_runway_tower', v); runwayDecor(); renderRunwayPicker(); }

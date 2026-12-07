@@ -456,6 +456,50 @@
   .ann-prev.info { background: rgba(10,132,255,0.12); border: 1px solid rgba(10,132,255,0.35); }
   .ann-prev.warn { background: rgba(255,159,10,0.12); border: 1px solid rgba(255,159,10,0.4); }
   .ctl-state { font-weight: 800; }
+
+  /* ── Per-user app settings (preset) modal ── */
+  .row-preset-btn { margin-top: 8px; }
+  #presetModal { z-index: 110; }
+  #presetModal .drawer { overflow-x: hidden; }
+  .ps-top { position: sticky; top: 0; z-index: 2; background: #1a1a1c; border-bottom: 1px solid var(--border); padding: 14px 20px 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .ps-title { font-size: 15px; font-weight: 800; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+  .ps-title .ps-code { font-family: var(--mono); color: var(--accent); letter-spacing: 1px; }
+  .ps-intro { font-size: 12px; color: var(--sub); line-height: 1.5; }
+  .ps-last { font-size: 12px; font-weight: 700; margin-top: 6px; }
+  .ps-sec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .ps-sec-title { font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--sub); margin-bottom: 8px; }
+  .ps-field { margin-bottom: 10px; }
+  .ps-field > label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .ps-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ps-pair .ps-field { min-width: 0; }
+  .ps-select { width: 100%; min-width: 0; background: var(--card2); border: 1px solid var(--border2); color: var(--text); padding: 9px 28px 9px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; outline: none; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238e8e93'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+  .ps-select:focus { border-color: var(--accent); }
+  .ps-select.set { border-color: rgba(10,132,255,0.6); background-color: rgba(10,132,255,0.08); }
+  .ps-list { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .ps-list.on { border-color: rgba(10,132,255,0.6); }
+  .ps-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .ps-include { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer; min-width: 0; }
+  .ps-include input { width: 18px; height: 18px; flex: none; }
+  .ps-list-state { font-size: 11px; color: var(--sub); margin: 4px 0 8px; }
+  .ps-list.on .ps-list-state { color: var(--accent); }
+  .ps-list-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .ps-list-tools input[type=text] { flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; border-radius: 8px; }
+  .ps-grid-wrap { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+  .ps-list:not(.on) .ps-grid-wrap { opacity: 0.55; }
+  .ps-group-lbl { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--sub); margin: 8px 0 4px; }
+  .ps-group-lbl:first-child { margin-top: 0; }
+  .ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+  .ps-ac { position: relative; display: block; border: 2px solid var(--border2); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; padding: 0; color: var(--text); text-align: left; font: inherit; min-width: 0; }
+  .ps-ac img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #222; }
+  .ps-ac .ps-ac-cap { display: block; font-size: 10px; line-height: 1.25; padding: 3px 5px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ps-ac .ps-ac-cap small { display: block; color: var(--sub); font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
+  .ps-ac .ps-ac-tick { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.4); font-size: 11px; line-height: 16px; text-align: center; color: transparent; }
+  .ps-ac.sel { border-color: var(--accent); }
+  .ps-ac.sel .ps-ac-tick { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .ps-summary { font-size: 12px; line-height: 1.5; color: var(--sub); background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px 10px; margin-top: 16px; overflow-wrap: anywhere; }
+  .ps-summary b { color: var(--text); }
+  .ps-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .ps-actions .btn { padding: 11px 14px; }
 </style>
 </head>
 <body>
@@ -509,6 +553,28 @@
         <button class="btn btn-full" style="background:rgba(255,69,58,0.1);border:1px solid rgba(255,69,58,0.2);color:var(--danger);font-size:13px;" onclick="drawerDelete()">🗑 Delete Permanently</button>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<!-- ── PER-USER APP SETTINGS (preset) MODAL ── -->
+<div class="drawer-overlay" id="presetModal" onclick="if (event.target === this) closePreset()" role="dialog" aria-modal="true" aria-labelledby="psTitle">
+  <div class="drawer">
+    <div class="ps-top">
+      <div class="ps-title" id="psTitle">App settings</div>
+      <button class="drawer-navbtn drawer-close" onclick="closePreset()" aria-label="Close">Close</button>
+    </div>
+    <div class="drawer-body">
+      <div class="ps-intro">These settings are applied once on the user's next launch. The user can still change them afterwards. Send again to re-apply.</div>
+      <div class="ps-last" id="psLast">Loading…</div>
+      <div id="psForm"></div>
+      <div class="ps-summary" id="psSummary"></div>
+      <div class="ps-actions">
+        <button class="btn btn-primary" style="flex:1;" id="psSaveBtn" onclick="presetSave()">Save &amp; send</button>
+        <button class="btn btn-danger" id="psClearBtn" onclick="presetClear()">Clear</button>
+        <button class="btn btn-ghost" onclick="closePreset()">Close</button>
+      </div>
+      <div class="msg" id="psMsg"></div>
     </div>
   </div>
 </div>
@@ -975,6 +1041,7 @@ function renderFilteredUsers(users, q) {
             · This hour ${Number(u.used_this_hour) || 0} / ${u.hourly_limit ? Number(u.hourly_limit) : `<span style="opacity:.5;">default ${Number(_defaultHourlyLimit) || 0}</span>`}
           </div>
           ${seenLineHtml(u.seen)}
+          <button class="btn btn-ghost btn-sm row-preset-btn" data-code="${esc(u.code)}" onclick="event.stopPropagation(); openPreset(this.dataset.code)">🎛 Settings</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
           ${callsHtml}
@@ -1785,6 +1852,345 @@ async function maintToggle() {
     fb.style.color = 'var(--danger)'; fb.textContent = `❌ ${e.message || 'Failed'}`;
   }
   renderControl();
+}
+
+// ── Per-user app settings (preset) ────────────────────────────────────────
+// The admin picks values for one access code; the app applies them once on that user's next launch
+// (the user can change them afterwards; "Save & send" again re-applies). Only fields the admin set are sent:
+// a select left at "— don't change —" and an aircraft list whose "Send" box is unticked are left out.
+const PS_SELECTS = {
+  efb_theme:           { label: 'Theme', opts: [['default', 'Default'], ['cockpit', 'Cockpit Night'], ['sectional', 'Sectional'], ['ifr', 'IFR'], ['phosphor', 'Phosphor'], ['contrast', 'High Contrast'], ['christmas', 'Christmas']] },
+  efb_launch_mode:     { label: 'Startup mode', opts: [['one', 'One aircraft'], ['rotate', 'Shuffle picks'], ['favs', 'Shuffle favorites'], ['all', 'Surprise me']] },
+  efb_ac_group:        { label: 'Picker grouping', opts: [['airline', 'By airline'], ['type', 'By type']] },
+  efb_runway:          { label: 'Runway scene', opts: [['off', 'Off'], ['calm', 'Calm (~1–2 min)'], ['busy', 'Busy (~45 s)'], ['refresh', 'On refresh']] },
+  efb_runway_ops:      { label: 'Movements', opts: [['both', 'Landings & take-offs'], ['land', 'Landings only'], ['takeoff', 'Take-offs only']] },
+  efb_runway_mode:     { label: 'Runway aircraft', opts: [['all', 'All aircraft'], ['favs', '★ Favorites'], ['picks', 'My picks']] },
+  efb_runway_tower:    { label: 'Tower', opts: [['on', 'On'], ['off', 'Off']] },
+  efb_wx_fx:           { label: 'Live weather effects', opts: [['on', 'On'], ['off', 'Off']] },
+  efb_dash_group_mode: { label: 'Dashboard grouping', opts: [['none', 'None'], ['country', 'By country'], ['continent', 'By continent'], ['custom', 'Custom']] },
+  efb_dash_card_style: { label: 'Card style', opts: [['raw', 'Raw'], ['detailed', 'Detailed']] },
+};
+const PS_LISTS = {
+  efb_launch_aircraft: { label: 'Startup aircraft', single: true },
+  efb_launch_picks:    { label: 'Startup picks' },
+  efb_ac_favs:         { label: '★ Favorites' },
+  efb_runway_picks:    { label: 'Runway picks' },
+};
+let _ps = null;          // { code, name, preset, ac, lists: { key: { on, sel:Set } } }
+let _psToken = 0;        // guards against a late preset_get for a previously opened user
+let _acListPromise = null;
+
+function loadAircraftCatalogue() {
+  if (Array.isArray(window.LAUNCH_AIRCRAFT)) return Promise.resolve(window.LAUNCH_AIRCRAFT);
+  if (_acListPromise) return _acListPromise;
+  _acListPromise = new Promise(resolve => {
+    const s = document.createElement('script');
+    s.src = '/aircraft/list.js';
+    s.onload  = () => resolve(Array.isArray(window.LAUNCH_AIRCRAFT) ? window.LAUNCH_AIRCRAFT : []);
+    s.onerror = () => { _acListPromise = null; s.remove(); resolve([]); };
+    document.head.appendChild(s);
+  });
+  return _acListPromise;
+}
+
+async function openPreset(code) {
+  const u = (window._allUsers || []).find(x => x.code === code);
+  if (!u) return;
+  const token = ++_psToken;
+  _ps = { code, name: u.name || '', preset: null, ac: [], lists: {} };
+  for (const k in PS_LISTS) _ps.lists[k] = { on: false, sel: new Set() };
+
+  document.getElementById('psTitle').innerHTML = `App settings for ${esc(u.name || '—')} <span class="ps-code">(${esc(code)})</span>`;
+  const last = document.getElementById('psLast');
+  last.style.color = 'var(--sub)'; last.textContent = 'Loading…';
+  document.getElementById('psMsg').textContent = '';
+  document.getElementById('psForm').innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('psSummary').textContent = '';
+  document.getElementById('psSaveBtn').disabled = true;
+  document.getElementById('psClearBtn').disabled = true;
+
+  const ov = document.getElementById('presetModal');
+  ov.classList.add('open');
+  ov.querySelector('.drawer').scrollTop = 0;
+  document.body.classList.add('drawer-lock');
+
+  const [ac, res] = await Promise.all([
+    loadAircraftCatalogue(),
+    adminCall({ action: 'preset_get', code }).then(d => ({ ok: true, d }), e => ({ ok: false, e }))
+  ]);
+  if (token !== _psToken || !_ps) return;   // closed or another user opened meanwhile
+  _ps.ac = ac;
+  _ps.preset = res.ok ? (res.d.preset || null) : null;
+
+  // Pre-fill aircraft lists from the saved preset
+  const st = (_ps.preset && _ps.preset.settings) || {};
+  for (const k in PS_LISTS) {
+    const v = st[k];
+    if (PS_LISTS[k].single) { if (typeof v === 'string' && v) _ps.lists[k].sel = new Set([v]); }
+    else if (Array.isArray(v)) _ps.lists[k] = { on: true, sel: new Set(v.map(String)) };
+  }
+  renderPresetForm();
+  for (const k in PS_SELECTS) {
+    const el = document.getElementById('ps_' + k);
+    if (el && st[k] != null && PS_SELECTS[k].opts.some(o => o[0] === st[k])) el.value = st[k];
+  }
+  psLastLine();
+  if (!res.ok) { last.style.color = 'var(--warn)'; last.textContent = `⚠️ Could not load what was sent before (${res.e.message || 'error'})`; }
+  psUpdate();
+}
+
+function closePreset() {
+  _psToken++;
+  _ps = null;
+  document.getElementById('presetModal').classList.remove('open');
+  if (!document.getElementById('editDrawer').classList.contains('open')) document.body.classList.remove('drawer-lock');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('presetModal').classList.contains('open')) closePreset();
+});
+
+function psLastLine() {
+  const el = document.getElementById('psLast');
+  const p = _ps && _ps.preset;
+  const t = p && p.at ? new Date(p.at) : null;
+  if (p) { el.style.color = 'var(--success)'; el.textContent = 'Last sent: ' + (t && !isNaN(t) ? t.toLocaleString() : '—'); }
+  else   { el.style.color = 'var(--sub)';     el.textContent = 'Nothing set yet'; }
+}
+
+function psFieldHtml(k) {
+  const f = PS_SELECTS[k];
+  return `<div class="ps-field"><label for="ps_${k}">${esc(f.label)}</label>
+    <select class="ps-select" id="ps_${k}" data-key="${k}" onchange="psUpdate()">
+      <option value="">— don't change —</option>
+      ${f.opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}
+    </select></div>`;
+}
+
+function psAcGroups() {
+  const ac = (_ps && _ps.ac) || [];
+  const groups = [], byName = {};
+  const add = (name, a) => { if (!byName[name]) { byName[name] = { name, items: [] }; groups.push(byName[name]); } byName[name].items.push(a); };
+  ac.filter(a => a && a.id && !a.special).forEach(a => add(a.airline || 'Other', a));
+  const special = ac.filter(a => a && a.id && a.special);
+  if (special.length) groups.push({ name: 'Special', items: special });
+  return groups;
+}
+
+function psListHtml(k) {
+  const L = PS_LISTS[k];
+  const groups = psAcGroups();
+  const grid = groups.length ? groups.map(g => `<div class="ps-group">
+      <div class="ps-group-lbl">${esc(g.name)}</div>
+      <div class="ps-grid">${g.items.map(a => {
+        const q = [a.airline, a.type, a.livery, a.id].filter(Boolean).join(' ').toLowerCase();
+        const cap2 = a.livery || a.airline || '';
+        return `<button type="button" class="ps-ac" data-id="${esc(a.id)}" data-q="${esc(q)}" title="${esc([a.airline, a.type, a.livery].filter(Boolean).join(' · '))}" onclick="psToggle('${k}', this.dataset.id)">
+          <img src="${esc(a.thumb || a.src || '')}" alt="" loading="lazy" decoding="async">
+          <span class="ps-ac-tick">✓</span>
+          <span class="ps-ac-cap">${esc(a.type || a.id)}<small>${esc(cap2)}</small></span>
+        </button>`;
+      }).join('')}</div></div>`).join('')
+    : '<div class="u-note">⚠️ Aircraft list unavailable (/aircraft/list.js did not load).</div>';
+  const head = L.single
+    ? `<div class="ps-include" style="cursor:default;">Aircraft shown every launch</div>`
+    : `<label class="ps-include"><input type="checkbox" id="psi_${k}" onchange="psListInclude('${k}', this.checked)"> Send ${esc(L.label)}</label>`;
+  const tools = L.single
+    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="psListNone('${k}')">None</button>`
+    : `<button type="button" class="btn btn-ghost btn-sm" onclick="psListAll('${k}')">All</button><button type="button" class="btn btn-ghost btn-sm" onclick="psListNone('${k}')">None</button>`;
+  return `<div class="ps-list" id="psl_${k}">
+    <div class="ps-list-head">${head}</div>
+    <div class="ps-list-state" id="pss_${k}"></div>
+    <div class="ps-list-tools"><input type="text" placeholder="Filter aircraft…" oninput="psListFilter('${k}', this.value)" aria-label="Filter aircraft">${tools}</div>
+    <div class="ps-grid-wrap">${grid}</div>
+  </div>`;
+}
+
+function renderPresetForm() {
+  const sec = (title, body) => `<div class="ps-sec"><div class="ps-sec-title">${title}</div>${body}</div>`;
+  const pair = (a, b) => `<div class="ps-pair">${a}${b}</div>`;
+  document.getElementById('psForm').innerHTML =
+    sec('🎨 Theme', psFieldHtml('efb_theme')) +
+    sec('🛫 Startup aircraft', psFieldHtml('efb_launch_mode') + psListHtml('efb_launch_aircraft') + psListHtml('efb_launch_picks') +
+        psListHtml('efb_ac_favs') + psFieldHtml('efb_ac_group')) +
+    sec('🛬 Runway scene', pair(psFieldHtml('efb_runway'), psFieldHtml('efb_runway_ops')) +
+        pair(psFieldHtml('efb_runway_mode'), psFieldHtml('efb_runway_tower')) + psListHtml('efb_runway_picks')) +
+    sec('🌧 Live weather', psFieldHtml('efb_wx_fx')) +
+    sec('📋 Dashboard', pair(psFieldHtml('efb_dash_group_mode'), psFieldHtml('efb_dash_card_style')));
+  for (const k in PS_LISTS) psRefreshList(k);
+}
+
+// Which aircraft lists apply: the single aircraft only with mode "One aircraft", startup picks only with
+// "Shuffle picks", runway picks only with runway aircraft "My picks". Hidden lists are never sent.
+function psListVisible(k) {
+  const val = id => (document.getElementById('ps_' + id) || {}).value || '';
+  if (k === 'efb_launch_aircraft') return val('efb_launch_mode') === 'one';
+  if (k === 'efb_launch_picks')    return val('efb_launch_mode') === 'rotate';
+  if (k === 'efb_runway_picks')    return val('efb_runway_mode') === 'picks';
+  return true;
+}
+
+function psAcName(id) {
+  const a = ((_ps && _ps.ac) || []).find(x => x.id === id);
+  return a ? [a.airline, a.type, a.livery].filter(Boolean).join(' ') : id;
+}
+
+function psListIds(k) {
+  const sel = _ps.lists[k].sel;
+  return _ps.ac.length ? _ps.ac.filter(a => a && sel.has(a.id)).map(a => a.id) : [...sel];
+}
+
+function psRefreshList(k) {
+  const box = document.getElementById('psl_' + k);
+  if (!box || !_ps) return;
+  const L = PS_LISTS[k], l = _ps.lists[k];
+  box.querySelectorAll('.ps-ac').forEach(b => b.classList.toggle('sel', l.sel.has(b.dataset.id)));
+  const state = document.getElementById('pss_' + k);
+  if (L.single) {
+    const id = [...l.sel][0];
+    box.classList.toggle('on', !!id);
+    state.textContent = id ? `Will be sent: ${psAcName(id)}` : 'Not sent: tap an aircraft to choose it.';
+  } else {
+    const cb = document.getElementById('psi_' + k);
+    if (cb) cb.checked = l.on;
+    box.classList.toggle('on', l.on);
+    const n = psListIds(k).length;
+    state.textContent = l.on
+      ? `Will be sent: ${n} aircraft${n ? '' : ' (an empty list)'}`
+      : `Not sent: the user's own list stays. Tap aircraft or tick the box to send this list.${n ? ` (${n} ticked)` : ''}`;
+  }
+}
+
+function psToggle(k, id) {
+  if (!_ps) return;
+  const l = _ps.lists[k];
+  if (PS_LISTS[k].single) l.sel = l.sel.has(id) ? new Set() : new Set([id]);
+  else { l.sel.has(id) ? l.sel.delete(id) : l.sel.add(id); l.on = true; }
+  psRefreshList(k); psUpdate();
+}
+
+function psVisibleIds(k) {
+  const box = document.getElementById('psl_' + k);
+  return box ? [...box.querySelectorAll('.ps-ac')].filter(b => b.style.display !== 'none').map(b => b.dataset.id) : [];
+}
+
+function psListAll(k)  { if (!_ps) return; const l = _ps.lists[k]; psVisibleIds(k).forEach(id => l.sel.add(id)); l.on = true; psRefreshList(k); psUpdate(); }
+function psListNone(k) {
+  if (!_ps) return;
+  const l = _ps.lists[k];
+  psVisibleIds(k).forEach(id => l.sel.delete(id));
+  if (!PS_LISTS[k].single) l.on = true;
+  psRefreshList(k); psUpdate();
+}
+function psListInclude(k, on) { if (!_ps) return; _ps.lists[k].on = !!on; psRefreshList(k); psUpdate(); }
+
+function psListFilter(k, q) {
+  const box = document.getElementById('psl_' + k);
+  if (!box) return;
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  box.querySelectorAll('.ps-group').forEach(g => {
+    let any = false;
+    g.querySelectorAll('.ps-ac').forEach(b => {
+      const hit = words.every(w => b.dataset.q.includes(w));
+      b.style.display = hit ? '' : 'none';
+      if (hit) any = true;
+    });
+    g.style.display = any ? '' : 'none';
+  });
+}
+
+function psPayload() {
+  const s = {};
+  if (!_ps) return s;
+  for (const k in PS_SELECTS) {
+    const el = document.getElementById('ps_' + k);
+    if (el && el.value) s[k] = el.value;
+  }
+  for (const k in PS_LISTS) {
+    if (!psListVisible(k)) continue;
+    const l = _ps.lists[k];
+    if (PS_LISTS[k].single) { const id = [...l.sel][0]; if (id) s[k] = id; }
+    else if (l.on) s[k] = psListIds(k);
+  }
+  return s;
+}
+
+function psUpdate() {
+  if (!_ps) return;
+  for (const k in PS_SELECTS) {
+    const el = document.getElementById('ps_' + k);
+    if (el) el.classList.toggle('set', !!el.value);
+  }
+  for (const k in PS_LISTS) {
+    const box = document.getElementById('psl_' + k);
+    if (box) box.style.display = psListVisible(k) ? '' : 'none';
+  }
+  const s = psPayload();
+  const parts = Object.keys(s).map(k => {
+    if (PS_SELECTS[k]) {
+      const o = PS_SELECTS[k].opts.find(x => x[0] === s[k]);
+      return `${esc(PS_SELECTS[k].label)}: <b>${esc(o ? o[1] : s[k])}</b>`;
+    }
+    if (PS_LISTS[k].single) return `${esc(PS_LISTS[k].label)}: <b>${esc(psAcName(s[k]))}</b>`;
+    return `${esc(PS_LISTS[k].label)}: <b>${s[k].length} aircraft</b>`;
+  });
+  document.getElementById('psSummary').innerHTML = parts.length
+    ? `Will send (${parts.length}): ${parts.join(' · ')}. Everything else stays as the user has it.`
+    : 'Nothing chosen yet: every field is “— don\'t change —”.';
+  document.getElementById('psSaveBtn').disabled = !parts.length;
+  document.getElementById('psClearBtn').disabled = !_ps.preset;
+}
+
+async function presetSave() {
+  if (!_ps) return;
+  const settings = psPayload();
+  const keys = Object.keys(settings);
+  if (!keys.length) return;
+  const token = _psToken, code = _ps.code;
+  const btn = document.getElementById('psSaveBtn'), msg = document.getElementById('psMsg');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  msg.textContent = '';
+  try {
+    const d = await adminCall({ action: 'preset_set', code, settings });
+    if (token !== _psToken || !_ps) return;
+    _ps.preset = d.preset || { at: new Date().toISOString(), settings };
+    psLastLine();
+    const kept = (d.preset && d.preset.settings) || settings;
+    const dropped = keys.filter(k => !(k in kept));
+    msg.style.color = 'var(--success)';
+    msg.textContent = "✅ Sent. Applies on the user's next app launch." + (dropped.length ? ` (Server ignored: ${dropped.join(', ')})` : '');
+    toast('✅ Settings sent to ' + code);
+  } catch (e) {
+    if (token !== _psToken || !_ps) return;
+    msg.style.color = 'var(--danger)'; msg.textContent = '❌ ' + (e.message || 'Failed');
+  } finally {
+    btn.textContent = 'Save & send';
+    if (token === _psToken && _ps) psUpdate();
+  }
+}
+
+async function presetClear() {
+  if (!_ps) return;
+  const who = _ps.name ? `${_ps.name} (${_ps.code})` : _ps.code;
+  if (!confirm(`Clear the pending app settings for ${who}?\n\nThe app will no longer apply them. Settings it already applied stay as they are.`)) return;
+  const token = _psToken, code = _ps.code;
+  const btn = document.getElementById('psClearBtn'), msg = document.getElementById('psMsg');
+  btn.disabled = true;
+  try {
+    await adminCall({ action: 'preset_clear', code });
+    if (token !== _psToken || !_ps) return;
+    _ps.preset = null;
+    for (const k in PS_LISTS) _ps.lists[k] = { on: false, sel: new Set() };
+    renderPresetForm();
+    psLastLine();
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Cleared. Nothing will be applied.';
+    toast('🧹 Settings cleared for ' + code);
+  } catch (e) {
+    if (token !== _psToken || !_ps) return;
+    msg.style.color = 'var(--danger)'; msg.textContent = '❌ ' + (e.message || 'Failed');
+  } finally {
+    if (token === _psToken && _ps) psUpdate();
+  }
 }
 </script>
 </body>

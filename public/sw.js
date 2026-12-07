@@ -38,7 +38,7 @@ const STATIC_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
     // Self-hosted icons + launch screen image
     '/plane.png',
-    '/aircraft/launch/eva-b787-9.webp',   // default launch aircraft
+    '/aircraft/eva-air/launch/eva-b787-9.webp',   // default launch aircraft
     '/aircraft/list.js' + V,
     '/icon-192.png',
     '/icon-512.png',

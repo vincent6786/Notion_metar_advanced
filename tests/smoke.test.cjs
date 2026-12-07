@@ -3585,7 +3585,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
             return route.fulfill({ response: r, body });
         });
         const thumbs = [];
-        ctx.on('request', rq => { if (/\/aircraft\/thumb\//.test(rq.url())) thumbs.push(rq.url()); });
+        ctx.on('request', rq => { if (/\/aircraft\/[a-z0-9-]+\/thumb\//.test(rq.url())) thumbs.push(rq.url()); });
         // a default airport keeps the first-run Welcome overlay from covering Settings
         await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); });
         const page = await ctx.newPage();
@@ -3598,7 +3598,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         }));
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
-        assert.match(await launchSrc(), /^\/aircraft\/launch\/eva-[a-z0-9-]+\.webp$/, 'default: one of the EVA Air aircraft');
+        assert.match(await launchSrc(), /^\/aircraft\/eva-air\/launch\/eva-[a-z0-9-]+\.webp$/, 'default: one of the EVA Air aircraft');
         await page.evaluate(() => setTab('settings'));
         // Collapsed: summary only, no thumbnails downloaded
         assert.equal(await page.evaluate(() => document.getElementById('launchAircraftFold').open), false);
@@ -3649,7 +3649,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
             assert.ok(picks.includes(next), 'next launch is one of the picks');
             await page.reload({ waitUntil: 'domcontentloaded' });
             const src = await launchSrc();
-            assert.equal(src, next === 'eva-777-lolly' ? '/aircraft/launch/eva-b777-lolly-jet.webp' : '/aircraft/launch/eva-a333-joyful-dream.webp', 'launch shows the lined-up aircraft');
+            assert.equal(src, next === 'eva-777-lolly' ? '/aircraft/eva-air/launch/eva-b777-lolly-jet.webp' : '/aircraft/eva-air/launch/eva-a333-joyful-dream.webp', 'launch shows the lined-up aircraft');
             await page.waitForLoadState('load');
             assert.notEqual(await page.evaluate(() => prepareNextLaunchAircraft()), next, 'no repeat of the aircraft just shown');
         }
@@ -3664,17 +3664,17 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // Missing image → default aircraft; unknown saved ids → default; 5.15 "random" = Surprise me
         await page.evaluate(() => { localStorage.setItem('efb_launch_mode', 'one'); localStorage.setItem('efb_launch_aircraft', 'tst-gone'); localStorage.setItem('efb_launch_next', 'tst-gone'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => { const i = document.querySelector('#launchScreen .launch-aircraft-img'); return !i || i.getAttribute('src') === '/aircraft/launch/eva-b787-9.webp'; }, null, { timeout: 5000 });
+        await page.waitForFunction(() => { const i = document.querySelector('#launchScreen .launch-aircraft-img'); return !i || i.getAttribute('src') === '/aircraft/eva-air/launch/eva-b787-9.webp'; }, null, { timeout: 5000 });
         await page.evaluate(() => { localStorage.setItem('efb_launch_aircraft', 'no-such-jet'); localStorage.setItem('efb_launch_next', 'no-such-jet'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
-        assert.equal(await launchSrc(), '/aircraft/launch/eva-b787-9.webp');
+        assert.equal(await launchSrc(), '/aircraft/eva-air/launch/eva-b787-9.webp');
         await page.evaluate(() => { localStorage.removeItem('efb_launch_mode'); localStorage.setItem('efb_launch_aircraft', 'random'); });
         await page.reload({ waitUntil: 'load' });
         assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 30 · random', 'old Random each launch = Surprise me');
         // An aircraft picked before 5.16.1 (no mode saved) stays as One
         await page.evaluate(() => { localStorage.setItem('efb_launch_aircraft', 'eva-a321'); localStorage.removeItem('efb_launch_next'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
-        assert.equal(await launchSrc(), '/aircraft/launch/eva-a321.webp', 'earlier single choice kept');
+        assert.equal(await launchSrc(), '/aircraft/eva-air/launch/eva-a321.webp', 'earlier single choice kept');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
         assert.deepEqual(errors, []);
     } finally {
@@ -3981,6 +3981,14 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         await page.evaluate(() => { currentWind = { dir: 270, spd: 18, gust: 28 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27018G28KT 10SM FEW020', station: 'KSFO' }); });
         assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '0.0deg', '15 kt+: straight out');
         assert.equal(await page.getAttribute('.rw-sock', 'data-flap'), 'fast');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '0', 'already straight out: no gust lift');
+        // 8 kt gusting 18: hangs part-way, lifts to straight out in the gusts
+        await page.evaluate(() => { currentWind = { dir: 270, spd: 8, gust: 18 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27008G18KT 10SM FEW020', station: 'KSFO' }); });
+        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '-33.6deg');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '1');
+        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-gust')), '33.6deg');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.rw-sock .s-gust')).animationName), 'rwGust');
+        await page.evaluate(() => { currentWind = { dir: 270, spd: 18, gust: 28 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27018G28KT 10SM FEW020', station: 'KSFO' }); });
         const tw = await page.evaluate(() => { const t = document.querySelector('.rw-tower').getBoundingClientRect(), st = document.querySelector('.rw-strip').getBoundingClientRect(); return { bottom: t.bottom, stripTop: st.top, right: t.right }; });
         assert.ok(Math.abs(tw.bottom - tw.stripTop) <= 2 && tw.right <= 390, 'tower stands on the far edge of the runway');
         // Gusty: the approach bobs a little, touchdown is still on the runway
@@ -4117,7 +4125,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 3 favorites');
         await page.evaluate(() => { localStorage.setItem('efb_ac_favs', JSON.stringify(['jxa-a350-gold'])); localStorage.removeItem('efb_launch_next'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
-        assert.equal(await page.evaluate(() => document.querySelector('#launchScreen .launch-aircraft-img').getAttribute('src')), '/aircraft/launch/jxa-a350-1000-airsorayama-gold.webp', 'launch screen uses the favorites');
+        assert.equal(await page.evaluate(() => document.querySelector('#launchScreen .launch-aircraft-img').getAttribute('src')), '/aircraft/starlux/launch/jxa-a350-1000-airsorayama-gold.webp', 'launch screen uses the favorites');
         await page.waitForLoadState('load');
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         // Runway: Favorites flies only the starred aircraft; same grouping and stars

@@ -23,12 +23,19 @@ window.RELEASES = [
     "icon": "🎛",
     "title": "Help from your admin",
     "desc": "If you'd like a hand with settings, your admin can now set up your theme, startup aircraft, favorites, runway scene, live weather and dashboard grouping for you. They're applied the next time you open the app, and you can still change anything afterwards."
+   },
+   {
+    "icon": "🌬️",
+    "title": "Windsock gusts",
+    "desc": "The runway windsock already shows the loaded airport's METAR wind. Now, when the METAR reports gusts, it also lifts up every few seconds to the gust strength and sags back, like a real one."
    }
   ],
   "notes": [
    "aircraft/list.js: optional special: true → key 'Special' (after the airlines) when grouping by airline, ✨ on the card, 'special' in the search text; by type they use their family (new: military-style types F-16V → F-16, C-130H → C-130). Not in the default EVA Air shuffle.",
    "api/access.js: admin actions preset_get / preset_set / preset_clear (admin password, user must exist). Stored in its own key efb:users:<C>:preset = {v, at, settings}; the user record is not touched. Whitelist with value checks (theme, launch mode/aircraft/picks, favorites, picker grouping, runway activity/ops/mode/picks/tower, live weather, dashboard grouping/card style); ids /^[a-z0-9][a-z0-9-]{0,47}$/, lists ≤ 300. get_config returns that user's preset ({v, settings}, re-checked) when the code is active. delete also removes the preset.",
    "core.js: applyAdminPreset() from get_config: once per version per device (efb_preset_applied, device-local), through setTheme / setDashGroupMode / setDashCardStyle / syncPref so the values sync like the user's own; re-renders runway, weather, pickers, next launch aircraft and the dashboard; toast. admin.html: 🎛 Settings per user (modal with the same options; 'don't change' fields are not sent).",
+   "core.js/styles.css: windsock gust lift — new .s-gust group; when METAR gust > wind and the gust angle is > 2° higher, data-gust=1 and --sock-gust = gust angle − wind angle; rwGust 6.5 s cycle (off with Reduce Motion).",
+   "public/aircraft: images moved into one folder per operator (eva-air/, china-airlines/, starlux/) plus special/ (README there), each with the original PNGs and launch/ + thumb/ WebP; list.js, sw.js precache, the launch-screen fallback image in index.html and tests updated. Ids unchanged, so users' choices are kept.",
    "tests: preset API test (whitelist, 404, 401, get_config per user, clear); preset smoke test (applied once, user change kept, new version re-applies); picker test covers Special."
   ],
   "stats": null

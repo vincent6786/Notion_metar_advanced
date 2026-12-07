@@ -167,4 +167,4 @@ app-icon.png, diamond.png   Icon images at the repo root
 
 ## Adding aircraft
 
-Startup aircraft live in `public/aircraft/`; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one. Add a line to `public/aircraft/list.js` and the new aircraft appears in both pickers and the runway scene, in the right airline and type group. Use the optional `family` field to choose its type group yourself.
+Startup aircraft live in `public/aircraft/`, in one folder per airline (`eva-air/`, `china-airlines/`, `starlux/`) plus `special/` for special aircraft from any airline, carrier or air force; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one. Add a line to `public/aircraft/list.js` and the new aircraft appears in both pickers and the runway scene, in the right airline and type group. Use the optional `family` field to choose its type group yourself.

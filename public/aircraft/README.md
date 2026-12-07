@@ -15,35 +15,49 @@ For special liveries and one-off aircraft from any airline, carrier or air force
 
 ```js
 { id: 'rocaf-c130', airline: 'Republic of China Air Force', type: 'C-130H', livery: 'Hercules', special: true,
-  src: '/aircraft/launch/rocaf-c130.webp', thumb: '/aircraft/thumb/rocaf-c130.webp' },
+  src: '/aircraft/special/launch/rocaf-c130.webp', thumb: '/aircraft/special/thumb/rocaf-c130.webp' },
 ```
 
 Special aircraft are not in the default EVA Air shuffle; users pick or star them.
 
-## Files
+## Folders
+
+One folder per airline, plus one for special aircraft:
+
+```
+aircraft/
+  list.js            the list of every aircraft (the app reads only this)
+  eva-air/           EVA Air
+  china-airlines/    China Airlines
+  starlux/           STARLUX
+  special/           special aircraft from any airline, carrier or air force
+```
+
+Inside each folder:
 
 | File | What it is | Downloaded by users? |
 |---|---|---|
 | `<name>.png` | The original you uploaded. It is kept as the source. | No |
 | `launch/<name>.webp` | The launch-screen image, 640 × 213 px, about 15–20 KB. | Once per aircraft, in the background before it is first shown |
 | `thumb/<name>.webp` | The picture in the Settings picker, 320 × 107 px, about 5 KB. | Only when the user opens the Startup Aircraft section |
-| `list.js` | The list of aircraft: id, airline, type, livery and image paths. | Yes (tiny) |
+
+`list.js` has one line per aircraft: id, airline, type, livery and image paths such as `/aircraft/eva-air/launch/eva-a321.webp`. A new airline gets a new folder (lowercase with dashes, for example `japan-airlines/`).
 
 The plane on the launch screen is only 200 px wide, so the 640 px WebP stays sharp even on a 3× phone screen.
 
 ## Add an aircraft
 
-1. On GitHub, switch to the dev branch (`claude/great-wozniak-bfvrgm`). Upload the PNG to this folder with **Add file → Upload files**.
+1. On GitHub, switch to the dev branch (`claude/great-wozniak-bfvrgm`). Open the airline's folder (or `special/`, or type a new folder name in the upload path for a new airline) and upload the PNG with **Add file → Upload files**.
    - Transparent background.
    - Side view, **nose pointing right**.
    - Any size of 1024 px wide or more. It gets resized.
    - File name in lowercase with dashes, starting with the airline. For example `eva-a321.png` or `cal-a350-900.png`.
-2. Ask Claude to add the uploaded aircraft. Claude trims each image, makes the `launch/` and `thumb/` WebP files, adds the lines to `list.js`, checks the result and merges.
+2. Ask Claude to add the uploaded aircraft. Claude trims each image, makes the `launch/` and `thumb/` WebP files in that folder, adds the lines to `list.js`, checks the result and merges.
 
 To do it by hand instead, add a line to `list.js` with `src` pointing straight at your PNG:
 
 ```js
-{ id: 'cal-a350', airline: 'China Airlines', type: 'A350-900', src: '/aircraft/cal-a350-900.png' },
+{ id: 'cal-a350', airline: 'China Airlines', type: 'A350-900', src: '/aircraft/china-airlines/cal-a350-900.png' },
 ```
 
 That works, but every phone then downloads the full PNG, often 150–800 KB, instead of about 20 KB.
