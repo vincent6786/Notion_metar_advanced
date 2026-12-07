@@ -3752,8 +3752,18 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         assert.ok(await page.evaluate(() => document.querySelector('#runwayBody .rw-watch').disabled));
         await page.evaluate(() => setTheme('christmas'));
         await page.waitForFunction(() => document.body.classList.contains('rw-on') && !!document.querySelector('.rw-scene'));
-        // Christmas: the runway replaces the snow strip (trees stay)
-        if (await page.locator('.xm-floor .xm-drift').count()) assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-floor .xm-drift')).display), 'none', 'snow strip hidden under the runway');
+        // Christmas: trees and snowmen stand on a snow bank on the far side of the runway, behind the aircraft
+        await page.waitForSelector('.xm-floor .xm-fl1');
+        const xm = await page.evaluate(() => {
+            const r = q => document.querySelector(q).getBoundingClientRect();
+            return { tree: r('.xm-floor .xm-fl1').bottom, drift: r('.xm-floor .xm-drift'), strip: r('.rw-strip').top,
+                floorZ: +getComputedStyle(document.querySelector('.xm-floor')).zIndex, sceneZ: +getComputedStyle(document.querySelector('.rw-scene')).zIndex,
+                driftShown: getComputedStyle(document.querySelector('.xm-floor .xm-drift')).display !== 'none' };
+        });
+        assert.ok(xm.driftShown, 'snow bank shown');
+        assert.ok(Math.abs(xm.drift.bottom - xm.strip) <= 2, `snow bank sits on the runway's far edge (${xm.drift.bottom} vs ${xm.strip})`);
+        assert.ok(xm.tree <= xm.strip && xm.tree >= xm.drift.top, `tree stands on the snow, not on the runway (${xm.tree})`);
+        assert.ok(xm.floorZ < xm.sceneZ, 'aircraft pass in front of the trees');
         await page.evaluate(() => setTheme('default'));
 
         // Settings: Landings only; My picks; Off

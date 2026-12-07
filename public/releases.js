@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.23.1",
+  "title": "Trees Beside the Runway",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "8bbe04f",
+  "summary": "v5.23.1: Christmas trees and snowmen stand on a snow bank beyond the runway; aircraft pass in front of them",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🎄",
+    "title": "Trees beside the runway",
+    "desc": "In the Christmas theme with the runway scene on, the trees and snowmen now stand on a snow bank on the far side of the runway instead of on the runway itself, and landing and departing aircraft pass in front of them. On phone, iPad and computer."
+   }
+  ],
+  "notes": [
+   "styles.css: body.rw-on .xm-floor sits under the runway scene (z 1185 < 1190), bottom 0, ground line --gb = runway height (--rwh: 13 px, 15 px at ≥ 820 px, plus the home bar) + 5 px; the 9 px snow drift is shown again with its bottom on the runway's far edge (fill hidden); the runway scene's fade background is off in Christmas so it doesn't cover the trees. Runway off: unchanged.",
+   "tests: runway test checks the snow bank sits on the runway edge, the tree stands on the snow and the ground is behind the aircraft."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.23.0",
   "title": "Special Aircraft & Admin Setup",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "8bbe04f",
   "prev": "1b22132",
   "summary": "v5.23.0: Special aircraft group (any airline, carrier or air force), admin can set a user's app settings (applied once on next launch)",
   "commits": 1,

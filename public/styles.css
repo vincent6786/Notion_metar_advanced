@@ -4411,7 +4411,13 @@ body.theme-phosphor .rw-plane { filter: grayscale(1) sepia(1) hue-rotate(70deg) 
 body.theme-contrast .rw-scene { --rw-asph: #000; --rw-edge: #fff; --rw-mark: #fff; --rw-light: #fff; }
 body.theme-christmas .rw-scene { --rw-asph: #2a2f33; --rw-light: #f6d77a; }
 body.theme-christmas .rw-strip { border-top: 3px solid #eef4f7; box-shadow: 0 -2px 4px rgba(255,255,255,0.25); }   /* snow banks along the runway */
-body.rw-on .xm-floor .xm-drift { display: none; }   /* Christmas: the runway takes the place of the snow strip; trees and snowmen stay */
+/* Christmas + runway: trees and snowmen stand on a snow bank on the far side of the runway, and the aircraft
+   pass in front of them (the ground sits under the runway scene; --rwh = runway height incl. the home bar). */
+body.rw-on .xm-floor { bottom: 0; z-index: 1185; --rwh: calc(13px + env(safe-area-inset-bottom, 0px)); --gb: calc(var(--rwh) + 5px); height: calc(var(--rwh) + 64px); }
+@media (min-width: 820px) { body.rw-on .xm-floor { --rwh: calc(15px + env(safe-area-inset-bottom, 0px)); } }
+body.rw-on .xm-floor .xm-drift { bottom: calc(var(--rwh) - 1px); height: 9px; }
+body.rw-on .xm-floor .xm-drift-fill { display: none; }
+body.rw-on.theme-christmas .rw-scene { background: none; }   /* the snow bank is the backdrop; no fade over the trees */
 body.cockpit-dark .rw-scene { display: none; }
 /* room for the strip under the page (the Christmas ground already makes room when it is on) */
 @media (max-width: 819px) { body.rw-on:not(.xm-has-floor) #content-scroll { padding-bottom: calc(max(30px, env(safe-area-inset-bottom, 0px)) + 18px); } }
