@@ -3617,6 +3617,179 @@
             if (el) el.innerText = `${multiAirports.length} airport${multiAirports.length === 1 ? '' : 's'}`;
         }
 
+        // ── Arrange the dashboard (5.22.0) ───────────────────────────────
+        // Works with any grouping. Cards move inside their group: in Custom groups that
+        // reorders the group's own list; otherwise it reorders efb_multi_airports, which every
+        // other grouping follows. Groups move up/down: Custom reorders the groups themselves,
+        // Country / Continent keep an order in efb_dash_group_order {country:[…], continent:[…]}
+        // (unknown groups follow in the usual alphabetical order). Favourites stay on top.
+        let _dashArrange = false;
+        function _dashGroupOrder() {
+            try { const o = JSON.parse(localStorage.getItem('efb_dash_group_order') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+        }
+        function _dashApplyGroupOrder(mode, entries, codeOf) {
+            const ord = Array.isArray(_dashGroupOrder()[mode]) ? _dashGroupOrder()[mode] : [];
+            if (!ord.length) return entries;
+            const rank = c => { const i = ord.indexOf(c); return i < 0 ? 1e6 : i; };
+            return entries.map((e, i) => [e, i]).sort((a, b) => (rank(codeOf(a[0])) - rank(codeOf(b[0]))) || (a[1] - b[1])).map(x => x[0]);
+        }
+        // Put `order` (a re-ordered subset of `list`) back into the slots those items held.
+        function _dashPermute(list, order) {
+            const inList = new Set(list), ord = order.filter(x => inList.has(x)), set = new Set(ord);
+            let k = 0;
+            return list.map(x => set.has(x) ? ord[k++] : x);
+        }
+        function toggleDashArrange(on) {
+            _dashArrange = on === undefined ? !_dashArrange : !!on;
+            if (window._sortMode) { window._sortMode.active = _dashArrange; window._sortMode.container = _dashArrange ? document.getElementById('multiGrid') : null; }
+            renderMultiDashboard();
+            if (_dashArrange) navigator.vibrate?.(30);
+        }
+        function _dashArrangeDecorate(grid, groupMode) {
+            if (!grid) return;
+            grid.classList.toggle('is-arranging', _dashArrange);
+            let note = document.getElementById('dashArrangeNote');
+            if (!_dashArrange) { note?.remove(); grid.querySelectorAll('.dash-arr, .dash-gmv').forEach(el => el.remove()); return; }
+            if (!note) { note = document.createElement('div'); note.id = 'dashArrangeNote'; note.className = 'dash-arrange-note'; grid.parentNode.insertBefore(note, grid); }
+            const movableGroups = groupMode === 'country' || groupMode === 'continent' || groupMode === 'custom';
+            note.textContent = movableGroups
+                ? 'Drag ⠿ or tap ◀ ▶ to move an airport inside its group. ▲ ▼ moves a whole group. Favourites stay on top. Tap Done when finished.'
+                : 'Drag ⠿ or tap ◀ ▶ to move an airport. Tap Done when finished.';
+            grid.querySelectorAll('.multi-card').forEach(card => {
+                if (card.querySelector(':scope > .dash-arr')) return;
+                const ic = card.dataset.icao || '';
+                const bar = document.createElement('div');
+                bar.className = 'dash-arr';
+                bar.innerHTML = `<button type="button" class="dash-drag" aria-label="Drag to move ${ic}" title="Drag to move">⠿</button><button type="button" class="dash-mv" data-d="-1" aria-label="Move ${ic} earlier">◀</button><button type="button" class="dash-mv" data-d="1" aria-label="Move ${ic} later">▶</button>`;
+                card.prepend(bar);
+            });
+            [grid, ...grid.querySelectorAll('.multi-grid-inner')].forEach(box => {
+                const cards = [...box.querySelectorAll(':scope > .multi-card')];
+                cards.forEach((c, i) => { const b = c.querySelectorAll(':scope > .dash-arr .dash-mv'); if (b.length === 2) { b[0].disabled = i === 0; b[1].disabled = i === cards.length - 1; } });
+            });
+            if (movableGroups) {
+                const secs = _dashMovableSections(grid, groupMode);
+                secs.forEach((sec, i) => {
+                    const h = sec.querySelector(':scope > .multi-group-header');
+                    if (!h || h.querySelector('.dash-gmv')) return;
+                    const name = sec.querySelector('.multi-group-name')?.textContent || 'group';
+                    const g = document.createElement('span');
+                    g.className = 'dash-gmv';
+                    g.innerHTML = `<button type="button" data-gd="-1" aria-label="Move ${name} up"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" data-gd="1" aria-label="Move ${name} down"${i === secs.length - 1 ? ' disabled' : ''}>▼</button>`;
+                    h.appendChild(g);
+                });
+            }
+            _dashArrangeWire(grid);
+        }
+        function _dashMovableSections(grid, groupMode) {
+            return [...grid.querySelectorAll(':scope > .multi-group')].filter(s => {
+                const c = s.dataset.groupCode || '';
+                if (c === DASH_FAV_CODE || c === '_REST') return false;
+                if (groupMode === 'custom') return c.startsWith('CUSTOM_') && c !== 'CUSTOM_UNASSIGNED';
+                return true;
+            });
+        }
+        function _dashApplyOrder(code, order, focusSel) {
+            if (code.startsWith('CUSTOM_') && code !== 'CUSTOM_UNASSIGNED') {
+                const gs = getCustomGroups(), g = gs.find(x => 'CUSTOM_' + x.id === code);
+                if (!g) return;
+                g.icaos = _dashPermute(g.icaos || [], order);
+                _saveCustomGroups(gs);   // writes localStorage synchronously, then the cloud
+                renderMultiDashboard();
+            } else {
+                multiAirports = _dashPermute(multiAirports, order);
+                renderMultiDashboard(); saveMultiAirports();
+            }
+            if (focusSel) document.querySelector(focusSel)?.focus();
+        }
+        function _dashMoveCard(card, d) {
+            const box = card.parentElement, cards = [...box.querySelectorAll(':scope > .multi-card')];
+            const i = cards.indexOf(card), j = i + d;
+            if (i < 0 || j < 0 || j >= cards.length) return;
+            const order = cards.map(c => c.dataset.icao);
+            order.splice(j, 0, order.splice(i, 1)[0]);
+            const sec = card.closest('.multi-group');
+            _dashApplyOrder(sec ? sec.dataset.groupCode : '', order, `${sec ? `.multi-group[data-group-code="${CSS.escape(sec.dataset.groupCode)}"] ` : ''}.multi-card[data-icao="${CSS.escape(card.dataset.icao)}"] .dash-mv[data-d="${d}"]:not(:disabled)`);
+        }
+        function _dashMoveGroup(sec, d) {
+            const mode = getDashGroupMode(), grid = document.getElementById('multiGrid');
+            const codes = _dashMovableSections(grid, mode).map(s => s.dataset.groupCode);
+            const i = codes.indexOf(sec.dataset.groupCode), j = i + d;
+            if (i < 0 || j < 0 || j >= codes.length) return;
+            codes.splice(j, 0, codes.splice(i, 1)[0]);
+            if (mode === 'custom') {
+                const gs = getCustomGroups(), ids = _dashPermute(gs.map(g => 'CUSTOM_' + g.id), codes);
+                const byCode = new Map(gs.map(g => ['CUSTOM_' + g.id, g]));
+                const next = ids.map(c => byCode.get(c));
+                _saveCustomGroups(next);
+                renderMultiDashboard();
+            } else {
+                const o = _dashGroupOrder(), prev = Array.isArray(o[mode]) ? o[mode] : [];
+                o[mode] = codes.concat(prev.filter(c => !codes.includes(c)));   // remember groups that aren't showing right now
+                syncPref('efb_dash_group_order', o);
+                renderMultiDashboard();
+            }
+            document.querySelector(`.multi-group[data-group-code="${CSS.escape(sec.dataset.groupCode)}"] .dash-gmv [data-gd="${d}"]:not(:disabled)`)?.focus();
+        }
+        // The element that actually scrolls the dashboard (the app scrolls a container, not the window)
+        function _dashScroller(el) {
+            for (let p = el && el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; }
+            return window;
+        }
+        let _dashArrangeWired = false;
+        function _dashArrangeWire(grid) {
+            if (_dashArrangeWired) return;
+            _dashArrangeWired = true;
+            // Capture phase: while arranging, taps on cards and on our buttons never reach the
+            // card's own onclick (open airport) or the group header (collapse).
+            grid.addEventListener('click', e => {
+                if (!_dashArrange) return;
+                const mv = e.target.closest('.dash-mv'), gmv = e.target.closest('.dash-gmv [data-gd]');
+                if (e.target.closest('.multi-remove')) return;
+                if (mv || gmv || e.target.closest('.dash-drag, .dash-gmv') || e.target.closest('.multi-card')) { e.stopPropagation(); e.preventDefault(); }
+                if (mv && !mv.disabled) _dashMoveCard(mv.closest('.multi-card'), Number(mv.dataset.d));
+                else if (gmv && !gmv.disabled) _dashMoveGroup(gmv.closest('.multi-group'), Number(gmv.dataset.gd));
+            }, true);
+            // Drag by the ⠿ handle (mouse, pen or touch); only inside the card's own group
+            grid.addEventListener('pointerdown', e => {
+                const h = _dashArrange && e.target.closest('.dash-drag');
+                if (!h) return;
+                e.preventDefault();
+                const card = h.closest('.multi-card'), box = card.parentElement;
+                const sec = card.closest('.multi-group'), code = sec ? sec.dataset.groupCode : '';
+                const list = () => [...box.querySelectorAll(':scope > .multi-card')];
+                const before = list().map(c => c.dataset.icao).join();
+                try { h.setPointerCapture(e.pointerId); } catch (err) {}
+                card.classList.add('is-dragging');
+                let scrollTimer = null, lastY = e.clientY;
+                const place = (x, y) => {
+                    for (const o of list()) {
+                        if (o === card) continue;
+                        const r = o.getBoundingClientRect();
+                        if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+                        const oneCol = r.width > box.clientWidth * 0.7;
+                        const after = oneCol ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
+                        box.insertBefore(card, after ? o.nextSibling : o);
+                        break;
+                    }
+                };
+                const move = ev => {
+                    lastY = ev.clientY; place(ev.clientX, ev.clientY);
+                    const edge = 70, dir = ev.clientY < edge ? -1 : ev.clientY > innerHeight - edge ? 1 : 0;
+                    const sc = _dashScroller(grid);
+                    clearInterval(scrollTimer); scrollTimer = dir ? setInterval(() => { sc.scrollBy(0, dir * 14); place(ev.clientX, lastY); }, 30) : null;
+                };
+                const up = () => {
+                    clearInterval(scrollTimer);
+                    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+                    card.classList.remove('is-dragging');
+                    const order = list().map(c => c.dataset.icao);
+                    if (order.join() !== before) { _dashApplyOrder(code, order); navigator.vibrate?.(15); }
+                };
+                window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);   // window, not the handle: works with or without pointer capture
+            });
+        }
+
         function renderMultiDashboard() {
             updateMultiAirportCount();
             const grid = document.getElementById('multiGrid');
@@ -3689,13 +3862,13 @@
                     buckets.get(co).push(icao);
                 }
                 // Sort: known countries by name, "XX" (Other) last
-                const entries = [...buckets.entries()].sort((a, b) => {
+                const entries = _dashApplyGroupOrder('country', [...buckets.entries()].sort((a, b) => {
                     if (a[0] === 'XX') return 1;
                     if (b[0] === 'XX') return -1;
                     const an = (typeof ISO_COUNTRY_NAMES !== 'undefined' && ISO_COUNTRY_NAMES[a[0]]) || a[0];
                     const bn = (typeof ISO_COUNTRY_NAMES !== 'undefined' && ISO_COUNTRY_NAMES[b[0]]) || b[0];
                     return an.localeCompare(bn);
-                });
+                }), e => e[0]);
                 for (const [co, icaos] of entries) {
                     const name = co === 'XX'
                         ? 'Other'
@@ -3727,11 +3900,11 @@
                     buckets.get(cont).push(icao);
                 }
                 // Sort alphabetically by continent name, "Other" last
-                const entries = [...buckets.entries()].sort((a, b) => {
+                const entries = _dashApplyGroupOrder('continent', [...buckets.entries()].sort((a, b) => {
                     if (a[0] === 'Other') return 1;
                     if (b[0] === 'Other') return -1;
                     return a[0].localeCompare(b[0]);
-                });
+                }), e => 'CONT_' + e[0].replace(/\s+/g, ''));
                 for (const [cont, icaos] of entries) {
                     // Group code = continent name with spaces removed, so it's unique vs country codes
                     const code = 'CONT_' + cont.replace(/\s+/g, '');
@@ -3756,26 +3929,18 @@
 
             _ensureDashboardDelegates(grid);
 
-            // Reorder is only meaningful in pure flat mode (no favourites pinned, no country grouping)
-            const canReorder = groupMode === 'none' && favIcaos.length === 0;
-            if (reorderBtn) reorderBtn.style.display = canReorder ? '' : 'none';
-            if (canReorder) {
-                initSortable(grid, 'multi-card', 'btnReorderDashboard', async (from, to, isSave) => {
-                    if (isSave) {
-                        const items = [...grid.querySelectorAll('.multi-card')];
-                        const newOrder = items.map(el => el.dataset.icao).filter(Boolean);
-                        if (newOrder.length === multiAirports.length) {
-                            multiAirports = newOrder;
-                            await saveMultiAirports();
-                            showToast('✅ Order saved');
-                        }
-                        renderMultiDashboard();
-                        return;
-                    }
-                    const moved = multiAirports.splice(from, 1)[0];
-                    multiAirports.splice(to, 0, moved);
-                });
+            // Arrange works in every grouping: cards move inside their group, groups move up/down
+            if (multiAirports.length < 2 && _dashArrange) _dashArrange = false;
+            if (reorderBtn) {
+                reorderBtn.style.display = multiAirports.length > 1 ? '' : 'none';
+                reorderBtn.onclick = () => toggleDashArrange();
+                reorderBtn.textContent = _dashArrange ? '✓ Done' : '⇅ Arrange';
+                reorderBtn.setAttribute('aria-pressed', String(_dashArrange));
+                reorderBtn.style.background  = _dashArrange ? 'var(--success)' : 'rgba(10,132,255,0.12)';
+                reorderBtn.style.color       = _dashArrange ? '#000' : 'var(--accent)';
+                reorderBtn.style.borderColor = _dashArrange ? 'var(--success)' : 'var(--accent)';
             }
+            _dashArrangeDecorate(grid, groupMode);
 
             // Remember how airports were bucketed, so refreshMultiData knows whether
             // freshly-fetched country data actually changes the grouping.
@@ -5118,7 +5283,9 @@
             
             const cardEl = document.querySelector(`.multi-card[data-icao="${icao}"]`);
             if (cardEl) {
+                const box = cardEl.parentElement;
                 cardEl.outerHTML = renderMultiCardHTML(icao, cached);
+                if (_dashArrange && box) _dashArrangeDecorate(document.getElementById('multiGrid'), getDashGroupMode());
             } else {
                 renderMultiDashboard();
             }
@@ -5510,6 +5677,7 @@
                 </div>`;
         }
         function loadMultiAirport(icao) {
+            if (_dashArrange) return;   // arranging: a tap doesn't open the airport
             document.getElementById('icao').value = icao;
             loadData();
             const enabled = document.getElementById('toggleMultiDashboard')?.checked;

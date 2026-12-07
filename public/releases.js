@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.22.0",
+  "title": "Arrange the Dashboard",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "a7cf20d",
+  "summary": "v5.22.0: arrange the dashboard in any grouping (move airports inside their group, move groups), drag or arrows",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "⇅",
+    "title": "Arrange your dashboard",
+    "desc": "Tap ⇅ Arrange on the Dashboard to put airports in the order you want, now also when they're grouped by country, continent or your own groups. Drag an airport by its ⠿ handle or tap ◀ ▶; airports move inside their group. ▲ ▼ on a group header moves the whole group. Favourites stay on top. Tap Done and the order is saved and synced."
+   }
+  ],
+  "notes": [
+   "app.js: Arrange mode replaces the old flat-only Reorder (initSortable stays for the world clock). Cards move inside their section: Custom groups permute the group's own icaos; every other section permutes efb_multi_airports in place (_dashPermute keeps other groups' slots). Groups: Custom reorders efb_dash_custom_groups; Country/Continent keep efb_dash_group_order {country:[…], continent:[…]} (json, synced; groups not in the list follow alphabetically). Favourites and the 'All airports' section stay fixed.",
+   "app.js: drag by the ⠿ handle with Pointer Events (mouse, pen, touch; listeners on window, touch-action none, edge auto-scroll of the real scroll container) plus ◀ ▶ / ▲ ▼ buttons (disabled at the ends, focus follows the moved item). While arranging, a capture-phase click handler stops card taps (open airport) and header taps (collapse); tab swipes are off; switching to Map ends arranging.",
+   "tests: dashboard Arrange smoke test (flat, country, custom; drag; favourites pinned; reload keeps the order; taps open airports after Done)."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.21.0",
   "title": "Aircraft Search & Snowmen",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "a7cf20d",
   "prev": "7d6929d",
   "summary": "v5.21.0: search aircraft by name in both pickers, two different snowmen with a smoother fight and fall, fewer server calls per weather request",
   "commits": 1,
@@ -2851,6 +2873,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.22": {
+  "title": "Arrange the Dashboard",
+  "highlights": [
+   "⇅ Put dashboard airports and groups in your own order, in any grouping"
+  ]
+ },
  "5.21": {
   "title": "Aircraft Search & Snowmen",
   "highlights": [

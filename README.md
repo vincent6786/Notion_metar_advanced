@@ -23,7 +23,7 @@ Weather
 Dashboard and map
 
 - Dashboard of airport cards with forecast on every card, opens on launch
-- Group the dashboard by country, continent or your own groups
+- Group the dashboard by country, continent or your own groups, and arrange airports and groups in your own order (drag or arrows)
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
 - CLOCK tab with UTC and local time
 

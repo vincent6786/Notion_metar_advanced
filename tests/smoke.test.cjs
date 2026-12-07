@@ -4143,3 +4143,117 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         server.close();
     }
 });
+
+test('dashboard Arrange: move airports inside any grouping (flat, country, custom), move groups, drag, favourites stay on top, taps don\'t open airports', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const mk = (icao) => ({ station: icao, raw: `${icao} 021256Z 27010KT 10SM SKC 15/05 Q1015`, flight_rules: 'VFR',
+            time: { dt: new Date().toISOString() }, wind_direction: { value: 270 }, wind_speed: { value: 10 }, wind_gust: null,
+            visibility: { value: 10 }, clouds: [], temperature: { value: 15 }, dewpoint: { value: 5 }, altimeter: { value: 1015 },
+            units: { visibility: 'sm', altimeter: 'hPa', wind_speed: 'kt' } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/weather') {
+                const t = u.searchParams.get('type');
+                if (t === 'metar') return route.fulfill({ json: mk(u.searchParams.get('station')) });
+                if (t === 'taf') return route.fulfill({ json: { raw: 'TAF X 021100Z 0212/0318 27010KT P6SM SKC', forecast: [] } });
+                return route.fulfill({ json: { name: 'Test', icao: u.searchParams.get('station'), runways: [] } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => {
+            if (sessionStorage.getItem('seeded')) return;
+            sessionStorage.setItem('seeded', '1');
+            const s = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+            s('efb_multi_airports', ['KSFO', 'RCTP', 'KLAX', 'RCSS', 'KJFK']); s('efb_default_station', 'KSFO'); s('efb_multi_dashboard_enabled', true);
+            localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_dash_group_mode', 'none');
+            s('efb_dash_custom_groups', { groups: [{ id: 'g1', name: 'Home', icaos: ['RCTP', 'RCSS'] }, { id: 'g2', name: 'Trips', icaos: ['KSFO', 'KLAX', 'KJFK'] }] });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { setTab('dashboard'); renderMultiDashboard(); });
+        const order = () => page.evaluate(() => JSON.parse(localStorage.getItem('efb_multi_airports')));
+        const cards = (sel = '#multiGrid') => page.$$eval(`${sel} .multi-card`, els => els.map(e => e.dataset.icao));
+        const icaoBefore = await page.inputValue('#icao');
+
+        // Flat: Arrange → note + controls; a tap on a card doesn't open it; ◀ ▶ move
+        assert.equal(await page.textContent('#btnReorderDashboard'), '⇅ Arrange');
+        await page.click('#btnReorderDashboard');
+        assert.equal(await page.textContent('#btnReorderDashboard'), '✓ Done');
+        assert.ok(await page.isVisible('#dashArrangeNote'));
+        assert.equal(await page.locator('#multiGrid .multi-card .dash-arr').count(), 5);
+        assert.equal(await page.locator('#multiGrid .dash-gmv').count(), 0, 'no groups to move when flat');
+        await page.click('#multiGrid .multi-card[data-icao="KLAX"] .multi-icao');
+        assert.equal(await page.inputValue('#icao'), icaoBefore, 'tapping a card while arranging does not open it');
+        assert.equal(await page.isDisabled('#multiGrid .multi-card[data-icao="KSFO"] .dash-mv[data-d="-1"]'), true, 'first card cannot move earlier');
+        await page.click('#multiGrid .multi-card[data-icao="KSFO"] .dash-mv[data-d="1"]');
+        assert.deepEqual(await order(), ['RCTP', 'KSFO', 'KLAX', 'RCSS', 'KJFK']);
+        assert.deepEqual(await cards(), ['RCTP', 'KSFO', 'KLAX', 'RCSS', 'KJFK']);
+        assert.equal(await page.evaluate(() => document.activeElement?.dataset.d), '1', 'focus follows the moved airport');
+        // Drag KJFK by its handle onto RCSS (the card before it)
+        await page.locator('#multiGrid .multi-card[data-icao="KJFK"]').scrollIntoViewIfNeeded();
+        const h = await page.locator('#multiGrid .multi-card[data-icao="KJFK"] .dash-drag').boundingBox();
+        const t = await page.locator('#multiGrid .multi-card[data-icao="RCSS"]').boundingBox();
+        assert.ok(t.y > 0 && h.y + h.height < 844, 'both on screen');
+        await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
+        await page.mouse.move(t.x + 20, t.y + t.height / 4, { steps: 12 }); await page.mouse.up();
+        assert.deepEqual(await order(), ['RCTP', 'KSFO', 'KLAX', 'KJFK', 'RCSS'], 'dragged before RCSS');
+        assert.deepEqual(await cards(), ['RCTP', 'KSFO', 'KLAX', 'KJFK', 'RCSS']);
+
+        // Country: cards move only inside their country; groups move; order remembered
+        await page.evaluate(() => { localStorage.setItem('efb_multi_airports', JSON.stringify(['KSFO', 'RCTP', 'KLAX', 'RCSS', 'KJFK'])); multiAirports = ['KSFO', 'RCTP', 'KLAX', 'RCSS', 'KJFK']; setDashGroupMode('country'); renderMultiDashboard(); });
+        const groups = () => page.$$eval('#multiGrid > .multi-group', els => els.map(e => e.dataset.groupCode));
+        assert.deepEqual(await groups(), ['TW', 'US']);
+        assert.equal(await page.locator('#multiGrid .dash-gmv').count(), 2);
+        await page.click('#multiGrid .multi-group[data-group-code="US"] .multi-card[data-icao="KLAX"] .dash-mv[data-d="-1"]');
+        assert.deepEqual(await cards('.multi-group[data-group-code="US"]'), ['KLAX', 'KSFO', 'KJFK']);
+        assert.deepEqual(await order(), ['KLAX', 'RCTP', 'KSFO', 'RCSS', 'KJFK'], 'other groups keep their places');
+        assert.equal(await page.locator('#multiGrid .multi-group[data-group-code="US"]').getAttribute('class').then(c => c.includes('is-collapsed')), false);
+        await page.click('#multiGrid .multi-group[data-group-code="US"] .dash-gmv [data-gd="-1"]');
+        assert.equal(await page.locator('#multiGrid .multi-group[data-group-code="US"].is-collapsed').count(), 0, 'moving a group does not collapse it');
+        assert.deepEqual(await groups(), ['US', 'TW']);
+        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_dash_group_order')).country), ['US', 'TW']);
+        // Favourites stay on top and can't be moved as a group
+        await page.evaluate(() => { localStorage.setItem('efb_favorites', JSON.stringify(['RCSS'])); renderMultiDashboard(); });
+        assert.deepEqual(await groups(), ['★', 'US', 'TW']);
+        assert.equal(await page.locator('#multiGrid .multi-group[data-group-code="★"] .dash-gmv').count(), 0);
+        await page.evaluate(() => { localStorage.setItem('efb_favorites', '[]'); });
+
+        // Custom groups: a card move reorders that group's list; groups reorder themselves
+        await page.evaluate(() => { setDashGroupMode('custom'); renderMultiDashboard(); });
+        assert.deepEqual(await groups(), ['CUSTOM_g1', 'CUSTOM_g2']);
+        await page.click('#multiGrid .multi-group[data-group-code="CUSTOM_g2"] .multi-card[data-icao="KJFK"] .dash-mv[data-d="-1"]');
+        assert.deepEqual(await page.evaluate(() => getCustomGroups().find(g => g.id === 'g2').icaos), ['KSFO', 'KJFK', 'KLAX']);
+        await page.click('#multiGrid .multi-group[data-group-code="CUSTOM_g1"] .dash-gmv [data-gd="1"]');
+        assert.deepEqual(await page.evaluate(() => getCustomGroups().map(g => g.id)), ['g2', 'g1']);
+        assert.deepEqual(await groups(), ['CUSTOM_g2', 'CUSTOM_g1']);
+
+        // Done: controls gone, order kept after a reload, taps open airports again
+        await page.click('#btnReorderDashboard');
+        assert.equal(await page.locator('#multiGrid .dash-arr, #multiGrid .dash-gmv, #dashArrangeNote').count(), 0);
+        await page.reload({ waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { setTab('dashboard'); setDashGroupMode('country'); renderMultiDashboard(); });
+        assert.deepEqual(await groups(), ['US', 'TW'], 'country order survives a reload');
+        await page.evaluate(() => { setDashGroupMode('custom'); renderMultiDashboard(); });
+        assert.deepEqual(await groups(), ['CUSTOM_g2', 'CUSTOM_g1']);
+        await page.click('#multiGrid .multi-card[data-icao="RCSS"] .multi-icao');
+        assert.equal(await page.inputValue('#icao'), 'RCSS', 'tap opens the airport after Done');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.21.0">
+    <link rel="stylesheet" href="/styles.css?v=5.22.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.21.0';</script>
+    <script>window.APP_VERSION = '5.22.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.21.0"></script>
+<script src="/init.js?v=5.22.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.21.0"></script>
+            <script src="/aircraft/list.js?v=5.22.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -170,7 +170,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.21.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.22.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -1160,6 +1160,10 @@
                         <div class="help-q">Enabling / Disabling</div>
                         <div class="help-a">Go to <b>Settings → Multi-Airport Dashboard</b> and toggle it on or off. When off, the original separate METAR and TAF tabs return.</div>
                     </div>
+                    <div class="help-item">
+                        <div class="help-q">⇅ Arrange the dashboard</div>
+                        <div class="help-a">Tap <b>⇅ Arrange</b> on the Dashboard, then drag an airport by its <b>⠿</b> handle or tap <b>◀ ▶</b> to move it. This works with any grouping: airports move inside their own group, and <b>▲ ▼</b> on a group header moves the whole group (Country, Continent and your own groups). Favourites stay on top. Tap <b>✓ Done</b> when finished; the order is saved and synced.</div>
+                    </div>
                 </div>
                 
                 <div class="help-section">
@@ -1704,7 +1708,7 @@
                         style="background:rgba(10,132,255,0.12); border:1px solid var(--accent);
                                color:var(--accent); padding:7px 12px; border-radius:8px;
                                font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0;">
-                    ⇅ Reorder
+                    ⇅ Arrange
                 </button>
                 <button id="dashReportBtn" type="button" onclick="openReport()" title="Report a problem"
                         style="background:transparent; border:1px solid var(--border); color:var(--sub-text); padding:7px 12px; border-radius:8px;
@@ -4479,14 +4483,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.21.0"></script>
-<script src="/core.js?v=5.21.0"></script>
-<script src="/app.js?v=5.21.0"></script>
+<script src="/releases.js?v=5.22.0"></script>
+<script src="/core.js?v=5.22.0"></script>
+<script src="/app.js?v=5.22.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.21.0"></script>
-<script src="/airportfrequencies.js?v=5.21.0"></script>
-<script src="/metar-db.js?v=5.21.0"></script>
-<script src="/tools-extension.js?v=5.21.0"></script>
+<script src="/airport-db.js?v=5.22.0"></script>
+<script src="/airportfrequencies.js?v=5.22.0"></script>
+<script src="/metar-db.js?v=5.22.0"></script>
+<script src="/tools-extension.js?v=5.22.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

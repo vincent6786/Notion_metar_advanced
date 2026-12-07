@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.21.0',  // ← set once in index.html
-            title: 'METAR GO — v5.21.0'
+            version: window.APP_VERSION || '5.22.0',  // ← set once in index.html
+            title: 'METAR GO — v5.22.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -747,7 +747,7 @@
             efb_fuel_type: 'str', efb_gng_duration: 'str',
             efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str',
             cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
-            efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json',
+            efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
@@ -2094,6 +2094,7 @@
             // Hide group/reorder controls in map view
             const reorderBtn = document.getElementById('btnReorderDashboard');
             if (reorderBtn) reorderBtn.style.visibility = view === 'map' ? 'hidden' : '';
+            if (view === 'map' && typeof _dashArrange !== 'undefined' && _dashArrange && typeof toggleDashArrange === 'function') toggleDashArrange(false);
             document.querySelectorAll('.map-only-btn').forEach(b => { b.style.display = view === 'map' ? '' : 'none'; });
             if (phone && view === 'map' && typeof mapFullscreen === 'function') mapFullscreen(true);
             if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
