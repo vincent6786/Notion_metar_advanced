@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.23.1',  // ← set once in index.html
-            title: 'METAR GO — v5.23.1'
+            version: window.APP_VERSION || '5.23.2',  // ← set once in index.html
+            title: 'METAR GO — v5.23.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -6073,7 +6073,17 @@
 
          // Runway extras: control tower (efb_runway_tower on|off, default off) + windsock showing the METAR wind.
          function _rwTowerSvg() { return '<svg viewBox="0 0 40 80" aria-hidden="true"><line class="t-ant" x1="20" y1="3" x2="20" y2="14"/><circle class="t-bcn" cx="20" cy="3" r="2.2"/><path class="t-roof" d="M9 14h22l3 4H6z"/><path class="t-glass" d="M6 18h28l-3 12H9z"/><path class="t-mull" d="M13.5 18.5l1 11M20 18.5v11M26.5 18.5l-1 11"/><path class="t-body" d="M9 30h22l-2 4H11z"/><path class="t-body" d="M14 34h12l2 46H12z"/><path class="t-win" d="M18.5 44h3v3h-3zM18.5 56h3v3h-3z"/></svg>'; }   // functions (hoisted): runwayDecor can run while core.js is still loading
-         function _rwSockSvg() { return '<svg viewBox="0 0 44 34" aria-hidden="true"><line class="s-pole" x1="38" y1="4" x2="38" y2="34"/><g class="s-dir"><g class="s-gust"><g class="s-flap"><path class="s-a" d="M38 3.5v6l-5.5-.6v-4.8z"/><path class="s-b" d="M32.5 4.1v4.8l-5.5-.6v-3.6z"/><path class="s-a" d="M27 4.7v3.6l-5.5-.6v-2.4z"/><path class="s-b" d="M21.5 5.3v2.4l-5 -.5v-1.4z"/></g></g></g></svg>'; }
+         // Windsock: 5 tapering bands (orange / white), each a group nested in the previous one and
+         // turning about its own joint, so the sock can fill band by band (see _rwSockAngles).
+         function _rwSockSvg() {
+            const L = 4.4, h = x => 2.5 + 3.5 * (x - 16) / 22;   // band length; height tapers 6 → 2.5
+            let inner = '';
+            for (let i = 4; i >= 0; i--) {
+               const x0 = 38 - i * L, x1 = x0 - L, a = h(x0) / 2, b = h(x1) / 2;
+               inner = `<g class="s-seg" style="transform-origin:${x0}px 6.5px"><path class="${i % 2 ? 's-b' : 's-a'}" d="M${x0} ${(6.5 - a).toFixed(2)}V${(6.5 + a).toFixed(2)}L${x1.toFixed(1)} ${(6.5 + b).toFixed(2)}V${(6.5 - b).toFixed(2)}Z"/>${inner}</g>`;
+            }
+            return `<svg viewBox="0 0 44 34" aria-hidden="true"><line class="s-pole" x1="38" y1="4" x2="38" y2="34"/><g class="s-flap">${inner}</g></svg>`;
+         }
          function runwayDecor() {
             const sc = document.querySelector('body > .rw-scene');
             const st = _rwState(), want = !!sc && _laGet('efb_runway_tower') === 'on';
@@ -6082,15 +6092,33 @@
             if (!tw) { tw = document.createElement('div'); tw.className = 'rw-tower'; tw.innerHTML = _rwTowerSvg(); sc.insertBefore(tw, sc.firstChild); }
             if (!sk) { sk = document.createElement('div'); sk.className = 'rw-sock'; sk.innerHTML = _rwSockSvg(); sc.insertBefore(sk, sc.firstChild); }
             const c = _wxPreview || _wxCond, spd = c ? c.spd : 0, gust = c ? c.gust : 0;
-            // Limp in calm air, straight out at 15 kt or more (like a real sock); flaps faster in gusts.
-            const ang = -72 * (1 - Math.min(spd, 15) / 15);
-            sk.style.setProperty('--sock-ang', ang.toFixed(1) + 'deg');
+            // Like a real sock: 5 bands, each fills with about 3 kt more wind (3 kt: the first band
+            // stands out, 15 kt: straight out); the bands not yet filled droop, limp in calm air.
             sk.dataset.flap = spd < 3 ? 'none' : (gust >= 20 || spd >= 20) ? 'fast' : 'slow';
-            // Gusts (METAR G group): every few seconds the sock lifts to the gust angle, then sags back
-            const gustAng = -72 * (1 - Math.min(Math.max(gust, spd), 15) / 15);
-            sk.style.setProperty('--sock-gust', (gustAng - ang).toFixed(1) + 'deg');
-            sk.dataset.gust = gust > spd && gustAng - ang > 2 ? '1' : '0';
+            sk.dataset.bands = String(Math.min(5, Math.floor(spd / 3)));
+            const steady = _rwSockAngles(spd), gusty = _rwSockAngles(Math.max(gust, spd));
+            _rwSockPose(sk, steady);
+            // Gusts (METAR G group): every few seconds the sock fills to the gust strength, then sags back
+            clearInterval(sk._gt); clearTimeout(sk._gt2); sk.dataset.gusting = '0';   // a refresh mid-gust starts from the steady pose
+            const gusts = gust > spd && Math.floor(Math.min(gust, 15) / 3) > Math.floor(Math.min(spd, 15) / 3) && !_rwReduced();
+            sk.dataset.gust = gusts ? '1' : '0';
+            if (gusts) sk._gt = setInterval(() => {
+                if (!sk.isConnected) { clearInterval(sk._gt); return; }
+                _rwSockPose(sk, gusty); sk.dataset.gusting = '1';
+                sk._gt2 = setTimeout(() => { _rwSockPose(sk, steady); sk.dataset.gusting = '0'; }, 1700);
+            }, 6500);
             sk.title = c ? `Wind ${spd}${gust ? 'G' + gust : ''} kt` : '';
+         }
+         // Droop of each band (degrees below horizontal, pole end first) for a wind speed in kt.
+         function _rwSockAngles(spd) {
+            spd = Math.max(0, Number(spd) || 0);
+            const n = Math.min(5, spd / 3), full = Math.floor(n);
+            const droop = spd >= 3 ? 28 : 82 - 54 * (spd / 3);   // hanging limp → the usual tail droop
+            return [0, 1, 2, 3, 4].map(i => i < full ? 0 : i === full ? droop * (1 - (n - full)) : Math.min(88, droop + (i - full) * 6));
+         }
+         // Each band is a group inside the one before it, so it turns relative to the previous band.
+         function _rwSockPose(sk, abs) {
+            sk.querySelectorAll('.s-seg').forEach((g, i) => { g.style.transform = `rotate(${-(abs[i] - (i ? abs[i - 1] : 0)).toFixed(1)}deg)`; });
          }
          function setRunwayTower(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_runway_tower', v); runwayDecor(); renderRunwayPicker(); }
 

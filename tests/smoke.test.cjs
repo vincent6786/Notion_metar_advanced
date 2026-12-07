@@ -3986,18 +3986,32 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         assert.equal(await page.locator('.rw-scene .rw-tower svg').count(), 1);
         assert.equal(await page.locator('.rw-scene .rw-sock svg').count(), 1);
         assert.ok(!(await page.evaluate(() => document.querySelector('.rw-scene').textContent.includes('undefined'))), 'drawings, not text');
-        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '-72.0deg', 'calm: sock hangs down');
+        assert.equal(await page.locator('.rw-sock .s-seg').count(), 5, 'five bands');
+        assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)), [-82, -6, 0, 0, 0], 'calm: sock hangs down');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-bands'), '0');
+        // like a real sock: one more band fills for every 3 kt (3 kt: the first band, 9 kt: three)
+        for (const [k, bands] of [[3, '1'], [6, '2'], [9, '3'], [12, '4']]) {
+            await page.evaluate(k => { currentWind = { dir: 270, spd: k, gust: 0 }; wxSetFromMetar({ raw: `KSFO 071756Z 270${String(k).padStart(2, '0')}KT 10SM FEW020`, station: 'KSFO' }); }, k);
+            assert.equal(await page.getAttribute('.rw-sock', 'data-bands'), bands);
+            const r = await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10));
+            assert.deepEqual(r.slice(0, +bands), Array(+bands).fill(0), `${k} kt: ${bands} band(s) straight out`);
+            assert.equal(r[+bands], -28, `${k} kt: the next band droops`);
+        }
+        await page.evaluate(() => { currentWind = { dir: 270, spd: 0, gust: 0 }; wxSetFromMetar({ raw: 'KSFO 071756Z 00000KT 10SM FEW020', station: 'KSFO' }); });
         assert.equal(await page.getAttribute('.rw-sock', 'data-flap'), 'none');
         await page.evaluate(() => { currentWind = { dir: 270, spd: 18, gust: 28 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27018G28KT 10SM FEW020', station: 'KSFO' }); });
-        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '0.0deg', '15 kt+: straight out');
+        assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)), Array(5).fill(0), '15 kt+: straight out');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-bands'), '5');
         assert.equal(await page.getAttribute('.rw-sock', 'data-flap'), 'fast');
-        assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '0', 'already straight out: no gust lift');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '0', 'already straight out: no gust fill');
         // 8 kt gusting 18: hangs part-way, lifts to straight out in the gusts
         await page.evaluate(() => { currentWind = { dir: 270, spd: 8, gust: 18 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27008G18KT 10SM FEW020', station: 'KSFO' }); });
-        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-ang')), '-33.6deg');
+        assert.equal(await page.getAttribute('.rw-sock', 'data-bands'), '2', '8 kt: two bands full');
         assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '1');
-        assert.equal(await page.evaluate(() => document.querySelector('.rw-sock').style.getPropertyValue('--sock-gust')), '33.6deg');
-        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.rw-sock .s-gust')).animationName), 'rwGust');
+        await page.waitForFunction(() => document.querySelector('.rw-sock').dataset.gusting === '1', null, { timeout: 9000 });
+        assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)), Array(5).fill(0), 'in a gust to 18 kt it fills completely');
+        await page.waitForFunction(() => document.querySelector('.rw-sock').dataset.gusting === '0', null, { timeout: 4000 });
+        assert.equal((await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)))[2], -9.3, 'then sags back to 8 kt');
         await page.evaluate(() => { currentWind = { dir: 270, spd: 18, gust: 28 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27018G28KT 10SM FEW020', station: 'KSFO' }); });
         const tw = await page.evaluate(() => { const t = document.querySelector('.rw-tower').getBoundingClientRect(), st = document.querySelector('.rw-strip').getBoundingClientRect(); return { bottom: t.bottom, stripTop: st.top, right: t.right }; });
         assert.ok(Math.abs(tw.bottom - tw.stripTop) <= 2 && tw.right <= 390, 'tower stands on the far edge of the runway');

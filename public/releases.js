@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.23.2",
+  "title": "A Real Windsock",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "b7529e9",
+  "summary": "v5.23.2: the runway windsock fills band by band like a real one (one band per ~3 kt, straight out at 15 kt); gusts fill it further",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🌬️",
+    "title": "A windsock you can read",
+    "desc": "The runway windsock now works like a real one: five bands, and each one fills with about 3 knots more wind. 3 kt: the first band stands out; 9 kt: three bands; 15 kt or more: straight out. The rest droop, and in calm air it hangs down. With gusts in the METAR it fills further for a moment every few seconds."
+   }
+  ],
+  "notes": [
+   "core.js: _rwSockSvg builds 5 tapering bands, each a <g class=\"s-seg\"> nested in the previous one with its joint as transform-origin; _rwSockAngles(kt) gives each band's droop (n = kt / 3 full bands, the next one part-filled, the rest 28° + 6° per band, limp 82° → 28° from 0 to 3 kt); _rwSockPose sets each band's rotation relative to the previous one. data-bands = full bands. Gusts: when the gust fills more bands, every 6.5 s the gust pose for 1.7 s (data-gusting), not with Reduce Motion; timers cleared on refresh (a refresh mid-gust used to leave it stuck in the gust pose — found by the test) and when the sock is removed.",
+   "styles.css: .s-seg transition 1.1 s (0.6 s into a gust); flap ±2.5° (was ±4°); old s-dir / s-gust / rwGust removed.",
+   "tests: band count at 0/3/6/9/12/15 kt, droop of the next band, gust fill and sag back."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.23.1",
   "title": "Trees Beside the Runway",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "b7529e9",
   "prev": "8bbe04f",
   "summary": "v5.23.1: Christmas trees and snowmen stand on a snow bank beyond the runway; aircraft pass in front of them",
   "commits": 1,
@@ -48,7 +70,7 @@ window.RELEASES = [
    {
     "icon": "🌬️",
     "title": "Windsock gusts",
-    "desc": "The runway windsock already shows the loaded airport's METAR wind. Now, when the METAR reports gusts, it also lifts up every few seconds to the gust strength and sags back, like a real one."
+    "desc": "The runway windsock already shows the loaded airport's METAR wind. Now, when the METAR reports gusts, it also lifts up every few seconds to the gust strength and sags back."
    }
   ],
   "notes": [
