@@ -38,9 +38,9 @@ Tools
 Settings, themes and launch screen
 
 - Settings sync between devices with a PIN backup code, or restore on a new phone using your access code
-- Themes, including a Christmas theme with snow options and decorations (snowmen fight one round, then melt and are rebuilt, or keep fighting)
+- Themes, including a Christmas theme with snow options and decorations (two different snowmen fight one round, topple over and melt, and are rebuilt, or keep fighting)
 - Launch screen aircraft from EVA Air, China Airlines and STARLUX: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
-- Aircraft pickers grouped by airline or by aircraft type (Airbus A350, Boeing 777 …), with a ★ on every aircraft to mark favorites; favorites are shared by the launch screen and the runway scene
+- Aircraft pickers with a search box, grouped by airline or by aircraft type (Airbus A350, Boeing 777 …), with a ★ on every aircraft to mark favorites; favorites are shared by the launch screen and the runway scene
 - Runway scene along the bottom of the screen with occasional landings and takeoffs (all aircraft, your picks or your favorites), plus an optional control tower and a windsock that shows the METAR wind
 - Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind. Off by default (Settings, Visuals, Live weather), with an 8-second preview of each. Rain and snow show on their own; wind streaks appear only in dry wind. Paused in the Christmas theme, off in Cockpit Night and with Reduce Motion
 - Update popup and Version History inside the app

@@ -6,10 +6,44 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.21.0",
+  "title": "Aircraft Search & Snowmen",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "7d6929d",
+  "summary": "v5.21.0: search aircraft by name in both pickers, two different snowmen with a smoother fight and fall, fewer server calls per weather request",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🔍",
+    "title": "Search aircraft",
+    "desc": "Startup Aircraft and the Runway scene picker now have a search box. Type an airline, type or livery, like \"pikachu\", \"a350 1000\" or \"eva lolly\", and only the matching aircraft show."
+   },
+   {
+    "icon": "⛄",
+    "title": "Two different snowmen",
+    "desc": "In the Christmas theme the snowmen are now two different characters: a tall one with a top hat and red scarf, and a short round one with a knitted beanie and mittens. Throws wind up and follow through, hits make them wobble, and in the finale they tip over smoothly, bounce, lose their heads and hats, then melt. The rebuild stacks them back up ball by ball."
+   },
+   {
+    "icon": "⚡",
+    "title": "Lighter on the server",
+    "desc": "Each weather request now uses about a third fewer database operations, and the usage chip on the dashboard refreshes every 5 minutes instead of every minute. Nothing changes on screen; it lets more people use the app on the same plan."
+   }
+  ],
+  "notes": [
+   "api/weather.js: countUsage, trackActivity, the live-hour hash and AVWX key usage use pipelined INCR/HINCRBY and set EXPIRE only when a counter is new (value 1) or every 100th count (repairs a lost TTL) — steady cache hit 7 Redis commands (was 11); selectBestKey reads all key usages + the round-robin pointer with one MGET (was N+1 GETs); fetchWithRotation takes the usage from the INCR result. Access validation unchanged.",
+   "api/my-usage.js: one MGET (was 7 GETs). core.js: usage chip polls every 5 min (was 60 s).",
+   "core.js/styles.css: aircraft search (.la-search) in both pickers; every word must match airline/type/name/livery/id/family (spaces and dashes ignored); filters the rendered cells in place (focus kept), re-applied after each render, combines with the chip filter.",
+   "index.html/styles.css: two snowman SVGs (tall 3-ball top hat + red scarf; short 2-ball beanie + mittens), right one half a cycle behind; windmill throws, recoil, parabolic balls by transform; finale roll about the base with ease-in, bounce, head and hat come off, melt to puddle; ball-by-ball rebuild. transform/opacity only, fresh nodes per stage (unchanged).",
+   "tests: Redis budget API test (≤ 7 commands per steady hit, TTLs kept, my-usage = 1 command); picker search; snowmen differ."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.20.0",
   "title": "Aircraft Types & Favorites",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "7d6929d",
   "prev": "be79c78",
   "summary": "v5.20.0: group aircraft by airline or type, ★ favorite aircraft (Favorites launch mode, Favorites on the runway), rain only (straight, no wind streaks), live weather off by default",
   "commits": 1,
@@ -2817,6 +2851,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.21": {
+  "title": "Aircraft Search & Snowmen",
+  "highlights": [
+   "🔍 Search aircraft by name in Startup Aircraft and the runway scene",
+   "⛄ Two different snowmen with a smoother fight, fall and rebuild"
+  ]
+ },
  "5.20": {
   "title": "Aircraft Types & Favorites",
   "highlights": [

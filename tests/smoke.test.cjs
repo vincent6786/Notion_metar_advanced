@@ -4012,6 +4012,8 @@ test('Christmas snowball fight: one round then both hit, topple and melt (defaul
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
         await page.evaluate(() => setTheme('christmas'));
         await page.waitForSelector('.xm-floor .xm-f-sm');
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xm-floor .xm-f-sm svg')].map(s => s.getAttribute('viewBox') + (s.querySelector('.xm-b2') ? ' 3 balls' : ' 2 balls'))),
+            ['0 0 40 59 3 balls', '0 0 40 46 2 balls'], 'two different snowmen: tall with three balls on the left, short and round on the right');
         const t0 = Date.now();
         await page.waitForFunction(() => document.querySelectorAll('.xm-floor .xm-f-sm.xm-fin').length === 2, null, { timeout: 10000 });
         assert.ok(Date.now() - t0 < 8000, 'finale after one round');
@@ -4074,6 +4076,21 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), 6, 'all A350s from every airline');
         await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
         assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['cal-777', 'cal-777-boeing', 'cal-777f', 'eva-777', 'eva-777-besties', 'eva-777-lolly', 'eva-777f']);
+        // Search by name: filters as you type, keeps focus, survives a re-render, combines with the chip
+        await page.click('#launchAircraftList .la-chip[data-f="all"]');
+        await page.click('#launchAircraftList .la-search');
+        await page.keyboard.type('a350 1000');
+        assert.equal(await page.evaluate(() => document.activeElement.classList.contains('la-search')), true, 'focus kept while typing');
+        assert.deepEqual((await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id))).sort(), ['jxa-a350-1000', 'jxa-a350-gold', 'jxa-a350-silver']);
+        await page.fill('#launchAircraftList .la-search', 'eva lolly');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['eva-777-lolly']);
+        await page.fill('#launchAircraftList .la-search', 'starlux');
+        await page.click('#launchAircraftList .la-mode[data-mode="rotate"]');   // re-render keeps the search
+        assert.equal(await page.inputValue('#launchAircraftList .la-search'), 'starlux');
+        assert.equal(await page.locator('#launchAircraftList .la-cell:not([hidden])').count(), 6);
+        await page.click('#launchAircraftList .la-mode[data-mode="one"]');
+        await page.fill('#launchAircraftList .la-search', '');
+        await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
         // ★ favorites: the star doesn't change the selection
         const picksBefore = await page.evaluate(() => localStorage.getItem('efb_launch_picks'));
         await page.click('#launchAircraftList .la-star[data-id="cal-777-boeing"]');
@@ -4108,6 +4125,15 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
             await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());
             await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         }
+        // Search by name in the runway picker (matches airline, type, livery, family; spaces/dashes ignored)
+        await page.click('#runwayBody .la-chip[data-f="all"]');
+        await page.fill('#runwayBody .la-search', 'pikachu');
+        assert.deepEqual(await page.$$eval('#runwayBody .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['cal-a350-pikachu']);
+        assert.equal(await page.locator('#runwayBody .la-grp:not([hidden])').count(), 1, 'empty groups hidden');
+        await page.fill('#runwayBody .la-search', 'zzz');
+        assert.match(await page.textContent('#runwayBody .la-nomatch'), /No aircraft match “zzz”/);
+        await page.fill('#runwayBody .la-search', '');
+        assert.equal(await page.locator('#runwayBody .la-cell:not([hidden])').count(), 30);
         await page.click('#runwayBody .la-star[data-id="jxa-a339"]');   // un-star from the runway picker
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_ac_favs'))), ['cal-a350-pikachu']);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');

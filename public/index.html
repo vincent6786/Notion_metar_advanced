@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.20.0">
+    <link rel="stylesheet" href="/styles.css?v=5.21.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.20.0';</script>
+    <script>window.APP_VERSION = '5.21.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.20.0"></script>
+<script src="/init.js?v=5.21.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.20.0"></script>
+            <script src="/aircraft/list.js?v=5.21.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -170,7 +170,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.20.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.21.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -224,8 +224,33 @@
 
         var ART = {
             tree: '<svg viewBox="0 0 40 56" xmlns="http://www.w3.org/2000/svg"><path d="M20 12L31 26H25L34 38H27L37 50H3L13 38H6L15 26H9Z" fill="#1d6b46"/><path d="M20 12L31 26H25L34 38H27L37 50H20Z" fill="#175a3a"/><path d="M14 26.5Q20 29 26 25.5M10 38.5Q20 42 30 37.5" stroke="#e8c766" stroke-width="0.9" fill="none" opacity="0.8"/><circle cx="16" cy="31" r="1.6" fill="#e8c766"/><circle cx="24.5" cy="34" r="1.6" fill="#c8323c"/><circle cx="12.5" cy="45" r="1.6" fill="#c8323c"/><circle cx="27" cy="46" r="1.6" fill="#e8c766"/><circle cx="21" cy="21" r="1.3" fill="#f4efe4"/><rect x="17" y="50" width="6" height="5" rx="1" fill="#6b4226"/><path d="M20 2L22.3 7L27.6 7.5L23.6 11L24.8 16.2L20 13.4L15.2 16.2L16.4 11L12.4 7.5L17.7 7Z" fill="#f0cd6e"/></svg>',
-            // Snowman faces right. .xm-arm (throwing arm + held ball) and .xm-hat are animated separately.
-            snowman: '<svg viewBox="0 0 36 52" overflow="visible" xmlns="http://www.w3.org/2000/svg"><path d="M7 33L1 27" stroke="#6b4226" stroke-width="1.5" stroke-linecap="round"/><g class="xm-arm"><path d="M28 33L35 26M33 28L35.5 29.5" stroke="#6b4226" stroke-width="1.5" stroke-linecap="round" fill="none"/><circle class="xm-held" cx="35.5" cy="25" r="2.6" fill="#fff"/></g><circle cx="18" cy="38" r="12" fill="#f7fbff"/><circle cx="21.5" cy="40.5" r="9" fill="#d6e4ee" opacity="0.35"/><circle cx="18" cy="17" r="8" fill="#f7fbff"/><g class="xm-hat"><rect x="11" y="8.6" width="14" height="2.2" rx="1" fill="#1b1b1f"/><rect x="13" y="1" width="10" height="8" rx="1" fill="#1b1b1f"/><rect x="13" y="6" width="10" height="1.7" fill="#b3262e"/></g><circle cx="15.3" cy="15.6" r="1" fill="#222"/><circle cx="20.7" cy="15.6" r="1" fill="#222"/><path d="M18 17.6L24.5 19.1L18 19.8Z" fill="#f28c28"/><path d="M15.5 20.6Q18 22 20.5 20.6" stroke="#222" stroke-width="0.8" fill="none" stroke-linecap="round"/><path d="M10.5 23.4Q18 27 25.5 23.4V26.4Q18 30 10.5 26.4Z" fill="#b3262e"/><rect x="21" y="26" width="3.4" height="8" rx="1" fill="#b3262e"/><circle cx="18" cy="33" r="1.1" fill="#222"/><circle cx="18" cy="38" r="1.1" fill="#222"/><circle cx="18" cy="43" r="1.1" fill="#222"/><g class="xm-splat"><circle cx="27.5" cy="35" r="3.4" fill="#fff"/><circle cx="30.5" cy="32" r="1.3" fill="#fff"/><circle cx="31" cy="37.5" r="1" fill="#fff"/><circle cx="25" cy="31.5" r="0.9" fill="#fff"/></g></svg>',
+            // Two different snowmen, both drawn facing right (the right one is mirrored). Parts animated separately (CSS):
+            // .xm-arm throwing arm + .xm-held ball (in front), .xm-arm2 other arm, .xm-hat, .xm-tail scarf end, .xm-head (rolls off
+            // in the finale), .xm-b1/.xm-b2 balls + .xm-face/.xm-scarf (rebuild), .xm-splat. Pivot points are inline transform-origins.
+            // Left: tall, three balls, top hat, red scarf with a fluttering tail, stick arms.
+            snowman: '<svg viewBox="0 0 40 59" overflow="visible" xmlns="http://www.w3.org/2000/svg">' +
+                '<g class="xm-arm2" style="transform-origin:14px 31px"><path d="M14.5 31L4 23.5M7.6 26L5.6 29.2M5.7 24.9L2.8 25.4" stroke="#6b4226" stroke-width="1.4" stroke-linecap="round" fill="none"/></g>' +
+                '<g class="xm-tail" style="transform-origin:15.5px 24px"><path d="M16.4 23.2L13.4 23.6Q10 28 8.4 33.2L11.7 33.8Q12.9 29 16.8 26Z" fill="#b3262e"/><path d="M10 30.4L12.6 31M8.7 33.4L8.1 35.4M10 33.7L9.6 35.6M11.3 33.9L11.1 35.7" stroke="#8e1d24" stroke-width="0.8" stroke-linecap="round"/></g>' +
+                '<g class="xm-b1" style="transform-origin:20px 47px"><circle cx="20" cy="47" r="11" fill="#f7fbff"/><circle cx="22.5" cy="49.5" r="8.5" fill="#cfdeea" opacity="0.5"/><ellipse cx="20.6" cy="38" rx="6.6" ry="1.6" fill="#b4c7d6" opacity="0.8"/></g>' +
+                '<g class="xm-b2" style="transform-origin:20px 39px"><circle cx="20" cy="31" r="8" fill="#f7fbff"/><circle cx="21.8" cy="32.8" r="6.2" fill="#cfdeea" opacity="0.5"/><circle cx="22.4" cy="28" r="0.95" fill="#26262b"/><circle cx="22.9" cy="31.5" r="0.95" fill="#26262b"/><circle cx="22.6" cy="35" r="0.95" fill="#26262b"/></g>' +
+                '<g class="xm-head" style="transform-origin:20px 17px"><circle cx="20" cy="17" r="6.3" fill="#f7fbff"/><circle cx="21.4" cy="18.4" r="4.8" fill="#cfdeea" opacity="0.4"/>' +
+                '<g class="xm-face" style="transform-origin:22px 17px"><circle cx="21.4" cy="15.3" r="0.95" fill="#26262b"/><circle cx="24.7" cy="15.5" r="0.8" fill="#26262b"/><path d="M23.7 17.1L31.2 17.7L23.9 19.1Z" fill="#f28c28"/><path d="M26.4 17.5L26.5 18.5M28.6 17.6L28.7 18.3" stroke="#c9661a" stroke-width="0.4"/><circle cx="20.6" cy="20.4" r="0.45" fill="#26262b"/><circle cx="21.9" cy="21.1" r="0.45" fill="#26262b"/><circle cx="23.3" cy="21.2" r="0.45" fill="#26262b"/><circle cx="24.5" cy="20.6" r="0.45" fill="#26262b"/></g></g>' +
+                '<g class="xm-scarf" style="transform-origin:20px 24.5px"><path d="M13.6 22.4Q20 25.8 26.4 22.4L26.6 25.3Q20 28.9 13.4 25.3Z" fill="#c8323c"/><path d="M16.6 24.1V26.9M19.6 24.9V27.8M22.7 24.7V27.5" stroke="#8e1d24" stroke-width="0.9"/></g>' +
+                '<g class="xm-hat" style="transform-origin:20px 11px"><g transform="rotate(-8 20 11)"><rect x="11.5" y="9.4" width="17" height="2.3" rx="1.1" fill="#1b1b1f"/><rect x="14" y="0.8" width="12" height="9.2" rx="1.2" fill="#1b1b1f"/><rect x="15" y="1.6" width="1.3" height="5.2" fill="#3b3b44"/><rect x="14" y="7" width="12" height="1.9" fill="#b3262e"/><circle cx="24.2" cy="7.6" r="0.85" fill="#e23b45"/><path d="M22.4 7.9Q21.6 6.6 20.6 7.2Q21.4 8.4 22.4 7.9Z" fill="#2e7048"/></g></g>' +
+                '<g class="xm-arm" style="transform-origin:23px 30px"><path d="M23 30L34.5 22M31.6 24L33.1 26.7M33.2 22.9L35.7 21.7" stroke="#6b4226" stroke-width="1.4" stroke-linecap="round" fill="none"/><circle class="xm-held" cx="35.9" cy="20.4" r="2.5" fill="#fff" stroke="#cfdde8" stroke-width="0.5"/></g>' +
+                '<g class="xm-splat" style="transform-origin:27.5px 31px"><circle cx="27.5" cy="31" r="3" fill="#fff"/><circle cx="30.3" cy="28.3" r="1.1" fill="#fff"/><circle cx="30.8" cy="33.3" r="0.9" fill="#fff"/><circle cx="25.2" cy="27.8" r="0.8" fill="#fff"/><circle cx="29.6" cy="36" r="0.6" fill="#fff"/></g></svg>',
+            // Right: shorter and rounder, two balls, green/white knitted beanie with a pom-pom, blue scarf, twig arms with mittens.
+            snowman2: '<svg viewBox="0 0 40 46" overflow="visible" xmlns="http://www.w3.org/2000/svg">' +
+                '<g class="xm-arm2" style="transform-origin:10.5px 28px"><path d="M10.8 28L4.4 23.6M6.8 25.3L5.3 27.6" stroke="#7a5230" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="3.4" cy="22.6" r="2.1" fill="#2f8f5b"/><circle cx="2.4" cy="24.4" r="0.95" fill="#2f8f5b"/><path d="M4.6 24L5.6 22.6" stroke="#f2f6f8" stroke-width="1.1" stroke-linecap="round"/></g>' +
+                '<g class="xm-b1" style="transform-origin:20px 33px"><circle cx="20" cy="33" r="12.5" fill="#f7fbff"/><circle cx="22.8" cy="35.8" r="9.7" fill="#cfdeea" opacity="0.5"/><circle cx="25.3" cy="27.4" r="1.05" fill="#26262b"/><circle cx="26.5" cy="31.8" r="1.05" fill="#26262b"/><circle cx="26.2" cy="36.3" r="1" fill="#26262b"/></g>' +
+                '<g class="xm-head" style="transform-origin:20.5px 14.5px"><circle cx="20.5" cy="14.5" r="7.6" fill="#f7fbff"/><circle cx="22.1" cy="16.1" r="5.8" fill="#cfdeea" opacity="0.4"/>' +
+                '<g class="xm-face" style="transform-origin:23.5px 16.5px"><ellipse cx="22.6" cy="15.2" rx="0.95" ry="1.25" fill="#26262b"/><ellipse cx="26" cy="15.4" rx="0.8" ry="1.1" fill="#26262b"/><circle cx="24.6" cy="18.6" r="1.3" fill="#f39a9a" opacity="0.65"/><path d="M25.6 16.6L31.4 19.9L25.3 18.1Z" fill="#f28c28"/><path d="M21.4 19.4Q23.3 21.3 25.8 20.2" stroke="#26262b" stroke-width="0.7" fill="none" stroke-linecap="round"/></g>' +
+                '<g class="xm-hat" style="transform-origin:20.5px 10.5px"><path d="M13 11Q12.8 2.8 20.5 2.6Q28.2 2.8 28 11Z" fill="#2f8f5b"/><path d="M13.4 7.4Q20.5 5.2 27.6 7.4" stroke="#f2f6f8" stroke-width="1.3" fill="none"/><path d="M14.6 4.9Q20.5 3.4 26.4 4.9" stroke="#f2f6f8" stroke-width="0.8" fill="none" opacity="0.85"/><rect x="12.2" y="9.4" width="16.6" height="3" rx="1.5" fill="#f2f6f8"/><path d="M14.5 9.6V12.2M17 9.6V12.2M19.5 9.6V12.2M22 9.6V12.2M24.5 9.6V12.2M27 9.6V12.2" stroke="#cdd8df" stroke-width="0.6"/>' +
+                '<g class="xm-pom" style="transform-origin:20.5px 3px"><circle cx="20.5" cy="1.6" r="2.6" fill="#fff"/><circle cx="21.4" cy="2.4" r="1.3" fill="#dfe8ee"/></g></g></g>' +
+                '<g class="xm-scarf" style="transform-origin:20.5px 23px"><path d="M13.4 20.6Q20.5 24.2 27.6 20.6L27.8 23.6Q20.5 27.4 13.2 23.6Z" fill="#2f6fb8"/><path d="M17 22.6V25.6M20.5 23.4V26.4M24 22.6V25.6" stroke="#e8f0f6" stroke-width="0.9"/></g>' +
+                '<g class="xm-tail" style="transform-origin:25px 23.4px"><path d="M23.6 23.2Q25 27.5 24.4 31.6L27.3 31.6Q27.7 27 26.6 22.8Z" fill="#2a62a5"/><path d="M24.5 27.2L27.4 27.2M24.6 31.6L24.4 33.2M25.9 31.6L25.9 33.3M27.1 31.6L27.3 33.1" stroke="#e8f0f6" stroke-width="0.8" stroke-linecap="round"/></g>' +
+                '<g class="xm-arm" style="transform-origin:24.5px 27px"><path d="M24.5 27L33 21.2M30.2 23.1L31.3 25.4" stroke="#7a5230" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle class="xm-held" cx="35.4" cy="18.4" r="2.4" fill="#fff" stroke="#cfdde8" stroke-width="0.5"/><circle cx="34" cy="20.3" r="2.2" fill="#2f8f5b"/><circle cx="35.6" cy="21.6" r="0.95" fill="#2f8f5b"/><path d="M32 21.7L32.9 22.9" stroke="#f2f6f8" stroke-width="1.1" stroke-linecap="round"/></g>' +
+                '<g class="xm-splat" style="transform-origin:31.5px 29px"><circle cx="31.5" cy="29" r="3" fill="#fff"/><circle cx="34.1" cy="26.5" r="1.1" fill="#fff"/><circle cx="34.5" cy="31.6" r="0.9" fill="#fff"/><circle cx="29" cy="26" r="0.8" fill="#fff"/></g></svg>',
             hat: '<svg viewBox="0 0 44 34" xmlns="http://www.w3.org/2000/svg"><path d="M6 25C9 13 17 4 28 4C35 4 39 10 39 19L34 20C33 14 31 11 28 11C22 12 18 18 17 25Z" fill="#c8323c"/><path d="M28 4C35 4 39 10 39 19L36 19.6C35.6 13 33 9 28 8Z" fill="#9e1f2a"/><path d="M3 24.5Q19 19.5 35 23.5Q36.5 27 35 30Q19 26 3 31Q1.5 28 3 24.5Z" fill="#f7fbff"/><path d="M5 29Q19 25 34 28.6" stroke="#d6e4ee" stroke-width="1.4" fill="none"/><circle cx="37.5" cy="21" r="4.4" fill="#f7fbff"/><circle cx="38.6" cy="22.2" r="2.4" fill="#d6e4ee" opacity="0.6"/></svg>',
             drift: '<svg viewBox="0 0 400 24" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 14C30 4 60 6 90 11C120 16 150 3 190 6C230 9 250 15 290 10C330 5 360 2 400 9V24H0Z" fill="#b9cad6" opacity="0.5"/><path d="M0 17C35 9 70 10 105 14C140 18 170 8 205 10C240 12 270 18 310 14C345 10 375 8 400 12V24H0Z" fill="#e4ecf1"/></svg>',
             bells: '<svg viewBox="0 0 44 40" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(-10 14 10)"><path d="M14 10C8 10 7 16 7 22C7 26 5 28 4 30H24C23 28 21 26 21 22C21 16 20 10 14 10Z" fill="#d9b45a"/><path d="M10 16C9.6 19 9.6 23 9.7 26" stroke="#f6e7c1" stroke-width="1.2" fill="none" opacity="0.7"/><circle cx="14" cy="31.6" r="2.2" fill="#a8822f"/></g><g transform="rotate(12 30 10)"><path d="M30 10C24 10 23 16 23 22C23 26 21 28 20 30H40C39 28 37 26 37 22C37 16 36 10 30 10Z" fill="#d9b45a"/><path d="M26 16C25.6 19 25.6 23 25.7 26" stroke="#f6e7c1" stroke-width="1.2" fill="none" opacity="0.7"/><circle cx="30" cy="31.6" r="2.2" fill="#a8822f"/></g><path d="M22 9C16 3 13 6 16 10C13 13 17 15 22 11C27 15 31 13 28 10C31 6 28 3 22 9Z" fill="#b3262e"/><circle cx="22" cy="10" r="2" fill="#8e1d24"/></svg>',
@@ -233,10 +258,11 @@
         };
         function el(tag, cls, html) { var e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; e.setAttribute('aria-hidden', 'true'); return e; }
 
-        function snowman(cls) { var w = el('div', 'xm-sm ' + cls); w.appendChild(el('div', 'xm-sm-in', ART.snowman)); return w; }
+        // .xm-sm (placed, mirrored on the right) > .xm-melt (finale melt, unrotated) > .xm-sm-in (body: throws, hits, the fall) > svg (breathing)
+        function snowman(cls) { var w = el('div', 'xm-sm ' + cls), m = el('div', 'xm-melt'); m.appendChild(el('div', 'xm-sm-in', /\bxm-right\b/.test(cls) ? ART.snowman2 : ART.snowman)); w.appendChild(m); return w; }
         // Snowball fight: two snowmen + one throw track each (a ball that misses, a ball that hits, two puffs).
-        // Both run the same 6.4 s routine; the right one is mirrored and a quarter cycle behind, so they take turns:
-        // left misses (right ducks) → right hits left → left hits right → right misses (left ducks).
+        // Both run the same 6.4 s routine; the right one is mirrored and half a cycle behind:
+        // left hits right → left misses (right ducks) → right hits left → right misses (left ducks).
         function fight(host, lcls, rcls, tcls) {
             host.appendChild(snowman(lcls)); host.appendChild(snowman(rcls));
             if (reduced()) return;
@@ -4453,14 +4479,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.20.0"></script>
-<script src="/core.js?v=5.20.0"></script>
-<script src="/app.js?v=5.20.0"></script>
+<script src="/releases.js?v=5.21.0"></script>
+<script src="/core.js?v=5.21.0"></script>
+<script src="/app.js?v=5.21.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.20.0"></script>
-<script src="/airportfrequencies.js?v=5.20.0"></script>
-<script src="/metar-db.js?v=5.20.0"></script>
-<script src="/tools-extension.js?v=5.20.0"></script>
+<script src="/airport-db.js?v=5.21.0"></script>
+<script src="/airportfrequencies.js?v=5.21.0"></script>
+<script src="/metar-db.js?v=5.21.0"></script>
+<script src="/tools-extension.js?v=5.21.0"></script>
 
 <!-- Tool card hover effects -->
 <style>
