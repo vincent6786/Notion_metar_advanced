@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.17.1',  // ← set once in index.html
-            title: 'METAR GO — v5.17.1'
+            version: window.APP_VERSION || '5.18.0',  // ← set once in index.html
+            title: 'METAR GO — v5.18.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5780,6 +5780,14 @@
          // Theme changes (Cockpit Night turns it off) come in as body class changes.
          { let lastCockpit = null; new MutationObserver(() => { const c = document.body.classList.contains('cockpit-dark'); if (c !== lastCockpit) { lastCockpit = c; runwayApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
          runwayApply();
+
+         // App name (iPad / desktop top-left): back to the home tab (Dashboard when it's on, otherwise METAR), scrolled to the top.
+         function goHome() {
+            const dash = document.getElementById('toggleMultiDashboard')?.checked;
+            setTab(dash ? 'dashboard' : 'metar');
+            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+            const cs = document.getElementById('content-scroll'); if (cs) cs.scrollTop = 0;
+         }
 
          function renderMetar(d) {
             renderMetarKeyRow(d);

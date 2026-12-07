@@ -24,6 +24,22 @@ window.LAUNCH_AIRCRAFT = [
     { id: 'eva-a333-joyful',      airline: 'EVA Air', type: 'A330-300',  livery: 'Joyful Dream',       src: '/aircraft/launch/eva-a333-joyful-dream.webp',     thumb: '/aircraft/thumb/eva-a333-joyful-dream.webp' },
     { id: 'eva-a321-pinky',       airline: 'EVA Air', type: 'A321',      livery: 'Pinky Jet',          src: '/aircraft/launch/eva-a321-pinky-jet.webp',        thumb: '/aircraft/thumb/eva-a321-pinky-jet.webp' },
     { id: 'eva-787-star',         airline: 'EVA Air', type: '787-9',     livery: 'Star Alliance',      src: '/aircraft/launch/eva-b787-star-alliance.webp',    thumb: '/aircraft/thumb/eva-b787-star-alliance.webp' },
+    { id: 'cal-787',               airline: 'China Airlines', type: '787-9',                                      src: '/aircraft/launch/cal-b787-9.webp', thumb: '/aircraft/thumb/cal-b787-9.webp' },
+    { id: 'cal-777',               airline: 'China Airlines', type: '777-300ER',                                  src: '/aircraft/launch/cal-b777-300er.webp', thumb: '/aircraft/thumb/cal-b777-300er.webp' },
+    { id: 'cal-a350-carbon',       airline: 'China Airlines', type: 'A350-900',    livery: 'Carbon Fiber',        src: '/aircraft/launch/cal-a350-carbon-fiber.webp', thumb: '/aircraft/thumb/cal-a350-carbon-fiber.webp' },
+    { id: 'cal-a350-pikachu',      airline: 'China Airlines', type: 'A350-900',    livery: 'Pikachu Jet',         src: '/aircraft/launch/cal-a350-pikachu-jet.webp', thumb: '/aircraft/thumb/cal-a350-pikachu-jet.webp' },
+    { id: 'cal-777-boeing',        airline: 'China Airlines', type: '777-300ER',   livery: 'Boeing Livery',       src: '/aircraft/launch/cal-b777-300er-boeing.webp', thumb: '/aircraft/thumb/cal-b777-300er-boeing.webp' },
+    { id: 'cal-a333',              airline: 'China Airlines', type: 'A330-300',                                   src: '/aircraft/launch/cal-a333.webp', thumb: '/aircraft/thumb/cal-a333.webp' },
+    { id: 'cal-a333-skyteam',      airline: 'China Airlines', type: 'A330-300',    livery: 'SkyTeam',             src: '/aircraft/launch/cal-a333-skyteam.webp', thumb: '/aircraft/thumb/cal-a333-skyteam.webp' },
+    { id: 'cal-a321neo',           airline: 'China Airlines', type: 'A321neo',                                    src: '/aircraft/launch/cal-a321neo.webp', thumb: '/aircraft/thumb/cal-a321neo.webp' },
+    { id: 'cal-737',               airline: 'China Airlines', type: '737-800',                                    src: '/aircraft/launch/cal-b737-800.webp', thumb: '/aircraft/thumb/cal-b737-800.webp' },
+    { id: 'cal-777f',              airline: 'China Airlines', type: '777F',        livery: 'Cargo',               src: '/aircraft/launch/cal-b777f.webp', thumb: '/aircraft/thumb/cal-b777f.webp' },
+    { id: 'jxa-a350-1000',         airline: 'STARLUX',        type: 'A350-1000',                                  src: '/aircraft/launch/jxa-a350-1000.webp', thumb: '/aircraft/thumb/jxa-a350-1000.webp' },
+    { id: 'jxa-a350-900',          airline: 'STARLUX',        type: 'A350-900',                                   src: '/aircraft/launch/jxa-a350-900.webp', thumb: '/aircraft/thumb/jxa-a350-900.webp' },
+    { id: 'jxa-a339',              airline: 'STARLUX',        type: 'A330-900neo',                                src: '/aircraft/launch/jxa-a339.webp', thumb: '/aircraft/thumb/jxa-a339.webp' },
+    { id: 'jxa-a321neo',           airline: 'STARLUX',        type: 'A321neo',                                    src: '/aircraft/launch/jxa-a321neo.webp', thumb: '/aircraft/thumb/jxa-a321neo.webp' },
+    { id: 'jxa-a350-gold',         airline: 'STARLUX',        type: 'A350-1000',   livery: 'AirSorayama Gold',    src: '/aircraft/launch/jxa-a350-1000-airsorayama-gold.webp', thumb: '/aircraft/thumb/jxa-a350-1000-airsorayama-gold.webp' },
+    { id: 'jxa-a350-silver',       airline: 'STARLUX',        type: 'A350-1000',   livery: 'AirSorayama Silver',  src: '/aircraft/launch/jxa-a350-1000-airsorayama-silver.webp', thumb: '/aircraft/thumb/jxa-a350-1000-airsorayama-silver.webp' },
 ];
 
 // What users get until they choose in Settings: shuffle every aircraft of this airline.

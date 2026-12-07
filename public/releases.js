@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.18.0",
+  "title": "China Airlines & STARLUX",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "47bb89a",
+  "summary": "v5.18.0: China Airlines and STARLUX fleets added; runway scene wheels on the runway on iPad; METAR GO name top-left on iPad and desktop (tap = back to the dashboard)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "✈️",
+    "title": "China Airlines and STARLUX",
+    "desc": "16 more aircraft: 10 from China Airlines (including the Pikachu Jet, SkyTeam and Carbon Fiber liveries) and 6 from STARLUX (including both AirSorayama A350-1000s). Pick them for the launch screen in Settings → Visuals → Startup Aircraft; they also fly in the runway scene."
+   },
+   {
+    "icon": "🛬",
+    "title": "On the runway on iPad",
+    "desc": "On iPads with a home bar, runway scene aircraft floated above the runway. They now land and roll on it."
+   },
+   {
+    "icon": "🏠",
+    "title": "METAR GO at the top",
+    "desc": "On iPad and computers, the METAR GO logo and name now sit at the top left. Tap it to go back to the dashboard."
+   }
+  ],
+  "notes": [
+   "list.js: 10 cal-* (airline 'China Airlines') + 6 jxa-* (airline 'STARLUX') entries; launch WebP 16–23 KB, thumbs 6–8 KB, made from the uploaded PNGs",
+   "styles.css: runway sizes from --rw-sb (env safe-area bottom) + --rw-base (13 px, 15 px at ≥820); plane/puff bottom = sb + base − 7. 5.17.0/5.17.1 set the ≥820 strip to a fixed 15 px without the safe area while the plane kept it, so iPads with a home bar (~20 px) showed the plane ~11 px above the runway; ≥820 page padding now adds the safe area",
+   "index.html/styles.css/core.js: #appBrand button (icon-192 + METAR GO) in a new 'brand' grid area left of the top bar at ≥820 (smaller at 820–1099 for the 138 px column), hidden on phones; goHome() opens Dashboard when Dashboard mode is on, else METAR, and scrolls to the top; joins the app-reveal and map-fullscreen rules"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.17.1",
   "title": "Smoother Landings",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "47bb89a",
   "prev": "d572947",
   "summary": "v5.17.1: runway scene aircraft sit on the runway (iPad and wider screens) and land with a smooth glide, flare and rollout",
   "commits": 1,
@@ -2720,6 +2752,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.18": {
+  "title": "China Airlines & STARLUX",
+  "highlights": [
+   "✈️ 16 China Airlines and STARLUX aircraft for the launch screen and runway scene",
+   "🏠 METAR GO logo top-left on iPad and computers: tap to go back to the dashboard"
+  ]
+ },
  "5.17": {
   "title": "Runway Scene",
   "highlights": [

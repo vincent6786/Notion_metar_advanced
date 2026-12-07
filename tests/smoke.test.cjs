@@ -3614,9 +3614,9 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // One mode: radio cards grouped by airline, chips for each airline
         await page.click('#launchAircraftList .la-mode[data-mode="one"]');
         assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'Test <Air>'], 'grouped by airline, names escaped');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'Test <Air>']);
-        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 14);
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>'], 'grouped by airline, names escaped');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>']);
+        assert.equal(await page.locator('#launchAircraftList .la-card').count(), 30);
         assert.equal(await page.textContent('#launchAircraftList .la-card[data-id="eva-a321-pinky"] .la-liv'), 'Pinky Jet');
         await page.click('#launchAircraftList .la-chip[data-f="Test <Air>"]');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id)), ['tst-jet', 'tst-gone'], 'chip filters by airline');
@@ -3657,7 +3657,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // Surprise me: cards dimmed and not pickable
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; setLaunchMode('all'); });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 14 · random');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 30 · random');
         assert.equal(await page.getAttribute('#launchAircraftList .la-card', 'aria-disabled'), 'true');
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="picked"]').count(), 0);
 
@@ -3670,7 +3670,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         assert.equal(await launchSrc(), '/aircraft/launch/eva-b787-9.webp');
         await page.evaluate(() => { localStorage.removeItem('efb_launch_mode'); localStorage.setItem('efb_launch_aircraft', 'random'); });
         await page.reload({ waitUntil: 'load' });
-        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 14 · random', 'old Random each launch = Surprise me');
+        assert.equal(await page.textContent('#launchAircraftCur'), 'Any of 30 · random', 'old Random each launch = Surprise me');
         // An aircraft picked before 5.16.1 (no mode saved) stays as One
         await page.evaluate(() => { localStorage.setItem('efb_launch_aircraft', 'eva-a321'); localStorage.removeItem('efb_launch_next'); });
         await page.reload({ waitUntil: 'domcontentloaded' });
@@ -3728,7 +3728,8 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
             a.pause(); a.currentTime = a.effect.getTiming().duration * 0.6;
             const r = img.getBoundingClientRect(), gap = _rwWheelGap(img);
             a.play();
-            return { gap, wheelY: r.bottom - gap * r.height, ground: window.innerHeight - 6 };
+            const st = document.querySelector('.rw-strip'), sr = st.getBoundingClientRect();
+            return { gap, wheelY: r.bottom - gap * r.height, ground: sr.top + parseFloat(getComputedStyle(st).borderTopWidth) + 7 };
         });
         assert.ok(wheels.gap > 0.05 && wheels.gap < 0.3, `wheel gap measured (${wheels.gap})`);
         assert.ok(Math.abs(wheels.wheelY - wheels.ground) <= 2, `wheels on the runway (${wheels.wheelY.toFixed(1)} vs ${wheels.ground})`);
@@ -3766,8 +3767,11 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
             await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         }
         await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="picks"]');
-        assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 12, 'all ticked to start');
-        for (const id of ['eva-787', 'eva-787-10', 'eva-777', 'eva-a333', 'eva-a321', 'eva-777f', 'eva-777-besties', 'eva-777-lolly', 'eva-a333-celebration', 'eva-a333-joyful']) await page.click(`#runwayBody .la-card[data-id="${id}"]`);
+        assert.equal(await page.locator('#runwayBody .la-card.sel').count(), 28, 'all ticked to start');
+        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['all', 'EVA Air', 'China Airlines', 'STARLUX']);
+        await page.evaluate(() => { localStorage.setItem('efb_runway_picks', JSON.stringify(['eva-787-star', 'eva-a321-pinky', 'jxa-a350-gold'])); renderRunwayPicker(); });
+        await page.click('#runwayBody .la-chip[data-f="STARLUX"]');
+        await page.click('#runwayBody .la-card[data-id="jxa-a350-gold"]');   // untick
         assert.deepEqual((await page.evaluate(() => JSON.parse(localStorage.getItem('efb_runway_picks')))).sort(), ['eva-787-star', 'eva-a321-pinky']);
         assert.equal(await page.textContent('#runwayCur'), 'Calm · 2 picked');
         for (let k = 0; k < 3; k++) {
@@ -3792,6 +3796,22 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await page.evaluate(() => { localStorage.setItem('efb_runway', 'busy'); runwayApply(); });
         assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on')));
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+        // iPad with a home bar (simulated: the test browser has none): wheels still on the runway at 1024 px wide
+        await page.setViewportSize({ width: 1024, height: 1366 });
+        await page.addStyleTag({ content: '.rw-scene { --rw-sb: 20px !important; }' });
+        await page.evaluate(() => runwayMovement('land', true));
+        await page.waitForSelector('.rw-plane');
+        const pad = await page.evaluate(() => {
+            const img = document.querySelector('.rw-plane'), a = img.getAnimations()[0];
+            a.pause(); a.currentTime = a.effect.getTiming().duration * 0.6;
+            const r = img.getBoundingClientRect(), st = document.querySelector('.rw-strip'), sr = st.getBoundingClientRect();
+            const out = { wheelY: r.bottom - _rwWheelGap(img) * r.height, ground: sr.top + parseFloat(getComputedStyle(st).borderTopWidth) + 7, strip: sr.height, w: r.width };
+            a.finish(); return out;
+        });
+        assert.equal(Math.round(pad.strip), 35, 'runway 15 px + 20 px home bar');
+        assert.equal(Math.round(pad.w), 120, 'bigger plane on wide screens');
+        assert.ok(Math.abs(pad.wheelY - pad.ground) <= 2, `iPad: wheels on the runway (${pad.wheelY.toFixed(1)} vs ${pad.ground.toFixed(1)})`);
+        await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         assert.deepEqual(errors, []);
         await ctx.close();
 
@@ -3803,6 +3823,55 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         assert.equal(await rp.locator('body > .rw-scene').count(), 0, 'no runway with Reduce Motion');
         assert.equal(await rp.textContent('#runwayCur'), 'Off (Reduce Motion)');
         await rctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('app name on iPad / desktop: logo + METAR GO top-left, tap goes back to the home tab; hidden on phones', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1024, height: 1366 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        const box = await page.evaluate(() => {
+            const b = document.getElementById('appBrand').getBoundingClientRect(), t = document.getElementById('mainTabs').getBoundingClientRect(), s = document.querySelector('.search-box').getBoundingClientRect();
+            const span = document.querySelector('#appBrand span');
+            return { visible: b.width > 0 && b.height > 0, left: b.left, right: b.right, tabsLeft: t.left, tabsRight: t.right, searchLeft: s.left, top: b.top, sTop: s.top, sBottom: s.bottom, fits: span.scrollWidth <= span.clientWidth };
+        });
+        assert.ok(box.visible, 'shown on iPad');
+        assert.ok(Math.abs(box.left - box.tabsLeft) <= 8 && box.right <= box.searchLeft, 'sits above the side menu, left of the search');
+        assert.ok(box.top < box.sBottom, 'on the top row');
+        assert.ok(box.fits, 'METAR GO not cut off');
+        // Tap from another tab: back to METAR (Dashboard off) …
+        await page.evaluate(() => { setTab('settings'); window.scrollTo(0, 400); });
+        await page.click('#appBrand');
+        await page.waitForFunction(() => document.getElementById('tab-metar').classList.contains('active'));
+        await page.waitForFunction(() => window.scrollY === 0);
+        // … or to the Dashboard when Dashboard mode is on
+        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; setTab('settings'); });
+        await page.click('#appBrand');
+        await page.waitForFunction(() => document.getElementById('tab-dashboard')?.classList.contains('active'));
+        // iPad portrait (834) still fits; phones don't show it
+        await page.setViewportSize({ width: 834, height: 1194 });
+        assert.ok(await page.evaluate(() => { const sp = document.querySelector('#appBrand span'); return sp.getBoundingClientRect().width > 0 && sp.scrollWidth <= sp.clientWidth; }), 'fits at 834 px');
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('appBrand')).display), 'none', 'hidden on phones');
+        assert.deepEqual(errors, []);
     } finally {
         await browser.close();
         server.close();
