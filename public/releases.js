@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.17.1",
+  "title": "Smoother Landings",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "d572947",
+  "summary": "v5.17.1: runway scene aircraft sit on the runway (iPad and wider screens) and land with a smooth glide, flare and rollout",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "🛬",
+    "title": "Wheels on the runway",
+    "desc": "Aircraft in the runway scene now roll along the runway itself instead of floating just above it, most noticeably on iPad."
+   },
+   {
+    "icon": "🪶",
+    "title": "Smoother touchdowns",
+    "desc": "Landings follow one smooth path: a steady approach, a gentle flare, a soft touchdown, then a smooth slow-down as the aircraft rolls off the right side of the screen. Takeoffs speed up and climb away past the right edge. No more fading out mid-screen."
+   }
+  ],
+  "notes": [
+   "core.js: _rwWheelGap(img) reads the lowest solid row of each aircraft image once via canvas (12–23% of the image height was empty under the gear) and moves the plane down by it; transform-origin at the main gear; _rwPath(kind, W, w, gap) builds 91 keyframes from smooth curves (integrated speed profile, straight glide + Hermite flare to near-zero sink, smoothstep pitch) instead of 7 joined segments; no fade: both paths end as the tail clears the right edge (x key at t=1 = W + 2), touchdown at 34% of the time (~30–40% of the width), liftoff ~45–52% of the width; plane parked at translateX(-200px) until its animation starts; duration 8–18 s"
+  ],
+  "stats": null
+ },
+ {
   "v": "5.17.0",
   "title": "Runway Scene",
   "date": "2026-12-06",
-  "sha": null,
+  "sha": "d572947",
   "prev": "b8f1438",
   "summary": "v5.17.0: a runway along the bottom of the screen in every theme; now and then an aircraft from the fleet lands or takes off",
   "commits": 1,

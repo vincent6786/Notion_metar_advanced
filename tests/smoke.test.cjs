@@ -3722,6 +3722,16 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         assert.ok(await page.evaluate(() => document.querySelector('.rw-plane').getAnimations().length === 1), 'animated');
         assert.ok(await page.evaluate(() => (window.LAUNCH_AIRCRAFT || []).some(a => a.src === document.querySelector('.rw-plane').getAttribute('src'))), 'an aircraft from the list');
         assert.equal(await page.evaluate(() => runwayMovement('takeoff')), false, 'one at a time');
+        // Wheels on the runway during the rollout (the images have empty space under the gear; it is measured per image)
+        const wheels = await page.evaluate(() => {
+            const img = document.querySelector('.rw-plane'), a = img.getAnimations()[0];
+            a.pause(); a.currentTime = a.effect.getTiming().duration * 0.6;
+            const r = img.getBoundingClientRect(), gap = _rwWheelGap(img);
+            a.play();
+            return { gap, wheelY: r.bottom - gap * r.height, ground: window.innerHeight - 6 };
+        });
+        assert.ok(wheels.gap > 0.05 && wheels.gap < 0.3, `wheel gap measured (${wheels.gap})`);
+        assert.ok(Math.abs(wheels.wheelY - wheels.ground) <= 2, `wheels on the runway (${wheels.wheelY.toFixed(1)} vs ${wheels.ground})`);
         await page.evaluate(() => { const a = document.querySelector('.rw-plane').getAnimations()[0]; a.currentTime = a.effect.getTiming().duration * 0.46; });
         await page.waitForSelector('.rw-puff', { timeout: 20000 }).catch(() => {});   // timer-based; not asserted (fast-forwarding the animation does not move timers)
         await page.evaluate(() => document.querySelector('.rw-plane').getAnimations()[0].finish());

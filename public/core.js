@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.17.0',  // ← set once in index.html
-            title: 'METAR GO — v5.17.0'
+            version: window.APP_VERSION || '5.17.1',  // ← set once in index.html
+            title: 'METAR GO — v5.17.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -5632,6 +5632,70 @@
             if (!_rwOn(st) || Date.now() - _rwLast < 20000) return;
             setTimeout(() => runwayMovement(), _rwSplash() ? 5000 : 1500);
          }
+         // Fraction of the image height that is empty below the wheels (0 when it can't be read).
+         const _rwGapCache = new Map();
+         function _rwWheelGap(img) {
+            if (_rwGapCache.has(img.src)) return _rwGapCache.get(img.src);
+            let g = 0;
+            try {
+                const nw = img.naturalWidth, nh = img.naturalHeight, cw = Math.min(nw, 320), ch = Math.max(1, Math.round(nh * cw / nw));
+                const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+                const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, cw, ch);
+                const d = x.getImageData(0, 0, cw, ch).data;
+                let row = ch - 1;
+                for (; row > 0; row--) { let n = 0; for (let i = 0; i < cw; i++) if (d[(row * cw + i) * 4 + 3] > 60) n++; if (n >= 2) break; }
+                g = Math.max(0, Math.min(0.45, (ch - 1 - row) / ch));
+            } catch (e) { g = 0; }
+            _rwGapCache.set(img.src, g);
+            return g;
+         }
+         // Keyframes for one movement, sampled from smooth curves (no joins where the speed jumps).
+         // Plane nose points right; negative rotate = nose up. y: 0 = wheels on the runway, negative = up.
+         function _rwPath(kind, W, w, gap) {
+            const N = 90, out = [];
+            const ss = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };   // smoothstep
+            const hermite = (u, p0, m0, p1, m1) => { const u2 = u * u, u3 = u2 * u; return (2*u3 - 3*u2 + 1) * p0 + (u3 - 2*u2 + u) * m0 + (-2*u3 + 3*u2) * p1 + (u3 - u2) * m1; };
+            // Horizontal: integrate a smooth speed profile, then scale so the key point lands where we want it.
+            const integrate = (speed, tKey, xStart, xKey) => {
+                const xs = [0]; let acc = 0;
+                for (let i = 1; i <= N; i++) { const t0 = (i - 1) / N, t1 = i / N; acc += (speed(t0) + speed(t1)) / 2 / N; xs.push(acc); }
+                const keyAcc = xs[Math.round(tKey * N)], k = (xKey - xStart) / keyAcc;
+                return xs.map(v => xStart + v * k);
+            };
+            let xs, ys, rs, touchX = 0;
+            if (kind === 'land') {
+                const tT = 0.34, H = 58, uf = 0.62;   // touchdown at 34% of the time; flare starts 62% of the way down the approach
+                // Speed: steady on approach, then brakes smoothly to a fast taxi and rolls off the right edge
+                // (the path ends as the tail clears the edge; touchdown lands at ~30–40% of the width).
+                xs = integrate(t => t <= tT ? 1 : 0.45 + 0.55 * (1 - ss((t - tT) / 0.55)), 1, -w * 1.05, W + 2);   // x = the plane's left edge: ends as the tail clears the edge
+                touchX = xs[Math.round(tT * N)];
+                ys = [], rs = [];
+                for (let i = 0; i <= N; i++) {
+                    const t = i / N, u = t / tT;
+                    let y = 0;
+                    if (u < uf) y = -H * (1 - u);                                   // straight glide
+                    else if (u < 1) y = -H * hermite((u - uf) / (1 - uf), 1 - uf, -(1 - uf), 0, -0.04 * (1 - uf));   // flare: sink rate eases to almost nothing
+                    ys.push(y);
+                    // pitch: slight nose up on approach, more in the flare, nose gear lowers gently after touchdown
+                    rs.push(t <= tT ? -1.5 - 2.5 * ss((u - uf) / (1 - uf)) : -4 * (1 - ss((t - tT) / 0.09)));
+                }
+            } else {
+                const tR = 0.62, tL = 0.67;   // rotate, then lift off; the path ends just past the right edge
+                xs = integrate(t => 0.3 + 0.7 * ss(t / 0.75), 1, -w * 1.05, W + 2);
+                ys = [], rs = [];
+                for (let i = 0; i <= N; i++) {
+                    const t = i / N, c = Math.max(0, (t - tL) / (1 - tL));
+                    ys.push(-95 * (c * c * 0.55 + c * 0.45) * ss(c * 4));   // climb starts gently, then steepens
+                    rs.push(-9 * ss((t - tR) / 0.08) + 1.5 * ss((t - 0.9) / 0.1));
+                }
+            }
+            for (let i = 0; i <= N; i++) {
+                const t = i / N;
+                out.push({ offset: t, transform: `translate(${xs[i].toFixed(1)}px, ${(ys[i] + gap).toFixed(1)}px) rotate(${rs[i].toFixed(2)}deg)` });   // no fading: it flies in from the left edge and out past the right
+            }
+            out.touchX = touchX; out.tTouch = kind === 'land' ? 0.34 : 0;
+            return out;
+         }
          // One landing or takeoff. kind: 'land' | 'takeoff' (default from Settings). preview: play even if the scene is off.
          async function runwayMovement(kind, preview) {
             const st = _rwState();
@@ -5653,31 +5717,18 @@
             try { await Promise.race([img.decode(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]); }
             catch (e) { done(); return false; }   // image not ready: skip this one rather than pop in late
             sc.appendChild(img);
-            const W = window.innerWidth, w = img.getBoundingClientRect().width || 84;
-            const dur = Math.min(16000, 7000 + W * 5);
-            const k = (o, x, y, r, op, e, s) => ({ offset: o, transform: `translate(${Math.round(x)}px, ${Math.round(y)}px) rotate(${r}deg) scale(${s || 1})`, opacity: op, easing: e || 'linear' });
-            const frames = kind === 'land' ? [
-                k(0,    -w,        -64, -1,   0),
-                k(0.06, -w * 0.4,  -54, -1.5, 1),
-                k(0.38, W * 0.30,  -6,  -3,   1, 'ease-out'),
-                k(0.45, W * 0.38,   0,  -2.5, 1),
-                k(0.52, W * 0.45,   0,   0,   1, 'ease-out'),
-                k(0.90, W * 0.80,   0,   0,   1, 'ease-in'),
-                k(1,    W * 0.84,  -3,   0,   0, 'linear', 0.9),
-            ] : [
-                k(0,    -w,         0,   0,   0, 'ease-in'),
-                k(0.06, -w * 0.6,   0,   0,   1, 'ease-in'),
-                k(0.55, W * 0.50,   0,   0,   1),
-                k(0.62, W * 0.60,   0,  -7,   1),
-                k(0.72, W * 0.72, -12,  -9,   1),
-                k(0.92, W * 0.98, -70, -10,   1),
-                k(1,    W + w * 0.2, -90, -10, 0),
-            ];
+            const W = window.innerWidth, r = img.getBoundingClientRect(), w = r.width || 84, h = r.height || w / 3;
+            // Wheels on the runway: the images have empty space under the gear (it differs per aircraft), so find the
+            // lowest solid row once per image and move the plane down by that much.
+            const gap = _rwWheelGap(img) * h;
+            img.style.transformOrigin = `60% ${Math.round(h - gap)}px`;   // pitch around the main gear
+            const dur = Math.min(18000, 8000 + W * 5);
+            const frames = _rwPath(kind, W, w, gap);
             if (kind === 'land') setTimeout(() => {   // tyre smoke at touchdown
                 if (!img.isConnected) return;
-                const p = document.createElement('span'); p.className = 'rw-puff'; p.style.left = Math.round(W * 0.38 + w * 0.55) + 'px';
+                const p = document.createElement('span'); p.className = 'rw-puff'; p.style.left = Math.round(frames.touchX + w * 0.58) + 'px';
                 sc.appendChild(p); setTimeout(() => p.remove(), 1200);
-            }, dur * 0.45);
+            }, dur * frames.tTouch);
             const anim = img.animate(frames, { duration: dur, fill: 'forwards' });
             anim.onfinish = done; anim.oncancel = done;
             return true;
