@@ -4054,7 +4054,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         // A future upload with an unusual type and one with an explicit family
         await ctx.route(`${base}/aircraft/list.js**`, async route => {
             const r = await route.fetch();
-            const body = (await r.text()).replace(/\n\];\n/, "\n    { id: 'tst-e190', airline: 'Test Air', type: 'E190-E2', src: '/icon-192.png' },\n    { id: 'tst-dash', airline: 'Test Air', type: 'Q400', family: 'De Havilland Dash 8', src: '/icon-192.png' },\n];\n");
+            const body = (await r.text()).replace(/\n\];\n/, "\n    { id: 'tst-e190', airline: 'Test Air', type: 'E190-E2', src: '/icon-192.png' },\n    { id: 'tst-dash', airline: 'Test Air', type: 'Q400', family: 'De Havilland Dash 8', src: '/icon-192.png' },\n    { id: 'tst-f16', airline: 'Republic of China Air Force', type: 'F-16V', livery: 'Viper', special: true, src: '/icon-192.png' },\n];\n");
             return route.fulfill({ response: r, body });
         });
         await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_default_station', JSON.stringify('KSFO')); localStorage.setItem('efb_runway', 'off'); });
@@ -4066,13 +4066,21 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
         assert.deepEqual(await page.evaluate(() => ['A350-1000', 'A330-900neo', '787-10', '777F', '737-800', 'A321neo', 'E190-E2'].map(t => _acFamily({ type: t }))),
             ['Airbus A350', 'Airbus A330', 'Boeing 787', 'Boeing 777', 'Boeing 737', 'Airbus A321', 'E190'], 'type families from the type name');
+        assert.deepEqual(await page.evaluate(() => ['F-16V', 'C-130H', 'KC-135R'].map(t => _acFamily({ type: t }))), ['F-16', 'C-130', 'KC-135'], 'military types');
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
+        // Special aircraft: own group after the airlines (by airline), ✨ on the card, found by "special"
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test Air', 'Special']);
+        assert.match(await page.textContent('#launchAircraftList .la-card[data-id="tst-f16"] .la-air'), /^✨ Republic of China Air Force$/);
+        assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="Special"]').count(), 1);
+        await page.fill('#launchAircraftList .la-search', 'special');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['tst-f16']);
+        await page.fill('#launchAircraftList .la-search', '');
         // Group by type: headings are aircraft families, sorted; chips follow
         assert.equal(await page.getAttribute('#launchAircraftList .la-by-seg button.on', 'data-by'), 'airline', 'airline by default');
         await page.click('#launchAircraftList .la-by-seg button[data-by="type"]');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'type');
         const groups = await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent));
-        assert.deepEqual(groups, ['Airbus A321', 'Airbus A330', 'Airbus A350', 'Boeing 737', 'Boeing 777', 'Boeing 787', 'De Havilland Dash 8', 'E190']);
+        assert.deepEqual(groups, ['Airbus A321', 'Airbus A330', 'Airbus A350', 'Boeing 737', 'Boeing 777', 'Boeing 787', 'De Havilland Dash 8', 'E190', 'F-16'], 'special aircraft sit with their type');
         assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), 6, 'all A350s from every airline');
         await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
         assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['cal-777', 'cal-777-boeing', 'cal-777f', 'eva-777', 'eva-777-besties', 'eva-777-lolly', 'eva-777f']);
@@ -4133,7 +4141,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         await page.fill('#runwayBody .la-search', 'zzz');
         assert.match(await page.textContent('#runwayBody .la-nomatch'), /No aircraft match “zzz”/);
         await page.fill('#runwayBody .la-search', '');
-        assert.equal(await page.locator('#runwayBody .la-cell:not([hidden])').count(), 30);
+        assert.equal(await page.locator('#runwayBody .la-cell:not([hidden])').count(), 31);
         await page.click('#runwayBody .la-star[data-id="jxa-a339"]');   // un-star from the runway picker
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_ac_favs'))), ['cal-a350-pikachu']);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
@@ -4251,6 +4259,62 @@ test('dashboard Arrange: move airports inside any grouping (flat, country, custo
         await page.click('#multiGrid .multi-card[data-icao="RCSS"] .multi-icao');
         assert.equal(await page.inputValue('#icao'), 'RCSS', 'tap opens the airport after Done');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('admin settings preset: applied once on launch (theme, aircraft, runway, weather, dashboard), user can change it after, a new version re-applies', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        let preset = { v: 111, settings: { efb_theme: 'sectional', efb_launch_mode: 'favs', efb_ac_favs: ['cal-a350-pikachu'], efb_runway: 'busy', efb_runway_mode: 'favs', efb_runway_tower: 'on', efb_wx_fx: 'on', efb_dash_group_mode: 'country', efb_runway_picks: 'not-a-list' } };
+        let configCalls = 0;
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/access') {
+                const b = JSON.parse(route.request().postData() || '{}');
+                if (b.action === 'get_config') { configCalls++; return route.fulfill({ json: { hidden_tools: [], announcement: null, report_replies: 0, preset } }); }
+                return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            }
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => {
+            if (sessionStorage.getItem('seeded')) return;
+            sessionStorage.setItem('seeded', '1');
+            localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_default_station', JSON.stringify('KSFO'));
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => localStorage.getItem('efb_preset_applied') === '111', null, { timeout: 20000 });
+        const ls = () => page.evaluate(() => ({ theme: localStorage.getItem('efb_theme'), mode: localStorage.getItem('efb_launch_mode'), favs: localStorage.getItem('efb_ac_favs'), rw: localStorage.getItem('efb_runway'), rwMode: localStorage.getItem('efb_runway_mode'), tower: localStorage.getItem('efb_runway_tower'), wx: localStorage.getItem('efb_wx_fx'), group: localStorage.getItem('efb_dash_group_mode'), picks: localStorage.getItem('efb_runway_picks') }));
+        assert.deepEqual(await ls(), { theme: '"sectional"', mode: 'favs', favs: '["cal-a350-pikachu"]', rw: 'busy', rwMode: 'favs', tower: 'on', wx: 'on', group: 'country', picks: null });
+        assert.ok(await page.evaluate(() => document.body.classList.contains('theme-sectional')), 'theme applied now');
+        assert.match(await page.textContent('.toast-msg'), /admin set up your settings/);
+        assert.equal(await page.evaluate(() => prepareNextLaunchAircraft()), 'cal-a350-pikachu', 'next launch uses the favorites');
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        assert.equal(await page.locator('.rw-scene .rw-tower').count(), 1, 'tower shown');
+        // the user changes something; the same preset version is not applied again
+        await page.evaluate(() => setRunwayPref('efb_runway', 'calm'));
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(n => window._hiddenTools !== undefined && document.readyState === 'complete', configCalls);
+        await page.waitForTimeout(1500);
+        assert.ok(configCalls >= 2);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), 'calm', 'user choice kept');
+        // admin sends again → new version → applied again
+        preset = { v: 222, settings: { efb_runway: 'busy' } };
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(() => localStorage.getItem('efb_preset_applied') === '222', null, { timeout: 20000 });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), 'busy');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme')), '"sectional"', 'keys not in the new preset are left alone');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

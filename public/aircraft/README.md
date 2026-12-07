@@ -9,6 +9,17 @@ This folder holds the aircraft users can pick in **Settings → Visuals → Star
 
 The picker groups aircraft by airline or by type (the user chooses), with chips to filter. The type group comes from `type`: `A350-900` goes under Airbus A350 and `777-300ER` under Boeing 777. For anything else the first word is used (`E190-E2` → E190). To choose the group yourself, add `family`, for example `family: 'De Havilland Dash 8'`.
 
+### Special aircraft
+
+For special liveries and one-off aircraft from any airline, carrier or air force, add `special: true`. They get their own **Special** group (after the airlines) when grouping by airline, with a ✨ on the card, and still sit with their type when grouping by type. Put the operator in `airline` and the type in `type` as usual. Military types like `F-16V` or `C-130H` are grouped as F-16 and C-130.
+
+```js
+{ id: 'rocaf-c130', airline: 'Republic of China Air Force', type: 'C-130H', livery: 'Hercules', special: true,
+  src: '/aircraft/launch/rocaf-c130.webp', thumb: '/aircraft/thumb/rocaf-c130.webp' },
+```
+
+Special aircraft are not in the default EVA Air shuffle; users pick or star them.
+
 ## Files
 
 | File | What it is | Downloaded by users? |

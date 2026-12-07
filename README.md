@@ -39,7 +39,7 @@ Settings, themes and launch screen
 
 - Settings sync between devices with a PIN backup code, or restore on a new phone using your access code
 - Themes, including a Christmas theme with snow options and decorations (two different snowmen fight one round, topple over and melt, and are rebuilt, or keep fighting)
-- Launch screen aircraft from EVA Air, China Airlines and STARLUX: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
+- Launch screen aircraft from EVA Air, China Airlines and STARLUX, plus a Special group for special aircraft from any airline, carrier or air force: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
 - Aircraft pickers with a search box, grouped by airline or by aircraft type (Airbus A350, Boeing 777 …), with a ★ on every aircraft to mark favorites; favorites are shared by the launch screen and the runway scene
 - Runway scene along the bottom of the screen with occasional landings and takeoffs (all aircraft, your picks or your favorites), plus an optional control tower and a windsock that shows the METAR wind
 - Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind. Off by default (Settings, Visuals, Live weather), with an 8-second preview of each. Rain and snow show on their own; wind streaks appear only in dry wind. Paused in the Christmas theme, off in Cockpit Night and with Reduce Motion
@@ -49,7 +49,7 @@ Settings, themes and launch screen
 Access, admin and reports
 
 - Access codes with per-user hourly limits, optional access gate
-- Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports
+- Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather and dashboard grouping, applied once on the user's next launch)
 - Announcements bar and a maintenance page
 - Report a problem from any airport card or Settings, and read the admin's replies under My reports
 
@@ -80,7 +80,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance) |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets) |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |

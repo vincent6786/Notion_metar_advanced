@@ -6,10 +6,12 @@
 //
 // One line per aircraft:
 //   id      short unique name saved on users' devices: don't rename it once live
-//   airline groups the picker (airline chips + headings)
+//   airline airline / carrier / air force: groups the picker (airline chips + headings)
 //   type    aircraft type shown on the card
 //   livery  optional special-livery name
 //   src     launch image;  thumb = picker image (optional: falls back to src)
+//   special optional: true = special aircraft (any airline, carrier or air force): grouped under "Special"
+//   family  optional: type group when grouping by type (otherwise worked out from type)
 // The FIRST entry is the fallback aircraft (missing image, unknown id). Keep a comma between entries.
 window.LAUNCH_AIRCRAFT = [
     { id: 'eva-787',              airline: 'EVA Air', type: '787-9',     src: '/aircraft/launch/eva-b787-9.webp',                  thumb: '/aircraft/thumb/eva-b787-9.webp' },

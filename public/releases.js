@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
  {
+  "v": "5.23.0",
+  "title": "Special Aircraft & Admin Setup",
+  "date": "2026-12-07",
+  "sha": null,
+  "prev": "1b22132",
+  "summary": "v5.23.0: Special aircraft group (any airline, carrier or air force), admin can set a user's app settings (applied once on next launch)",
+  "commits": 1,
+  "items": [
+   {
+    "icon": "✨",
+    "title": "Special aircraft",
+    "desc": "Special liveries and one-off aircraft from any airline, carrier or air force now have their own Special group in Startup Aircraft and the Runway scene (marked ✨). Grouped by type, they sit with their type. Search \"special\" to find them all."
+   },
+   {
+    "icon": "🎛",
+    "title": "Help from your admin",
+    "desc": "If you'd like a hand with settings, your admin can now set up your theme, startup aircraft, favorites, runway scene, live weather and dashboard grouping for you. They're applied the next time you open the app, and you can still change anything afterwards."
+   }
+  ],
+  "notes": [
+   "aircraft/list.js: optional special: true → key 'Special' (after the airlines) when grouping by airline, ✨ on the card, 'special' in the search text; by type they use their family (new: military-style types F-16V → F-16, C-130H → C-130). Not in the default EVA Air shuffle.",
+   "api/access.js: admin actions preset_get / preset_set / preset_clear (admin password, user must exist). Stored in its own key efb:users:<C>:preset = {v, at, settings}; the user record is not touched. Whitelist with value checks (theme, launch mode/aircraft/picks, favorites, picker grouping, runway activity/ops/mode/picks/tower, live weather, dashboard grouping/card style); ids /^[a-z0-9][a-z0-9-]{0,47}$/, lists ≤ 300. get_config returns that user's preset ({v, settings}, re-checked) when the code is active. delete also removes the preset.",
+   "core.js: applyAdminPreset() from get_config: once per version per device (efb_preset_applied, device-local), through setTheme / setDashGroupMode / setDashCardStyle / syncPref so the values sync like the user's own; re-renders runway, weather, pickers, next launch aircraft and the dashboard; toast. admin.html: 🎛 Settings per user (modal with the same options; 'don't change' fields are not sent).",
+   "tests: preset API test (whitelist, 404, 401, get_config per user, clear); preset smoke test (applied once, user change kept, new version re-applies); picker test covers Special."
+  ],
+  "stats": null
+ },
+ {
   "v": "5.22.0",
   "title": "Arrange the Dashboard",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "1b22132",
   "prev": "a7cf20d",
   "summary": "v5.22.0: arrange the dashboard in any grouping (move airports inside their group, move groups), drag or arrows",
   "commits": 1,
@@ -2873,6 +2901,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.23": {
+  "title": "Special Aircraft & Admin Setup",
+  "highlights": [
+   "✨ Special aircraft group for any airline, carrier or air force",
+   "🎛 Your admin can set up your settings for you"
+  ]
+ },
  "5.22": {
   "title": "Arrange the Dashboard",
   "highlights": [

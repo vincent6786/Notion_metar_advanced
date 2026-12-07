@@ -153,6 +153,38 @@ async function checkValidateRateLimit(ip) {
     }
 }
 
+// ── Per-user settings preset (set by the admin, applied once by the app on next launch) ──
+// Stored in its own key efb:users:<C>:preset = {v, at, settings}; the user object is not touched.
+const ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const PRESET_RULES = {
+    efb_theme: ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'christmas'],
+    efb_launch_mode: ['one', 'rotate', 'favs', 'all'],
+    efb_launch_aircraft: 'id',
+    efb_launch_picks: 'ids',
+    efb_ac_favs: 'ids',
+    efb_ac_group: ['airline', 'type'],
+    efb_runway: ['off', 'calm', 'busy', 'refresh'],
+    efb_runway_ops: ['both', 'land', 'takeoff'],
+    efb_runway_mode: ['all', 'favs', 'picks'],
+    efb_runway_picks: 'ids',
+    efb_runway_tower: ['on', 'off'],
+    efb_wx_fx: ['on', 'off'],
+    efb_dash_group_mode: ['none', 'country', 'continent', 'custom'],
+    efb_dash_card_style: ['raw', 'detailed'],
+};
+function cleanPreset(input) {
+    const out = {};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+    for (const [k, rule] of Object.entries(PRESET_RULES)) {
+        if (!(k in input)) continue;
+        const v = input[k];
+        if (Array.isArray(rule)) { if (rule.includes(v)) out[k] = v; }
+        else if (rule === 'id') { if (typeof v === 'string' && ID_RE.test(v)) out[k] = v; }
+        else if (rule === 'ids') { if (Array.isArray(v)) out[k] = [...new Set(v.filter(x => typeof x === 'string' && ID_RE.test(x)))].slice(0, 300); }
+    }
+    return out;
+}
+
 export default async function handler(req, res) {
     setCors(res);
     if (req.method === 'OPTIONS') return res.status(200).end();
@@ -184,19 +216,20 @@ export default async function handler(req, res) {
     if (action === 'get_config') {
         const [hidden, ann] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement')]);
         let tools = Array.isArray(hidden) ? hidden : [];
-        let replies = 0;
+        let replies = 0, preset = null;
         const c = sanitizeCode(code);
         if (c.length >= 4) {
             try {
-                const [u, unread] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`);
+                const [u, unread, pr] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`, `efb:users:${c}:preset`);
                 if (u && u.active) {
                     if (Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])];
                     replies = parseInt(unread, 10) || 0;
+                    if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
                 }
             } catch (e) {}
         }
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
-        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies });
+        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -495,11 +528,31 @@ export default async function handler(req, res) {
     }
 
     // ── DELETE — permanently remove a user ───────────────────────────────
+    // ── PRESETS — the admin sets a user's app settings; the app applies them once ──
+    if (action === 'preset_get' || action === 'preset_set' || action === 'preset_clear') {
+        const key = sanitizeCode(code);
+        if (key.length < 4) return res.status(400).json({ error: 'Code required' });
+        const user = await kv.get(`efb:users:${key}`);
+        if (!user) return res.status(404).json({ error: 'User not found' });
+        const pkey = `efb:users:${key}:preset`;
+        if (action === 'preset_get') {
+            const pr = await kv.get(pkey);
+            return res.json({ preset: pr && typeof pr === 'object' ? pr : null });
+        }
+        if (action === 'preset_clear') { await kv.del(pkey); return res.json({ success: true }); }
+        const settings = cleanPreset(body.settings);
+        if (!Object.keys(settings).length) return res.status(400).json({ error: 'No valid settings' });
+        const preset = { v: Date.now(), at: new Date().toISOString(), settings };
+        await kv.set(pkey, preset);
+        return res.json({ success: true, preset });
+    }
+
     if (action === 'delete') {
         if (!code) return res.status(400).json({ error: 'Code required' });
         const key = sanitizeCode(code);
         await kv.del(`efb:users:${key}`);
         await kv.srem('efb:users:_registry', key);
+        kv.del(`efb:users:${key}:preset`).catch(() => {});
         // Also clean up usage keys (best effort)
         const today = getTodayKey();
         for (const f of ['calls', 'cached', 'avwx', 'awc', 'blocked']) kv.del(`efb:users:${key}:${f}:${today}`).catch(e => console.error('[Access] Cleanup failed:', e.message));

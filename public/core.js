@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.22.0',  // ← set once in index.html
-            title: 'METAR GO — v5.22.0'
+            version: window.APP_VERSION || '5.23.0',  // ← set once in index.html
+            title: 'METAR GO — v5.23.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2722,6 +2722,39 @@
         }
 
         // Unread replies badge (count arrives with get_config). A toast once when a new reply arrives.
+        // ── Admin settings preset (5.23.0) ─────────────────────────────────
+        // The admin console can set a user's visual settings (theme, startup aircraft, runway
+        // scene, live weather, dashboard grouping). It arrives with get_config as {v, settings};
+        // applied once per version on each device (efb_preset_applied, device-local), through the
+        // normal setters so the values sync like the user's own. The user can change them after.
+        const PRESET_KEYS = ['efb_theme', 'efb_launch_mode', 'efb_launch_aircraft', 'efb_launch_picks', 'efb_ac_favs', 'efb_ac_group',
+            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style'];
+        function applyAdminPreset(preset) {
+            if (!preset || !preset.v || !preset.settings || typeof preset.settings !== 'object') return false;
+            if (localStorage.getItem('efb_preset_applied') === String(preset.v)) return false;
+            const st = preset.settings, done = [];
+            for (const k of PRESET_KEYS) {
+                if (!(k in st)) continue;
+                const v = st[k];
+                const isList = Array.isArray(v);
+                if (isList !== ['efb_launch_picks', 'efb_ac_favs', 'efb_runway_picks'].includes(k)) continue;
+                if (!isList && typeof v !== 'string') continue;
+                try {
+                    if (k === 'efb_theme') { if (typeof setTheme === 'function') setTheme(v); }
+                    else if (k === 'efb_dash_group_mode' && typeof setDashGroupMode === 'function') setDashGroupMode(v);
+                    else if (k === 'efb_dash_card_style' && typeof setDashCardStyle === 'function') setDashCardStyle(v);
+                    else syncPref(k, v);
+                    done.push(k);
+                } catch (e) { console.warn('[preset]', k, e); }
+            }
+            try { localStorage.setItem('efb_preset_applied', String(preset.v)); } catch (e) {}
+            const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} };
+            ['runwayApply', 'wxApply', 'renderLaunchAircraftPicker', 'renderRunwayPicker', 'renderWxPicker', 'prepareNextLaunchAircraft'].forEach(call);
+            if (typeof renderMultiDashboard === 'function' && (done.includes('efb_dash_group_mode') || done.includes('efb_dash_card_style'))) { try { renderMultiDashboard(); } catch (e) {} }
+            if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in Settings.', 6000);
+            return done.length > 0;
+        }
+
         function setReportReplies(n) {
             n = parseInt(n, 10) || 0;
             const b = document.getElementById('myReportsBadge');
@@ -5520,13 +5553,21 @@
          function _acGroupBy() { return _laGet('efb_ac_group') === 'type' ? 'type' : 'airline'; }
          function _acFamily(a) {
             if (a.family) return String(a.family);
-            const t = String(a.type || '').trim(), A = t.match(/^A\s?(\d{3})/i), B = t.match(/^(7[0-9]7)/);
+            const t = String(a.type || '').trim(), A = t.match(/^A\s?(\d{3})/i), B = t.match(/^(7[0-9]7)/), M = t.match(/^([A-Z]{1,3}-\d{1,3})/i);
             if (A) return 'Airbus A' + A[1];
             if (B) return 'Boeing ' + B[1];
+            if (M) return M[1].toUpperCase();   // F-16V → F-16, C-130H → C-130
             return t.split(/[-\s]/)[0] || 'Other';
          }
-         function _acKey(a, by) { return by === 'type' ? _acFamily(a) : (a.airline || 'Other'); }
-         function _acKeys(list, by) { const k = [...new Set(list.map(a => _acKey(a, by)))]; return by === 'type' ? k.sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : k; }
+         // special: true in aircraft/list.js = special livery or aircraft from any airline, carrier or air force:
+         // grouped together as "Special" (after the airlines) when grouping by airline; by type they sit with their type.
+         const AC_SPECIAL = 'Special';
+         function _acKey(a, by) { return by === 'type' ? _acFamily(a) : a.special ? AC_SPECIAL : (a.airline || 'Other'); }
+         function _acKeys(list, by) {
+            const k = [...new Set(list.map(a => _acKey(a, by)))];
+            if (by === 'type') return k.sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+            return k.filter(x => x !== AC_SPECIAL).concat(k.includes(AC_SPECIAL) ? [AC_SPECIAL] : []);
+         }
          function _acFavs(list) {
             const ids = new Set((list || _laList()).map(a => a.id));
             let f = []; try { f = JSON.parse(_laGet('efb_ac_favs') || '[]'); } catch (e) {}
@@ -5561,7 +5602,7 @@
          // re-applied after every render. One query per picker, kept while the page is open.
          const _acQ = {};
          const _acNorm = v => String(v || '').toLowerCase().replace(/[\s\-_]+/g, '');
-         function _acHay(a) { return _acNorm([a.airline, a.type, a.name, a.livery, a.id, _acFamily(a)].join(' ')); }
+         function _acHay(a) { return _acNorm([a.airline, a.type, a.name, a.livery, a.id, _acFamily(a), a.special ? 'special' : ''].join(' ')); }
          function _acSearch(inp) { _acQ[inp.dataset.p] = inp.value; _acApplySearch(inp.closest('.la-pick-box') || inp.parentNode.parentNode); }
          function _acApplySearch(box) {
             const inp = box && box.querySelector('.la-search'); if (!inp) return;
@@ -5620,7 +5661,7 @@
                 const mark = multi ? `<span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span>` : st.mode === 'one' ? '<span class="la-rd" aria-hidden="true"></span>' : '';
                 return _acCell(a, `<button type="button" class="la-card${on ? ' sel' : ''}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}"${st.mode === 'all' ? ' aria-disabled="true" tabindex="-1"' : ''} data-id="${esc(a.id)}" onclick="pickLaunchAircraft(this.dataset.id)">`
                     + `${mark}<img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'">`
-                    + `<span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.name || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs);
+                    + `<span class="la-air">${a.special ? '✨ ' : ''}${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.name || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs);
             };
             const shown = _acFilterList(st.list, _laFilter, { picked: st.picks, favs });
             const grid = _acGridHtml(st.list, shown, _laFilter, card, st.mode === 'rotate' ? items => ` · ${items.filter(a => st.picks.includes(a.id)).length} picked` : null)
@@ -5845,7 +5886,7 @@
                 html += `<div style="margin-top:10px">${_acChipsHtml(st.list, _rwFilter, '_rwSetFilter', [['favs', '★ Favorites', favs.length]])}</div>`;
                 const shown = _acFilterList(st.list, _rwFilter, { favs });
                 const sel = st.mode === 'favs' ? favs : st.picks;
-                const cell = a => { const on = sel.includes(a.id); return _acCell(a, `<button type="button" class="la-card${on ? ' sel' : ''}" role="checkbox" aria-checked="${on}" data-id="${esc(a.id)}" onclick="${st.mode === 'favs' ? 'toggleAcFav' : 'toggleRunwayPick'}(this.dataset.id)"><span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span><img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'"><span class="la-air">${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs); };
+                const cell = a => { const on = sel.includes(a.id); return _acCell(a, `<button type="button" class="la-card${on ? ' sel' : ''}" role="checkbox" aria-checked="${on}" data-id="${esc(a.id)}" onclick="${st.mode === 'favs' ? 'toggleAcFav' : 'toggleRunwayPick'}(this.dataset.id)"><span class="la-ck" aria-hidden="true">${on ? '✓' : ''}</span><img src="${esc(a.thumb || a.src)}" alt="" decoding="async" onerror="this.style.visibility='hidden'"><span class="la-air">${a.special ? '✨ ' : ''}${esc(a.airline || '')}</span><span class="la-type">${esc(a.type || a.id)}</span>${a.livery ? `<span class="la-liv">${esc(a.livery)}</span>` : ''}</button>`, favs); };
                 html += `<div class="la-grid rw-list">${_acGridHtml(st.list, shown, _rwFilter, cell) || `<div class="la-empty">${_rwFilter === 'favs' ? 'No favorites yet: tap ☆ on any aircraft.' : 'Nothing here.'}</div>`}</div>`;
                 if (!sel.length) html += `<div class="la-note">${st.mode === 'favs' ? 'No favorites yet: all aircraft fly until you star some.' : 'Nothing ticked: all aircraft fly until you tick some.'}</div>`;
                 else if (st.mode === 'favs') html += '<div class="la-note">Favorites are shared with Startup Aircraft.</div>';

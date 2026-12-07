@@ -4719,6 +4719,7 @@ async function fetchToolVisibility() {
         applyToolVisibility();
         if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);
         if (typeof setReportReplies === 'function') setReportReplies(data.report_replies);
+        if (typeof applyAdminPreset === 'function') applyAdminPreset(data.preset);   // settings the admin set for this user (once per version)
     } catch(e) {
         console.warn('[Tools] Failed to fetch visibility config:', e);
     }

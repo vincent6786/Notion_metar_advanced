@@ -1245,3 +1245,41 @@ test('reports: submit (validated, plain text, rate-limited), admin list/update, 
         assert.ok(e.exp > Date.now() + 179 * 86400e3 && e.exp < Date.now() + 181 * 86400e3);
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
+
+test('access presets: admin sets a user\'s app settings (whitelisted), get_config delivers them to that user only, clear removes them', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    try {
+        const adm = (body, k) => call('access', { method: 'POST', headers: ip(k), body: { password: 'pw', ...body } });
+        addUser('PRST-01'); addUser('PRST-02');
+        const userBefore = redis.store.get('efb:users:PRST-01').v;
+        let r = await adm({ action: 'preset_get', code: 'PRST-01' }, 60);
+        assert.equal(r.code, 200); assert.equal(r.body.preset, null);
+        r = await adm({ action: 'preset_set', code: 'NOPE-99', settings: { efb_runway: 'busy' } }, 61);
+        assert.equal(r.code, 404);
+        r = await adm({ action: 'preset_set', code: 'PRST-01', settings: { efb_runway: 'loud', evil: 'x' } }, 62);
+        assert.equal(r.code, 400, 'nothing valid → 400');
+        r = await adm({ action: 'preset_set', code: 'PRST-01', settings: {
+            efb_theme: 'christmas', efb_runway: 'busy', efb_runway_tower: 'on', efb_wx_fx: 'maybe', efb_launch_mode: 'favs',
+            efb_ac_favs: ['eva-777-lolly', 'BAD ID', '<script>', 'eva-777-lolly', 'cal-a350-pikachu'], efb_launch_aircraft: '../x', __proto__x: 1, efb_access_code: 'HACK' } }, 63);
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.preset.settings, { efb_theme: 'christmas', efb_launch_mode: 'favs', efb_ac_favs: ['eva-777-lolly', 'cal-a350-pikachu'], efb_runway: 'busy', efb_runway_tower: 'on' });
+        assert.ok(r.body.preset.v > 0);
+        assert.equal(redis.store.get('efb:users:PRST-01').v, userBefore, 'the user record itself is not touched');
+        r = await adm({ action: 'preset_get', code: 'PRST-01' }, 64);
+        assert.equal(r.body.preset.settings.efb_runway, 'busy');
+        // delivered with get_config to that user only (no admin password needed)
+        r = await call('access', { method: 'POST', headers: ip(65), body: { action: 'get_config', code: 'PRST-01' } });
+        assert.equal(r.body.preset.settings.efb_theme, 'christmas');
+        r = await call('access', { method: 'POST', headers: ip(66), body: { action: 'get_config', code: 'PRST-02' } });
+        assert.equal(r.body.preset, null);
+        r = await call('access', { method: 'POST', headers: ip(67), body: { action: 'get_config' } });
+        assert.equal(r.body.preset, null);
+        // admin password required
+        r = await call('access', { method: 'POST', headers: ip(68), body: { action: 'preset_set', code: 'PRST-01', settings: { efb_runway: 'off' } } });
+        assert.equal(r.code, 401);
+        r = await adm({ action: 'preset_clear', code: 'PRST-01' }, 69);
+        assert.equal(r.code, 200);
+        r = await call('access', { method: 'POST', headers: ip(70), body: { action: 'get_config', code: 'PRST-01' } });
+        assert.equal(r.body.preset, null);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
