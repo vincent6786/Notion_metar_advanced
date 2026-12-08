@@ -3490,6 +3490,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         // Wide screen (iPad / desktop, 5.27.0): same raw-first layout — key row, fold, raw METAR full width above the runway block
         await page.setViewportSize({ width: 1024, height: 900 });
         await page.waitForTimeout(200);
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
         await page.waitForFunction(() => document.getElementById('metarKeyRow').textContent.length > 0);
         await page.evaluate(id => setTab(id === 'tab-metar' ? 'metar' : 'weather'), viewId);
@@ -3584,6 +3585,7 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         // Wide screen (5.27.0): same fold, issued line and order as the phone
         await page.setViewportSize({ width: 1024, height: 900 });
         await page.waitForTimeout(200);
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
         await page.waitForFunction(() => /Issued/.test(document.getElementById('tafIssuedLine').textContent));
         await show(viewId);
