@@ -4784,7 +4784,7 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #metarSourceFooter, #weatherMetarSourceFooter { grid-column: 1 / -1; grid-row: 8; }
     #tab-metar.active > .metar-grid, #tab-weather #weather-metar-pane > .metar-grid {
         grid-column: 2; grid-row: 1 / 7; align-self: start; grid-template-columns: 1fr 1fr; gap: 8px;
-        margin: 0 !important;   /* WebKit leaves margins out when sizing the 1fr row: keep the box margin-free */
+        margin: 0 !important;   /* top aligned with the RAW METAR header */
     }
     #tab-metar .sky-section, #weather-metar-pane .sky-section,
     #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container,

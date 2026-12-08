@@ -3511,6 +3511,9 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         await page.waitForTimeout(300);
         assert.equal(await vis(`${sel} > .metar-decode-toggle`), false, 'no fold button on wide screens');
         assert.equal(await vis(`${sel} > .metar-grid`), true, 'decoded cards shown');
+        // The cards slide in (slideUpFade); measure after it ends (WebKit was caught mid-animation: translateY 20px)
+        await page.evaluate(q => Promise.all(document.querySelector(q + ' > .metar-grid').getAnimations({ subtree: true })
+            .filter(a => isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished.catch(() => {}))), sel);
         const two = await page.evaluate(q => { const box = s => document.querySelector(q + ' > ' + s).getBoundingClientRect();
             return { raw: box('.raw-text'), wind: box('.wind-vis-container'), grid: box('.metar-grid'), near: box('.nearby-container') }; }, sel);
         assert.ok(two.grid.left >= two.raw.right && Math.abs(two.grid.top - two.raw.top) < 60, 'decoded cards to the right of the raw METAR');
