@@ -1441,7 +1441,7 @@ test('map slider: 25 stops, Zulu + relative label, zero METAR requests and at mo
         const reqs = { metar: 0, meteo: 0, taf: 0 };
         await ctx.route(`${base}/api/**`, route => {
             const u = route.request().url();
-            if (/type=metar/.test(u)) reqs.metar++;
+            if (/type=metar(?!_area)/.test(u)) reqs.metar++;   // dashboard METARs (AVWX); map station tiles (metar_area, shared AWC) are not METAR re-fetches
             if (/type=taf/.test(u)) reqs.taf++;
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
