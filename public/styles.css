@@ -4814,3 +4814,8 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 
 /* Compare models (5.28.0): the header button only where the header has room; phones use the section bar below the strips. */
 @media (max-width: 599px) { .mc-btn { display: none !important; } }
+
+/* METAR key row: better / worse than the METAR about 1 h before (5.29.0) */
+.mk-tr { font-weight: 900; letter-spacing: 0; }
+.mk-tr-better { color: var(--success, #32d74b); }
+.mk-tr-worse { color: var(--danger, #ff453a); }

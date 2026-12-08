@@ -4706,3 +4706,128 @@ test('Compare models: closed makes no request, one lazy multi-model call, rows +
         server.close();
     }
 });
+
+test('hidden aircraft (admin → Aircraft): left out of the picker, runway list and next launch screen; admin tab saves the list', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        let hiddenAc = ['eva-787', 'eva-a321'];
+        const calls = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/access') {
+                if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: hiddenAc, report_replies: 0 } });
+                if (body.password !== SECRET && body.action !== 'validate') return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+                calls.push(body);
+                if (body.action === 'set_hidden_aircraft') return route.fulfill({ json: { success: true, hidden_aircraft: body.hidden_aircraft } });
+                if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+                if (body.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
+                return route.fulfill({ json: { valid: true, success: true } });
+            }
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_launch_mode', 'one'); localStorage.setItem('efb_launch_aircraft', 'eva-787'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => localStorage.getItem('efb_hidden_aircraft'), null, { timeout: 15000 });
+        const r = await page.evaluate(() => {
+            const fold = document.getElementById('launchAircraftFold'); if (fold) fold.open = true;   // pictures render once the section is open
+            renderLaunchAircraftPicker();
+            return { saved: JSON.parse(localStorage.getItem('efb_hidden_aircraft')), list: window.LAUNCH_AIRCRAFT.map(a => a.id), all: window.LAUNCH_AIRCRAFT_ALL.length,
+                     picker: [...document.querySelectorAll('#launchAircraftList [data-id]')].map(b => b.dataset.id), runway: _rwState().list.map(a => a.id) };
+        });
+        assert.deepEqual(r.saved, ['eva-787', 'eva-a321']);
+        for (const k of ['list', 'picker', 'runway']) {
+            assert.ok(!r[k].includes('eva-787') && !r[k].includes('eva-a321'), `${k}: hidden aircraft left out`);
+        }
+        assert.ok(r.picker.length > 0 && r.runway.length === r.list.length && r.list.length === r.all - 2, JSON.stringify({ p: r.picker.length, rw: r.runway.length, l: r.list.length, all: r.all }));
+        // Next launch: the picked aircraft is hidden → the first shown aircraft, before any network answer
+        await page.reload({ waitUntil: 'load' });
+        const first = await page.evaluate(() => ({ launch: window.__launchAircraft, first: window.LAUNCH_AIRCRAFT[0].id }));
+        assert.equal(first.launch, first.first);
+        assert.notEqual(first.launch, 'eva-787');
+        // Admin shows everything again → restored on the device
+        hiddenAc = [];
+        await page.evaluate(() => fetchToolVisibility());
+        await page.waitForFunction(() => !localStorage.getItem('efb_hidden_aircraft') && window.LAUNCH_AIRCRAFT.some(a => a.id === 'eva-787'));
+
+        // Admin page → ✈️ Aircraft
+        hiddenAc = ['eva-a321'];
+        const admin = await ctx.newPage();
+        admin.on('pageerror', e => errors.push(e.message));
+        await admin.goto(base + '/admin.html', { waitUntil: 'load' });
+        await admin.fill('#loginPassword', SECRET);
+        await admin.click('#loginBtn');
+        await admin.waitForSelector('#tabBtnAircraft', { state: 'visible' });
+        await admin.click('#tabBtnAircraft');
+        await admin.waitForSelector('#acGrid .ac-card');
+        const total = await admin.locator('#acGrid .ac-card').count();
+        assert.match(await admin.textContent('#acCount'), new RegExp(`^${total - 1} of ${total} shown`));
+        assert.equal(await admin.locator('#acGrid .ac-card.ac-hidden').count(), 1);
+        assert.equal(await admin.isDisabled('#acSaveBtn'), true, 'nothing to save yet');
+        await admin.click('#acGrid .ac-card[data-id="eva-a321"]');          // show again
+        await admin.click('#acGrid .ac-card[data-id="eva-777-lolly"]');     // hide
+        assert.equal(await admin.isDisabled('#acSaveBtn'), false);
+        await admin.click('#acSaveBtn');
+        await admin.waitForFunction(() => document.getElementById('acSaveBtn').textContent === 'Saved');
+        const save = calls.filter(c => c.action === 'set_hidden_aircraft');
+        assert.equal(save.length, 1);
+        assert.deepEqual(save[0].hidden_aircraft, ['eva-777-lolly']);
+        assert.equal(save[0].password, SECRET);
+        await admin.fill('#acFilter', 'lolly');
+        assert.equal(await admin.locator('#acGrid .ac-card:visible').count(), 1);
+        // Hiding every aircraft can't be saved
+        await admin.fill('#acFilter', '');
+        await admin.evaluate(() => acSetAll(true));
+        assert.equal(await admin.isDisabled('#acSaveBtn'), true);
+        assert.match(await admin.textContent('#acCount'), /at least one must stay shown/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('METAR key row: better / worse arrows against the METAR about 1 h before (real METAR history, this airport only)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderMetarKeyRow === 'function');
+        const r = await page.evaluate(() => {
+            const now = Date.now();
+            const d = { station: 'RCTP', time: { dt: new Date(now).toISOString() }, wind_speed: { value: 15 }, wind_direction: { value: 240 }, visibility: { value: 10 },
+                units: { visibility: 'sm', wind_speed: 'kt', altimeter: 'hpa' }, clouds: [], temperature: { value: 20 }, dewpoint: { value: 10 }, altimeter: { value: 1013 } };
+            const read = () => [...document.querySelectorAll('#metarKeyRow .mk-l')].map(l => l.textContent.trim() + (l.querySelector('.mk-tr') ? '|' + l.querySelector('.mk-tr').title : ''));
+            obsHistoryIcao = 'RCTP';
+            obsHistory = [{ ms: now - 3 * 3600e3, visSM: 10, ceilFt: null, wspd: 15, altim: 1013 }, { ms: now - 60 * 60e3, visSM: 3, ceilFt: 800, wspd: 5, altim: 1010 }];
+            renderMetarKeyRow(d);
+            const a = read();
+            obsHistoryIcao = 'VHHH';               // another airport's history is never used
+            Object.keys(localStorage).filter(k => k.startsWith('metar_history_')).forEach(k => localStorage.removeItem(k));
+            renderMetarKeyRow(d);
+            return { a, b: read() };
+        });
+        assert.deepEqual(r.a, ['Wind ↘|Worse than 1 h ago', 'Vis ↗|Better than 1 h ago', 'Ceil ↗|Better than 1 h ago', 'T/Td', 'Alt ↗|Better than 1 h ago']);
+        assert.deepEqual(r.b, ['Wind', 'Vis', 'Ceil', 'T/Td', 'Alt']);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

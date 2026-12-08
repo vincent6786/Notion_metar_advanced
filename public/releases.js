@@ -6,10 +6,40 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.29.0",
+ "title": "Better or Worse at a Glance",
+ "date": "2026-12-08",
+ "sha": null,
+ "prev": "0efed5e",
+ "summary": "v5.29.0: better / worse arrows in the METAR key row (against the METAR about 1 h before, from the real METAR history), and an Aircraft tab in the admin console to show or hide aircraft for every user",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "↗️",
+   "title": "Better or worse at a glance",
+   "desc": "The key numbers under the raw METAR (wind, visibility, ceiling, altimeter) now show a green ↗ when they are better and a red ↘ when they are worse than the METAR about an hour before. No need to open Decoded view. It now works on the first visit too: the app compares with the airport's real METAR history instead of only the reports this device saw."
+  },
+  {
+   "icon": "✈️",
+   "title": "Aircraft list managed by the admin",
+   "desc": "The admin can now hide or show aircraft for everyone. Hidden aircraft leave the Startup Aircraft picker, the shuffles and the runway scene. If you had picked one, the app uses your other picks or the first aircraft shown."
+  }
+ ],
+ "notes": [
+  "core.js: metarTrend() compares with the METAR 45–80 min (else 160–200 min) before the current report time from obsHistory (/api/obs-history, now tied to its airport via obsHistoryIcao), falling back to the device history (analyzeTrend). _trendOf keeps the old thresholds (ceiling 500 ft, visibility 1 SM, wind 5 kt, pressure 2 hPa). renderMetarKeyRow adds .mk-tr arrows (steady = none, title 'Better/Worse than 1 h ago'); the decoded-card badges use the same source; repainted when the history arrives. analyzeTrend: a 0 kt wind is no longer treated as missing.",
+  "api/access.js: get_config returns hidden_aircraft (efb:config:hidden_aircraft); admin action set_hidden_aircraft (array of list.js ids, max 500, validated, de-duplicated; replaces the list).",
+  "index.html: window.applyHiddenAircraft filters window.LAUNCH_AIRCRAFT (full list kept in LAUNCH_AIRCRAFT_ALL, never empty) from efb_hidden_aircraft before the launch image is chosen. core.js applyAdminHiddenAircraft (called from fetchToolVisibility) saves the list on the device and re-renders the startup and runway pickers.",
+  "admin.html: ✈️ Aircraft tab: thumbnails by airline / Special, tap to hide or show, filter, Show all, Undo changes, Save (at least one aircraft stays shown); DEFAULT marks the first shown aircraft.",
+  "tests: API (admin only, validation, get_config), smoke (picker, runway list and next launch skip hidden aircraft; admin tab saves; key-row arrows, other airport's history ignored).",
+  "releases.js: 5.28.0 sha set to 0efed5e."
+ ],
+ "stats": null
+},
+{
  "v": "5.28.0",
  "title": "Compare the Models",
  "date": "2026-12-08",
- "sha": null,
+ "sha": "0efed5e",
  "prev": "ca464bf",
  "summary": "v5.28.0: Compare models in the 24H trend: flight category from Auto, GFS, ECMWF, ICON and JMA hour by hour, an agreement row, the model closest to the METAR over the last hours, and a side-by-side hour detail with the TAF",
  "commits": 1,
@@ -3132,6 +3162,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.29": {
+  "title": "Better or Worse at a Glance",
+  "highlights": [
+   "↗️ Better / worse arrows in the METAR key row",
+   "✈️ Admin can hide or show aircraft for everyone"
+  ]
+ },
  "5.28": {
   "title": "Compare the Models",
   "highlights": [

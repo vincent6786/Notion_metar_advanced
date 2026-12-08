@@ -484,6 +484,16 @@
   .ps-list.on .ps-list-state { color: var(--accent); }
   .ps-list-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
   .ps-list-tools input[type=text] { flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; border-radius: 8px; }
+  .ac-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .ac-bar input { flex: 1 1 180px; min-width: 0; }
+  .ac-count { font-size: 12px; color: var(--sub); }
+  #acGrid .ps-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .ac-card { border-color: var(--success); }
+  .ac-card.ac-hidden { border-color: #555; }
+  .ac-card.ac-hidden img { opacity: 0.3; filter: grayscale(1); }
+  .ac-card .ac-state { position: absolute; top: 4px; left: 4px; font-size: 9px; font-weight: 800; letter-spacing: .6px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,0.65); color: var(--warn); }
+  .ac-card .ac-state:empty { display: none; }
+  .ac-card:not(.ac-hidden) .ac-state { color: var(--sub); }
   .ps-grid-wrap { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
   .ps-list:not(.on) .ps-grid-wrap { opacity: 0.55; }
   .ps-group-lbl { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--sub); margin: 8px 0 4px; }
@@ -609,6 +619,7 @@
       <button class="tab-btn active" id="tabBtnUsers" onclick="switchTab('users')">👥 Access Codes</button>
       <button class="tab-btn" id="tabBtnStats" onclick="switchTab('stats')">📊 API Stats</button>
       <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
+      <button class="tab-btn" id="tabBtnAircraft" onclick="switchTab('aircraft')">✈️ Aircraft</button>
       <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
       <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
       <button class="tab-btn" id="tabBtnReports" onclick="switchTab('reports')">📮 Reports<span class="tab-badge" id="reportsBadge" hidden>0</span></button>
@@ -701,6 +712,22 @@
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Tool Visibility</div>
       <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Toggle tools on/off for all users. Admin always sees all tools with a <span style="color:var(--warn);">👁 HIDDEN</span> badge.</div>
       <div id="toolToggles"><div class="empty">Loading...</div></div>
+    </div>
+
+    <!-- ── AIRCRAFT TAB (5.29.0) — show / hide aircraft for every user ── -->
+    <div id="tabAircraft" style="display:none;">
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Aircraft Visibility</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.6;">Tap an aircraft to hide or show it for all users: the Startup Aircraft picker, the shuffles and the runway scene. Users who picked a hidden aircraft get their other picks or the first shown aircraft. Changes reach users the next time the app loads its settings. New aircraft are added to <code>public/aircraft/list.js</code> (see the README there).</div>
+      <div class="ac-bar">
+        <input type="text" id="acFilter" placeholder="Filter aircraft…" oninput="acFilter(this.value)" aria-label="Filter aircraft">
+        <span id="acCount" class="ac-count"></span>
+      </div>
+      <div class="ac-bar">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="acSetAll(false)">Show all</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="acRevert()" id="acRevertBtn" disabled>Undo changes</button>
+        <button type="button" class="btn btn-sm" onclick="acSave()" id="acSaveBtn" disabled>Save</button>
+      </div>
+      <div id="acGrid"><div class="empty">Loading…</div></div>
     </div>
 
     <!-- ── EVENTS TAB ── -->
@@ -847,6 +874,8 @@ function switchTab(tab) {
   document.getElementById('tabUsers').style.display = tab === 'users' ? 'block' : 'none';
   document.getElementById('tabStats').style.display = tab === 'stats' ? 'block' : 'none';
   document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
+  document.getElementById('tabAircraft').style.display = tab === 'aircraft' ? 'block' : 'none';
+  document.getElementById('tabBtnAircraft').classList.toggle('active', tab === 'aircraft');
   document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
   document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
   document.getElementById('tabReports').style.display = tab === 'reports' ? 'block' : 'none';
@@ -858,6 +887,7 @@ function switchTab(tab) {
   document.getElementById('tabBtnTools').classList.toggle('active', tab === 'tools');
   if (tab === 'stats') loadFreshStats();
   if (tab === 'tools') loadToolsConfig();
+  if (tab === 'aircraft') loadAircraftTab();
   if (tab === 'events') loadEvents();
   if (tab === 'control') loadControl();
   if (tab === 'reports') loadReports();
@@ -1404,6 +1434,97 @@ async function toggleToolVisibility(toolId, hide) {
     renderToolToggles();
     toast(hide ? '🔒 Tool hidden' : '🔓 Tool visible');
   } catch(e) { toast('⚠️ Failed to update'); }
+}
+
+// ── Aircraft visibility (5.29.0): efb:config:hidden_aircraft via set_hidden_aircraft ─────
+let _acTab = { list: [], saved: [], hidden: new Set(), q: '', saving: false };
+
+async function loadAircraftTab() {
+  const el = document.getElementById('acGrid');
+  el.innerHTML = '<div class="empty">⏳ Loading…</div>';
+  try {
+    const [list, cfg] = await Promise.all([
+      loadAircraftCatalogue(),
+      fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) }).then(r => r.json())
+    ]);
+    const ids = new Set(list.map(a => a.id));
+    _acTab.list = list.filter(a => a && a.id);
+    _acTab.saved = (cfg.hidden_aircraft || []).filter(id => typeof id === 'string');
+    _acTab.unknown = _acTab.saved.filter(id => !ids.has(id));   // ids no longer in list.js: dropped at the next save
+    _acTab.hidden = new Set(_acTab.saved.filter(id => ids.has(id)));
+    renderAircraftTab();
+  } catch (e) {
+    el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load the aircraft list</div>';
+  }
+}
+
+function _acDirty() {
+  const a = [..._acTab.hidden].sort().join(','), b = _acTab.saved.filter(id => _acTab.list.some(x => x.id === id)).sort().join(',');
+  return a !== b;
+}
+
+function renderAircraftTab() {
+  const el = document.getElementById('acGrid');
+  if (!el) return;
+  const groups = [], byName = {};
+  const add = (name, a) => { if (!byName[name]) { byName[name] = { name, items: [] }; groups.push(byName[name]); } byName[name].items.push(a); };
+  _acTab.list.filter(a => !a.special).forEach(a => add(a.airline || 'Other', a));
+  const special = _acTab.list.filter(a => a.special);
+  if (special.length) groups.push({ name: 'Special', items: special });
+  if (!groups.length) { el.innerHTML = '<div class="u-note">⚠️ Aircraft list unavailable (/aircraft/list.js did not load).</div>'; return; }
+  const first = _acTab.list.find(a => !_acTab.hidden.has(a.id));
+  el.innerHTML = groups.map(g => {
+    const shown = g.items.filter(a => !_acTab.hidden.has(a.id)).length;
+    return `<div class="ps-group">
+      <div class="ps-group-lbl">${esc(g.name)} <span style="font-weight:600;letter-spacing:0;text-transform:none;">· ${shown}/${g.items.length} shown</span></div>
+      <div class="ps-grid">${g.items.map(a => {
+        const hid = _acTab.hidden.has(a.id);
+        const q = [a.airline, a.type, a.livery, a.id].filter(Boolean).join(' ').toLowerCase();
+        return `<button type="button" class="ps-ac ac-card${hid ? ' ac-hidden' : ''}" data-id="${esc(a.id)}" data-q="${esc(q)}" aria-pressed="${hid}"
+            title="${esc([a.airline, a.type, a.livery].filter(Boolean).join(' · '))} — tap to ${hid ? 'show' : 'hide'}" onclick="acToggle(this.dataset.id)">
+          <img src="${esc(a.thumb || a.src || '')}" alt="" loading="lazy" decoding="async">
+          <span class="ac-state">${hid ? 'HIDDEN' : first && first.id === a.id ? 'DEFAULT' : ''}</span>
+          <span class="ps-ac-cap">${esc(a.type || a.id)}<small>${esc(a.livery || a.airline || '')}</small></span>
+        </button>`;
+      }).join('')}</div></div>`;
+  }).join('');
+  const n = _acTab.list.length, h = _acTab.hidden.size;
+  document.getElementById('acCount').textContent = `${n - h} of ${n} shown${h === n ? ' · at least one must stay shown' : ''}`;
+  const dirty = _acDirty();
+  document.getElementById('acSaveBtn').disabled = !dirty || _acTab.saving || h === n;
+  document.getElementById('acRevertBtn').disabled = !dirty || _acTab.saving;
+  document.getElementById('acSaveBtn').textContent = _acTab.saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved';
+  acFilter(_acTab.q);
+}
+
+function acToggle(id) {
+  if (_acTab.hidden.has(id)) _acTab.hidden.delete(id); else _acTab.hidden.add(id);
+  renderAircraftTab();
+}
+function acSetAll(hide) {
+  _acTab.hidden = new Set(hide ? _acTab.list.map(a => a.id) : []);
+  renderAircraftTab();
+}
+function acRevert() {
+  _acTab.hidden = new Set(_acTab.saved.filter(id => _acTab.list.some(a => a.id === id)));
+  renderAircraftTab();
+}
+function acFilter(q) {
+  _acTab.q = String(q || '');
+  const t = _acTab.q.trim().toLowerCase();
+  document.querySelectorAll('#acGrid .ac-card').forEach(b => { b.style.display = !t || b.dataset.q.includes(t) ? '' : 'none'; });
+  document.querySelectorAll('#acGrid .ps-group').forEach(g => { g.style.display = [...g.querySelectorAll('.ac-card')].some(b => b.style.display !== 'none') ? '' : 'none'; });
+}
+async function acSave() {
+  if (_acTab.hidden.size >= _acTab.list.length) { toast('⚠️ Keep at least one aircraft shown'); return; }
+  _acTab.saving = true; renderAircraftTab();
+  try {
+    const ids = [..._acTab.hidden].sort();
+    const d = await adminCall({ action: 'set_hidden_aircraft', hidden_aircraft: ids });
+    _acTab.saved = d.hidden_aircraft || ids;
+    toast(`✈️ Saved · ${ids.length} hidden`);
+  } catch (e) { toast('⚠️ ' + (e.message || 'Failed to save')); }
+  _acTab.saving = false; renderAircraftTab();
 }
 
 // ── Admin call helper (new features) ─────────────────────────────────────

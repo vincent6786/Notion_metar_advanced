@@ -28,6 +28,7 @@ Dashboard and map
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider), and every METAR station in view as a dot in its flight-category colour
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
+- Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide or show startup / runway aircraft for every user
 - CLOCK tab with UTC and local time
 
 Tools
@@ -83,7 +84,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets) |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft) |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |

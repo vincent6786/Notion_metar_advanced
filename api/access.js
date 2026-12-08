@@ -214,7 +214,7 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement')]);
+        const [hidden, ann, hiddenAc] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft')]);
         let tools = Array.isArray(hidden) ? hidden : [];
         let replies = 0, preset = null;
         const c = sanitizeCode(code);
@@ -229,7 +229,8 @@ export default async function handler(req, res) {
             } catch (e) {}
         }
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
-        return res.json({ hidden_tools: tools, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
+        const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
+        return res.json({ hidden_tools: tools, hidden_aircraft, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -296,6 +297,17 @@ export default async function handler(req, res) {
         if (!Array.isArray(hidden_tools)) return res.status(400).json({ error: 'hidden_tools must be an array' });
         await kv.set('efb:config:hidden_tools', hidden_tools);
         return res.json({ success: true });
+    }
+
+    // ── SET_HIDDEN_AIRCRAFT — aircraft hidden from every user's startup picker, shuffles and runway scene (5.29.0) ──
+    // Ids from public/aircraft/list.js; the list replaces the previous one (an empty list shows every aircraft).
+    if (action === 'set_hidden_aircraft') {
+        const list = body.hidden_aircraft;
+        if (!Array.isArray(list) || list.length > 500) return res.status(400).json({ error: 'hidden_aircraft must be an array (max 500)' });
+        if (!list.every(id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(id))) return res.status(400).json({ error: 'Invalid aircraft id' });
+        const ids = [...new Set(list)];
+        await kv.set('efb:config:hidden_aircraft', ids);
+        return res.json({ success: true, hidden_aircraft: ids });
     }
 
     // ── ANNOUNCEMENT — a message every user sees once in the app ─────────

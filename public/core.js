@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.28.0',  // ← set once in index.html
-            title: 'METAR GO — v5.28.0'
+            version: window.APP_VERSION || '5.29.0',  // ← set once in index.html
+            title: 'METAR GO — v5.29.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -742,7 +742,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_dash_group_collapsed, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -3871,15 +3871,17 @@
         function meteoLen(h) { return (h && h.time && h.time.length) || (h && h.temperature_2m && h.temperature_2m.length) || 0; }
 
         // Real METAR history for the past region (from /api/obs-history); null = not available.
-        let obsHistory = null;
+        let obsHistory = null, obsHistoryIcao = '';
         async function fetchObsHistory(icao) {
-            obsHistory = null;
+            obsHistory = null; obsHistoryIcao = '';
             if (!icao) return;
             try {
                 const d = await secureFetch('/api/obs-history?icao=' + encodeURIComponent(icao));
                 const arr = Array.isArray(d) ? d : (d && Array.isArray(d.obs) ? d.obs : null);
                 if (!arr || (typeof stationData !== 'undefined' && stationData && stationData.icao && String(stationData.icao).toUpperCase() !== String(icao).toUpperCase())) return;
+                obsHistoryIcao = String(icao).toUpperCase();
                 obsHistory = arr.filter(o => o && o.t && isFinite(Date.parse(o.t))).map(o => Object.assign({ ms: Date.parse(o.t) }, o)).sort((a, b) => a.ms - b.ms);
+                try { if (lastMetarObj) renderMetarKeyRow(lastMetarObj); } catch (e) {}   // key-row trend arrows (5.29.0)
                 if (meteoDataCache) {
                     drawMeteogram(meteoDataCache, 'meteoCanvas');
                     drawMeteogram(meteoDataCache, 'meteoCanvas2');
@@ -5597,6 +5599,42 @@
             }
         }
 
+        // Better / worse / steady for one value against an earlier one (same rules as before 5.29.0).
+        function _trendOf(param, cur, prev) {
+            if (cur == null || prev == null || !isFinite(cur) || !isFinite(prev)) return null;
+            const th = { ceil: 500, vis: 1, windSpd: 5, alt: 2 }[param];
+            if (th == null) return null;
+            const up = cur > prev + th, down = cur < prev - th;
+            if (param === 'windSpd') return down ? 'improving' : up ? 'worsening' : 'steady';   // less wind = better
+            return up ? 'improving' : down ? 'worsening' : 'steady';                             // higher ceiling / vis / pressure = better
+        }
+        // The same values from a real METAR in obsHistory (/api/obs-history), in the units storeMetarForTrend uses.
+        function _obsTrendVal(o, param) {
+            if (!o) return null;
+            if (param === 'ceil') return o.ceilFt != null ? Number(o.ceilFt) : 99999;
+            if (param === 'vis') return o.visSM != null ? Math.min(10, Number(o.visSM)) : null;
+            if (param === 'windSpd') return o.wspd != null ? Number(o.wspd) : null;
+            if (param === 'alt') { const a = Number(o.altim); return !isFinite(a) || !a ? null : a < 100 ? Math.round(a * 33.8639) : a; }
+            return null;
+        }
+        // 5.29.0: compare with the METAR about 1 h (else 3 h) before this one, from the real METAR history when it has
+        // loaded (works on the first visit); otherwise the device's own history (needs a visit 1 or 3 h ago).
+        // Returns {trend, mins} or null.
+        function metarTrend(icao, param, cur, obsMs) {
+            const ref = isFinite(obsMs) ? obsMs : Date.now();
+            const hist = (obsHistory && obsHistory.length && obsHistoryIcao === String(icao || '').toUpperCase()) ? obsHistory : null;   // never another airport's history
+            if (hist) {
+                for (const [lo, hi] of [[45, 80], [160, 200]]) {
+                    let hit = null;
+                    for (const o of hist) { const m = (ref - o.ms) / 60000; if (m >= lo && m <= hi) hit = o; }   // latest in the window
+                    const v = _obsTrendVal(hit, param);
+                    if (v != null) { const t = _trendOf(param, cur, v); if (t) return { trend: t, mins: Math.round((ref - hit.ms) / 60000) }; }
+                }
+            }
+            const t = analyzeTrend(icao, param, cur);
+            return t ? { trend: t, mins: null } : null;
+        }
+
         function analyzeTrend(icao, param, currentValue) {
             try {
                 const key = `metar_history_${icao}`;
@@ -5609,8 +5647,8 @@
                 const oneHourAgo = history.find(h => now - h.ts >= 3300000 && now - h.ts <= 4200000); // 55-70min
                 const threeHoursAgo = history.find(h => now - h.ts >= 10200000 && now - h.ts <= 11400000); // 170-190min
                 
-                const compareValue = oneHourAgo?.[param] || threeHoursAgo?.[param];
-                if (!compareValue) return null;
+                const compareValue = oneHourAgo?.[param] ?? threeHoursAgo?.[param];
+                if (compareValue == null) return null;   // 0 kt wind is a real value
                 
                 // Determine trend based on parameter type
                 let improving = false;
@@ -5676,6 +5714,22 @@
         // 16b. METAR RENDERING
         // ================================================================
          // ── Phone "raw first" METAR (5.14.0): one row of the numbers pilots scan, written as the METAR gives them ──
+         function _metarObsMs(d) { const t = Date.parse(d && d.time && d.time.dt); return isFinite(t) ? t : NaN; }
+         function _metarKeyTrends(d) {
+            const out = {};
+            try {
+                const icao = String(d.station || document.getElementById('icao')?.value || '').toUpperCase(), ms = _metarObsMs(d);
+                const a = d.altimeter?.value;
+                const vals = {
+                    windSpd: windToKt(d.wind_speed?.value, d.units?.wind_speed) || 0,
+                    vis: visToSM(d.visibility?.value, d.units?.visibility) ?? 10,
+                    ceil: (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999,
+                    alt: a ? (a < 200 ? Math.round(a * 33.8639) : a) : null
+                };
+                Object.keys(vals).forEach(k => { if (vals[k] != null) out[k] = metarTrend(icao, k, vals[k], ms); });
+            } catch (e) {}
+            return out;
+         }
          function renderMetarKeyRow(d) {
             const rows = ['metarKeyRow', 'metarKeyRow2'].map(id => document.getElementById(id)).filter(Boolean);
             const badges = ['metarCatBadge', 'metarCatBadge2'].map(id => document.getElementById(id)).filter(Boolean);
@@ -5695,11 +5749,22 @@
             const tt = t == null ? '--' : tmp(t) + '/' + tmp(td);
             const a = d.altimeter?.value, au = (d.units?.altimeter || '').toLowerCase();
             const alt = a == null ? '--' : (au === 'inhg' || a < 100) ? 'A' + Math.round(a * 100) : 'Q' + Math.round(a);
-            const cells = [['Wind', wind], ['Vis', vis], ['Ceil', ceil], ['T/Td', tt], ['Alt', alt]];
+            const tr = _metarKeyTrends(d);
+            const cells = [['Wind', wind, tr.windSpd], ['Vis', vis, tr.vis], ['Ceil', ceil, tr.ceil], ['T/Td', tt, null], ['Alt', alt, tr.alt]];
             rows.forEach(row => {
-                row.replaceChildren(...cells.map(([k, v]) => {
+                row.replaceChildren(...cells.map(([k, v, t]) => {
                     const cell = document.createElement('div'); cell.className = 'mk-cell';
                     const l = document.createElement('div'); l.className = 'mk-l'; l.textContent = k;
+                    // 5.29.0: better / worse than the METAR about 1 h (or 3 h) before, without opening Decoded view
+                    if (t && t.trend !== 'steady') {
+                        const a = document.createElement('span');
+                        const better = t.trend === 'improving', ago = t.mins ? (t.mins >= 120 ? Math.round(t.mins / 60) + ' h' : '1 h') : '1–3 h';
+                        a.className = 'mk-tr ' + (better ? 'mk-tr-better' : 'mk-tr-worse');
+                        a.textContent = better ? ' ↗' : ' ↘';
+                        a.title = (better ? 'Better' : 'Worse') + ' than ' + ago + ' ago';
+                        a.setAttribute('aria-label', a.title);
+                        l.append(a);
+                    }
                     const val = document.createElement('div'); val.className = 'mk-v'; val.textContent = v;
                     cell.append(l, val); return cell;
                 }));
@@ -5884,6 +5949,18 @@
             return _acKeys(list, by).map(k => { const items = shown.filter(a => _acKey(a, by) === k); return `<div class="la-grp">${esc(k)}<span>${items.length} aircraft${groupSuffix ? groupSuffix(items) : ''}</span></div><div class="la-list">${items.map(cellFn).join('')}</div>`; }).join('');
          }
 
+         // Admin → Aircraft (5.29.0): hidden ids from /api/access get_config. Saved on the device so the next launch screen
+         // already leaves them out; the pickers and the runway scene update now.
+         function applyAdminHiddenAircraft(ids) {
+            const list = (Array.isArray(ids) ? ids : []).filter(x => typeof x === 'string').sort();
+            let prev = '[]';
+            try { prev = localStorage.getItem('efb_hidden_aircraft') || '[]'; } catch (e) {}
+            if (prev === JSON.stringify(list)) return;
+            try { if (list.length) localStorage.setItem('efb_hidden_aircraft', JSON.stringify(list)); else localStorage.removeItem('efb_hidden_aircraft'); } catch (e) {}
+            if (typeof window.applyHiddenAircraft === 'function') window.applyHiddenAircraft(list);
+            try { renderLaunchAircraftPicker(); } catch (e) {}
+            try { if (typeof renderRunwayPicker === 'function') renderRunwayPicker(); } catch (e) {}
+         }
          function renderLaunchAircraftPicker() {
             const row = document.getElementById('launchAircraftRow'), box = document.getElementById('launchAircraftList');
             if (!row || !box) return;
@@ -6395,7 +6472,7 @@
             // ── WIND with trend ──
             const gustStr = currentWind.gust > 0 ? `G${currentWind.gust}` : '';
             const windText = `${currentWind.dir.toString().padStart(3,'0')}° / ${currentWind.spd}${gustStr}kt`;
-            const windTrend = analyzeTrend(icao, 'windSpd', currentWind.spd);
+            const windTrend = (metarTrend(icao, 'windSpd', currentWind.spd, _metarObsMs(d)) || {}).trend;
             document.getElementById('mWind').innerHTML = windText + getTrendBadge(windTrend);
             
             // ── VISIBILITY with trend ──
@@ -6414,21 +6491,21 @@
                     visText = d.visibility.value >= 10 ? 'P6SM' : `${d.visibility.value}SM`;
                 }
             }
-            const visTrend = analyzeTrend(icao, 'vis', visSM ?? 10);
+            const visTrend = (metarTrend(icao, 'vis', visSM ?? 10, _metarObsMs(d)) || {}).trend;
             document.getElementById('mVis').innerHTML = visText + getTrendBadge(visTrend);
             
             // ── CEILING with trend ──
             const c = d.clouds?.find(l => ['BKN','OVC','VV'].includes(l.type));
             const ceilText = c ? `${c.type} ${c.altitude == null ? '///' : String(c.altitude).padStart(3,'0')}` : "No ceiling";
             const ceilValue = (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999; // feet AGL; 99999 = no ceiling (same sentinel as storeMetarForTrend)
-            const ceilTrend = analyzeTrend(icao, 'ceil', ceilValue);
+            const ceilTrend = (metarTrend(icao, 'ceil', ceilValue, _metarObsMs(d)) || {}).trend;
             document.getElementById('mCeil').innerHTML = ceilText + getTrendBadge(ceilTrend);
             
             // ── ALTIMETER with trend ──
             const alt = d.altimeter?.value;
             if (alt) {
                 const altHpa = currentMetar.altUnit === 'inHg' ? Math.round(alt * 33.8639) : alt;
-                const altTrend = analyzeTrend(icao, 'alt', altHpa);
+                const altTrend = (metarTrend(icao, 'alt', altHpa, _metarObsMs(d)) || {}).trend;
                 if (currentMetar.altUnit === 'hPa') { const inHg = (alt * 0.02953).toFixed(2); document.getElementById('mAlt').innerHTML = `Q${alt} / A${inHg}` + getTrendBadge(altTrend); }
                 else { const hPa = Math.round(alt * 33.8639); document.getElementById('mAlt').innerHTML = `Q${hPa} / A${alt.toFixed(2)}` + getTrendBadge(altTrend); }
             }

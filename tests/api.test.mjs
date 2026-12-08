@@ -1298,6 +1298,27 @@ test('admin: announcement shown through get_config until cleared or expired; mai
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 
+test('admin: hidden aircraft (5.29.0): admin only, validated ids, returned to everyone by get_config, empty list shows all', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(87), body: { ...body, password: pw } });
+    const cfg = () => call('access', { method: 'POST', headers: ip(88), body: { action: 'get_config' } });
+    try {
+        assert.deepEqual((await cfg()).body.hidden_aircraft, [], 'nothing hidden by default');
+        assert.equal((await admin({ action: 'set_hidden_aircraft', hidden_aircraft: ['eva-a321'] }, 'wrong')).code, 401, 'needs the admin password');
+        assert.deepEqual((await cfg()).body.hidden_aircraft, []);
+        assert.equal((await admin({ action: 'set_hidden_aircraft', hidden_aircraft: 'eva-a321' })).code, 400, 'must be an array');
+        assert.equal((await admin({ action: 'set_hidden_aircraft', hidden_aircraft: ['<b>x</b>'] })).code, 400, 'ids only');
+        assert.equal((await admin({ action: 'set_hidden_aircraft', hidden_aircraft: Array.from({ length: 501 }, (_, i) => 'a' + i) })).code, 400, 'max 500');
+        let r = await admin({ action: 'set_hidden_aircraft', hidden_aircraft: ['eva-a321', 'cal-a350', 'eva-a321'] });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.hidden_aircraft, ['eva-a321', 'cal-a350'], 'duplicates dropped');
+        assert.deepEqual((await cfg()).body.hidden_aircraft, ['eva-a321', 'cal-a350']);
+        assert.deepEqual((await cfg()).body.hidden_tools, [], 'tool visibility untouched');
+        await admin({ action: 'set_hidden_aircraft', hidden_aircraft: [] });
+        assert.deepEqual((await cfg()).body.hidden_aircraft, []);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 // ── reports: user sends → admin lists, replies → user sees reply + badge ──
 test('reports: submit (validated, plain text, rate-limited), admin list/update, user sees reply and unread badge', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';

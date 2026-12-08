@@ -4717,6 +4717,7 @@ async function fetchToolVisibility() {
         const data = await res.json();
         window._hiddenTools = data.hidden_tools || [];
         applyToolVisibility();
+        if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);
         if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);
         if (typeof setReportReplies === 'function') setReportReplies(data.report_replies);
         if (typeof applyAdminPreset === 'function') applyAdminPreset(data.preset);   // settings the admin set for this user (once per version)
