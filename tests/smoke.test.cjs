@@ -4853,3 +4853,80 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
         server.close();
     }
 });
+
+test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) and delete send the right request; not-set-up note', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        let configured = false;
+        const calls = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [] } });
+            if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
+            if (body.action === 'aircraft_status') return route.fulfill({ json: { configured, branch: configured ? 'main' : null } });
+            calls.push(body);
+            if (body.action === 'aircraft_add') return route.fulfill({ json: { success: true, sha: 'abc1234def', id: body.id, branch: 'main' } });
+            if (body.action === 'aircraft_delete') return route.fulfill({ json: { success: true, sha: 'fed4321abc', id: body.id, deleted: [] } });
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('dialog', d => d.accept());
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.waitForSelector('#tabBtnAircraft', { state: 'visible' });
+        await page.click('#tabBtnAircraft');
+        await page.waitForFunction(() => /not set up/.test(document.getElementById('acFilesState').textContent));
+        assert.equal(await page.isVisible('#acAddForm'), false, 'no form until the token is set');
+        configured = true;
+        await page.evaluate(() => loadAircraftTab());
+        await page.waitForSelector('#acAddForm', { state: 'visible' });
+        assert.match(await page.textContent('#acFilesState'), /branch main/);
+        // pick a real aircraft PNG, fill the names
+        await page.setInputFiles('#acPng', path.join(ROOT, 'aircraft', 'special', 'lufthansa-b787-9-100-years.png'));
+        await page.waitForFunction(() => /launch \d+ KB/.test(document.getElementById('acImgInfo').textContent), null, { timeout: 15000 });
+        await page.fill('#acAirline', 'Lufthansa');
+        await page.fill('#acType', 'A350-900');
+        await page.fill('#acLivery', 'Fanhansa');
+        assert.deepEqual(await page.evaluate(() => ['acFolder', 'acFileName', 'acId'].map(id => document.getElementById(id).value)), ['lufthansa', 'lufthansa-a350-900-fanhansa', 'dlh-a350-900-fanhansa'],
+            'new airline folder for a regular aircraft; id prefix from the airline\'s existing ids');
+        await page.check('#acSpecial');
+        assert.equal(await page.inputValue('#acFolder'), 'special', 'special → special/ folder');
+        await page.check('#acFlip');
+        await page.waitForTimeout(500);
+        await page.check('#acStartHidden');
+        await page.click('#acAddBtn');
+        await page.waitForFunction(() => /Added/.test(document.getElementById('acAddMsg').textContent));
+        const add = calls.find(c => c.action === 'aircraft_add');
+        assert.equal(add.id, 'dlh-a350-900-fanhansa');
+        assert.equal(add.special, true); assert.equal(add.hidden, true); assert.equal(add.folder, 'special');
+        assert.equal(add.password, SECRET);
+        const b = k => Buffer.from(add[k], 'base64');
+        assert.equal(b('png').readUInt32BE(0), 0x89504e47, 'original PNG sent');
+        for (const k of ['launch', 'thumb']) assert.equal(b(k).toString('ascii', 8, 12), 'WEBP', `${k} is WebP`);
+        assert.ok(b('launch').length < 150 * 1024 && b('thumb').length < 60 * 1024);
+        assert.match(await page.textContent('#acAddMsg'), /commit abc1234 on main/);
+        assert.equal(await page.locator('#acGrid .ac-card[data-id="dlh-a350-900-fanhansa"].ac-hidden').count(), 1, 'shown in the grid, hidden');
+        // delete via 🗑 (only with "show delete buttons")
+        assert.equal(await page.locator('#acGrid .ac-del').count(), 0);
+        await page.check('#acManage');
+        await page.click('#acGrid .ac-card[data-id="eva-a321"] .ac-del');
+        await page.waitForFunction(() => !document.querySelector('#acGrid .ac-card[data-id="eva-a321"]'));
+        assert.deepEqual(calls.filter(c => c.action === 'aircraft_delete').map(c => c.id), ['eva-a321']);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.30.0",
+ "title": "Aircraft Uploads from the Admin Console",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "c35e15b",
+ "summary": "v5.30.0: the admin console adds aircraft from a PNG upload and deletes aircraft, saved to GitHub in one commit each and live after the Vercel deploy",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "✈️",
+   "title": "New aircraft arrive faster",
+   "desc": "The admin can now add new aircraft and liveries straight from the admin console, and remove old ones. They appear in Startup Aircraft and the runway scene a couple of minutes later."
+  }
+ ],
+ "notes": [
+  "api/access.js: admin actions aircraft_status, aircraft_add, aircraft_delete. GitHub Git Data API with AIRCRAFT_GITHUB_TOKEN (optional AIRCRAFT_GITHUB_BRANCH, default main; AIRCRAFT_GITHUB_REPO): blobs for PNG + launch/thumb WebP, one tree with the new list.js (line inserted before the end of LAUNCH_AIRCRAFT), one commit, fast-forward ref update (one retry if main moved). Delete removes the list.js line plus the PNG/WebP files that exist. Only public/aircraft/ paths; ids/folders/file names slugs; text fields letters, digits, spaces and . , & ( ) / + - (no quotes, so list.js stays valid); PNG signature and ≥ 640 px width, WebP RIFF/WEBP header, size caps 2.5 MB / 150 KB / 60 KB; last aircraft can't be deleted; 'start hidden' adds the id to efb:config:hidden_aircraft, delete removes it. Token never returned.",
+  "admin.html: ✈️ Aircraft → Add or delete aircraft: PNG picker, trims transparent edges and fits 640×213 / 320×107 (halving downscale, WebP q0.82 / q0.80) in the browser, Flip, preview, size and transparency hints, suggested folder / file name / id (id prefix from the airline's existing ids), Start hidden; 🗑 delete buttons behind a checkbox with a confirm dialog; set-up note when the token is missing.",
+  "README.md / public/aircraft/README.md: set-up (fine-grained token, Contents read and write) and how to add / delete; commits land on main, so a release merges main into the dev branch first.",
+  "tests: API against an in-memory fake GitHub (status, admin only, validation before any GitHub call, one commit with only public/aircraft/ paths, list.js still valid JS, race retry, duplicates, delete + hidden flag, last aircraft kept, bad token); smoke: admin add (real PNG → WebP in the browser, flip, auto names) and delete requests."
+ ],
+ "stats": null
+},
+{
  "v": "5.29.0",
  "title": "Better or Worse at a Glance",
  "date": "2026-12-08",
- "sha": null,
+ "sha": "c35e15b",
  "prev": "0efed5e",
  "summary": "v5.29.0: better / worse arrows in the METAR key row (against the METAR about 1 h before, from the real METAR history), and an Aircraft tab in the admin console to show or hide aircraft for every user",
  "commits": 1,
@@ -3171,6 +3194,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.30": {
+  "title": "Aircraft Uploads from the Admin Console",
+  "highlights": [
+   "✈️ Admin adds and deletes aircraft from the admin console"
+  ]
+ },
  "5.29": {
   "title": "Better or Worse at a Glance",
   "highlights": [

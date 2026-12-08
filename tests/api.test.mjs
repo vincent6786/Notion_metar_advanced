@@ -1426,3 +1426,114 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
         assert.equal(r.body.preset, null);
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
+
+// ── aircraft files on GitHub (admin → Aircraft → Add / Delete, 5.30.0) — against an in-memory fake GitHub ──
+function fakeGitHub(files) {
+    const st = { head: 'c0', files: new Map(Object.entries(files).map(([p, t]) => [p, Buffer.from(t).toString('base64')])), blobs: new Map(), trees: new Map(),
+                 commits: [], n: 0, raceOnce: false, calls: [], auth: [] };
+    const json = (code, o) => new Response(JSON.stringify(o), { status: code, headers: { 'Content-Type': 'application/json' } });
+    st.fetch = async (url, opts = {}) => {
+        const u = new URL(String(url));
+        const m = u.pathname.match(/^\/repos\/vincent6786\/Notion_metar_advanced(\/.*)$/);
+        if (u.hostname !== 'api.github.com' || !m) return json(404, { message: 'Not Found' });
+        st.auth.push(opts.headers && opts.headers.Authorization);
+        const p = m[1], method = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null;
+        st.calls.push(`${method} ${p}`);
+        if (method === 'GET' && p === '/git/ref/heads/main') return json(200, { object: { sha: st.head } });
+        if (method === 'GET' && p.startsWith('/git/commits/')) return json(200, { tree: { sha: 't-' + p.split('/').pop() } });
+        if (method === 'GET' && p.startsWith('/contents/')) {
+            const path = decodeURIComponent(p.slice('/contents/'.length));
+            return st.files.has(path) ? json(200, { content: st.files.get(path) }) : json(404, { message: 'Not Found' });
+        }
+        if (method === 'POST' && p === '/git/blobs') { const sha = 'b' + (++st.n); st.blobs.set(sha, body.content); return json(201, { sha }); }
+        if (method === 'POST' && p === '/git/trees') { const sha = 't' + (++st.n); st.trees.set(sha, body); return json(201, { sha }); }
+        if (method === 'POST' && p === '/git/commits') { const sha = 'c' + (++st.n); st.commits.push({ sha, ...body }); return json(201, { sha }); }
+        if (method === 'PATCH' && p === '/git/refs/heads/main') {
+            if (st.raceOnce) { st.raceOnce = false; st.head = 'c-other'; return json(422, { message: 'Update is not a fast forward' }); }
+            const c = st.commits.find(x => x.sha === body.sha);
+            if (!c || c.parents[0] !== st.head || body.force) return json(422, { message: 'Update is not a fast forward' });
+            for (const e of st.trees.get(c.tree).tree) {
+                if (e.sha === null) st.files.delete(e.path);
+                else if (e.content != null) st.files.set(e.path, Buffer.from(e.content).toString('base64'));
+                else st.files.set(e.path, st.blobs.get(e.sha));
+            }
+            st.head = c.sha;
+            return json(200, { object: { sha: c.sha } });
+        }
+        return json(404, { message: 'Not Found' });
+    };
+    st.text = path => Buffer.from(st.files.get(path), 'base64').toString('utf8');
+    return st;
+}
+
+test('admin aircraft on GitHub: add / delete as one commit on main, admin only, validated, token never echoed', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(92), body: { ...body, password: pw } });
+    const LIST = "window.LAUNCH_AIRCRAFT = [\n    { id: 'eva-787', airline: 'EVA Air', type: '787-9', src: '/aircraft/eva-air/launch/eva-b787-9.webp', thumb: '/aircraft/eva-air/thumb/eva-b787-9.webp' },\n    { id: 'cal-a350', airline: 'China Airlines', type: 'A350-900', src: '/aircraft/china-airlines/launch/cal-a350.webp', thumb: '/aircraft/china-airlines/thumb/cal-a350.webp' },\n];\n\nwindow.LAUNCH_DEFAULTS = { mode: 'rotate', shuffleAirline: 'EVA Air' };\n";
+    const gh = fakeGitHub({ 'public/aircraft/list.js': LIST, 'public/aircraft/china-airlines/cal-a350.png': 'x',
+        'public/aircraft/china-airlines/launch/cal-a350.webp': 'x', 'public/aircraft/china-airlines/thumb/cal-a350.webp': 'x' });
+    const png = Buffer.alloc(40); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(0x0d0a1a0a, 4); png.writeUInt32BE(1024, 16); png.writeUInt32BE(340, 20);
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8X'), Buffer.alloc(20)]);
+    const add = { action: 'aircraft_add', id: 'dlh-a350', airline: 'Lufthansa', type: 'A350-900', livery: 'Fanhansa', special: false, folder: 'lufthansa', file: 'lufthansa-a350-900',
+                  png: png.toString('base64'), launch: webp.toString('base64'), thumb: webp.toString('base64') };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => String(url).startsWith(redis.url) ? origFetch(url, opts) : gh.fetch(url, opts);
+    try {
+        // not set up yet
+        delete process.env.AIRCRAFT_GITHUB_TOKEN;
+        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, { configured: false, branch: null });
+        assert.equal((await admin(add)).code, 503);
+        process.env.AIRCRAFT_GITHUB_TOKEN = 'ghp_test_token_value';
+        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, { configured: true, branch: 'main' });
+        assert.equal((await admin(add, 'wrong')).code, 401, 'admin password needed');
+        assert.equal(gh.calls.length, 0, 'nothing sent to GitHub without the password');
+        // validation before any GitHub call
+        for (const [k, v] of [['id', 'Bad Id'], ['airline', "Women's Air"], ['folder', '../../api'], ['file', 'a/b'], ['type', ''], ['png', 'not base64!'], ['launch', png.toString('base64')]]) {
+            assert.equal((await admin({ ...add, [k]: v })).code, 400, `${k}=${v}`);
+        }
+        const small = Buffer.from(png); small.writeUInt32BE(320, 16);
+        assert.equal((await admin({ ...add, png: small.toString('base64') })).code, 400, 'too narrow');
+        assert.equal(gh.calls.length, 0);
+        // add (with one race on the branch update → read again and retry once)
+        gh.raceOnce = true;
+        let r = await admin({ ...add, hidden: true });
+        assert.equal(r.code, 200, JSON.stringify(r.body));
+        assert.equal(r.body.branch, 'main');
+        assert.ok(!JSON.stringify(r.body).includes('ghp_'), 'token never in a response');
+        assert.ok(gh.auth.every(a => a === 'Bearer ghp_test_token_value'));
+        const list = gh.text('public/aircraft/list.js');
+        assert.match(list, /\{ id: 'dlh-a350', airline: 'Lufthansa', type: 'A350-900', livery: 'Fanhansa', src: '\/aircraft\/lufthansa\/launch\/lufthansa-a350-900\.webp', thumb: '\/aircraft\/lufthansa\/thumb\/lufthansa-a350-900\.webp' \},\n\];\n\nwindow\.LAUNCH_DEFAULTS/);
+        const w = {}; new Function('window', list)(w);
+        assert.deepEqual(w.LAUNCH_AIRCRAFT.map(a => a.id), ['eva-787', 'cal-a350', 'dlh-a350'], 'list.js still valid JavaScript');
+        for (const f of ['lufthansa/lufthansa-a350-900.png', 'lufthansa/launch/lufthansa-a350-900.webp', 'lufthansa/thumb/lufthansa-a350-900.webp']) assert.ok(gh.files.has('public/aircraft/' + f), f);
+        const last = gh.commits[gh.commits.length - 1];
+        assert.equal(last.message, 'Aircraft: add Lufthansa A350-900 Fanhansa (dlh-a350) from the admin console');
+        assert.ok(gh.trees.get(last.tree).tree.every(e => e.path.startsWith('public/aircraft/')), 'only public/aircraft/ written');
+        assert.deepEqual((await call('access', { method: 'POST', headers: ip(93), body: { action: 'get_config' } })).body.hidden_aircraft, ['dlh-a350'], 'started hidden');
+        // duplicates
+        assert.equal((await admin(add)).code, 409, 'same id');
+        assert.equal((await admin({ ...add, id: 'dlh-a350-2' })).code, 409, 'same file name');
+        // delete: list line + its 3 files, and its hidden flag
+        r = await admin({ action: 'aircraft_delete', id: 'cal-a350' });
+        assert.equal(r.code, 200, JSON.stringify(r.body));
+        assert.deepEqual(r.body.deleted.sort(), ['public/aircraft/china-airlines/cal-a350.png', 'public/aircraft/china-airlines/launch/cal-a350.webp', 'public/aircraft/china-airlines/thumb/cal-a350.webp']);
+        assert.ok(!gh.text('public/aircraft/list.js').includes('cal-a350'));
+        r = await admin({ action: 'aircraft_delete', id: 'dlh-a350' });
+        assert.equal(r.code, 200);
+        assert.deepEqual((await call('access', { method: 'POST', headers: ip(93), body: { action: 'get_config' } })).body.hidden_aircraft, [], 'hidden flag removed with it');
+        assert.equal((await admin({ action: 'aircraft_delete', id: 'eva-787' })).code, 400, 'the last aircraft stays');
+        assert.equal((await admin({ action: 'aircraft_delete', id: 'nope' })).code, 404);
+        const w2 = {}; new Function('window', gh.text('public/aircraft/list.js'))(w2);
+        assert.deepEqual(w2.LAUNCH_AIRCRAFT.map(a => a.id), ['eva-787']);
+        // GitHub refuses the token
+        process.env.AIRCRAFT_GITHUB_TOKEN = 'bad';
+        gh.fetch = async () => new Response('{"message":"Bad credentials"}', { status: 401 });
+        r = await admin({ ...add, id: 'x-1', file: 'x-1' });
+        assert.equal(r.code, 502);
+        assert.match(r.body.error, /refused the token/);
+    } finally {
+        globalThis.fetch = origFetch;
+        delete process.env.API_ADMIN_PASSWORD; delete process.env.AIRCRAFT_GITHUB_TOKEN;
+        await call('access', { method: 'POST', headers: ip(92), body: { action: 'set_hidden_aircraft', hidden_aircraft: [], password: 'pw' } }).catch(() => {});
+    }
+});

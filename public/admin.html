@@ -484,6 +484,13 @@
   .ps-list.on .ps-list-state { color: var(--accent); }
   .ps-list-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
   .ps-list-tools input[type=text] { flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; border-radius: 8px; }
+  .ac-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .ac-f { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--sub); }
+  .ac-wide { grid-column: 1 / -1; }
+  .ac-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
+  .ac-hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
+  #acPreview { width: 100%; max-width: 640px; height: auto; background: linear-gradient(#1c2a3a, #0b0f14); border-radius: 8px; display: block; }
+  .ac-del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--danger); background: rgba(0,0,0,0.75); color: var(--danger); font-size: 13px; line-height: 22px; cursor: pointer; padding: 0; }
   .ac-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .ac-bar input { flex: 1 1 180px; min-width: 0; }
   .ac-count { font-size: 12px; color: var(--sub); }
@@ -728,6 +735,36 @@
         <button type="button" class="btn btn-sm" onclick="acSave()" id="acSaveBtn" disabled>Save</button>
       </div>
       <div id="acGrid"><div class="empty">Loading…</div></div>
+
+      <!-- Add / delete aircraft files on GitHub (5.30.0) -->
+      <div class="ac-files" id="acFiles">
+        <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Add or delete aircraft</div>
+        <div id="acFilesState" class="u-note">Checking whether uploads are set up…</div>
+        <div id="acAddForm" hidden>
+          <div class="ac-form">
+            <label class="ac-f ac-wide">PNG (transparent background, side view, nose pointing right, 1024 px wide or more)
+              <input type="file" id="acPng" accept="image/png" onchange="acPngPicked(this.files[0])"></label>
+            <div class="ac-wide" id="acPreviewWrap" hidden>
+              <canvas id="acPreview" width="640" height="213"></canvas>
+              <label class="ac-chk"><input type="checkbox" id="acFlip" onchange="acMakeImages()"> Flip (make the nose point right)</label>
+              <div id="acImgInfo" class="ac-hint"></div>
+            </div>
+            <label class="ac-f">Airline / operator <input type="text" id="acAirline" list="acAirlines" maxlength="60" oninput="acAutoNames()" placeholder="EVA Air"></label>
+            <label class="ac-f">Type <input type="text" id="acType" maxlength="60" oninput="acAutoNames()" placeholder="787-9"></label>
+            <label class="ac-f">Livery (optional) <input type="text" id="acLivery" maxlength="60" oninput="acAutoNames()" placeholder="Hello Kitty Jet"></label>
+            <label class="ac-f">Maker (optional) <input type="text" id="acMaker" maxlength="60" placeholder="worked out for Airbus / Boeing"></label>
+            <label class="ac-chk ac-wide"><input type="checkbox" id="acSpecial" onchange="acAutoNames()"> Special aircraft (special livery, one-off, air force…): own Special group, not in the default shuffle</label>
+            <label class="ac-f">Folder <input type="text" id="acFolder" maxlength="60" list="acFolders" oninput="this.dataset.edited=1"></label>
+            <label class="ac-f">File name <input type="text" id="acFileName" maxlength="60" oninput="this.dataset.edited=1"></label>
+            <label class="ac-f">Id (saved on users' devices: never changes) <input type="text" id="acId" maxlength="60" oninput="this.dataset.edited=1"></label>
+            <label class="ac-chk"><input type="checkbox" id="acStartHidden"> Start hidden (show it later above)</label>
+          </div>
+          <datalist id="acAirlines"></datalist><datalist id="acFolders"></datalist>
+          <button type="button" class="btn btn-sm" id="acAddBtn" onclick="acAdd()" disabled>Add to the app</button>
+          <div id="acAddMsg" class="ac-hint"></div>
+          <label class="ac-chk" style="margin-top:14px;"><input type="checkbox" id="acManage" onchange="renderAircraftTab()"> Show 🗑 delete buttons on the aircraft above (deletes the files on GitHub)</label>
+        </div>
+      </div>
     </div>
 
     <!-- ── EVENTS TAB ── -->
@@ -1453,6 +1490,7 @@ async function loadAircraftTab() {
     _acTab.unknown = _acTab.saved.filter(id => !ids.has(id));   // ids no longer in list.js: dropped at the next save
     _acTab.hidden = new Set(_acTab.saved.filter(id => ids.has(id)));
     renderAircraftTab();
+    acLoadFilesState();
   } catch (e) {
     el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load the aircraft list</div>';
   }
@@ -1473,6 +1511,7 @@ function renderAircraftTab() {
   if (special.length) groups.push({ name: 'Special', items: special });
   if (!groups.length) { el.innerHTML = '<div class="u-note">⚠️ Aircraft list unavailable (/aircraft/list.js did not load).</div>'; return; }
   const first = _acTab.list.find(a => !_acTab.hidden.has(a.id));
+  const manage = !!(document.getElementById('acManage') || {}).checked && _acTab.configured;
   el.innerHTML = groups.map(g => {
     const shown = g.items.filter(a => !_acTab.hidden.has(a.id)).length;
     return `<div class="ps-group">
@@ -1484,6 +1523,7 @@ function renderAircraftTab() {
             title="${esc([a.airline, a.type, a.livery].filter(Boolean).join(' · '))} — tap to ${hid ? 'show' : 'hide'}" onclick="acToggle(this.dataset.id)">
           <img src="${esc(a.thumb || a.src || '')}" alt="" loading="lazy" decoding="async">
           <span class="ac-state">${hid ? 'HIDDEN' : first && first.id === a.id ? 'DEFAULT' : ''}</span>
+          ${manage ? `<span class="ac-del" role="button" tabindex="0" title="Delete ${esc(a.type || a.id)} from the app and GitHub" onclick="event.stopPropagation();acDelete(this.closest('.ac-card').dataset.id)">🗑</span>` : ''}
           <span class="ps-ac-cap">${esc(a.type || a.id)}<small>${esc(a.livery || a.airline || '')}</small></span>
         </button>`;
       }).join('')}</div></div>`;
@@ -1515,6 +1555,166 @@ function acFilter(q) {
   document.querySelectorAll('#acGrid .ac-card').forEach(b => { b.style.display = !t || b.dataset.q.includes(t) ? '' : 'none'; });
   document.querySelectorAll('#acGrid .ps-group').forEach(g => { g.style.display = [...g.querySelectorAll('.ac-card')].some(b => b.style.display !== 'none') ? '' : 'none'; });
 }
+// ── Add / delete aircraft files on GitHub (5.30.0) ──────────────────────────────────────────────
+// The browser trims the PNG's empty edges and makes the two WebP images (launch 640×213, thumb 320×107, the
+// same sizes as the existing aircraft); api/access.js checks them and commits PNG + WebP + list.js to GitHub.
+let _acImg = null, _acOut = null;
+const acSlug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+async function acLoadFilesState() {
+  const el = document.getElementById('acFilesState'), form = document.getElementById('acAddForm');
+  try {
+    const d = await adminCall({ action: 'aircraft_status' });
+    _acTab.configured = !!d.configured;
+    _acTab.branch = d.branch;
+    el.innerHTML = d.configured
+      ? `New aircraft and deletions are saved to GitHub (branch <b>${esc(d.branch)}</b>) and go live when Vercel finishes deploying, usually 1–2 minutes.`
+      : 'Uploads are not set up yet. Create a fine-grained GitHub token (this repository only, <b>Contents: Read and write</b>), add it in Vercel → Settings → Environment Variables as <code>AIRCRAFT_GITHUB_TOKEN</code>, then redeploy. Until then, add aircraft as described in <code>public/aircraft/README.md</code>.';
+    form.hidden = !d.configured;
+  } catch (e) {
+    el.textContent = '⚠️ Could not check the upload set-up: ' + (e.message || e);
+    form.hidden = true;
+  }
+  const airlines = [...new Set(_acTab.list.map(a => a.airline).filter(Boolean))].sort();
+  const folders = [...new Set(_acTab.list.map(a => (String(a.src || '').match(/^\/aircraft\/([^/]+)\//) || [])[1]).filter(Boolean))].sort();
+  document.getElementById('acAirlines').innerHTML = airlines.map(a => `<option value="${esc(a)}">`).join('');
+  document.getElementById('acFolders').innerHTML = folders.map(f => `<option value="${esc(f)}">`).join('');
+  renderAircraftTab();
+}
+
+// Folder / file / id suggestions from airline, type and livery (until the admin edits them)
+function acAutoNames() {
+  const airline = document.getElementById('acAirline').value.trim(), type = document.getElementById('acType').value.trim();
+  const livery = document.getElementById('acLivery').value.trim(), special = document.getElementById('acSpecial').checked;
+  const same = _acTab.list.find(a => a.airline === airline && !a.special);
+  const folderOf = a => (String(a && a.src || '').match(/^\/aircraft\/([^/]+)\//) || [])[1];
+  const folder = special ? 'special' : (folderOf(same) || acSlug(airline));
+  const anyOf = same || _acTab.list.find(a => a.airline === airline);   // id prefix from the airline's existing ids (dlh-, eva-…)
+  const prefix = (anyOf && String(anyOf.id).split('-')[0]) || acSlug(airline).split('-')[0] || 'ac';
+  const set = (id, v) => { const el = document.getElementById(id); if (!el.dataset.edited) el.value = v; };
+  set('acFolder', folder);
+  set('acFileName', acSlug([airline, type, livery].filter(Boolean).join(' ')));
+  set('acId', acSlug([prefix, type, livery].filter(Boolean).join(' ')));
+  acCheckReady();
+}
+
+function acCheckReady() {
+  const ok = _acOut && document.getElementById('acAirline').value.trim() && document.getElementById('acType').value.trim()
+    && document.getElementById('acId').value.trim() && document.getElementById('acFolder').value.trim() && document.getElementById('acFileName').value.trim();
+  document.getElementById('acAddBtn').disabled = !ok || !!_acTab.adding;
+}
+
+function acPngPicked(file) {
+  _acImg = null; _acOut = null;
+  document.getElementById('acAddMsg').textContent = '';
+  if (!file) { document.getElementById('acPreviewWrap').hidden = true; acCheckReady(); return; }
+  if (file.type !== 'image/png') { toast('⚠️ Choose a PNG file'); return; }
+  if (file.size > 2.5 * 1024 * 1024) { toast('⚠️ PNG too large (max 2.5 MB)'); return; }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => { _acImg = { img, file }; acMakeImages(); };
+  img.onerror = () => toast('⚠️ Could not read that PNG');
+  img.src = url;
+}
+
+// Draw src onto a w×h canvas in halving steps (sharper than one big downscale)
+function acScaled(src, sx, sy, sw, sh, w, h, flip) {
+  let cur = document.createElement('canvas'); cur.width = sw; cur.height = sh;
+  let cx = cur.getContext('2d'); cx.imageSmoothingQuality = 'high';
+  if (flip) { cx.translate(sw, 0); cx.scale(-1, 1); }
+  cx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+  while (cur.width / 2 > w * 1.0001) {
+    const nx = document.createElement('canvas'); nx.width = Math.round(cur.width / 2); nx.height = Math.round(cur.height / 2);
+    const c2 = nx.getContext('2d'); c2.imageSmoothingQuality = 'high'; c2.drawImage(cur, 0, 0, nx.width, nx.height); cur = nx;
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const oc = out.getContext('2d'); oc.imageSmoothingQuality = 'high'; oc.drawImage(cur, 0, 0, w, h);
+  return out;
+}
+
+// Trim transparent edges, fit into 3:1 (small margin, centred like the existing images), make both WebP files
+async function acMakeImages() {
+  if (!_acImg) return;
+  const { img, file } = _acImg;
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const cx = c.getContext('2d'); cx.drawImage(img, 0, 0);
+  const a = cx.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const info = document.getElementById('acImgInfo');
+  if (x1 < 0) { toast('⚠️ The PNG is empty (fully transparent)'); return; }
+  const opaqueCorner = a[3] > 250 && a[(W - 1) * 4 + 3] > 250;
+  const tw = x1 - x0 + 1, th = y1 - y0 + 1;
+  const make = (w, h) => {
+    const inner = Math.min((w * 0.98) / tw, (h * 0.96) / th);
+    const dw = Math.max(1, Math.round(tw * inner)), dh = Math.max(1, Math.round(th * inner));
+    const scaled = acScaled(c, x0, y0, tw, th, dw, dh, document.getElementById('acFlip').checked);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').drawImage(scaled, Math.round((w - dw) / 2), Math.round((h - dh) / 2));
+    return out;
+  };
+  const launch = make(640, 213), thumb = make(320, 107);
+  const pv = document.getElementById('acPreview');
+  const pc = pv.getContext('2d'); pc.clearRect(0, 0, 640, 213); pc.drawImage(launch, 0, 0);
+  document.getElementById('acPreviewWrap').hidden = false;
+  const blob = (cv, q) => new Promise(r => cv.toBlob(r, 'image/webp', q));
+  const [lb, tb] = await Promise.all([blob(launch, 0.82), blob(thumb, 0.8)]);
+  if (!lb || lb.type !== 'image/webp' || !tb || tb.type !== 'image/webp') {
+    _acOut = null;
+    info.innerHTML = '⚠️ This browser cannot make WebP images. Use Chrome, Edge or Firefox on a computer.';
+    acCheckReady(); return;
+  }
+  const b64 = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
+  _acOut = { png: await b64(file), launch: await b64(lb), thumb: await b64(tb) };
+  info.innerHTML = `Source ${W}×${H} px · launch ${Math.round(lb.size / 1024)} KB · thumbnail ${Math.round(tb.size / 1024)} KB` +
+    (W < 1024 ? ' · <span style="color:var(--warn);">less than 1024 px wide: may look soft</span>' : '') +
+    (opaqueCorner ? ' · <span style="color:var(--warn);">the background looks solid, not transparent</span>' : '') +
+    '<br>Check the nose points right (tick Flip if not).';
+  acCheckReady();
+}
+
+async function acAdd() {
+  if (!_acOut) return;
+  const v = id => document.getElementById(id).value.trim();
+  const body = { action: 'aircraft_add', id: v('acId'), airline: v('acAirline'), type: v('acType'), livery: v('acLivery'), maker: v('acMaker'),
+                 special: document.getElementById('acSpecial').checked, folder: v('acFolder'), file: v('acFileName'), hidden: document.getElementById('acStartHidden').checked, ..._acOut };
+  if (_acTab.list.some(a => a.id === body.id)) { toast('⚠️ That id is already used'); return; }
+  const msg = document.getElementById('acAddMsg');
+  _acTab.adding = true; acCheckReady();
+  document.getElementById('acAddBtn').textContent = 'Saving to GitHub…';
+  try {
+    const d = await adminCall(body);
+    msg.innerHTML = `✅ Added <b>${esc([body.airline, body.type, body.livery].filter(Boolean).join(' '))}</b> · commit ${esc(String(d.sha).slice(0, 7))} on ${esc(d.branch)} · live in about 1–2 minutes (reload this page then).`;
+    toast('✈️ Saved to GitHub');
+    _acTab.list.push({ id: body.id, airline: body.airline, type: body.type, livery: body.livery || undefined, special: body.special || undefined,
+                       src: 'data:image/webp;base64,' + body.launch, thumb: 'data:image/webp;base64,' + body.thumb });
+    if (body.hidden) { _acTab.hidden.add(body.id); _acTab.saved = [..._acTab.saved, body.id]; }
+    ['acPng', 'acAirline', 'acType', 'acLivery', 'acMaker', 'acFolder', 'acFileName', 'acId'].forEach(id => { const el = document.getElementById(id); el.value = ''; delete el.dataset.edited; });
+    document.getElementById('acPreviewWrap').hidden = true; _acImg = null; _acOut = null;
+    renderAircraftTab();
+  } catch (e) {
+    msg.innerHTML = `<span style="color:var(--danger);">⚠️ ${esc(e.message || 'Failed')}</span>`;
+  }
+  _acTab.adding = false;
+  document.getElementById('acAddBtn').textContent = 'Add to the app';
+  acCheckReady();
+}
+
+async function acDelete(id) {
+  const a = _acTab.list.find(x => x.id === id);
+  if (!a) return;
+  const name = [a.airline, a.type, a.livery].filter(Boolean).join(' ');
+  if (!confirm(`Delete ${name} (${id}) permanently?\n\nIts images and its line in list.js are deleted on GitHub. Users who picked it get their other picks. To keep it but stop showing it, cancel and tap the aircraft to hide it instead.`)) return;
+  try {
+    const d = await adminCall({ action: 'aircraft_delete', id });
+    _acTab.list = _acTab.list.filter(x => x.id !== id);
+    _acTab.hidden.delete(id); _acTab.saved = _acTab.saved.filter(x => x !== id);
+    renderAircraftTab();
+    toast(`🗑 Deleted · commit ${String(d.sha).slice(0, 7)} · live in 1–2 min`);
+  } catch (e) { toast('⚠️ ' + (e.message || 'Delete failed')); }
+}
+
 async function acSave() {
   if (_acTab.hidden.size >= _acTab.list.length) { toast('⚠️ Keep at least one aircraft shown'); return; }
   _acTab.saving = true; renderAircraftTab();

@@ -47,7 +47,21 @@ Inside each folder:
 
 The plane on the launch screen is only 200 px wide, so the 640 px WebP stays sharp even on a 3× phone screen.
 
-## Add an aircraft
+## Add or delete from the admin console (5.30.0)
+
+In `admin.html` → **✈️ Aircraft** → *Add or delete aircraft*:
+
+1. Choose the PNG (transparent background, side view, 1024 px wide or more). The page trims the empty edges and makes the `launch/` and `thumb/` WebP files itself; tick **Flip** if the nose points left. Use Chrome, Edge or Firefox on a computer (the page needs a browser that can make WebP images).
+2. Fill in airline, type and livery (optional). Folder, file name and id are suggested; the id is saved on users' devices, so choose it once.
+3. **Add to the app** saves the PNG, both WebP files and the new `list.js` line to GitHub in one commit on `main`. Vercel deploys it in about 1–2 minutes.
+
+To delete, tick *Show 🗑 delete buttons* and tap 🗑 on the aircraft: its line in `list.js` and its three files are deleted on GitHub in one commit. To keep an aircraft but stop showing it, tap it to hide it instead.
+
+**Set-up (once):** create a fine-grained GitHub token for this repository only with **Contents: Read and write**, add it in Vercel → Settings → Environment Variables as `AIRCRAFT_GITHUB_TOKEN`, and redeploy. Optional: `AIRCRAFT_GITHUB_BRANCH` (default `main`) and `AIRCRAFT_GITHUB_REPO` (default `vincent6786/Notion_metar_advanced`). The server only writes inside `public/aircraft/`, and only with the admin password.
+
+Commits made this way land on `main` directly, so the next release from the dev branch merges `main` first.
+
+## Add an aircraft by hand
 
 1. On GitHub, switch to the dev branch (`claude/great-wozniak-bfvrgm`). Open the airline's folder (or `special/`, or type a new folder name in the upload path for a new airline) and upload the PNG with **Add file → Upload files**.
    - Transparent background.

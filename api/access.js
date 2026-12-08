@@ -185,6 +185,164 @@ function cleanPreset(input) {
     return out;
 }
 
+// ── Aircraft files on GitHub (admin → Aircraft → Add / Delete, 5.30.0) ─────────────────────────────
+// One commit per change on AIRCRAFT_GITHUB_BRANCH (default main) of AIRCRAFT_GITHUB_REPO, with a fine-grained
+// token in AIRCRAFT_GITHUB_TOKEN (Contents: read and write, this repository only). Vercel deploys the commit.
+// Only public/aircraft/ is ever written. The browser makes the WebP images; the server checks them.
+const GH_API = 'https://api.github.com';
+const AC_ROOT = 'public/aircraft';
+const AC_LIST = `${AC_ROOT}/list.js`;
+const AC_TEXT = /^[\p{L}\p{N} .,&()\/+-]{1,60}$/u;          // no quotes / backslashes: values go into list.js
+const AC_SLUG = /^[a-z0-9][a-z0-9-]{1,59}$/;
+const AC_PNG_MAX = 2.5 * 1024 * 1024, AC_LAUNCH_MAX = 150 * 1024, AC_THUMB_MAX = 60 * 1024;
+
+function ghConf() {
+    const token = process.env.AIRCRAFT_GITHUB_TOKEN;
+    if (!token) return null;
+    return { token, repo: process.env.AIRCRAFT_GITHUB_REPO || 'vincent6786/Notion_metar_advanced', branch: process.env.AIRCRAFT_GITHUB_BRANCH || 'main' };
+}
+
+async function gh(conf, method, path, body) {
+    const r = await fetch(`${GH_API}/repos/${conf.repo}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${conf.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+                   'User-Agent': 'metar-go-admin', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    return { status: r.status, ok: r.ok, data };
+}
+
+class GhError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+// Current list.js text + the commit it came from.
+async function ghReadList(conf) {
+    const ref = await gh(conf, 'GET', `/git/ref/heads/${conf.branch}`);
+    if (ref.status === 401 || ref.status === 403) throw new GhError(502, 'GitHub refused the token (check AIRCRAFT_GITHUB_TOKEN: Contents read and write on this repository)');
+    if (!ref.ok || !ref.data?.object?.sha) throw new GhError(502, `GitHub branch ${conf.branch} not found`);
+    const head = ref.data.object.sha;
+    const c = await gh(conf, 'GET', `/git/commits/${head}`);
+    if (!c.ok || !c.data?.tree?.sha) throw new GhError(502, 'GitHub commit not readable');
+    const f = await gh(conf, 'GET', `/contents/${AC_LIST}?ref=${head}`);
+    if (!f.ok || typeof f.data?.content !== 'string') throw new GhError(502, 'list.js not readable on GitHub');
+    return { head, tree: c.data.tree.sha, text: Buffer.from(f.data.content, 'base64').toString('utf8') };
+}
+
+async function ghExists(conf, path, ref) {
+    const r = await gh(conf, 'GET', `/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`);
+    return r.ok;
+}
+
+// files: [{path, b64}] new/replaced, deletes: [path], list: new list.js text. One commit, fast-forward only.
+async function ghCommit(conf, base, files, deletes, listText, message) {
+    const tree = [];
+    for (const f of files) {
+        const b = await gh(conf, 'POST', '/git/blobs', { content: f.b64, encoding: 'base64' });
+        if (!b.ok || !b.data?.sha) throw new GhError(502, 'GitHub upload failed');
+        tree.push({ path: f.path, mode: '100644', type: 'blob', sha: b.data.sha });
+    }
+    deletes.forEach(p => tree.push({ path: p, mode: '100644', type: 'blob', sha: null }));
+    tree.push({ path: AC_LIST, mode: '100644', type: 'blob', content: listText });
+    const t = await gh(conf, 'POST', '/git/trees', { base_tree: base.tree, tree });
+    if (!t.ok || !t.data?.sha) throw new GhError(502, 'GitHub tree failed');
+    const c = await gh(conf, 'POST', '/git/commits', { message, tree: t.data.sha, parents: [base.head] });
+    if (!c.ok || !c.data?.sha) throw new GhError(502, 'GitHub commit failed');
+    const u = await gh(conf, 'PATCH', `/git/refs/heads/${conf.branch}`, { sha: c.data.sha, force: false });
+    if (u.status === 422) throw new GhError(409, 'Someone changed GitHub at the same moment. Try again.');
+    if (!u.ok) throw new GhError(502, 'GitHub branch update failed');
+    return c.data.sha;
+}
+
+function acB64(v, max, kind) {
+    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) throw new GhError(400, `${kind}: not a file`);
+    const buf = Buffer.from(v, 'base64');
+    if (!buf.length || buf.length > max) throw new GhError(400, `${kind}: too large (max ${Math.round(max / 1024)} KB)`);
+    return buf;
+}
+const isPng = b => b.length > 24 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a;
+const isWebp = b => b.length > 16 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+const jsStr = s => `'${s}'`;   // values are checked against AC_TEXT / AC_SLUG first: no quote can occur
+
+// Admin: add an aircraft. body: {id, airline, type, livery?, special?, family?, maker?, folder, file, png, launch, thumb, hidden?}
+async function aircraftAdd(conf, body) {
+    const id = String(body.id || ''), folder = String(body.folder || ''), file = String(body.file || '');
+    if (!AC_SLUG.test(id)) throw new GhError(400, 'id: lowercase letters, digits and dashes');
+    if (!AC_SLUG.test(folder)) throw new GhError(400, 'folder: lowercase letters, digits and dashes');
+    if (!AC_SLUG.test(file)) throw new GhError(400, 'file name: lowercase letters, digits and dashes');
+    const txt = {};
+    for (const k of ['airline', 'type', 'livery', 'family', 'maker']) {
+        const v = String(body[k] == null ? '' : body[k]).trim();
+        if (!v) { if (k === 'airline' || k === 'type') throw new GhError(400, `${k} required`); continue; }
+        if (!AC_TEXT.test(v)) throw new GhError(400, `${k}: letters, digits, spaces and . , & ( ) / + - only (max 60)`);
+        txt[k] = v;
+    }
+    const png = acB64(body.png, AC_PNG_MAX, 'PNG'), launch = acB64(body.launch, AC_LAUNCH_MAX, 'Launch image'), thumb = acB64(body.thumb, AC_THUMB_MAX, 'Thumbnail');
+    if (!isPng(png)) throw new GhError(400, 'PNG: not a PNG file');
+    if (png.readUInt32BE(16) < 640) throw new GhError(400, 'PNG: at least 640 px wide (1024 px or more recommended)');
+    if (!isWebp(launch) || !isWebp(thumb)) throw new GhError(400, 'Launch and thumbnail must be WebP');
+    for (let attempt = 0; ; attempt++) {
+        const base = await ghReadList(conf);
+        if (new RegExp(`\\bid:\\s*'${id}'`).test(base.text)) throw new GhError(409, `id ${id} already exists`);
+        const dir = `${AC_ROOT}/${folder}`;
+        const paths = { png: `${dir}/${file}.png`, launch: `${dir}/launch/${file}.webp`, thumb: `${dir}/thumb/${file}.webp` };
+        if (await ghExists(conf, paths.png, base.head) || await ghExists(conf, paths.launch, base.head)) throw new GhError(409, `${folder}/${file} already exists: choose another file name`);
+        const parts = [`id: ${jsStr(id)}`];
+        if (body.special === true) parts.push('special: true');
+        parts.push(`airline: ${jsStr(txt.airline)}`, `type: ${jsStr(txt.type)}`);
+        if (txt.maker) parts.push(`maker: ${jsStr(txt.maker)}`);
+        if (txt.family) parts.push(`family: ${jsStr(txt.family)}`);
+        if (txt.livery) parts.push(`livery: ${jsStr(txt.livery)}`);
+        parts.push(`src: ${jsStr(`/aircraft/${folder}/launch/${file}.webp`)}`, `thumb: ${jsStr(`/aircraft/${folder}/thumb/${file}.webp`)}`);
+        const line = `    { ${parts.join(', ')} },`;
+        const end = base.text.indexOf('\n];', base.text.indexOf('LAUNCH_AIRCRAFT'));   // end of the aircraft array (LAUNCH_DEFAULTS follows)
+        if (end < 0) throw new GhError(502, 'list.js format not recognised');
+        let before = base.text.slice(0, end);
+        if (!/,\s*$/.test(before)) before = before.replace(/\}\s*$/, '},');      // keep a comma between entries
+        const listText = `${before}\n${line}${base.text.slice(end)}`;
+        const label = [txt.airline, txt.type, txt.livery].filter(Boolean).join(' ');
+        try {
+            const sha = await ghCommit(conf, base, [{ path: paths.png, b64: body.png }, { path: paths.launch, b64: body.launch }, { path: paths.thumb, b64: body.thumb }], [], listText,
+                `Aircraft: add ${label} (${id}) from the admin console`);
+            return { sha, id, line: line.trim(), paths };
+        } catch (e) {
+            if (e.status === 409 && attempt === 0) continue;      // main moved meanwhile: read again once
+            throw e;
+        }
+    }
+}
+
+// Admin: delete an aircraft: its list.js line and its files (original PNG, launch and thumb WebP).
+async function aircraftDelete(conf, id) {
+    if (!AC_SLUG.test(String(id || ''))) throw new GhError(400, 'id required');
+    for (let attempt = 0; ; attempt++) {
+        const base = await ghReadList(conf);
+        const lines = base.text.split('\n');
+        const idx = lines.findIndex(l => new RegExp(`^\\s*\\{\\s*id:\\s*'${id}'\\s*,`).test(l));
+        if (idx < 0) throw new GhError(404, `id ${id} not in list.js`);
+        if (lines.filter(l => /^\s*\{\s*id:\s*'/.test(l)).length <= 1) throw new GhError(400, 'The last aircraft cannot be deleted');
+        const line = lines[idx];
+        const files = [];
+        for (const k of ['src', 'thumb']) {
+            const m = line.match(new RegExp(`\\b${k}:\\s*'(/aircraft/[a-z0-9/_.-]+)'`, 'i'));
+            if (m && !m[1].includes('..')) files.push(`public${m[1]}`);
+        }
+        const launch = files[0] && files[0].match(/^(public\/aircraft\/[^/]+(?:\/[^/]+)*?)\/launch\/([^/]+)\.webp$/);
+        if (launch) files.push(`${launch[1]}/${launch[2]}.png`);     // the original next to launch/ and thumb/
+        const deletes = [];
+        for (const p of [...new Set(files)]) if (p.startsWith(`${AC_ROOT}/`) && await ghExists(conf, p, base.head)) deletes.push(p);
+        lines.splice(idx, 1);
+        try {
+            const sha = await ghCommit(conf, base, [], deletes, lines.join('\n'), `Aircraft: delete ${id} from the admin console`);
+            return { sha, id, deleted: deletes };
+        } catch (e) {
+            if (e.status === 409 && attempt === 0) continue;
+            throw e;
+        }
+    }
+}
+
 export default async function handler(req, res) {
     setCors(res);
     if (req.method === 'OPTIONS') return res.status(200).end();
@@ -308,6 +466,34 @@ export default async function handler(req, res) {
         const ids = [...new Set(list)];
         await kv.set('efb:config:hidden_aircraft', ids);
         return res.json({ success: true, hidden_aircraft: ids });
+    }
+
+    // ── AIRCRAFT FILES ON GITHUB (5.30.0) — add / delete commits; status = whether uploads are set up ──
+    if (action === 'aircraft_status') {
+        const conf = ghConf();
+        return res.json({ configured: !!conf, branch: conf ? conf.branch : null });
+    }
+    if (action === 'aircraft_add' || action === 'aircraft_delete') {
+        const conf = ghConf();
+        if (!conf) return res.status(503).json({ error: 'Uploads are not set up: add AIRCRAFT_GITHUB_TOKEN in Vercel (see public/aircraft/README.md)' });
+        try {
+            if (action === 'aircraft_add') {
+                const r = await aircraftAdd(conf, body);
+                if (body.hidden === true) {
+                    const cur = await kv.get('efb:config:hidden_aircraft');
+                    await kv.set('efb:config:hidden_aircraft', [...new Set([...(Array.isArray(cur) ? cur : []), r.id])]);
+                }
+                return res.json({ success: true, ...r, branch: conf.branch });
+            }
+            const r = await aircraftDelete(conf, body.id);
+            const cur = await kv.get('efb:config:hidden_aircraft');
+            if (Array.isArray(cur) && cur.includes(r.id)) await kv.set('efb:config:hidden_aircraft', cur.filter(x => x !== r.id));
+            return res.json({ success: true, ...r, branch: conf.branch });
+        } catch (e) {
+            if (e instanceof GhError) return res.status(e.status).json({ error: e.message });
+            console.error('[Aircraft] GitHub error:', e && e.message);
+            return res.status(502).json({ error: 'GitHub did not answer' });
+        }
     }
 
     // ── ANNOUNCEMENT — a message every user sees once in the app ─────────
