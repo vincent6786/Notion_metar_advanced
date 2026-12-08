@@ -384,6 +384,71 @@ test('weather: map layers — hazards and station tiles from AWC, cached and sha
     } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; }
 });
 
+test('weather: taf_history — 3-hour grid of past TAFs, capped per request, de-duplicated, cached and shared', async () => {
+    process.env.AVWX_KEY_1 = 'test-key';
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    const H6 = 6 * 3600e3;
+    const tafIssued = ms => Math.floor((ms - 3600e3) / H6) * H6 + 3600e3;   // issued at 01, 07, 13, 19Z
+    // The global AWC per-minute budget (80) is shared with the other tests: start and end with it unused.
+    const resetBudget = () => { for (const k of [...redis.store.keys()]) if (k.startsWith('efb:awc:rl:')) redis.store.delete(k); };
+    resetBudget();
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);   // fake Redis
+        const u = String(url); calls.push(u);
+        assert.ok(u.startsWith('https://aviationweather.gov/api/data/'), u);
+        if (u.includes('/metar?ids=TTRK&hours=168')) return Response.json([
+            { obsTime: 2000, wdir: 'VRB', wspd: 3, visib: '6+', clouds: [{ cover: 'FEW', base: 2000 }], rawOb: 'TTRK 2' },
+            { obsTime: 1000, wdir: 240, wspd: 12, wgst: 22, visib: 2.5, clouds: [{ cover: 'SCT', base: 400 }, { cover: 'BKN', base: 800 }], rawOb: 'TTRK 1' },
+        ]);
+        if (u.includes('/metar?ids=NOTF')) return new Response(null, { status: 204 });
+        if (u.includes('/taf?ids=NOTF')) return new Response(null, { status: 204 });
+        const m = /\/taf\?ids=TTRK&format=json&time=issue&date=([^&]+)$/.exec(u);
+        if (m) {
+            const iss = tafIssued(Date.parse(m[1]));
+            return Response.json([{ icaoId: 'TTRK', issueTime: new Date(iss).toISOString(), validTimeFrom: iss / 1000 + 3600 * 5, validTimeTo: iss / 1000 + 3600 * 29,
+                rawTAF: `TAF TTRK ${iss}`, fcsts: [{ timeFrom: iss / 1000 + 3600 * 5, timeTo: iss / 1000 + 3600 * 29, wdir: 240, wspd: 10, visib: '6+', clouds: [{ cover: 'BKN', base: 3000 }] }] }]);
+        }
+        throw new Error('unexpected ' + u);
+    };
+    try {
+        let r = await call('weather', { query: { station: 'ttrk', type: 'taf_history' }, headers: { ...ip(80), 'x-access-code': 'TRK-01' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.icao, 'TTRK');
+        assert.equal(r.body.complete, false, '60 grid points cannot all be fetched in one request');
+        assert.equal(calls.filter(c => c.includes('/taf?')).length, 12, 'at most 12 TAF lookups per request');
+        assert.deepEqual(r.body.metars, [[1000e3, 800, 2.5, 240, 12, 22, 'TTRK 1'], [2000e3, null, 10, null, 3, null, 'TTRK 2']], 'METARs trimmed, oldest first');
+        assert.deepEqual(r.body.tafs[0].forecast[0].clouds, [{ type: 'BKN', altitude: 30 }]);
+        assert.equal(r.body.units.visibility, 'sm');
+        let n = 1;
+        while (!r.body.complete && n < 10) { r = await call('weather', { query: { station: 'TTRK', type: 'taf_history' }, headers: { ...ip(80), 'x-access-code': 'TRK-01' } }); n++; }
+        assert.ok(r.body.complete, 'complete after a few requests');
+        assert.equal(n, 5);
+        assert.equal(calls.filter(c => c.includes('/metar?')).length, 1, 'METAR history fetched once');
+        const issues = r.body.tafs.map(t => t.issue);
+        assert.equal(new Set(issues).size, issues.length, 'one entry per TAF');
+        assert.deepEqual([...issues].sort(), issues, 'oldest first');
+        assert.ok(issues.length >= 29 && issues.length <= 31, `${issues.length} TAFs over 7 days at 4 a day`);
+        const before = calls.length;
+        r = await call('weather', { query: { station: 'TTRK', type: 'taf_history' }, headers: { ...ip(81), 'x-access-code': 'TRK-02' } });
+        assert.ok(r.body.complete);
+        assert.equal(calls.length, before, 'another user gets the shared cache');
+
+        // Airport without TAFs: every grid point stored as "none"
+        resetBudget();
+        r = await call('weather', { query: { station: 'NOTF', type: 'taf_history' }, headers: ip(82) });
+        for (let i = 0; i < 6 && !r.body.complete; i++) r = await call('weather', { query: { station: 'NOTF', type: 'taf_history' }, headers: ip(82) });
+        assert.ok(r.body.complete);
+        assert.deepEqual(r.body.tafs, []);
+        assert.deepEqual(r.body.metars, []);
+
+        for (const bad of ['RCT', 'RCTPX', '../x', 'RC,TP']) {
+            r = await call('weather', { query: { station: bad, type: 'taf_history' }, headers: ip(83) });
+            assert.equal(r.code, 400, bad);
+        }
+    } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; resetBudget(); }
+});
+
 // ── awos-live ─────────────────────────────────────────────────────────────
 test('awos-live: only US ICAO codes accepted', async () => {
     for (const icao of ['RCTP', '../x', 'KS', '']) {

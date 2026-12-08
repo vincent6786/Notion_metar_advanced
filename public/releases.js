@@ -6,10 +6,44 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.26.0",
+ "title": "How Good Was the TAF?",
+ "date": "2026-12-08",
+ "sha": null,
+ "prev": "9e65478",
+ "summary": "v5.26.0: TAF track record on the TAF tab: the last 24 hours hour by hour (TAF vs METAR flight category) plus a 7-day summary per day, from aviationweather.gov",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📊",
+   "title": "TAF track record",
+   "desc": "Under the forecast on the TAF tab, open 📊 TAF track record to see how this airport's TAF did. A strip shows the last 24 hours: what the TAF said, what the METAR reported, and whether it matched. Tap an hour to see both side by side with the METAR text."
+  },
+  {
+   "icon": "📅",
+   "title": "7-day summary",
+   "desc": "Below the strip, the last 7 days: how often the weather was as forecast or within a TEMPO, how often it was worse or better than forecast, and how often the wind matched (within 30° and 10 kt), with a bar for each day."
+  },
+  {
+   "icon": "ℹ️",
+   "title": "Good to know",
+   "desc": "It compares each hour's worst METAR with the TAF in force at the time, by flight category. It is a quick guide to how much to trust the forecast here, not official verification. The data comes from the NOAA Aviation Weather Center and uses none of your hourly limit."
+  }
+ ],
+ "notes": [
+  "api/weather.js: new type taf_history (4-letter ICAO; no AVWX call, no hourly user limit). AWC has no 'TAFs issued between' query, so the server asks taf?time=issue&date=G (latest TAF issued at or before G) on a 3-hour grid over 7 days + 6 h (59 points) plus 'now', de-duplicates by issue time and slims each TAF to the fields tafStateAt needs. Each grid answer cached per airport (efb:awc:tafh:<ICAO>:<G>) for 9 days (10 min while G is under an hour old or for 'now'); METARs from metar?hours=168 trimmed to [ms, ceiling ft, vis SM, dir, kt, gust, raw], cached 20 min. At most 12 new TAF lookups per request (newest first) through awcBudgetOk; the response says complete / missing / retry and the app asks again. An amendment replaced within 3 h can be missed.",
+  "app.js: TAF track record card (#tafTrack, #tafTrack2 under the crosscheck panel). Loads only while open (efb_taftrack_open, per device); each hour's worst METAR vs the TAF in force then (latest issued that covers the time) through tafStateAt: hit, within TEMPO/PROB, worse, better; wind check on the base forecast (30° when both ≥ 6 kt, 10 kt). 24 tappable hour columns, 24 h and 7-day counts, per-day bars. Raw METAR escaped.",
+  "core.js: tafTrackStation(icao) after each TAF load (null when the airport has no TAF).",
+  "tests: API test (grid cap per request, de-dupe, shared cache, no-TAF airport, validation); browser test (hidden without a TAF, no request while closed, polling until complete, scoring, escaped detail).",
+  "releases.js: 5.25.0 sha set to 9e65478."
+ ],
+ "stats": null
+},
+{
  "v": "5.25.0",
  "title": "Weather Around You on the Map",
  "date": "2026-12-08",
- "sha": null,
+ "sha": "9e65478",
  "prev": "a30335b",
  "summary": "v5.25.0: dashboard map layers from aviationweather.gov: SIGMET areas worldwide + US G-AIRMETs (follow the forecast slider) and every METAR station in view as a flight-category dot; ◫ Layers in the map toolbar",
  "commits": 1,
@@ -3031,6 +3065,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.26": {
+  "title": "How Good Was the TAF?",
+  "highlights": [
+   "📊 TAF track record: the last 24 hours, hour by hour",
+   "📅 7-day summary of how often the TAF was right"
+  ]
+ },
  "5.25": {
   "title": "Weather Around You on the Map",
   "highlights": [

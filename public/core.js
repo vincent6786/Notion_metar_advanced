@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.25.0',  // ← set once in index.html
-            title: 'METAR GO — v5.25.0'
+            version: window.APP_VERSION || '5.26.0',  // ← set once in index.html
+            title: 'METAR GO — v5.26.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3533,8 +3533,10 @@
                         const tafData = tafRes.value;
                         if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
+                        try { tafTrackStation(tafData && Array.isArray(tafData.forecast) && tafData.forecast.length ? icao : null); } catch (e) {}
                     } else {
                         document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
+                        try { tafTrackStation(null); } catch (e) {}
                     }
                     
                     showSourceFooters();   

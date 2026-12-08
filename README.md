@@ -26,6 +26,7 @@ Dashboard and map
 - Group the dashboard by country, continent or your own groups, and arrange airports and groups in your own order (drag or arrows)
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider), and every METAR station in view as a dot in its flight-category colour
+- TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - CLOCK tab with UTC and local time
 
 Tools
@@ -74,7 +75,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 
 | Path | What it does |
 |---|---|
-| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache |
+| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
 | `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart |

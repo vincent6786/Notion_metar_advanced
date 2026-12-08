@@ -29,7 +29,7 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
 
-const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area'];
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area', 'taf_history'];
 
 // Shared response cache (seconds). Access checks and rate limits still run on
 // every request; a hit only skips the AVWX call, saving quota across users.
@@ -638,6 +638,100 @@ async function awcFetch(type, ids) {
 // Both: 5-minute cache; each upstream call uses the global AWC per-minute budget; no hourly user limit (no AVWX cost).
 const AREA_MAX_TILES = 16;
 const MAP_CACHE_TTL = 300;
+// ── TAF track record (5.26.0) ─────────────────────────────────────────────
+//   type=taf_history station=ICAO: the TAFs in force over the last 7 days and the METARs over the same time,
+//   so the app can score forecast vs observed. AWC has no "TAFs issued between" query, so the server asks
+//   "latest TAF issued at or before G" (time=issue&date=G) on a 3-hour grid G and de-duplicates by issue
+//   time. An amendment that was replaced within 3 hours can be missed. Each grid answer never changes once
+//   G is over an hour old, so it is cached for 9 days and shared by everyone; at most TT_MAX_FETCH new
+//   grid points are fetched per request (newest first) and the app asks again while `complete` is false.
+const TT_STEP_MS = 3 * 3600e3;
+const TT_POINTS = 59;              // 59 × 3 h = 7 days + 6 h (a TAF in force 7 days ago was issued up to ~6 h before)
+const TT_MAX_FETCH = 12;
+const TT_GRID_TTL = 9 * 86400;
+const TT_RECENT_TTL = 600;
+const TT_METAR_TTL = 1200;
+function _ttVal(o) { return o && o.value != null ? { value: o.value } : null; }
+function _ttTaf(o) {
+    const t = awcTafToAvwx(o);
+    if (!t || !t.time.dt || !Array.isArray(t.forecast)) return null;
+    return {
+        issue: t.time.dt, from: t.start_time.dt, to: t.end_time.dt, raw: t.raw,
+        forecast: t.forecast.map(p => ({
+            type: p.type, start_time: { dt: p.start_time.dt }, end_time: { dt: p.end_time.dt },
+            probability: _ttVal(p.probability), wind_direction: _ttVal(p.wind_direction),
+            wind_speed: _ttVal(p.wind_speed), wind_gust: _ttVal(p.wind_gust), visibility: _ttVal(p.visibility),
+            clouds: (p.clouds || []).map(c => ({ type: c.type, altitude: c.altitude })),
+        })),
+    };
+}
+// METAR list -> [obsTime ms, ceiling ft|null, visibility SM|null, wind dir|null, speed kt|null, gust kt|null, raw]
+function _ttMetars(arr) {
+    return (Array.isArray(arr) ? arr : []).map(o => {
+        const t = _num(o.obsTime);
+        if (t == null) return null;
+        const w = _awcWind(o.wdir, o.wspd, o.wgst);
+        return [t * 1000, _ceilingFt(_awcClouds(o.clouds, o.vertVis)), _awcVis(o.visib),
+            w.wind_direction ? w.wind_direction.value : null, w.wind_speed ? w.wind_speed.value : null,
+            w.wind_gust ? w.wind_gust.value : null, String(o.rawOb || '')];
+    }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+}
+async function handleTafHistory(res, icao, usageCode) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Source', 'awc');
+    const now = Date.now();
+    const g0 = Math.floor(now / TT_STEP_MS) * TT_STEP_MS;
+    // Grid newest first; 'now' catches a TAF issued since the last grid time.
+    const grid = [now, ...Array.from({ length: TT_POINTS }, (_, k) => g0 - k * TT_STEP_MS)];
+    const gkey = (g, i) => i === 0 ? `efb:awc:tafh:${icao}:now` : `efb:awc:tafh:${icao}:${g}`;
+    const mkey = `efb:awc:tafh:${icao}:metar`;
+    const keys = [mkey, ...grid.map(gkey)];
+    let cached = [];
+    try { cached = (await kv.mget(...keys)) || []; } catch (e) { cached = []; }
+    let metars = Array.isArray(cached[0]) ? cached[0] : null;
+    const vals = grid.map((g, i) => cached[i + 1] != null ? cached[i + 1] : undefined);
+    let live = 0, busy = false;
+    const jobs = [];
+    if (!metars) {
+        if (await awcBudgetOk()) jobs.push((async () => {
+            try {
+                metars = _ttMetars(await awcGet(`metar?ids=${icao}&hours=168&format=json`)); live++;
+                try { await kv.set(mkey, metars, { ex: TT_METAR_TTL }); } catch (e) { /* cache optional */ }
+            } catch (e) { console.warn('[AWC tafh metar]', icao, e.message); }
+        })());
+        else busy = true;
+    }
+    let fetches = 0;
+    for (let i = 0; i < grid.length; i++) {
+        if (vals[i] !== undefined) continue;
+        if (fetches >= TT_MAX_FETCH) break;
+        if (!(await awcBudgetOk())) { busy = true; break; }
+        fetches++;
+        jobs.push((async () => {
+            const date = new Date(grid[i]).toISOString().replace(/\.\d{3}Z$/, 'Z');
+            try {
+                const arr = await awcGet(`taf?ids=${icao}&format=json&time=issue&date=${date}`);
+                const list = (Array.isArray(arr) ? arr : []).map(_ttTaf).filter(t => t && Date.parse(t.issue) <= grid[i] + 60e3)
+                    .sort((a, b) => Date.parse(b.issue) - Date.parse(a.issue));
+                vals[i] = list[0] || 'none'; live++;
+                const ttl = i === 0 || now - grid[i] < 3600e3 ? TT_RECENT_TTL : TT_GRID_TTL;
+                try { await kv.set(gkey(grid[i], i), vals[i], { ex: ttl }); } catch (e) { /* cache optional */ }
+            } catch (e) { console.warn('[AWC tafh]', icao, date, e.message); }
+        })());
+    }
+    await Promise.all(jobs);
+    const seen = new Map();
+    for (const v of vals) if (v && typeof v === 'object' && v.issue && !seen.has(v.issue)) seen.set(v.issue, v);
+    const missing = vals.filter(v => v === undefined).length + (metars ? 0 : 1);
+    await countUsage(usageCode, 'calls', live ? 'awc' : 'cached');
+    return res.status(200).json({
+        icao, at: now, units: { ...AWC_UNITS },
+        from: grid[grid.length - 1] + 6 * 3600e3,
+        metars: metars || [],
+        tafs: [...seen.values()].sort((a, b) => Date.parse(a.issue) - Date.parse(b.issue)),
+        complete: missing === 0, missing, retry: busy ? 60 : 2,
+    });
+}
 async function awcGet(path) {
     const ctrl = new AbortController();
     const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
@@ -888,6 +982,9 @@ export default async function handler(req, res) {
             return la % 4 === 0 && lo % 4 === 0 && la >= -88 && la <= 84 && lo >= -180 && lo <= 176; };
         if (list.length === 0 || list.length > AREA_MAX_TILES || !list.every(ok)) return res.status(400).json({ error: 'Invalid station' });
         station = list.join(',');
+    } else if (type === 'taf_history') {
+        station = station.toUpperCase();
+        if (!/^[A-Z0-9]{4}$/.test(station)) return res.status(400).json({ error: 'Invalid station' });
     } else if (type === 'search') {
         // Free-text city/airport/IATA search
         // Value is encodeURIComponent'd before use; only reject control chars and length abuse
@@ -921,6 +1018,8 @@ export default async function handler(req, res) {
 
     // Dashboard map layers from AWC (free, keyless): every user, shared 5-minute cache, no AVWX call
     if (type === 'hazards' || type === 'metar_area') return handleAwcMap(res, type, station, usageCode);
+    // TAF track record (past TAFs vs METARs) from AWC: every user, shared cache, no AVWX call
+    if (type === 'taf_history') return handleTafHistory(res, station, usageCode);
 
     const clientIp = getClientIp(req);
     const awcUser  = !!(user && user.data_source === 'awc');

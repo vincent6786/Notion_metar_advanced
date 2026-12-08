@@ -4498,3 +4498,70 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         server.close();
     }
 });
+
+test('TAF track record: hidden without a TAF, loads only when opened, polls until complete, scores hours (hit / TEMPO / worse), detail escaped', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const now = Date.now(), h0 = Math.floor(now / 3600e3) * 3600e3, iso = ms => new Date(ms).toISOString();
+        const per = (type, s, e, vis, clouds) => ({ type, start_time: { dt: iso(s) }, end_time: { dt: iso(e) }, probability: null, wind_direction: { value: 240 }, wind_speed: { value: 10 }, wind_gust: null, visibility: { value: vis }, clouds });
+        const taf = { issue: iso(h0 - 30 * 3600e3), from: iso(h0 - 30 * 3600e3), to: iso(h0 + 3600e3), raw: 'RCTP TAF',
+            forecast: [per('FROM', h0 - 30 * 3600e3, h0 + 3600e3, 10, [{ type: 'BKN', altitude: 40 }]), per('TEMPO', h0 - 5 * 3600e3, h0 - 3 * 3600e3, 2, [])] };
+        const metars = [];
+        for (let k = 23; k >= 1; k--) {
+            const t = h0 - k * 3600e3 + 50 * 60e3;
+            metars.push(k === 4 ? [t, null, 2.5, 240, 10, null, 'IFR hour'] : k === 10 ? [t, 400, 10, 240, 12, null, '<b>x</b> LIFR hour'] : [t, null, 10, 250, 8, null, 'VFR hour']);
+        }
+        let calls = 0;
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'taf_history') {
+                calls++;
+                assert.equal(u.searchParams.get('station'), 'RCTP');
+                const done = calls >= 2;
+                return route.fulfill({ json: { icao: 'RCTP', at: now, units: { visibility: 'sm', wind_speed: 'kt' }, from: h0 - 7 * 86400e3, metars, tafs: [taf], complete: done, missing: done ? 0 : 20, retry: 0.2 } });
+            }
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTab('taf'));
+        assert.equal(await page.isVisible('#tafTrack'), false, 'hidden until an airport with a TAF is loaded');
+        await page.evaluate(() => tafTrackStation('rctp'));
+        await page.waitForSelector('#tafTrack .tt-head', { state: 'visible' });
+        await page.waitForTimeout(300);
+        assert.equal(calls, 0, 'closed card makes no request');
+        await page.click('#tafTrack .tt-head');
+        await page.waitForFunction(() => _tt.data && _tt.data.complete, null, { timeout: 10000 });
+        assert.equal(calls, 2, 'asked again while incomplete, then stopped');
+        assert.equal(await page.locator('#tafTrack .tt-col').count(), 24);
+        assert.match(await page.textContent('#tafTrack .tt-head'), /24 h: 22\/23 as forecast/);
+        assert.match(await page.textContent('#tafTrack .tt-line'), /as forecast 21 h · within TEMPO 1 h · worse 1 h · better 0 h/);
+        assert.match(await page.textContent('#tafTrack'), /7-DAY SUMMARY/);
+        // The hour with the LIFR METAR (column 13 of 24: 10 hours before the current hour)
+        await page.locator('#tafTrack .tt-col').nth(13).click();
+        const det = await page.locator('#tafTrack .tt-det').innerHTML();
+        assert.match(det, /Worse than forecast/);
+        assert.match(det, /TAF VFR/);
+        assert.match(det, /METAR LIFR/);
+        assert.ok(det.includes('&lt;b&gt;x&lt;/b&gt;') && !det.includes('<b>x</b>'), 'raw METAR escaped');
+        await page.locator('#tafTrack .tt-col').nth(19).click();
+        assert.match(await page.locator('#tafTrack .tt-det').textContent(), /Within TEMPO\/PROB.*TEMPO IFR/s);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_taftrack_open')), 'true', 'open state remembered');
+        await page.evaluate(() => tafTrackStation(null));
+        assert.equal(await page.isVisible('#tafTrack'), false, 'hidden for an airport without a TAF');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

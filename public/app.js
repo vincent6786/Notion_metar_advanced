@@ -5958,3 +5958,190 @@
     
 
     
+        // ================================================================
+        // TAF TRACK RECORD (5.26.0): each past hour's worst METAR vs the TAF in force then.
+        // Data: /api/weather?type=taf_history (AWC, shared cache). Loads only while the card is open.
+        // ================================================================
+        const TT_COLOR = { hit: '#32d74b', tempo: '#ff9f0a', worse: '#ff453a', better: '#64d2ff' };
+        const TT_LABEL = { hit: 'As forecast', tempo: 'Within TEMPO/PROB', worse: 'Worse than forecast', better: 'Better than forecast' };
+        const _tt = { icao: null, data: null, loading: false, timer: null, sel: null, err: null, at: 0, req: 0 };
+
+        function tafTrackOpen() { try { return localStorage.getItem('efb_taftrack_open') === 'true'; } catch (e) { return false; } }
+        function tafTrackToggle() {
+            const on = !tafTrackOpen();
+            try { localStorage.setItem('efb_taftrack_open', String(on)); } catch (e) {}
+            if (on && Date.now() - _tt.at > 10 * 60e3) _ttLoad();
+            renderTafTrack();
+        }
+        // Called after each TAF load (null = no TAF for this airport: card hidden).
+        function tafTrackStation(icao) {
+            icao = icao ? String(icao).toUpperCase() : null;
+            if (icao !== _tt.icao) {
+                clearTimeout(_tt.timer);
+                Object.assign(_tt, { icao, data: null, loading: false, sel: null, err: null, at: 0, req: _tt.req + 1 });
+            }
+            if (icao && tafTrackOpen() && Date.now() - _tt.at > 10 * 60e3) _ttLoad();
+            renderTafTrack();
+        }
+        function tafTrackSel(k) { _tt.sel = _tt.sel === k ? null : k; renderTafTrack(); }
+
+        async function _ttLoad() {
+            if (!_tt.icao || _tt.loading) return;
+            const icao = _tt.icao, req = _tt.req;
+            _tt.loading = true; clearTimeout(_tt.timer);
+            renderTafTrack();
+            let retry = 0;
+            try {
+                const code = typeof _getAccessCode === 'function' ? _getAccessCode() : localStorage.getItem('efb_access_code');
+                const r = await fetch(`/api/weather?type=taf_history&station=${encodeURIComponent(icao)}`, { headers: code ? { 'x-access-code': code } : {}, cache: 'no-store' });
+                const d = r.ok ? await r.json() : null;
+                if (req !== _tt.req) return;
+                if (d && Array.isArray(d.tafs) && Array.isArray(d.metars)) {
+                    _tt.data = d; _tt.err = null; _tt.at = Date.now();
+                    if (!d.complete) retry = (d.retry || 2) * 1000;
+                } else { _tt.err = r.status === 429 ? 'limit' : 'down'; if (!_tt.data) retry = 60e3; }
+            } catch (e) {
+                if (req !== _tt.req) return;
+                _tt.err = 'down'; if (!_tt.data) retry = 60e3;
+            }
+            _tt.loading = false;
+            if (retry) _tt.timer = setTimeout(() => { if (tafTrackOpen() && req === _tt.req) _ttLoad(); }, retry);
+            renderTafTrack();
+        }
+
+        // The TAF in force at t: the latest one issued by t whose validity covers t (an AMD replaces the TAF before it).
+        function _ttTafAt(tafs, t) {
+            let best = null;
+            for (const x of tafs) {
+                const i = Date.parse(x.issue), f = Date.parse(x.from), e = Date.parse(x.to);
+                if (i <= t && f <= t && t < e && (!best || i > Date.parse(best.issue))) best = x;
+            }
+            return best;
+        }
+        function _ttAngle(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+
+        // Score every hour of the last 7 days. Returns [{start, res, taf, st, m, obs}] oldest first;
+        // res: hit | tempo | worse | better | nometar | notaf. k = 0 is the current (partial) hour.
+        function _ttScore(d) {
+            const h0 = Math.floor(d.at / 3600e3) * 3600e3;
+            const from = Math.max(d.from || 0, h0 - 167 * 3600e3);
+            const out = [];
+            let mi = 0;
+            const ms = d.metars;
+            for (let H = from; H <= h0; H += 3600e3) {
+                while (mi < ms.length && ms[mi][0] < H) mi++;
+                let m = null, mc = null;
+                for (let j = mi; j < ms.length && ms[j][0] < H + 3600e3; j++) {
+                    const c = _catFrom(ms[j][1], ms[j][2]);
+                    if (!m || _CAT_RANK[c] >= _CAT_RANK[mc]) { m = ms[j]; mc = c; }
+                }
+                const row = { start: H, res: 'nometar', m, obs: mc, taf: null, st: null, wind: null };
+                if (m) {
+                    const taf = _ttTafAt(d.tafs, m[0]);
+                    const st = taf ? tafStateAt(taf.forecast, d.units, new Date(m[0])) : null;
+                    row.taf = taf; row.st = st;
+                    if (!st) row.res = 'notaf';
+                    else {
+                        const o = _CAT_RANK[mc], b = _CAT_RANK[st.cat];
+                        row.res = o === b ? 'hit' : o < b ? 'better' : (st.temp && _CAT_RANK[st.temp.cat] >= o ? 'tempo' : 'worse');
+                        const w = st.wind;
+                        if (w && w.spd != null && m[4] != null) {
+                            let ok = Math.abs(w.spd - m[4]) <= 10;
+                            if (ok && w.dir != null && m[3] != null && w.spd >= 6 && m[4] >= 6) ok = _ttAngle(w.dir, m[3]) <= 30;
+                            row.wind = ok;
+                        }
+                    }
+                }
+                out.push(row);
+            }
+            return out;
+        }
+        function _ttCount(rows) {
+            const c = { hit: 0, tempo: 0, worse: 0, better: 0, n: 0, wOk: 0, wN: 0 };
+            rows.forEach(r => {
+                if (c[r.res] == null) return;
+                c[r.res]++; c.n++;
+                if (r.wind != null) { c.wN++; if (r.wind) c.wOk++; }
+            });
+            return c;
+        }
+        function _ttPct(a, n) { return n ? Math.round(a * 100 / n) : 0; }
+        function _ttZ(t) { return String(new Date(t).getUTCHours()).padStart(2, '0') + 'Z'; }
+        function _ttDdhh(t) { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0') + 'Z'; }
+        function _ttCond(ceil, vis) {
+            const c = ceil == null || ceil >= 9999 ? 'no ceiling' : 'ceiling ' + ceil + ' ft';
+            const v = vis == null ? '' : ' · vis ' + (vis >= 6 ? '6+' : +(+vis).toFixed(2)) + ' SM';
+            return c + v;
+        }
+        function _ttBar(c) {
+            if (!c.n) return '<div class="tt-bar tt-bar-empty"></div>';
+            return '<div class="tt-bar">' + ['hit', 'tempo', 'worse', 'better'].filter(k => c[k])
+                .map(k => `<span style="width:${c[k] * 100 / c.n}%;background:${TT_COLOR[k]};"></span>`).join('') + '</div>';
+        }
+
+        function _ttBody() {
+            const d = _tt.data;
+            if (!d) {
+                if (_tt.err) return `<div class="tt-msg">${_tt.err === 'limit' ? 'Hourly lookup limit reached — try again after it resets.' : 'Couldn’t load past TAFs right now. Trying again in a minute.'}</div>`;
+                return '<div class="tt-msg">Loading past TAFs and METARs…</div>';
+            }
+            if (!d.tafs.length && d.complete) return `<div class="tt-msg">No past TAFs found for ${escHtml(d.icao)}.</div>`;
+            const rows = _ttScore(d);
+            const day = rows.slice(-24);
+            const c24 = _ttCount(day), c7 = _ttCount(rows);
+            const n0 = rows.length - 24;
+            let h = '';
+            // 24-hour strip: TAF row, METAR row, result row
+            const cell = (r, k) => {
+                const sel = _tt.sel === k ? ' tt-sel' : '';
+                const tc = r.st ? _CAT_COLOR[r.st.cat] : 'transparent';
+                const tmp = r.st && r.st.temp ? `box-shadow:inset 0 -4px 0 ${_CAT_COLOR[r.st.temp.cat]};` : '';
+                const oc = r.obs ? _CAT_COLOR[r.obs] : 'transparent';
+                const rc = TT_COLOR[r.res] || '#3a3a3c';
+                return `<div class="tt-col${sel}" onclick="tafTrackSel(${k})" title="${_ttZ(r.start)}">
+                    <div class="tt-c" style="background:${tc};${tmp}"></div>
+                    <div class="tt-c" style="background:${oc};"></div>
+                    <div class="tt-r" style="background:${rc};"></div></div>`;
+            };
+            h += '<div class="tt-strip"><div class="tt-lbls"><div>TAF</div><div>METAR</div><div></div></div><div class="tt-grid">' + day.map((r, i) => cell(r, n0 + i)).join('') + '</div></div>';
+            h += '<div class="tt-axis">' + day.map((r, i) => `<span>${i % 6 === 0 ? _ttZ(r.start) : ''}</span>`).join('') + '</div>';
+            // Selected hour
+            const s = _tt.sel != null ? rows[_tt.sel] : null;
+            if (s) {
+                let t = `<div class="tt-det-h">${_ttZ(s.start)}–${_ttZ(s.start + 3600e3)} · <span style="color:${TT_COLOR[s.res] || 'var(--sub-text)'};">${TT_LABEL[s.res] || (s.res === 'notaf' ? 'No TAF in force' : 'No METAR')}</span></div>`;
+                if (s.st) t += `<div><b style="color:${_CAT_COLOR[s.st.cat]};">TAF ${s.st.cat}</b> ${_ttCond(s.st.ceil, s.st.vis)}${s.st.temp ? ` · <b style="color:${_CAT_COLOR[s.st.temp.cat]};">${escHtml(s.st.temp.type)} ${s.st.temp.cat}</b>` : ''} <span class="tt-dim">(issued ${_ttDdhh(Date.parse(s.taf.issue))})</span></div>`;
+                if (s.m) t += `<div><b style="color:${_CAT_COLOR[s.obs]};">METAR ${s.obs}</b> ${_ttCond(s.m[1], s.m[2])}</div><div class="tt-raw">${escHtml(s.m[6])}</div>`;
+                h += `<div class="tt-det">${t}</div>`;
+            }
+            h += `<div class="tt-line"><b>Last 24 h:</b> ${c24.n ? `as forecast ${c24.hit} h · within TEMPO ${c24.tempo} h · <span style="color:${TT_COLOR.worse};">worse ${c24.worse} h</span> · better ${c24.better} h` : 'no hours to score yet'}</div>`;
+            h += '<div class="tt-legend">' + ['hit', 'tempo', 'worse', 'better'].map(k => `<span><i style="background:${TT_COLOR[k]};"></i>${TT_LABEL[k]}</span>`).join('') + '</div>';
+            // 7-day summary
+            h += `<div class="tt-sub">7-DAY SUMMARY</div>`;
+            if (c7.n) {
+                h += `<div class="tt-line"><b style="color:${TT_COLOR.hit};">${_ttPct(c7.hit + c7.tempo, c7.n)}%</b> of ${c7.n} h as forecast or within TEMPO · <span style="color:${TT_COLOR.worse};">worse ${_ttPct(c7.worse, c7.n)}%</span> · better ${_ttPct(c7.better, c7.n)}%${c7.wN ? ` · wind within 30°/10 kt ${_ttPct(c7.wOk, c7.wN)}%` : ''}</div>`;
+                const days = {};
+                rows.forEach(r => { const k = new Date(r.start).toISOString().slice(0, 10); (days[k] = days[k] || []).push(r); });
+                h += '<div class="tt-days">' + Object.keys(days).sort().reverse().map(k => {
+                    const c = _ttCount(days[k]);
+                    const dt = new Date(k + 'T00:00:00Z');
+                    const lbl = dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) + ' ' + k.slice(8);
+                    return `<div class="tt-day"><span class="tt-dl">${lbl}</span>${_ttBar(c)}<span class="tt-dp">${c.n ? _ttPct(c.hit + c.tempo, c.n) + '%' : '–'}</span></div>`;
+                }).join('') + '</div>';
+            } else h += '<div class="tt-msg">No hours with both a TAF and a METAR yet.</div>';
+            if (!d.complete) h += `<div class="tt-msg">Loading older TAFs… (${d.missing} left)</div>`;
+            h += '<div class="tt-foot">Each hour’s worst METAR vs the TAF in force then (flight category; wind check uses the base forecast). An amendment replaced within 3 h may be missed. Not official verification. Source: aviationweather.gov.</div>';
+            return h;
+        }
+
+        function renderTafTrack() {
+            const els = ['tafTrack', 'tafTrack2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!els.length) return;
+            if (!_tt.icao) { els.forEach(e => { e.style.display = 'none'; e.innerHTML = ''; }); return; }
+            const open = tafTrackOpen();
+            let sum = '';
+            if (_tt.data) { try { const c = _ttCount(_ttScore(_tt.data).slice(-24)); if (c.n) sum = `24 h: ${c.hit + c.tempo}/${c.n} as forecast`; } catch (e) {} }
+            const head = `<div class="tt-head" onclick="tafTrackToggle()"><span>📊 TAF TRACK RECORD</span><span class="tt-hs">${sum}${_tt.loading ? ' …' : ''} ${open ? '▾' : '▸'}</span></div>`;
+            let html = head;
+            if (open) { try { html += _ttBody(); } catch (e) { console.warn('[TAF track]', e); html += '<div class="tt-msg">Couldn’t score this airport’s TAFs.</div>'; } }
+            els.forEach(e => { e.style.display = ''; e.innerHTML = html; });
+        }
