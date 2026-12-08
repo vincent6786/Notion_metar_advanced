@@ -4220,6 +4220,7 @@
                     maxBoundsViscosity: 1.0,
                 });
                 addBaseTiles(_multiMapInstance);
+                try { _mapLayersInit(); } catch (e) { console.warn('[map layers]', e); _mapHazLayer = _mapStnLayer = null; }
                 if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomright' }).addTo(_multiMapInstance);
                 _addMultiMapLocateControl();
                 _multiMapInstance.on('dragstart zoomstart', () => { if (!_multiMapProg) _multiMapUserMoved = true; });
@@ -4250,6 +4251,7 @@
                 }
                 _multiMapApplyPending();
                 setTimeout(() => _multiMapInstance.invalidateSize(), 50);
+                setTimeout(_mapLayersUpdate, 120);
                 return;
             }
 
@@ -4283,6 +4285,7 @@
                 if (_routeMode) _routeDraw(false);
                 _mapEnsureData().then(_applyMapTime);
             }
+            setTimeout(_mapLayersUpdate, 120);
         }
 
         // Decide where the map opens: prefer the user's home airport (a familiar,
@@ -4634,6 +4637,219 @@
                 mk.setIcon(L.divIcon(p.icon));
                 mk.setPopupContent(p.popup);
             });
+            _mapLayersSafe(_mapLayersTime);
+        }
+
+        // ── Map layers (5.25.0): AWC SIGMET / G-AIRMET areas + every METAR station in view ──
+        // Both come from /api/weather (type=hazards, type=metar_area) = aviationweather.gov through our server,
+        // shared 5-minute cache, no AVWX cost. Stations: 4°×4° tiles, from zoom 7, at most 16 tiles, NOW only.
+        // Hazards follow the forecast slider (SIGMETs by valid time, G-AIRMETs within 2 h of their snapshot).
+        // Prefs: efb_map_stations / efb_map_hazards ('off' = hidden; on by default).
+        const MAP_AREA_MIN_ZOOM = 7, MAP_AREA_TILE = 4, MAP_AREA_MAX_TILES = 16, MAP_LAYER_TTL = 5 * 60e3;
+        const MAP_HAZ_NAME = { TS: 'Thunderstorms', CONV: 'Convective', CONVECTIVE: 'Convective', TURB: 'Turbulence', ICE: 'Icing', VA: 'Volcanic ash',
+            MTW: 'Mountain waves', TC: 'Tropical cyclone', IFR: 'IFR conditions', MT_OBSC: 'Mountains obscured', 'TURB-LO': 'Turbulence (below FL180)',
+            'TURB-HI': 'Turbulence (above FL180)', LLWS: 'Low-level wind shear', SFC_WND: 'Strong surface wind', DS: 'Duststorm', SS: 'Sandstorm', RDOACT: 'Radioactive cloud' };
+        const MAP_HAZ_COLOR = { TS: '#ff453a', CONV: '#ff453a', CONVECTIVE: '#ff453a', TURB: '#ff9f0a', 'TURB-LO': '#ff9f0a', 'TURB-HI': '#ff9f0a', ICE: '#64d2ff',
+            VA: '#ac8e68', MTW: '#bf5af2', TC: '#ff2d55', IFR: '#bf5af2', MT_OBSC: '#ff6ad5', LLWS: '#ffd60a', SFC_WND: '#a2845e' };
+        let _mapHazLayer = null, _mapStnLayer = null, _mapStnRenderer = null, _mapLayerTimer = null, _mapStnRetry = null;
+        const _mapHaz = { at: 0, items: null, loading: false, err: false };
+        const _mapTiles = {};                 // 'LAT_LON' -> {at, list}
+        let _mapTileLoading = false, _mapStnStatus = '';
+        function mapLayerOn(k) { try { return localStorage.getItem(k === 'stations' ? 'efb_map_stations' : 'efb_map_hazards') !== 'off'; } catch (e) { return true; } }
+        function mapLayerSet(k, on) {
+            syncPref(k === 'stations' ? 'efb_map_stations' : 'efb_map_hazards', on ? 'on' : 'off');
+            _mapLayersUpdate();
+            _mapLayersSafe(_mapLayersPanelFill);
+        }
+        function _mapCatColor(cat) {
+            const v = { VFR: '--success', MVFR: '--mvfr', IFR: '--danger', LIFR: '--lifr' }[cat];
+            const c = v && getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+            return c || '#8e8e93';
+        }
+        function _mapLayersInit() {
+            const m = _multiMapInstance;
+            m.createPane('mapHaz'); m.getPane('mapHaz').style.zIndex = 380;
+            m.createPane('mapStn'); m.getPane('mapStn').style.zIndex = 450;
+            _mapStnRenderer = L.canvas({ pane: 'mapStn', padding: 0.3, tolerance: 8 });
+            _mapHazLayer = L.layerGroup().addTo(m);
+            _mapStnLayer = L.layerGroup().addTo(m);
+            m.on('moveend', () => { clearTimeout(_mapLayerTimer); _mapLayerTimer = setTimeout(_mapLayersUpdate, 400); });
+            // The panel (in #multiMap, opened by ◫ Layers in the map toolbar): taps on it must not move the map
+            const pn = document.getElementById('mapLayersPanel');
+            if (pn && L.DomEvent) { L.DomEvent.disableClickPropagation(pn); L.DomEvent.disableScrollPropagation(pn); }
+            m.on('click', () => mapLayersPanel(false));
+        }
+        function mapLayersPanel(open) {
+            const b = document.getElementById('mapLayersBtn'), p = document.getElementById('mapLayersPanel');
+            if (!b || !p) return;
+            open = open == null ? p.hidden : !!open;
+            p.hidden = !open; b.setAttribute('aria-expanded', String(open));
+            b.classList.toggle('active-unit', open);
+            if (open) _mapLayersSafe(_mapLayersPanelFill);
+        }
+        function _mapLayersPanelFill() {
+            const p = document.getElementById('mapLayersPanel');
+            if (!p || p.hidden) return;
+            const st = mapLayerOn('stations'), hz = mapLayerOn('hazards');
+            const n = _mapHazVisible().length;
+            const hzNote = !hz ? '' : _mapHaz.err && !_mapHaz.items ? 'Not available right now' : !_mapHaz.items ? 'Loading…'
+                : `${n} active here${_mapStep > 0 ? ' at ' + _mapZ(mapStepMs(_mapStep)) : ''} · updated ${_mapZ(_mapHaz.at)}`;
+            const sw = (c, dash) => `<i class="ml-sw${dash ? ' dash' : ''}" style="border-color:${c};background:${c}22"></i>`;
+            p.innerHTML = `<label class="ml-row"><input type="checkbox" ${hz ? 'checked' : ''} onchange="mapLayerSet('hazards', this.checked)"> <b>SIGMET / AIRMET</b></label>`
+                + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
+                + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
+                + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
+                + `<div class="ml-src">From aviationweather.gov · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
+        }
+        // Layers are extras: an error in them must never break the pins, the forecast slider or Route.
+        function _mapLayersSafe(fn) { try { fn(); } catch (e) { console.warn('[map layers]', e); } }
+        function _mapLayersUpdate() { _mapLayersSafe(_mapLayersUpdateNow); }
+        function _mapLayersUpdateNow() {
+            if (!_multiMapInstance || !_mapHazLayer) return;
+            if (typeof getDashView === 'function' && getDashView() !== 'map') return;
+            if (mapLayerOn('hazards')) { if (!_mapHaz.loading && Date.now() - _mapHaz.at > MAP_LAYER_TTL) _mapHazLoad(); else _mapHazDraw(); }
+            else _mapHazLayer.clearLayers();
+            _mapStnUpdate();
+            _mapLayersPanelFill();
+        }
+        function _mapLayersTime() { if (!_mapHazLayer) return; _mapHazDraw(); _mapStnUpdate(); _mapLayersPanelFill(); }
+        // ── Hazards ──
+        async function _mapHazLoad() {
+            _mapHaz.loading = true;
+            try {
+                const code = typeof _getAccessCode === 'function' ? _getAccessCode() : localStorage.getItem('efb_access_code');
+                const r = await fetch('/api/weather?type=hazards&station=ALL', { headers: code ? { 'x-access-code': code } : {}, cache: 'no-store' });
+                const d = r.ok ? await r.json() : null;
+                if (d && Array.isArray(d.items)) { _mapHaz.items = d.items; _mapHaz.at = Date.now(); _mapHaz.err = false; }
+                else { _mapHaz.err = true; _mapHaz.at = Date.now() - MAP_LAYER_TTL + 60e3; }   // retry in a minute
+            } catch (e) { _mapHaz.err = true; _mapHaz.at = Date.now() - MAP_LAYER_TTL + 60e3; }
+            _mapHaz.loading = false;
+            _mapLayersSafe(() => { _mapHazDraw(); _mapLayersPanelFill(); });
+        }
+        function _mapHazAt(it, t) {
+            if (it.k === 'gairmet') { const v = Date.parse(it.valid); return !isFinite(v) || Math.abs(t - v) <= 2 * 3600e3; }
+            const f = Date.parse(it.from), to = Date.parse(it.to);
+            return (!isFinite(f) || f <= t) && (!isFinite(to) || t <= to);
+        }
+        function _mapHazVisible() {
+            if (!_mapHaz.items || !_multiMapInstance) return [];
+            const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now(), vb = _multiMapInstance.getBounds();
+            return _mapHaz.items.filter(it => _mapHazAt(it, t) && it._b && vb.intersects(it._b));
+        }
+        // A ring that crosses the 180° line: move its west longitudes east so it doesn't stretch across the world.
+        function _mapRing(ring) {
+            const lons = ring.map(c => c[0]);
+            const wrap = Math.max(...lons) - Math.min(...lons) > 180;
+            return ring.map(c => [c[1], wrap && c[0] < 0 ? c[0] + 360 : c[0]]);
+        }
+        function _mapPts(a) { return typeof a[0] === 'number' ? [a] : a.flatMap(_mapPts); }   // nested rings -> [[lat, lon], …]
+        function _mapHazLatLngs(g) { return g.type === 'Polygon' ? g.coordinates.map(_mapRing) : g.coordinates.map(poly => poly.map(_mapRing)); }
+        function _mapFl(v) { if (v == null || v === '') return ''; const n = Number(v); if (!isFinite(n)) return String(v); return n >= 1000 ? 'FL' + String(Math.round(n / 100)).padStart(3, '0') : 'FL' + String(n).padStart(3, '0'); }
+        function _mapHazPopup(it) {
+            const name = MAP_HAZ_NAME[it.h] || it.h || 'Hazard';
+            if (it.k === 'gairmet') {
+                const lv = [it.base && it.base !== 'SFC' && it.base !== 'FZL' ? _mapFl(it.base) : it.base, it.top ? _mapFl(it.top) : ''].filter(Boolean).join(' – ');
+                return `<div class="map-haz-pop"><div class="mh-t">G-AIRMET ${escHtml(it.p)} · ${escHtml(name)}</div>`
+                    + `<div class="mh-l">Valid around ${it.valid ? _mapZ(Date.parse(it.valid)) : '—'}${it.sev ? ' · ' + escHtml(it.sev) : ''}${lv ? ' · ' + escHtml(lv) : ''}</div>`
+                    + (it.due ? `<div class="mh-l">${escHtml(it.due)}</div>` : '') + `<div class="mh-src">US graphical AIRMET · advisory only</div></div>`;
+            }
+            const lv = [it.base ? _mapFl(it.base) : '', it.top ? 'top ' + _mapFl(it.top) : ''].filter(Boolean).join(' · ');
+            const mv = it.dir ? `moving ${escHtml(it.dir)}${it.spd ? ' ' + escHtml(it.spd) + ' kt' : ''}` : '';
+            return `<div class="map-haz-pop"><div class="mh-t">SIGMET · ${escHtml(name)}${it.q ? ' ' + escHtml(it.q) : ''}${it.obs ? ' <span class="mh-k">' + escHtml(it.obs) + '</span>' : ''}</div>`
+                + `<div class="mh-l">${escHtml(it.fir || '')}${it.id ? ' · ' + escHtml(it.id) : ''}</div>`
+                + `<div class="mh-l">Valid ${it.from ? _mapZ(Date.parse(it.from)) : '—'} – ${it.to ? _mapZ(Date.parse(it.to)) : '—'}${lv ? ' · ' + lv : ''}${mv ? ' · ' + mv : ''}</div>`
+                + (it.raw ? `<pre class="mh-raw">${escHtml(it.raw)}</pre>` : '') + '</div>';
+        }
+        function _mapHazDraw() {
+            if (!_mapHazLayer) return;
+            _mapHazLayer.clearLayers();
+            if (!mapLayerOn('hazards') || !_mapHaz.items) return;
+            const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now();
+            for (const it of _mapHaz.items) {
+                if (!it.g) continue;
+                if (!it._ll) { try { it._ll = _mapHazLatLngs(it.g); it._b = L.latLngBounds(_mapPts(it._ll)); } catch (e) { it.g = null; continue; } }
+                if (!_mapHazAt(it, t)) continue;
+                const c = MAP_HAZ_COLOR[it.h] || '#ffd60a', g = it.k === 'gairmet';
+                const poly = L.polygon(it._ll, { pane: 'mapHaz', color: c, weight: g ? 1.5 : 2, dashArray: g ? '6 5' : null, fillColor: c, fillOpacity: g ? 0.06 : 0.13 });
+                poly.bindPopup(_mapHazPopup(it), { maxWidth: 300, className: 'map-haz-popup' });
+                poly._mapHaz = it;
+                _mapHazLayer.addLayer(poly);
+            }
+        }
+        // ── Stations ──
+        function _mapTilesInView() {
+            const m = _multiMapInstance, b = m.getBounds().pad(0.05), T = MAP_AREA_TILE;
+            const s = Math.max(-88, Math.floor(b.getSouth() / T) * T), n = Math.min(84, Math.floor(b.getNorth() / T) * T);
+            const w = Math.max(-180, Math.floor(b.getWest() / T) * T), e = Math.min(176, Math.floor(b.getEast() / T) * T);
+            const c = m.getCenter(), out = [];
+            for (let la = s; la <= n; la += T) for (let lo = w; lo <= e; lo += T) out.push({ id: `${la}_${lo}`, d: Math.hypot(la + T / 2 - c.lat, lo + T / 2 - c.lng) });
+            return out.sort((x, y) => x.d - y.d).map(x => x.id);
+        }
+        function _mapStnUpdate() {
+            if (!_mapStnLayer) return;
+            const m = _multiMapInstance;
+            const done = msg => { _mapStnStatus = msg; _mapStnLayer.clearLayers(); };
+            if (!mapLayerOn('stations')) return done('');
+            if (_mapStep > 0) return done('Shown at NOW only (they are current METARs).');
+            if (m.getZoom() < MAP_AREA_MIN_ZOOM) return done('Zoom in to see every station nearby.');
+            const tiles = _mapTilesInView();
+            if (tiles.length > MAP_AREA_MAX_TILES) return done('Zoom in a little to see every station.');
+            const need = tiles.filter(t => !_mapTiles[t] || Date.now() - _mapTiles[t].at > MAP_LAYER_TTL);
+            if (need.length && !_mapTileLoading) _mapStnLoad(need);
+            _mapStnDraw(tiles);
+        }
+        async function _mapStnLoad(tiles) {
+            _mapTileLoading = true;
+            try {
+                const code = typeof _getAccessCode === 'function' ? _getAccessCode() : localStorage.getItem('efb_access_code');
+                const r = await fetch('/api/weather?type=metar_area&station=' + tiles.join(','), { headers: code ? { 'x-access-code': code } : {}, cache: 'no-store' });
+                const d = r.ok ? await r.json() : null;
+                if (d && d.tiles) {
+                    for (const t in d.tiles) if (Array.isArray(d.tiles[t])) _mapTiles[t] = { at: Date.now(), list: d.tiles[t] };
+                    if (Array.isArray(d.pending) && d.pending.length) { clearTimeout(_mapStnRetry); _mapStnRetry = setTimeout(() => _mapLayersSafe(_mapStnUpdate), 60e3); }
+                } else { clearTimeout(_mapStnRetry); _mapStnRetry = setTimeout(() => _mapLayersSafe(_mapStnUpdate), 60e3); }
+            } catch (e) { clearTimeout(_mapStnRetry); _mapStnRetry = setTimeout(() => _mapLayersSafe(_mapStnUpdate), 60e3); }
+            _mapTileLoading = false;
+            if (getDashView() === 'map') _mapLayersSafe(() => { _mapStnDraw(_mapTilesInView()); _mapLayersPanelFill(); });
+        }
+        function _mapStnPopup(x) {
+            const [id, , , cat, ts, raw, name] = x;
+            const age = ts ? Math.max(0, Math.round((Date.now() / 1000 - ts) / 60)) : null;
+            const ageTxt = age == null ? '' : age < 60 ? `${age} min ago` : `${Math.floor(age / 60)} h ${age % 60} min ago`;
+            const known = typeof getAirportCoords === 'function' && /^[A-Z0-9]{4}$/.test(id);
+            return `<div class="map-stn-pop"><div class="ms-t"><b>${escHtml(id)}</b> <span class="ms-cat" style="background:${_mapCatColor(cat)}">${escHtml(cat || 'N/A')}</span> <span class="ms-age">${ageTxt}</span></div>`
+                + (name ? `<div class="ms-n">${escHtml(name)}</div>` : '') + (raw ? `<pre class="ms-raw">${escHtml(raw)}</pre>` : '')
+                + (known ? `<div class="ms-act"><button type="button" onclick="mapStnAdd('${escHtml(id)}')">+ Dashboard</button><button type="button" onclick="mapStnOpen('${escHtml(id)}')">Open</button></div>` : '') + '</div>';
+        }
+        function _mapStnDraw(tiles) {
+            if (!_mapStnLayer) return;
+            _mapStnLayer.clearLayers();
+            if (!mapLayerOn('stations') || _mapStep > 0 || _multiMapInstance.getZoom() < MAP_AREA_MIN_ZOOM) return;
+            const mine = new Set(multiAirports), z = _multiMapInstance.getZoom();
+            let n = 0, waiting = 0;
+            for (const t of tiles) {
+                const e = _mapTiles[t]; if (!e) { waiting++; continue; }
+                for (const x of e.list) {
+                    if (mine.has(x[0])) continue;   // dashboard airports already have a pin
+                    const mk = L.circleMarker([x[1], x[2]], { renderer: _mapStnRenderer, radius: z >= 9 ? 6 : 5, weight: 1, color: 'rgba(0,0,0,0.75)', fillColor: _mapCatColor(x[3]), fillOpacity: 0.92 });
+                    mk.bindPopup(() => _mapStnPopup(x), { maxWidth: 280, className: 'map-stn-popup' });
+                    mk._mapStn = x[0];
+                    _mapStnLayer.addLayer(mk); n++;
+                }
+            }
+            _mapStnStatus = waiting ? `Loading… ${n} stations so far` : `${n} stations in view · METAR flight category`;
+        }
+        function mapStnOpen(icao) {
+            document.getElementById('icao').value = icao;
+            loadData();
+            setTab('weather');
+        }
+        function mapStnAdd(icao) {
+            const inp = document.getElementById('multiAddInput');
+            if (!inp) return;
+            inp.value = icao;
+            addMultiAirport();
+            if (_multiMapInstance) _multiMapInstance.closePopup();
         }
 
         // ── Slider controls ───────────────────────────────────────────────

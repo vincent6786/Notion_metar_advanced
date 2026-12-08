@@ -4681,3 +4681,25 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 .dash-gmv { margin-left: 8px; display: inline-flex; gap: 6px; }
 .dash-gmv + .multi-group-count, .multi-group-header .dash-gmv { flex-shrink: 0; }
 #multiGrid .multi-card.is-dragging { opacity: 0.85; box-shadow: 0 10px 28px rgba(0,0,0,0.45); outline: 2px solid var(--accent); z-index: 2; position: relative; }
+
+/* ── Dashboard map layers (5.25.0): SIGMET / AIRMET areas + all weather stations ── */
+.map-layers-panel { position: absolute; top: 8px; left: 8px; z-index: 950; width: min(290px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg, #1c1c1e); color: var(--text, #fff); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 12px; line-height: 1.35; }
+.map-layers-panel[hidden] { display: none; }
+.map-layers-panel .ml-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; cursor: pointer; font-size: 13px; }
+.map-layers-panel .ml-row input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.map-layers-panel .ml-note { color: var(--sub-text); margin: 2px 0 6px 26px; }
+.map-layers-panel .ml-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 10px 26px; color: var(--sub-text); font-size: 11px; align-items: center; }
+.map-layers-panel .ml-sw { display: inline-block; width: 14px; height: 10px; border: 2px solid; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.map-layers-panel .ml-sw.dash { border-style: dashed; }
+.map-layers-panel .ml-src { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--sub-text); font-size: 10.5px; }
+.map-layers-panel .ml-close { padding: 4px 12px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: var(--text, #fff); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.map-haz-pop .mh-t, .map-stn-pop .ms-t { font-weight: 800; font-size: 13px; margin-bottom: 3px; }
+.map-haz-pop .mh-k { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .8; }
+.map-haz-pop .mh-l { font-size: 12px; margin: 2px 0; }
+.map-haz-pop .mh-src { font-size: 10.5px; opacity: .7; margin-top: 4px; }
+.map-haz-pop .mh-raw, .map-stn-pop .ms-raw { white-space: pre-wrap; word-break: break-word; font-size: 11px; line-height: 1.35; margin: 6px 0 0; padding: 6px; border-radius: 6px; background: rgba(127,127,127,0.12); max-height: 160px; overflow: auto; }
+.map-stn-pop .ms-cat { display: inline-block; padding: 1px 6px; border-radius: 5px; color: #000; font-size: 11px; font-weight: 800; }
+.map-stn-pop .ms-age { font-weight: 600; font-size: 11px; opacity: .7; }
+.map-stn-pop .ms-n { font-size: 11.5px; opacity: .8; }
+.map-stn-pop .ms-act { display: flex; gap: 6px; margin-top: 8px; }
+.map-stn-pop .ms-act button { flex: 1; padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(127,127,127,0.4); background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }

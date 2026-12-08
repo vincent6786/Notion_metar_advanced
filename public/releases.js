@@ -6,10 +6,45 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.25.0",
+ "title": "Weather Around You on the Map",
+ "date": "2026-12-08",
+ "sha": null,
+ "prev": "a30335b",
+ "summary": "v5.25.0: dashboard map layers from aviationweather.gov: SIGMET areas worldwide + US G-AIRMETs (follow the forecast slider) and every METAR station in view as a flight-category dot; ◫ Layers in the map toolbar",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⚠️",
+   "title": "SIGMET and AIRMET areas on the map",
+   "desc": "The dashboard map now shows SIGMET areas worldwide (storms, turbulence, icing, volcanic ash, mountain waves, tropical cyclones) and US G-AIRMETs (IFR, mountains obscured, turbulence, icing, wind shear, strong surface wind). Solid outline = SIGMET, dashed = G-AIRMET. Tap an area for its valid time, levels, movement and the full text. Slide ⏱ Forecast forward and areas that are no longer valid disappear."
+  },
+  {
+   "icon": "📍",
+   "title": "Every weather station nearby",
+   "desc": "Zoom in and every station that reports a METAR appears as a small dot in its flight-category colour, not just the airports on your dashboard. Tap a dot to read the METAR, open the airport, or add it to your dashboard."
+  },
+  {
+   "icon": "◫",
+   "title": "Layers button",
+   "desc": "Turn each layer on or off with ◫ Layers in the map toolbar. Your choice is saved. Both layers come from the NOAA Aviation Weather Center, are refreshed every 5 minutes and shared by everyone, so they use none of your hourly limit."
+  }
+ ],
+ "notes": [
+  "api/weather.js: new types (no AVWX call, no hourly user limit, checked before trackActivity): hazards = AWC /sigmet + /gairmet (geojson), simplified (coords rounded to 0.01°, expired SIGMETs, non-polygons and freezing-level G-AIRMETs dropped), one shared Redis entry efb:awc:hazards (5 min); metar_area station=LAT_LON,… = 4°×4° tiles (multiples of 4, max 16) from /metar?bbox, newest report per station as [icao, lat, lon, fltCat, obsTime, raw, name], efb:awc:area:<tile> (5 min). Missing tiles are fetched in parallel (sequential took ~0.5 s per tile). Every live AWC call goes through awcBudgetOk (global per-minute budget); tiles over budget come back in pending[] and the client retries in 60 s. Usage counted as calls+awc (live) or calls+cached.",
+  "app.js: _mapLayersInit (panes mapHaz z380 and mapStn z450 under the airport pins, canvas renderer with 8 px tap tolerance), _mapLayersUpdate on map open and moveend (400 ms debounce), _mapLayersTime from _applyMapTime. Hazards: _mapHazAt (SIGMET from/to; G-AIRMET within 2 h of its snapshot), _mapRing moves west longitudes east for rings crossing 180°. Stations: from zoom 7, ≤16 tiles, NOW only, dashboard airports skipped; popup with + Dashboard / Open. Prefs efb_map_stations / efb_map_hazards (synced, on by default). #mapLayersBtn in #mapCtlRow, #mapLayersPanel inside #multiMap (a Leaflet control at the bottom left was hidden by the attribution on phones).",
+  "Every layer entry point runs through _mapLayersSafe, so an error in the layers can never break the pins, the forecast slider or Route.",
+  "core.js: map guide lines for the layers; SYNC_KEYS add efb_map_stations, efb_map_hazards.",
+  "tests: API test for both types (filtering, rounding, dedupe, shared cache, tile validation); browser test for the time filter, 180° wrap, escaped popups and the Layers toggle.",
+  "releases.js: 5.24.0 sha set to a30335b."
+ ],
+ "stats": null
+},
+{
   "v": "5.24.0",
   "title": "Special Aircraft Arrive",
   "date": "2026-12-07",
-  "sha": null,
+  "sha": "a30335b",
   "prev": "a6891d0",
   "summary": "v5.24.0: 21 special aircraft (Belugas, Super Guppy, An-124/An-225, Dreamlifter, VC-25B, E-4B, E-3, E-6B, E-767, C-5, B-29 FIFI, L-1011, Ju 52, EVA DA40); group the pickers by manufacturer; new users are offered the Dashboard after setting their default airport",
   "commits": 1,
@@ -2996,6 +3031,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.25": {
+  "title": "Weather Around You on the Map",
+  "highlights": [
+   "⚠️ SIGMET and AIRMET areas on the dashboard map",
+   "📍 Every weather station nearby, not just your airports"
+  ]
+ },
  "5.24": {
   "title": "Special Aircraft & Manufacturers",
   "highlights": [

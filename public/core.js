@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.24.0',  // ← set once in index.html
-            title: 'METAR GO — v5.24.0'
+            version: window.APP_VERSION || '5.25.0',  // ← set once in index.html
+            title: 'METAR GO — v5.25.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -71,17 +71,18 @@
                 help: 'helpMapForecast',
                 bullets: [
                     'Each pin is one airport. <b>Green</b> = VFR, <b>blue</b> = MVFR, <b>red</b> = IFR, <b>purple</b> = LIFR.',
-                    'Tap <b>⏱ Forecast</b> and slide forward in <b>30-minute steps</b>, up to <b>+12 h</b>. Times are Zulu (UTC).',
-                    '<b>NOW</b> shows the latest METAR. Later steps use the TAF.',
+                    'Tap <b>⏱ Forecast</b> and slide forward in <b>30-minute steps</b>, up to <b>+12 h</b>. Times are Zulu (UTC). <b>NOW</b> shows the latest METAR; later steps use the TAF.',
                     '<b>Solid pin</b> = from a METAR or TAF.',
                     '<b>Faded pin, dashed edge, M</b> = no TAF covers that time, so it is a computer-model estimate.',
                     '<b>Grey pin</b> = no data for that time.',
                     '<b>Ring and T</b> = a TEMPO or PROB group could make it worse for a while.',
-                    'Tap a pin for details. Tap <b>⏱ Forecast</b> again to close and return to NOW. Advisory only.'
+                    'Tap a pin for details. Tap <b>⏱ Forecast</b> again to close and return to NOW. Advisory only.',
+                    '<b>◫ Layers</b>: <b>SIGMET / AIRMET</b> areas (solid = SIGMET worldwide, dashed = US G-AIRMET; they follow the Forecast slider) and <b>all weather stations</b> as small dots in their METAR colour (zoom in to see them). Tap an area or a dot for details.'
                 ],
                 more: [
                     'The slider adds no extra data cost: it re-uses the TAFs already on your device. At most one small model request is made for airports without a TAF, and METARs are never re-fetched.',
-                    'The 📍 button on the map centres on your phone\'s GPS position.'
+                    'The 📍 button on the map centres on your phone\'s GPS position.',
+                    'SIGMETs, G-AIRMETs and the station dots come from aviationweather.gov (NOAA Aviation Weather Center) through our server, refreshed every 5 minutes and shared by everyone, so they use none of your hourly limit. A dot can be added to your dashboard from its popup.'
                 ]
             },
             route: {
@@ -745,7 +746,7 @@
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
-            efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str',
+            efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str', efb_map_stations: 'str', efb_map_hazards: 'str',
             cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',

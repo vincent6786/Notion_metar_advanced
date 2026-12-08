@@ -29,7 +29,7 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
 
-const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch'];
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area'];
 
 // Shared response cache (seconds). Access checks and rate limits still run on
 // every request; a hit only skips the AVWX call, saving quota across users.
@@ -630,6 +630,101 @@ async function awcFetch(type, ids) {
     } finally { clearTimeout(tId); }
 }
 
+// ── Dashboard map layers (5.25.0) ─────────────────────────────────────────
+//   type=hazards     SIGMETs (worldwide, /sigmet) + G-AIRMETs (US, /gairmet; freezing-level lines left out),
+//                    simplified, expired ones dropped. One shared cache entry for everyone.
+//   type=metar_area  station=LAT_LON,… (south-west corners of 4°×4° tiles): every METAR station in each tile as
+//                    [icao, lat, lon, flight category, obsTime, raw METAR, name]. Shared per tile.
+// Both: 5-minute cache; each upstream call uses the global AWC per-minute budget; no hourly user limit (no AVWX cost).
+const AREA_MAX_TILES = 16;
+const MAP_CACHE_TTL = 300;
+async function awcGet(path) {
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
+    try {
+        const r = await fetch(`${AWC_BASE}/${path}`, { headers: { 'User-Agent': AWC_UA, 'Accept': 'application/json' }, signal: ctrl.signal });
+        if (r.status === 204) return null;
+        if (!r.ok) throw new Error(`AWC HTTP ${r.status}`);
+        const text = await r.text();
+        return text && text.trim() ? JSON.parse(text) : null;
+    } catch (err) {
+        throw err && err.name === 'AbortError' ? new Error('AWC request timed out') : err;
+    } finally { clearTimeout(tId); }
+}
+const _r2 = c => Array.isArray(c) ? c.map(_r2) : Math.round(c * 100) / 100;
+function _mapGeom(g) { return g && (g.type === 'Polygon' || g.type === 'MultiPolygon') ? { type: g.type, coordinates: _r2(g.coordinates) } : null; }
+function simplifyHazards(sig, gai, now) {
+    const out = [];
+    for (const f of (sig && sig.features) || []) {
+        const p = f.properties || {}, g = _mapGeom(f.geometry);
+        if (!g || Date.parse(p.validTimeTo) < now) continue;
+        out.push({ k: 'sigmet', h: p.hazard || '', q: p.qualifier || '', obs: p.sigmetType || '', fir: p.firName || p.firId || p.icaoId || '',
+            id: p.seriesId || '', from: p.validTimeFrom || null, to: p.validTimeTo || null, top: p.top ?? null, base: p.base ?? null,
+            dir: p.dir || '', spd: p.spd || '', chng: p.chng || '', raw: String(p.rawSigmet || '').slice(0, 1500), g });
+    }
+    for (const f of (gai && gai.features) || []) {
+        const p = f.properties || {}, g = _mapGeom(f.geometry);
+        if (!g || /FZLVL/.test(p.hazard || '')) continue;
+        out.push({ k: 'gairmet', p: p.product || '', h: p.hazard || '', sev: p.severity || '', top: p.top ?? null, base: p.base ?? null,
+            fzl: p.fzlbase != null ? [p.fzlbase, p.fzltop] : null, valid: p.validTime || null, due: p.dueTo || '', g });
+    }
+    return out;
+}
+function simplifyArea(arr) {
+    const best = new Map();
+    for (const x of Array.isArray(arr) ? arr : []) {
+        const id = String(x && x.icaoId || '').toUpperCase(), la = Number(x && x.lat), lo = Number(x && x.lon);
+        if (!/^[A-Z0-9]{3,4}$/.test(id) || !isFinite(la) || !isFinite(lo)) continue;
+        const prev = best.get(id);
+        if (!prev || (Number(x.obsTime) || 0) > prev[4]) best.set(id, [id, Math.round(la * 1e3) / 1e3, Math.round(lo * 1e3) / 1e3, x.fltCat || '', Number(x.obsTime) || 0, String(x.rawOb || '').slice(0, 300), String(x.name || '').slice(0, 60)]);
+    }
+    return [...best.values()];
+}
+async function handleAwcMap(res, type, station, usageCode) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Source', 'awc');
+    if (type === 'hazards') {
+        const key = 'efb:awc:hazards';
+        let hit = null;
+        try { hit = await kv.get(key); } catch (e) { /* cache optional */ }
+        if (hit && typeof hit === 'object' && Array.isArray(hit.items)) { await countUsage(usageCode, 'calls', 'cached'); return res.status(200).json(hit); }
+        if (!(await awcBudgetOk()) || !(await awcBudgetOk())) return res.status(503).json({ error: 'Busy, try again in a minute', retry: 60 });
+        try {
+            const [sig, gai] = await Promise.all([awcGet('sigmet?format=geojson'), awcGet('gairmet?format=geojson').catch(() => null)]);
+            const data = { at: Date.now(), items: simplifyHazards(sig, gai, Date.now()) };
+            try { await kv.set(key, data, { ex: MAP_CACHE_TTL }); } catch (e) { /* cache optional */ }
+            await countUsage(usageCode, 'calls', 'awc');
+            return res.status(200).json(data);
+        } catch (e) {
+            console.error('[AWC hazards]', e.message);
+            return res.status(502).json({ error: 'Hazards unavailable' });
+        }
+    }
+    // metar_area
+    const tiles = station.split(',');
+    const keys = tiles.map(t => `efb:awc:area:${t}`);
+    let cached = [];
+    try { cached = (await kv.mget(...keys)) || []; } catch (e) { cached = []; }
+    const out = {}, pending = [], miss = [];
+    let live = 0;
+    for (let i = 0; i < tiles.length; i++) {
+        if (Array.isArray(cached[i])) out[tiles[i]] = cached[i];
+        else if (await awcBudgetOk()) miss.push(i);
+        else pending.push(tiles[i]);
+    }
+    // Missing tiles in parallel (one AWC call each, already counted against the budget above)
+    await Promise.all(miss.map(async i => {
+        const [la, lo] = tiles[i].split('_').map(Number);
+        try {
+            const list = simplifyArea(await awcGet(`metar?bbox=${la},${lo},${la + 4},${lo + 4}&format=json`));
+            out[tiles[i]] = list; live++;
+            try { await kv.set(keys[i], list, { ex: MAP_CACHE_TTL }); } catch (e) { /* cache optional */ }
+        } catch (e) { console.warn('[AWC area]', tiles[i], e.message); pending.push(tiles[i]); }
+    }));
+    await countUsage(usageCode, 'calls', live ? 'awc' : 'cached');
+    return res.status(200).json({ at: Date.now(), tiles: out, pending });
+}
+
 // The station's record; for METAR/TAF lists the newest one (obsTime / issueTime), whatever order AWC returns.
 function _awcPick(arr, icao) {
     const t = x => Number(x.obsTime) || Date.parse(x.issueTime || x.reportTime || '') / 1000 || 0;
@@ -784,6 +879,15 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Invalid station' });
         }
         station = list.join(',');
+    } else if (type === 'hazards') {
+        station = 'ALL';
+    } else if (type === 'metar_area') {
+        // "LAT_LON,…": south-west corners of 4°×4° tiles (multiples of 4), up to 16
+        const list = [...new Set(station.split(',').map(x => x.trim()).filter(Boolean))];
+        const ok = t => { const m = /^(-?\d{1,2})_(-?\d{1,3})$/.exec(t); if (!m) return false; const la = +m[1], lo = +m[2];
+            return la % 4 === 0 && lo % 4 === 0 && la >= -88 && la <= 84 && lo >= -180 && lo <= 176; };
+        if (list.length === 0 || list.length > AREA_MAX_TILES || !list.every(ok)) return res.status(400).json({ error: 'Invalid station' });
+        station = list.join(',');
     } else if (type === 'search') {
         // Free-text city/airport/IATA search
         // Value is encodeURIComponent'd before use; only reject control chars and length abuse
@@ -814,6 +918,9 @@ export default async function handler(req, res) {
     } else if (normaliseCode(accessCode).length >= 4) {
         usageCode = normaliseCode(accessCode);
     }
+
+    // Dashboard map layers from AWC (free, keyless): every user, shared 5-minute cache, no AVWX call
+    if (type === 'hazards' || type === 'metar_area') return handleAwcMap(res, type, station, usageCode);
 
     const clientIp = getClientIp(req);
     const awcUser  = !!(user && user.data_source === 'awc');

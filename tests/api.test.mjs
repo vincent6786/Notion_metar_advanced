@@ -327,6 +327,63 @@ test('map-config: 503 without key, URL with key, 403 behind the access gate', as
     } finally { delete process.env.CARTO_TILE_KEY; delete process.env.ACCESS_GATE_ENABLED; }
 });
 
+// ── weather: dashboard map layers from AWC (5.25.0) ───────────────────────
+test('weather: map layers — hazards and station tiles from AWC, cached and shared, tiles validated', async () => {
+    process.env.AVWX_KEY_1 = 'test-key';
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    const now = Date.now(), iso = ms => new Date(ms).toISOString();
+    const sq = (x, y) => [[[x, y], [x + 1.234567, y], [x + 1, y + 1], [x, y]]];
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);   // fake Redis
+        const u = String(url); calls.push(u);
+        assert.ok(u.startsWith('https://aviationweather.gov/api/data/'), u);
+        assert.match(opts.headers['User-Agent'], /METAR-GO/);
+        if (u.includes('/sigmet?')) return Response.json({ type: 'FeatureCollection', features: [
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(120, 20) }, properties: { hazard: 'TS', sigmetType: 'OBS', firName: 'RCAA TAIPEI', seriesId: 'A1', validTimeFrom: iso(now - 3600e3), validTimeTo: iso(now + 3600e3), top: 45000, rawSigmet: 'RCAA SIGMET A1 VALID …' } },
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(0, 0) }, properties: { hazard: 'TURB', validTimeFrom: iso(now - 7200e3), validTimeTo: iso(now - 60e3) } },   // expired
+            { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 1] }, properties: { hazard: 'VA', validTimeTo: iso(now + 3600e3) } },                                       // not an area
+        ] });
+        if (u.includes('/gairmet?')) return Response.json({ type: 'FeatureCollection', features: [
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(-100, 40) }, properties: { product: 'SIERRA', hazard: 'IFR', validTime: iso(now), dueTo: 'CIG BLW 010' } },
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(-100, 40) }, properties: { product: 'ZULU', hazard: 'FZLVL', validTime: iso(now) } },
+        ] });
+        if (u.includes('/metar?bbox=36,-124,40,-120')) return Response.json([
+            { icaoId: 'KSFO', lat: 37.619, lon: -122.375, fltCat: 'VFR', obsTime: 100, rawOb: 'KSFO 080556Z 29008KT 10SM CLR', name: 'San Francisco Intl, CA, US' },
+            { icaoId: 'KSFO', lat: 37.619, lon: -122.375, fltCat: 'MVFR', obsTime: 50, rawOb: 'older' },
+            { icaoId: 'KOAK', lat: 37.721, lon: -122.221, fltCat: 'IFR', obsTime: 90, rawOb: 'KOAK …' },
+        ]);
+        if (u.includes('/metar?bbox=')) return new Response(null, { status: 204 });
+        throw new Error('unexpected ' + u);
+    };
+    try {
+        let r = await call('weather', { query: { station: 'ALL', type: 'hazards' }, headers: { ...ip(70), 'x-access-code': 'MAPS-01' } });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.items.map(i => `${i.k}:${i.h}`), ['sigmet:TS', 'gairmet:IFR'], 'expired, non-area and freezing-level items dropped');
+        assert.deepEqual(r.body.items[0].g.coordinates[0][1], [121.23, 20], 'coordinates rounded');
+        assert.equal(r.body.items[0].fir, 'RCAA TAIPEI');
+        const n1 = calls.length;
+        r = await call('weather', { query: { station: 'ALL', type: 'hazards' }, headers: { ...ip(71), 'x-access-code': 'MAPS-02' } });
+        assert.equal(r.body.items.length, 2);
+        assert.equal(calls.length, n1, 'second user gets the shared cache');
+
+        r = await call('weather', { query: { station: '36_-124,40_-124', type: 'metar_area' }, headers: { ...ip(72), 'x-access-code': 'MAPS-01' } });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.tiles['36_-124'].map(x => [x[0], x[3], x[5]]), [['KSFO', 'VFR', 'KSFO 080556Z 29008KT 10SM CLR'], ['KOAK', 'IFR', 'KOAK …']], 'newest report per station');
+        assert.deepEqual(r.body.tiles['40_-124'], [], 'empty tile (204)');
+        assert.deepEqual(r.body.pending, []);
+        const n2 = calls.length;
+        r = await call('weather', { query: { station: '36_-124', type: 'metar_area' }, headers: { ...ip(73), 'x-access-code': 'MAPS-02' } });
+        assert.equal(r.body.tiles['36_-124'].length, 2);
+        assert.equal(calls.length, n2, 'tile served from the shared cache');
+
+        for (const bad of ['37_-124', '36_-123', '92_0', '0_180', 'x', Array.from({ length: 17 }, (_, i) => `0_${i * 4}`).join(',')]) {
+            r = await call('weather', { query: { station: bad, type: 'metar_area' }, headers: ip(74) });
+            assert.equal(r.code, 400, bad);
+        }
+    } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; }
+});
+
 // ── awos-live ─────────────────────────────────────────────────────────────
 test('awos-live: only US ICAO codes accepted', async () => {
     for (const icao of ['RCTP', '../x', 'KS', '']) {

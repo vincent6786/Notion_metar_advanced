@@ -4430,3 +4430,53 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
         server.close();
     }
 });
+
+test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Layers toggle saved', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        const r = await page.evaluate(() => {
+            const now = Date.now(), iso = ms => new Date(ms).toISOString();
+            const sig = { k: 'sigmet', h: 'TS', from: iso(now - 3600e3), to: iso(now + 3600e3) };
+            const gai = { k: 'gairmet', h: 'IFR', valid: iso(now + 3 * 3600e3) };
+            return {
+                sigNow: _mapHazAt(sig, now), sigLater: _mapHazAt(sig, now + 2 * 3600e3),
+                gaiNow: _mapHazAt(gai, now), gaiAt3h: _mapHazAt(gai, now + 3 * 3600e3),
+                wrap: _mapRing([[179, 10], [-179, 10], [-179, 12], [179, 10]]),
+                plain: _mapRing([[120, 20], [121, 20], [120, 21]]),
+                pts: _mapPts([[[[1, 2], [3, 4]]], [[[5, 6]]]]).length,
+                fl: [_mapFl(45000), _mapFl(180), _mapFl(null)],
+                stn: _mapStnPopup(['KOAK', 37.7, -122.2, 'IFR', Math.floor(now / 1000) - 600, 'KOAK <b>x</b>', 'Oakland <i>']),
+                haz: _mapHazPopup({ k: 'sigmet', h: 'TURB', fir: 'RCAA <TAIPEI>', id: 'A1', from: iso(now), to: iso(now + 3600e3), top: 38000, dir: 'E', spd: '10', raw: '<script>' }),
+                gpop: _mapHazPopup({ k: 'gairmet', p: 'SIERRA', h: 'IFR', valid: iso(now), due: 'CIG BLW 010' }),
+            };
+        });
+        assert.equal(r.sigNow, true); assert.equal(r.sigLater, false, 'SIGMET hidden after it expires (slider)');
+        assert.equal(r.gaiNow, false, 'G-AIRMET snapshot 3 h away is hidden now'); assert.equal(r.gaiAt3h, true);
+        assert.deepEqual(r.wrap.map(c => c[1]), [179, 181, 181, 179], 'ring across 180° kept together');
+        assert.deepEqual(r.plain, [[20, 120], [20, 121], [21, 120]], 'lon/lat → lat/lon');
+        assert.equal(r.pts, 3);
+        assert.deepEqual(r.fl, ['FL450', 'FL180', '']);
+        assert.match(r.stn, /<b>KOAK<\/b>/); assert.match(r.stn, /10 min ago/); assert.match(r.stn, /KOAK &lt;b&gt;x&lt;\/b&gt;/); assert.match(r.stn, /Oakland &lt;i&gt;/);
+        assert.match(r.stn, /mapStnAdd\('KOAK'\)/, 'add-to-dashboard button');
+        assert.match(r.haz, /SIGMET · Turbulence/); assert.match(r.haz, /RCAA &lt;TAIPEI&gt;/); assert.match(r.haz, /top FL380/); assert.match(r.haz, /moving E 10 kt/); assert.match(r.haz, /&lt;script&gt;/);
+        assert.match(r.gpop, /G-AIRMET SIERRA · IFR conditions/); assert.match(r.gpop, /CIG BLW 010/);
+        // Layers button: in the map toolbar, panel opens with both switches, choices saved
+        await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
+        assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');
+        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 2);
+        await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
+        assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);
+        await page.evaluate(() => document.querySelector('#mapLayersPanel .ml-close').click());
+        assert.equal(await page.evaluate(() => document.getElementById('mapLayersPanel').hidden), true);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
