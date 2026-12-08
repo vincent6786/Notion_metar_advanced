@@ -3885,6 +3885,8 @@ test('app name on iPad / desktop: logo + METAR GO top-left, tap goes back to the
         await page.setViewportSize({ width: 834, height: 1194 });
         assert.ok(await page.evaluate(() => { const sp = document.querySelector('#appBrand span'); return sp.getBoundingClientRect().width > 0 && sp.scrollWidth <= sp.clientWidth; }), 'fits at 834 px');
         await page.setViewportSize({ width: 390, height: 844 });
+        // WebKit can apply the new media query a frame after the resize: wait for it before reading
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('appBrand')).display === 'none', null, { timeout: 3000 }).catch(() => {});
         assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('appBrand')).display), 'none', 'hidden on phones');
         assert.deepEqual(errors, []);
     } finally {
