@@ -4761,3 +4761,52 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar .metar-card.full-width, #weather-metar-pane .metar-card.full-width { grid-column: span 4 !important; }
     #tab-metar > .nearby-container, #weather-metar-pane > .nearby-container { margin-top: 12px; }
 }
+
+/* ── Compact two columns on iPad landscape / desktop (≥1000px, 5.27.0) ──
+   Raw first stays top left; the decoded cards (METAR) and the TAF track record (TAF) fill the right column,
+   so a whole briefing fits on one screen. Decoded view is always open here (core.js _isWide), so its button hides.
+   The last left row is 1fr: it absorbs the right column's extra height instead of spreading gaps between rows. */
+@media (min-width: 1000px) {
+    .metar-decode-toggle, .taf-decode-toggle { display: none !important; }
+
+    #tab-metar.active, #weather-metar-pane {
+        display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 16px;
+        grid-template-rows: auto auto auto auto auto 1fr; align-items: start;
+    }
+    #tab-metar > *, #weather-metar-pane > * { grid-column: 1 / -1; }
+    #tab-metar > .section-header-row, #weather-metar-pane > .section-header-row { grid-column: 1; grid-row: 1; margin-top: 0; }
+    #tab-metar > .raw-text, #weather-metar-pane > .raw-text { grid-column: 1; grid-row: 2; font-size: 17px; }
+    #tab-metar > .metar-keyrow, #weather-metar-pane > .metar-keyrow { grid-column: 1; grid-row: 3; }
+    #tab-metar > .metar-footer, #weather-metar-pane > .metar-footer { grid-column: 1; grid-row: 4; }
+    #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { grid-column: 1; grid-row: 5; }
+    #tab-metar > #btnFetchLive, #weather-metar-pane > #btnFetchLive2 { grid-column: 1; grid-row: 6; align-self: start; }
+    #tab-metar > .nearby-container, #weather-metar-pane > .nearby-container { grid-column: 1 / -1; grid-row: 7; }
+    #metarSourceFooter, #weatherMetarSourceFooter { grid-column: 1 / -1; grid-row: 8; }
+    #tab-metar.active > .metar-grid, #tab-weather #weather-metar-pane > .metar-grid {
+        grid-column: 2; grid-row: 1 / 7; align-self: start; margin-top: 0; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+    #tab-metar .sky-section, #weather-metar-pane .sky-section,
+    #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container,
+    #tab-metar .metar-card.full-width, #weather-metar-pane .metar-card.full-width { grid-column: span 2 !important; }
+    #tab-metar .metar-card, #weather-metar-pane .metar-card { grid-column: span 1; }
+
+    #tab-taf.active, #weather-taf-pane {
+        display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 16px;
+        grid-template-rows: auto auto auto auto auto auto auto 1fr; align-items: start;
+    }
+    #tab-taf > *, #weather-taf-pane > * { grid-column: 1 / -1; min-width: 0; }
+    #tab-taf > .section-header-row, #weather-taf-pane > .section-header-row { grid-column: 1; grid-row: 1; }
+    #tab-taf > .raw-text, #weather-taf-pane > .raw-text { grid-column: 1; grid-row: 2; font-size: 15px; }
+    #tab-taf > .taf-issued-line, #weather-taf-pane > .taf-issued-line { grid-column: 1; grid-row: 3; }
+    #gngCard, #gngCard2 { grid-column: 1; grid-row: 4; }
+    #tab-taf > .taf-head, #weather-taf-pane > .taf-head { grid-column: 1; grid-row: 5; margin-top: 10px !important; padding-top: 10px !important; }
+    #tab-taf > .taf-viz-container, #weather-taf-pane > .taf-viz-container { grid-column: 1; grid-row: 6; }
+    #tafCrosscheck, #tafCrosscheck2 { grid-column: 1; grid-row: 7; }
+    #mosCard { grid-column: 1; grid-row: 8; }
+    #tafTrack, #tafTrack2 { grid-column: 2; grid-row: 1 / 9; align-self: start; margin-top: 0; }
+    #tab-taf > :first-child { border-top: 1px solid #333; margin-top: 14px; padding-top: 12px; }
+}
+@media (min-width: 1100px) {
+    #tab-metar .sky-section, #weather-metar-pane .sky-section,
+    #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 1 !important; }
+}

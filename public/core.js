@@ -5489,8 +5489,13 @@
             const rules = ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(d.flight_rules) ? d.flight_rules : '';
             badges.forEach(b => { b.textContent = rules; b.className = 'metar-cat-badge' + (rules ? ' cat-' + rules.toLowerCase() : ''); });
          }
+         // Wide screens (≥1000px, 5.27.0): two columns with the decoded cards / forecast chart always shown;
+         // the saved fold choice is kept for narrower screens.
+         const _wideMq = window.matchMedia ? window.matchMedia('(min-width: 1000px)') : null;
+         const _isWide = () => !!(_wideMq && _wideMq.matches);
          function _applyMetarDecoded() {
             let open = false; try { open = localStorage.getItem('efb_metar_decoded') === '1'; } catch (e) {}
+            open = open || _isWide();
             ['tab-metar', 'weather-metar-pane'].forEach(id => document.getElementById(id)?.classList.toggle('decoded-open', open));
             document.querySelectorAll('.metar-decode-toggle').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
          }
@@ -5503,6 +5508,7 @@
          // TAF "raw first" on phones (5.14.1): forecast chart folded behind "Decoded view" (efb_taf_decoded).
          function _applyTafDecoded() {
             let open = false; try { open = localStorage.getItem('efb_taf_decoded') === '1'; } catch (e) {}
+            open = open || _isWide();
             ['tab-taf', 'weather-taf-pane'].forEach(id => document.getElementById(id)?.classList.toggle('decoded-open', open));
             document.querySelectorAll('.taf-decode-toggle').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
          }
@@ -5512,6 +5518,7 @@
             _applyTafDecoded();
          }
          _applyTafDecoded();
+         try { _wideMq && _wideMq.addEventListener('change', () => { _applyMetarDecoded(); _applyTafDecoded(); }); } catch (e) {}
 
          // ── Startup aircraft (5.16.0). List: public/aircraft/list.js (window.LAUNCH_AIRCRAFT).
          //    Modes (efb_launch_mode): 'one' = efb_launch_aircraft every launch; 'rotate' = shuffle the picks in

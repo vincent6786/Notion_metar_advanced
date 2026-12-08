@@ -11,7 +11,7 @@ window.RELEASES = [
  "date": "2026-12-08",
  "sha": null,
  "prev": "aae2900",
- "summary": "v5.27.0: the phone's raw-first METAR and TAF layout on every screen (iPad and desktop included); TAF track record placed right under Decoded view",
+ "summary": "v5.27.0: the phone's raw-first METAR and TAF layout on every screen; iPad landscape and desktop use compact two columns (decoded cards / TAF track record on the right) so the briefing fits on one screen",
  "commits": 1,
  "items": [
   {
@@ -21,8 +21,8 @@ window.RELEASES = [
   },
   {
    "icon": "🖥️",
-   "title": "Made for the bigger screen",
-   "desc": "On iPad and desktop the raw text is larger, the runway wind card spreads across the width, and the decoded cards sit four across when opened."
+   "title": "Everything on one screen",
+   "desc": "On iPad in landscape and on desktop, the briefing now uses two columns so it fits without scrolling. METAR: the raw report, key numbers and runway wind on the left, the decoded cards always shown on the right. TAF: the raw TAF, GO/NO-GO and the forecast timeline on the left, the TAF track record on the right, with the 24H trend below. iPad in portrait keeps one column with the Decoded view fold."
   },
   {
    "icon": "📊",
@@ -32,7 +32,8 @@ window.RELEASES = [
  ],
  "notes": [
   "styles.css: the 5.14 raw-first blocks (METAR and TAF) changed from @media (max-width: 819px) to @media all; a new @media (min-width: 820px) block at the end replaces the old 2-column METAR grid (wind-rose column + decoded-card column) with the same flow: children stretched (the old rules set align-self: start), raw METAR 18 px / TAF 16 px, key row 18 px, footer in one row, runway card as a row, decoded metar-grid 4 columns (sky and flight category span 2, temp/dewpoint spans 4). #tafTrack / #tafTrack2 order 8 (after the crosscheck panel, before the 24H trend).",
-  "No JS change: efb_metar_decoded / efb_taf_decoded already applied on every screen.",
+  "styles.css: ≥1000px compact two columns (grid, explicit rows; the last left row is 1fr so the right column's extra height doesn't open gaps between left rows). METAR: header/raw/key row/footer/runway/ATIS left, metar-grid right (rows 1–6), nearby + source footer full width below; sky + flight category side by side from 1100px. TAF: header/raw/issued/GO-NO-GO/chart head/timeline/crosscheck/MOS left, #tafTrack right (rows 1–8), 24H trend, winds aloft and NOTAM links full width below. Fold buttons hidden at ≥1000px. Overrides the old explicit grid-row of .nearby-container.",
+  "core.js: _isWide() (matchMedia 1000px) makes _applyMetarDecoded/_applyTafDecoded add decoded-open on wide screens without changing the saved efb_metar_decoded/efb_taf_decoded choice; re-applied on media change (rotation).",
   "tests: the two raw-first tests now expect the same layout at 1024 px (key row, fold, issued line, order, full width, 4-column decoded grid); TAF test checks the track record sits under the fold and above the 24H trend.",
   "releases.js: 5.26.0 sha set to aae2900."
  ],
@@ -3102,7 +3103,7 @@ window.RELEASE_GROUPS = {
   "title": "Raw First on Every Screen",
   "highlights": [
    "📄 iPad and desktop get the phone's raw-first METAR and TAF",
-   "🖥️ Bigger raw text and key numbers on large screens"
+   "🖥️ iPad landscape and desktop: the whole briefing on one screen"
   ]
  },
  "5.26": {

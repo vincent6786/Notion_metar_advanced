@@ -3487,8 +3487,8 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         await page.evaluate(() => toggleMetarDecoded());
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
 
-        // Wide screen (iPad / desktop, 5.27.0): same raw-first layout — key row, fold, raw METAR full width above the runway block
-        await page.setViewportSize({ width: 1024, height: 900 });
+        // iPad portrait (820–999 px, 5.27.0): same raw-first layout — key row, fold, raw METAR full width above the runway block
+        await page.setViewportSize({ width: 900, height: 1100 });
         await page.waitForTimeout(200);
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
@@ -3505,6 +3505,19 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         await page.click(`${sel} > .metar-decode-toggle`);
         assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .metar-grid')).gridTemplateColumns.split(' ').length, sel), 4, 'decoded cards in 4 columns');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (wide)');
+        // iPad landscape / desktop (≥1000 px): two columns — raw, key row and runway on the left, decoded cards always shown on the right
+        await page.evaluate(() => toggleMetarDecoded());   // closed again: wide screens show the cards anyway
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.waitForTimeout(300);
+        assert.equal(await vis(`${sel} > .metar-decode-toggle`), false, 'no fold button on wide screens');
+        assert.equal(await vis(`${sel} > .metar-grid`), true, 'decoded cards shown');
+        const two = await page.evaluate(q => { const box = s => document.querySelector(q + ' > ' + s).getBoundingClientRect();
+            return { raw: box('.raw-text'), wind: box('.wind-vis-container'), grid: box('.metar-grid'), near: box('.nearby-container') }; }, sel);
+        assert.ok(two.grid.left >= two.raw.right && Math.abs(two.grid.top - two.raw.top) < 60, 'decoded cards to the right of the raw METAR');
+        assert.ok(two.wind.right <= two.grid.left, 'runway block stays in the left column');
+        assert.ok(two.near.top >= Math.max(two.wind.bottom, two.grid.bottom) - 1, 'nearby stations below both columns');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_metar_decoded')), '0', 'saved fold choice untouched');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -3582,8 +3595,8 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
 
-        // Wide screen (5.27.0): same fold, issued line and order as the phone
-        await page.setViewportSize({ width: 1024, height: 900 });
+        // iPad portrait (5.27.0): same fold, issued line and order as the phone
+        await page.setViewportSize({ width: 900, height: 1100 });
         await page.waitForTimeout(200);
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
@@ -3593,6 +3606,17 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.equal(await vis(`${sel} > .taf-issued-line`), true);
         assert.equal(await vis(`${sel} > .taf-viz-container`), false, 'chart folded (closed above)');
         assert.ok(await top(`${sel} > .raw-text`) < await top(gng) && await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'raw TAF → GO/NO-GO → fold');
+        // iPad landscape / desktop (≥1000 px): chart always shown under GO/NO-GO, track record in the right column
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.waitForTimeout(300);
+        assert.equal(await vis(`${sel} > .taf-decode-toggle`), false);
+        assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'forecast chart shown');
+        const tb = await page.evaluate(([q, t, g]) => { const r = x => document.querySelector(x).getBoundingClientRect();
+            return { raw: r(q + ' > .raw-text'), track: r(t), gng: r(g), viz: r(q + ' > .taf-viz-container') }; }, [sel, track, gng]);
+        assert.ok(tb.track.left >= tb.raw.right && Math.abs(tb.track.top - tb.raw.top) < 80, 'track record to the right of the raw TAF');
+        assert.ok(tb.gng.top < tb.viz.top && tb.viz.right <= tb.track.left, 'chart under GO/NO-GO in the left column');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0', 'saved fold choice untouched');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
