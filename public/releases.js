@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.27.0",
+ "title": "Raw First on iPad and Desktop",
+ "date": "2026-12-08",
+ "sha": null,
+ "prev": "aae2900",
+ "summary": "v5.27.0: the phone's raw-first METAR and TAF layout on every screen (iPad and desktop included); TAF track record placed right under Decoded view",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📄",
+   "title": "Raw first on iPad and desktop",
+   "desc": "iPad and desktop now use the same layout as phones: the raw METAR and TAF come first in large type, then the key numbers (wind, visibility, ceiling, temperature, altimeter), then the runway wind. The decoded cards and the forecast chart are one tap away under Decoded view, and the app remembers whether you keep it open."
+  },
+  {
+   "icon": "🖥️",
+   "title": "Made for the bigger screen",
+   "desc": "On iPad and desktop the raw text is larger, the runway wind card spreads across the width, and the decoded cards sit four across when opened."
+  },
+  {
+   "icon": "📊",
+   "title": "TAF track record moved up",
+   "desc": "The TAF track record now sits right under Decoded view on every screen, above the 24H trend."
+  }
+ ],
+ "notes": [
+  "styles.css: the 5.14 raw-first blocks (METAR and TAF) changed from @media (max-width: 819px) to @media all; a new @media (min-width: 820px) block at the end replaces the old 2-column METAR grid (wind-rose column + decoded-card column) with the same flow: children stretched (the old rules set align-self: start), raw METAR 18 px / TAF 16 px, key row 18 px, footer in one row, runway card as a row, decoded metar-grid 4 columns (sky and flight category span 2, temp/dewpoint spans 4). #tafTrack / #tafTrack2 order 8 (after the crosscheck panel, before the 24H trend).",
+  "No JS change: efb_metar_decoded / efb_taf_decoded already applied on every screen.",
+  "tests: the two raw-first tests now expect the same layout at 1024 px (key row, fold, issued line, order, full width, 4-column decoded grid); TAF test checks the track record sits under the fold and above the 24H trend.",
+  "releases.js: 5.26.0 sha set to aae2900."
+ ],
+ "stats": null
+},
+{
  "v": "5.26.0",
  "title": "How Good Was the TAF?",
  "date": "2026-12-08",
- "sha": null,
+ "sha": "aae2900",
  "prev": "9e65478",
  "summary": "v5.26.0: TAF track record on the TAF tab: the last 24 hours hour by hour (TAF vs METAR flight category) plus a 7-day summary per day, from aviationweather.gov",
  "commits": 1,
@@ -3065,6 +3098,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.27": {
+  "title": "Raw First on Every Screen",
+  "highlights": [
+   "📄 iPad and desktop get the phone's raw-first METAR and TAF",
+   "🖥️ Bigger raw text and key numbers on large screens"
+  ]
+ },
  "5.26": {
   "title": "How Good Was the TAF?",
   "highlights": [

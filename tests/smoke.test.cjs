@@ -3432,7 +3432,7 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
     }
 });
 
-test('phone METAR "raw first": key numbers row, decoded cards folded (remembered); wide screens keep the full layout', { timeout: 90000 }, async () => {
+test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPad / desktop use the same layout (5.27.0)', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -3487,14 +3487,23 @@ test('phone METAR "raw first": key numbers row, decoded cards folded (remembered
         await page.evaluate(() => toggleMetarDecoded());
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
 
-        // Wide screen (iPad / desktop): no key row or fold, decoded cards always shown
+        // Wide screen (iPad / desktop, 5.27.0): same raw-first layout — key row, fold, raw METAR full width above the runway block
         await page.setViewportSize({ width: 1024, height: 900 });
         await page.waitForTimeout(200);
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
+        await page.waitForFunction(() => document.getElementById('metarKeyRow').textContent.length > 0);
         await page.evaluate(id => setTab(id === 'tab-metar' ? 'metar' : 'weather'), viewId);
         if (viewId === 'weather-metar-pane') await page.evaluate(() => switchWeatherPane('metar'));
-        assert.equal(await vis(`${sel} > .metar-keyrow`), false);
-        assert.equal(await vis(`${sel} > .metar-decode-toggle`), false);
-        assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .metar-grid')).display !== 'none', sel), true);
+        assert.equal(await vis(`${sel} > .metar-keyrow`), true);
+        assert.equal(await vis(`${sel} > .metar-decode-toggle`), true);
+        assert.equal(await vis(`${sel} > .metar-grid`), false, 'decoded cards folded (closed above)');
+        const wide = await page.evaluate(q => { const box = s => document.querySelector(q + ' > ' + s).getBoundingClientRect();
+            return { raw: box('.raw-text'), key: box('.metar-keyrow'), wind: box('.wind-vis-container'), pane: document.querySelector(q).getBoundingClientRect() }; }, sel);
+        assert.ok(wide.raw.bottom <= wide.key.top + 1 && wide.key.bottom <= wide.wind.top + 1, 'raw → key row → runway, top to bottom');
+        assert.ok(wide.raw.width >= wide.pane.width - 2 && wide.wind.width >= wide.pane.width - 2 && wide.key.width > wide.pane.width * 0.9, 'raw METAR, key row and runway block use the full width');
+        await page.click(`${sel} > .metar-decode-toggle`);
+        assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .metar-grid')).gridTemplateColumns.split(' ').length, sel), 4, 'decoded cards in 4 columns');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (wide)');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -3502,7 +3511,7 @@ test('phone METAR "raw first": key numbers row, decoded cards folded (remembered
     }
 });
 
-test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded (remembered); wide screens unchanged', { timeout: 90000 }, async () => {
+test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded (remembered); iPad / desktop the same (5.27.0)', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -3555,6 +3564,10 @@ test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart 
         const gng = viewId === 'tab-taf' ? '#gngCard' : '#gngCard2';
         assert.ok(await top(`${sel} > .raw-text`) < await top(gng), 'raw TAF above GO/NO-GO');
         assert.ok(await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'GO/NO-GO above the fold button');
+        const track = viewId === 'tab-taf' ? '#tafTrack' : '#tafTrack2';
+        assert.equal(await vis(track), true, 'TAF track record card shown for an airport with a TAF');
+        assert.ok(await top(`${sel} > .taf-decode-toggle`) < await top(track), 'track record right under the fold button');
+        assert.ok(await top(track) < await top(`${sel} > .meteogram-container`), '…and above the 24H trend');
         await page.click(`${sel} > .taf-decode-toggle`);
         assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'decoded view opens');
         assert.equal(await vis(`${sel} > .taf-head`), true);
@@ -3568,13 +3581,16 @@ test('phone TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart 
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
 
-        // Wide screen: no fold, no extra issued line, chart always shown
+        // Wide screen (5.27.0): same fold, issued line and order as the phone
         await page.setViewportSize({ width: 1024, height: 900 });
         await page.waitForTimeout(200);
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
+        await page.waitForFunction(() => /Issued/.test(document.getElementById('tafIssuedLine').textContent));
         await show(viewId);
-        assert.equal(await vis(`${sel} > .taf-decode-toggle`), false);
-        assert.equal(await vis(`${sel} > .taf-issued-line`), false);
-        assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .taf-viz-container')).display !== 'none', sel), true);
+        assert.equal(await vis(`${sel} > .taf-decode-toggle`), true);
+        assert.equal(await vis(`${sel} > .taf-issued-line`), true);
+        assert.equal(await vis(`${sel} > .taf-viz-container`), false, 'chart folded (closed above)');
+        assert.ok(await top(`${sel} > .raw-text`) < await top(gng) && await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'raw TAF → GO/NO-GO → fold');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

@@ -4288,7 +4288,7 @@
 .metar-cat-badge.cat-mvfr { background: var(--mvfr, #0a84ff); }
 .metar-cat-badge.cat-ifr { background: var(--danger); }
 .metar-cat-badge.cat-lifr { background: var(--lifr, #bf5af2); }
-@media (max-width: 819px) {
+@media all {   /* every screen since 5.27.0 (was phones only) */
     #tab-metar.active, #weather-metar-pane { display: flex; flex-direction: column; }
     #tab-metar > *, #weather-metar-pane > * { order: 20; }
     #tab-metar > .section-header-row, #weather-metar-pane > .section-header-row { order: 1; margin-top: 4px; }
@@ -4316,7 +4316,7 @@
    Raw TAF + issued/time-left + GO/NO-GO on top; the forecast chart (header, timeline bar, detail,
    crosscheck) folded behind "Decoded view" (remembered: efb_taf_decoded). ≥820px unchanged. */
 .taf-issued-line, .taf-decode-toggle { display: none; }
-@media (max-width: 819px) {
+@media all {   /* every screen since 5.27.0 (was phones only) */
     #tab-taf.active, #weather-taf-pane { display: flex; flex-direction: column; }
     #tab-taf > *, #weather-taf-pane > * { order: 20; }
     #tab-taf > .section-header-row, #weather-taf-pane > .section-header-row { order: 1; margin-top: 4px; }
@@ -4327,6 +4327,7 @@
     #tab-taf > .taf-head, #weather-taf-pane > .taf-head { order: 6; display: none !important; }
     #tab-taf > .taf-viz-container, #weather-taf-pane > .taf-viz-container { order: 7; display: none; }
     #tafCrosscheck, #tafCrosscheck2 { order: 8; }
+    #tafTrack, #tafTrack2 { order: 8; }
     #tab-taf:not(.decoded-open) > #tafCrosscheck, #weather-taf-pane:not(.decoded-open) > #tafCrosscheck2 { display: none !important; }
     #tab-taf.decoded-open > .taf-head, #weather-taf-pane.decoded-open > .taf-head { display: flex !important; margin-top: 4px; }
     #tab-taf.decoded-open > .taf-viz-container, #weather-taf-pane.decoded-open > .taf-viz-container { display: block; }
@@ -4733,3 +4734,30 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 .tt-bar span { display: block; height: 100%; }
 .tt-msg { margin-top: 8px; font-size: 11px; color: var(--sub-text); text-align: center; }
 .tt-foot { margin-top: 10px; font-size: 9px; color: var(--sub-text); line-height: 1.4; }
+
+/* ── Raw first on iPad / desktop too (5.27.0) ──
+   The phone order above now applies to every screen; this replaces the old 2-column METAR grid
+   (wind rose column + decoded-card column) with the same flow, sized for the wider screen. */
+@media (min-width: 820px) {
+    #tab-metar.active, #weather-metar-pane, #tab-taf.active, #weather-taf-pane { align-items: stretch; row-gap: 0; }
+    #tab-metar > *, #weather-metar-pane > * { align-self: stretch; }
+    #tab-metar > .raw-text, #weather-metar-pane > .raw-text, #tab-metar > .metar-footer, #weather-metar-pane > .metar-footer,
+    #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { align-self: stretch; }
+    #tab-metar > .section-header-row, #weather-metar-pane > .section-header-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+    #tab-metar > .raw-text, #weather-metar-pane > .raw-text { font-size: 18px; line-height: 1.55; padding: 14px 18px; margin-top: 8px; max-height: none; overflow: visible; }
+    #tab-taf > .raw-text, #weather-taf-pane > .raw-text { font-size: 16px; line-height: 1.6; padding: 14px 18px; }
+    .metar-keyrow { padding: 12px 20px; }
+    .mk-l { font-size: 11px; }
+    .mk-v { font-size: 18px; }
+    #tab-metar > .metar-footer, #weather-metar-pane > .metar-footer { flex-direction: row; align-items: center; gap: 14px; font-size: 12px; padding: 0 2px; margin-top: 8px; }
+    #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { flex-direction: row; align-items: center; justify-content: flex-start; gap: 28px; padding: 14px 20px; margin-top: 10px; }
+    #tab-metar #windRose, #weather-metar-pane #windRose2 { width: 150px !important; height: 150px !important; }
+    #tab-metar .wind-controls, #weather-metar-pane .wind-controls { width: auto; flex: 0 1 380px; }
+    #tab-metar > #btnFetchLive, #weather-metar-pane > #btnFetchLive2 { margin: 8px 0 4px; align-self: stretch; }
+    #tab-metar.decoded-open > .metar-grid, #weather-metar-pane.decoded-open > .metar-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
+    #tab-metar .sky-section, #weather-metar-pane .sky-section,
+    #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 2 !important; }
+    #tab-metar .metar-card, #weather-metar-pane .metar-card { grid-column: span 1; }
+    #tab-metar .metar-card.full-width, #weather-metar-pane .metar-card.full-width { grid-column: span 4 !important; }
+    #tab-metar > .nearby-container, #weather-metar-pane > .nearby-container { margin-top: 12px; }
+}
