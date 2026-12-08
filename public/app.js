@@ -256,7 +256,7 @@
 
         function getCeilingFt(clouds) {
             if (!clouds || clouds.length === 0) return null;
-            const layer = clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
+            const layer = clouds.find(c => ['BKN','OVC','VV'].includes(c.type) && c.altitude != null && isFinite(c.altitude));   // BKN/// (height not reported) is skipped, not NaN
             return layer ? layer.altitude * 100 : null;
         }
 
@@ -1111,8 +1111,8 @@
             const rwyIdent = document.getElementById('rwySelect')?.value || '';
             let ceilFt = 9999;
             if (lastMetarObj?.clouds) {
-                const cl = lastMetarObj.clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-                if (cl) ceilFt = cl.altitude * 100;
+                const c = getCeilingFt(lastMetarObj.clouds);   // same rule as the ceiling card (layers without a height skipped)
+                if (c != null) ceilFt = c;
             }
             const visSM = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
             const steady = currentWind.spd || 0;
@@ -1240,7 +1240,7 @@
                 detailsDiv.innerHTML = `
                     <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ALL LIMITS MET</div>
                     <div>• Ceiling: ${actualCeil}ft (min ${activeMinsProfile.minCeil}ft)</div>
-                    <div>• Visibility: ${actualVis}SM (min ${activeMinsProfile.minVis}SM)</div>
+                    <div>• Visibility: ${+(+actualVis).toFixed(2)}SM (min ${activeMinsProfile.minVis}SM)</div>
                     <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
                     <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
                     <div>• Gust Factor: ${Math.round(actualGustFactor)}kt (max ${activeMinsProfile.maxGust}kt)</div>
@@ -1358,11 +1358,13 @@
             const dep = gngDepTime || gngNextHour();
             const [dh, dm] = dep.split(':').map(Number);
             const depD = new Date(); depD.setHours(dh, dm, 0, 0);
-            if (depD.getTime() < from - 12 * HOUR) depD.setDate(depD.getDate() + 1);
+            // A time before the current hour means tomorrow (it used to stay today when up to 12 h ago: "outside the TAF validity")
+            if (depD.getTime() < Math.floor(Date.now() / HOUR) * HOUR) depD.setDate(depD.getDate() + 1);
             const wS = depD.getTime(), wE = wS + gngDuration * HOUR;
             const inWin = slots.filter(s => s.end.getTime() > wS && s.start.getTime() < wE && s.status !== 'NODATA');
             const label = escHtml(activeMinsProfile.name || '');
-            const range = `${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
+            const notToday = new Date(wS).toDateString() !== new Date().toDateString();   // e.g. "Thu 03:00–05:00" for tomorrow
+            const range = `${notToday ? new Date(wS).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' : ''}${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
             let summary, sumColor, planSt;
             const nogo = inWin.find(s => s.status === 'NOGO');
             const marg = inWin.filter(s => s.status === 'MARGINAL');
@@ -1373,7 +1375,8 @@
             } else if (!inWin.length) {
                 summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)'; planSt = 'NODATA';
             } else if (nogo) {
-                const at = gngHM(new Date(Math.max(nogo.start.getTime(), wS)));
+                const atD = new Date(Math.max(nogo.start.getTime(), wS));
+                const at = (atD.toDateString() !== new Date().toDateString() ? atD.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' : '') + gngHM(atD);
                 summary = `NO-GO ⛔ at ${at} — ${escHtml(nogo.reasons[0])}`; sumColor = 'var(--danger)'; planSt = 'NOGO';
             } else if (marg.length) {
                 const t0 = marg[0].temp[0] || '';
@@ -1381,7 +1384,7 @@
                 const grp = ix > 0 ? t0.slice(0, ix) : 'TEMPO';
                 const why = ix > 0 ? t0.slice(ix + 2) : t0;
                 const mS = new Date(Math.max(marg[0].start.getTime(), wS)), mE = new Date(Math.min(marg[marg.length - 1].end.getTime(), wE));
-                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)'; planSt = 'MARGINAL';
+                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${notToday ? escHtml(mS.toLocaleDateString('en-GB', { weekday: 'short' })) + ' ' : ''}${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)'; planSt = 'MARGINAL';
             } else {
                 summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)'; planSt = 'GO';
             }

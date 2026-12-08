@@ -1808,7 +1808,7 @@
             }
             const violations = [];
             if (ceil < mins.minCeil) violations.push(`Ceiling ${ceil}ft < ${mins.minCeil}ft`);
-            if (vis < mins.minVis) violations.push(`Visibility ${vis}SM < ${mins.minVis}SM`);
+            if (vis < mins.minVis) violations.push(`Visibility ${+vis.toFixed(2)}SM < ${mins.minVis}SM`);   // 3000 m = 1.86SM, not 1.8641182…
             if (steady > mins.maxSteady) violations.push(`Steady wind ${Math.round(steady)}kt > ${mins.maxSteady}kt`);
             if (peak > mins.maxPeak) violations.push(`Peak wind ${Math.round(peak)}kt > ${mins.maxPeak}kt`);
             if (gustFactor > mins.maxGust) violations.push(`Gust factor ${Math.round(gustFactor)}kt > ${mins.maxGust}kt`);

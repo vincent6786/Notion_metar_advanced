@@ -206,6 +206,25 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         assert.match(soon.full, /NO-GO ⛔ now \(METAR\)/, 'METAR NO-GO must drive the summary when departing now');
         assert.match(soon.label, /NO-GO/, 'compact label shows NO-GO');
         assert.doesNotMatch(soon.label, /TIMELINE/, 'compact label is not the full card');
+        // 5.29.0 fixes: visibility rounded in the reason, a ceiling layer without a height skipped (not NaN),
+        // a departure earlier than the current hour means tomorrow (it showed "outside the TAF validity")
+        const fx = await page.evaluate(() => {
+            const h = 3600000, t0 = Math.floor(Date.now() / h) * h;
+            const T = ms => ({ dt: new Date(ms).toISOString() });
+            const vis = evaluateAgainstMins({ ceilFt: 9999, visSM: 3000 / 1609.344, steady: 5, gust: 0, dirTrue: 270 }, { minCeil: 0, minVis: 3, maxSteady: 99, maxPeak: 99, maxGust: 99, maxXW: 99 }).violations;
+            const ceil = [getCeilingFt([{ type: 'BKN', altitude: null }, { type: 'OVC', altitude: 12 }]), getCeilingFt([{ type: 'VV', altitude: null }])];
+            tafDataCache = [{ type: 'FROM', start_time: T(t0 - h), end_time: T(t0 + 30 * h), wind_direction: { value: 270 }, wind_speed: { value: 5 }, visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 40 }] }];
+            tafUnitsCache = { visibility: 'sm' };
+            const past = new Date(t0 - 4 * h); gngDepTime = `${String(past.getHours()).padStart(2, '0')}:00`;
+            renderGoNoGo();
+            const txt = document.getElementById('gngTool').innerText;
+            gngDepTime = null;
+            return { vis, ceil, txt };
+        });
+        assert.deepEqual(fx.vis, ['Visibility 1.86SM < 3SM']);
+        assert.deepEqual(fx.ceil, [1200, null]);
+        assert.doesNotMatch(fx.txt, /outside the TAF validity/, 'an earlier time is tomorrow, not the past');
+        assert.match(fx.txt, /(GO ✅|NO-GO ⛔ at) [A-Z][a-z]{2} \d{2}:00/, 'tomorrow window is labelled with the weekday');
         await page.evaluate(() => document.getElementById('gngCard').firstElementChild.click());
         await page.waitForTimeout(300);
         assert.ok(await page.locator('#tab-tools').isVisible(), 'tapping the label opens the Tools tab');

@@ -20,6 +20,11 @@ window.RELEASES = [
    "desc": "The key numbers under the raw METAR (wind, visibility, ceiling, altimeter) now show a green ↗ when they are better and a red ↘ when they are worse than the METAR about an hour before. No need to open Decoded view. It now works on the first visit too: the app compares with the airport's real METAR history instead of only the reports this device saw."
   },
   {
+   "icon": "🚦",
+   "title": "GO / NO-GO fixes",
+   "desc": "A departure time earlier than now is now taken as tomorrow (it used to say the window was outside the TAF). A window on another day shows the weekday, visibility reasons are rounded (1.86 SM instead of 1.8641182…), and a cloud layer reported without a height (BKN///) no longer hides the ceiling below your minimums check."
+  },
+  {
    "icon": "✈️",
    "title": "Aircraft list managed by the admin",
    "desc": "The admin can now hide or show aircraft for everyone. Hidden aircraft leave the Startup Aircraft picker, the shuffles and the runway scene. If you had picked one, the app uses your other picks or the first aircraft shown."
@@ -33,6 +38,7 @@ window.RELEASES = [
   "tests: API (admin only, validation, get_config), smoke (picker, runway list and next launch skip hidden aircraft; admin tab saves; key-row arrows, other airport's history ignored).",
   "aircraft: U.S. Navy E-6B Mercury (usn-e6b) removed from list.js with its PNG, launch and thumb files; anyone who had picked it gets their other picks or the first aircraft.",
   "tests: aircraft counts read from list.js (AIRCRAFT, SPECIAL_N) instead of fixed numbers.",
+  "GO / NO-GO (checked against 20 live TAFs: hour states, TEMPO/PROB/BECMG/FM, m/SM and m/s conversions correct): departure before the current hour rolls to tomorrow (was: up to 12 h in the past stayed today → 'outside the TAF validity'); weekday shown for a window or NO-GO time not today; evaluateAgainstMins rounds visibility in the reason to 2 decimals; getCeilingFt / currentMetarCond skip BKN/OVC/VV layers without a height (was NaN, so the ceiling limit was never checked).",
   "releases.js: 5.28.0 sha set to 0efed5e."
  ],
  "stats": null
