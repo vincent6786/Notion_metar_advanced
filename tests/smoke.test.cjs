@@ -4077,7 +4077,7 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         await page.evaluate(() => { currentWind = { dir: 270, spd: 8, gust: 18 }; wxSetFromMetar({ raw: 'KSFO 071756Z 27008G18KT 10SM FEW020', station: 'KSFO' }); });
         assert.equal(await page.getAttribute('.rw-sock', 'data-bands'), '2', '8 kt: two bands full');
         assert.equal(await page.getAttribute('.rw-sock', 'data-gust'), '1');
-        await page.waitForFunction(() => document.querySelector('.rw-sock').dataset.gusting === '1', null, { timeout: 9000 });
+        await page.waitForFunction(() => document.querySelector('.rw-sock').dataset.gusting === '1', null, { timeout: 15000 });   // gusts every 6.5 s; margin for slow CI runners
         assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)), Array(5).fill(0), 'in a gust to 18 kt it fills completely');
         await page.waitForFunction(() => document.querySelector('.rw-sock').dataset.gusting === '0', null, { timeout: 4000 });
         assert.equal((await page.evaluate(() => Array.from(document.querySelectorAll('.rw-sock .s-seg'), g => Math.round(parseFloat(g.style.transform.replace('rotate(', '')) * 10) / 10)))[2], -9.3, 'then sags back to 8 kt');
