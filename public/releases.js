@@ -31,6 +31,8 @@ window.RELEASES = [
   "index.html: window.applyHiddenAircraft filters window.LAUNCH_AIRCRAFT (full list kept in LAUNCH_AIRCRAFT_ALL, never empty) from efb_hidden_aircraft before the launch image is chosen. core.js applyAdminHiddenAircraft (called from fetchToolVisibility) saves the list on the device and re-renders the startup and runway pickers.",
   "admin.html: ✈️ Aircraft tab: thumbnails by airline / Special, tap to hide or show, filter, Show all, Undo changes, Save (at least one aircraft stays shown); DEFAULT marks the first shown aircraft.",
   "tests: API (admin only, validation, get_config), smoke (picker, runway list and next launch skip hidden aircraft; admin tab saves; key-row arrows, other airport's history ignored).",
+  "aircraft: U.S. Navy E-6B Mercury (usn-e6b) removed from list.js with its PNG, launch and thumb files; anyone who had picked it gets their other picks or the first aircraft.",
+  "tests: aircraft counts read from list.js (AIRCRAFT, SPECIAL_N) instead of fixed numbers.",
   "releases.js: 5.28.0 sha set to 0efed5e."
  ],
  "stats": null
