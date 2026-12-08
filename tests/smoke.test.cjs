@@ -3516,7 +3516,9 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         assert.ok(two.grid.left >= two.raw.right && Math.abs(two.grid.top - two.raw.top) < 60, 'decoded cards to the right of the raw METAR');
         assert.ok(two.wind.right <= two.grid.left, 'runway block stays in the left column');
         const boxes = JSON.stringify(Object.fromEntries(Object.entries(two).map(([k, v]) => [k, [v.top, v.bottom, v.left, v.right].map(Math.round)])));
-        const rows = await page.evaluate(q => getComputedStyle(document.querySelector(q)).gridTemplateRows, sel);
+        const rows = await page.evaluate(q => { const c = document.querySelector(q), g = c.querySelector(':scope > .metar-grid'), h = c.querySelector(':scope > .section-header-row');
+            const cs = getComputedStyle(g); return [q, getComputedStyle(c).gridTemplateRows, 'pane', Math.round(c.getBoundingClientRect().top), 'head', Math.round(h.getBoundingClientRect().top),
+                'grid', cs.gridRowStart, cs.gridRowEnd, cs.marginTop, cs.alignSelf, cs.position, cs.top, cs.transform, 'kids', [...g.children].slice(0, 2).map(k => Math.round(k.getBoundingClientRect().top))].join(' '); }, sel);
         assert.ok(two.near.top >= Math.max(two.wind.bottom, two.grid.bottom) - 1, `nearby stations below both columns ${boxes} rows ${rows}`);
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_metar_decoded')), '0', 'saved fold choice untouched');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
