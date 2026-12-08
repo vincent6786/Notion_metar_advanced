@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.27.0',  // ← set once in index.html
-            title: 'METAR GO — v5.27.0'
+            version: window.APP_VERSION || '5.28.0',  // ← set once in index.html
+            title: 'METAR GO — v5.28.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -107,9 +107,9 @@
                     'The <b>NOW</b> line marks the current time. Dots are real METAR observations for past hours. The past is drawn darker.',
                     '<b>OBS</b> strip = what the METARs reported. <b>EST. CATEGORY</b> strip = flight category <i>estimated</i> from the computer model (not a forecast), compared with the TAF. <b>⚠ worse than TAF</b> means the estimate is worse than the TAF. <b>Model disagrees with METAR</b> means the model is off right now, so trust the METAR.',
                     '<b>WIND</b> strip = the steady wind; its colour checks your minimums (steady wind, gust and crosswind). <b>GUST</b> row (only when it is gusting) = gusts 10 kt or more above the steady wind, on the hour they occur.',
-                    '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms.',
-                    '<b>FREEZING LVL</b> = height of 0°C. <b>MODEL MSLP / DA</b> = the model\'s sea-level pressure (not an altimeter setting: use the METAR QNH) and density altitude.',
+                    '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms. <b>FREEZING LVL</b> = height of 0°C. <b>MODEL MSLP / DA</b> = the model\'s sea-level pressure (not an altimeter setting: use the METAR QNH) and density altitude.',
                     'The line under the title says when this data was <b>downloaded</b>. It turns <b style="color:var(--warn);">amber</b> after 1 hour and <b style="color:var(--danger);">red</b> after 3 hours: reopen the airport to refresh it.',
+                    '<b>COMPARE MODELS</b> (below the strips, or <b>Models</b> in the title bar) = the flight category from five models (Auto, GFS, ECMWF, ICON, JMA). <b>AGREEMENT</b>: <b style="color:#32d74b;">green</b> all the same, <b style="color:#ff9f0a;">amber</b> one category apart, <b style="color:#ff453a;">red</b> two or more apart or the wind differs by 10 kt or more. Striped = ceiling only (that model gives no visibility). Tap an hour to see every model next to the TAF.',
                     'Tap the chart for an hour-by-hour detail sheet. Change units in Settings (<b>Units ⚙</b>).'
                 ],
                 more: [
@@ -742,7 +742,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_dash_group_collapsed, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -4675,7 +4675,7 @@
             const h = meteoDataCache;
             const targets = ['trendStrips', 'trendStrips2'].map(id => document.getElementById(id)).filter(Boolean);
             if (!targets.length) return;
-            if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); return; }
+            if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); try { renderTrendCompare(); } catch (e) {} return; }
             const N = h.time.length;
             const nowIdx = meteoIndexAt(h, Date.now());
             const elev = _stationElevFt();
@@ -4822,6 +4822,224 @@
                 ${detail}
                 <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. OBS row = real METARs. Advisory only.</div>
             </div>`;
+            targets.forEach(t => { t.innerHTML = html; });
+            try { renderTrendCompare(); } catch (e) { console.warn('[compare]', e); }
+        }
+
+        // ── Compare models (5.28.0) ──────────────────────────────────────
+        // One Open-Meteo request for four extra models, only while the section is open; cached on the device
+        // for 30 min. "Auto" = the trend's own best_match data (meteoDataCache), so it costs nothing extra.
+        // Multi-model responses suffix every hourly key with the model name (e.g. visibility_gfs_seamless).
+        const MC_MODELS = [
+            { id: 'best_match', name: 'Auto' },
+            { id: 'gfs_seamless', name: 'GFS' },
+            { id: 'ecmwf_ifs025', name: 'ECMWF' },
+            { id: 'icon_seamless', name: 'ICON' },
+            { id: 'jma_seamless', name: 'JMA' }
+        ];
+        const MC_VARS = ['visibility', 'cloud_cover_low', 'cloud_cover_mid', 'temperature_2m', 'dewpoint_2m', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'precipitation_probability', 'precipitation'];
+        const MC_TTL = 30 * 60000;
+        const _mc = { key: null, data: null, loading: false, err: null, ts: 0, req: 0 };
+
+        function trendCompareOpen() { try { return localStorage.getItem('efb_trendcmp_open') === '1'; } catch (e) { return false; } }
+        function trendCompareToggle() {
+            const open = !trendCompareOpen();
+            try { localStorage.setItem('efb_trendcmp_open', open ? '1' : '0'); } catch (e) {}
+            renderTrendCompare();
+            if (open) { const el = document.getElementById(_mcVisibleId()); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        }
+        function _mcVisibleId() {
+            const a = document.getElementById('trendCompare2');
+            return a && a.offsetParent ? 'trendCompare2' : 'trendCompare';
+        }
+        function _mcKey(a) { return a ? (Number(a.lat).toFixed(2) + ',' + Number(a.lon).toFixed(2)) : null; }
+
+        // Split a multi-model response into one hourly object per model (same shape as meteoDataCache).
+        function _mcSplit(hourly) {
+            const out = {};
+            if (!hourly || !Array.isArray(hourly.time)) return out;
+            MC_MODELS.slice(1).forEach(m => {
+                const o = { time: hourly.time };
+                let any = false;
+                MC_VARS.forEach(v => {
+                    const arr = hourly[v + '_' + m.id];
+                    if (Array.isArray(arr)) { o[v] = arr; if (arr.some(x => typeof x === 'number')) any = true; }
+                });
+                if (any) out[m.id] = o;
+            });
+            return out;
+        }
+
+        async function _mcLoad() {
+            const a = (typeof _meteoLast !== 'undefined') ? _meteoLast : null;
+            const key = _mcKey(a);
+            if (!key || _mc.loading) return;
+            const ck = 'efb_mc_' + key;
+            try {
+                const c = JSON.parse(localStorage.getItem(ck) || 'null');
+                if (c && c.ts && Date.now() - c.ts < MC_TTL && c.data) { Object.assign(_mc, { key, data: c.data, ts: c.ts, err: null }); renderTrendCompare(); return; }
+            } catch (e) {}
+            const my = ++_mc.req;
+            Object.assign(_mc, { key, data: null, loading: true, err: null });
+            renderTrendCompare();
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${a.lat}&longitude=${a.lon}&hourly=${MC_VARS.join(',')}` +
+                    `&models=${MC_MODELS.slice(1).map(m => m.id).join(',')}&wind_speed_unit=kn&past_hours=6&forecast_hours=24&timezone=auto`;
+                const res = await fetchWithTimeout(url, {}, 12000);
+                const j = await res.json();
+                if (my !== _mc.req) return;
+                if (!res.ok || !j || !j.hourly) throw new Error((j && j.reason) || ('HTTP ' + res.status));
+                const data = _mcSplit(j.hourly);
+                if (!Object.keys(data).length) throw new Error('no model data');
+                Object.assign(_mc, { data, ts: Date.now(), loading: false });
+                try {   // one entry per location; drop the others so the device store stays small
+                    Object.keys(localStorage).filter(k => k.startsWith('efb_mc_') && k !== ck).forEach(k => localStorage.removeItem(k));
+                    localStorage.setItem(ck, JSON.stringify({ ts: _mc.ts, data }));
+                } catch (e) {}
+            } catch (e) {
+                if (my !== _mc.req) return;
+                Object.assign(_mc, { loading: false, err: String((e && e.message) || e).slice(0, 80) });
+            }
+            renderTrendCompare();
+        }
+        function trendCompareRetry() { _mc.key = null; _mc.err = null; _mcLoad(); }
+
+        // Index in a model's own time list for the trend hour h.time[i] (lists normally match 1:1).
+        function _mcIdx(hm, t, i) {
+            if (!hm || !hm.time) return -1;
+            if (hm.time[i] === t) return i;
+            return hm.time.indexOf(t);
+        }
+
+        // Category + values for one model hour. Models without visibility get a ceiling-only category (ceilOnly).
+        function _mcHour(hm, j) {
+            if (!hm || j < 0) return null;
+            const n = k => _mnum(hm, k, j);
+            const ce = modelCeilingFt(hm, j);
+            const visM = n('visibility');
+            const hasCloud = n('cloud_cover_low') != null || n('cloud_cover_mid') != null;
+            let cat = null, ceilOnly = false;
+            if (visM != null) cat = modelFlightCategory(hm, j);
+            else if (hasCloud) { cat = _catFrom(ce, null); ceilOnly = true; }
+            const steady = n('wind_speed_10m'), g = n('wind_gusts_10m');
+            return { cat, ceilOnly, ce, vis: visM != null ? visM / 1609.34 : null, dir: n('wind_direction_10m'), steady, gust: g != null && steady != null && g - steady >= 10 ? g : null,
+                     gustRaw: g, pop: n('precipitation_probability'), mm: n('precipitation') };
+        }
+
+        // All five models for trend hour i.
+        function _mcRow(h, i) {
+            const t = h.time[i];
+            return MC_MODELS.map(m => {
+                const hm = m.id === 'best_match' ? h : (_mc.data && _mc.data[m.id]);
+                return Object.assign({ id: m.id, name: m.name }, _mcHour(hm, m.id === 'best_match' ? i : _mcIdx(hm, t, i)) || { cat: null });
+            });
+        }
+
+        // Agreement of the models with a category: green same, amber 1 apart, red 2+ apart or wind/gust spread >= 10 kt.
+        function _mcAgree(row) {
+            const r = row.filter(x => x.cat).map(x => _CAT_RANK[x.cat]);
+            const w = row.map(x => x.steady).filter(x => x != null), g = row.map(x => x.gustRaw).filter(x => x != null);
+            if (r.length < 2) return null;
+            const spread = Math.max(...r) - Math.min(...r);
+            const wSp = w.length > 1 ? Math.max(...w) - Math.min(...w) : 0, gSp = g.length > 1 ? Math.max(...g) - Math.min(...g) : 0;
+            return { level: spread >= 2 || wSp >= 10 || gSp >= 10 ? 2 : spread === 1 ? 1 : 0, spread, wSp, gSp, n: r.length };
+        }
+
+        // Which model matched the real METARs best over the past hours shown (up to 6).
+        function _mcClosest(h, nowIdx) {
+            if (!obsHistory || !obsHistory.length) return null;
+            const score = {};
+            let hours = 0;
+            for (let i = Math.max(0, nowIdx - 6); i < nowIdx; i++) {
+                const o = obsForHour(h, i);
+                if (!o || !_CAT_RANK.hasOwnProperty(o.cat)) continue;
+                hours++;
+                _mcRow(h, i).forEach(x => {
+                    if (!x.cat) return;
+                    const oc = x.ceilOnly ? _catFrom(o.ceilFt != null ? Number(o.ceilFt) : null, null) : o.cat;
+                    const s = score[x.id] || (score[x.id] = { name: x.name, n: 0, same: 0, wErr: 0, wN: 0 });
+                    s.n++; if (oc === x.cat) s.same++;
+                    if (o.wspd != null && x.steady != null) { s.wErr += Math.abs(o.wspd - x.steady); s.wN++; }
+                });
+            }
+            const list = Object.values(score).filter(s => s.n);
+            if (!hours || !list.length) return null;
+            list.forEach(s => { s.w = s.wN ? s.wErr / s.wN : 99; s.pct = s.same / s.n; });
+            list.sort((a, b) => b.pct - a.pct || a.w - b.w);
+            return { best: list[0], hours };
+        }
+
+        function renderTrendCompare() {
+            const targets = ['trendCompare', 'trendCompare2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!targets.length) return;
+            const h = meteoDataCache;
+            if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); return; }
+            const open = trendCompareOpen();
+            const btn = 'background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;';
+            const head = `<div class="mc-head" role="button" tabindex="0" onclick="trendCompareToggle()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();trendCompareToggle();}" aria-expanded="${open}" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0 4px;border-top:1px solid rgba(255,255,255,0.08);margin-top:10px;">
+                <span style="font-size:11px;font-weight:800;letter-spacing:0.6px;color:#ddd;">${open ? '▾' : '▸'} COMPARE MODELS <span style="font-weight:600;color:#8e8e93;letter-spacing:0;">· Auto · GFS · ECMWF · ICON · JMA</span></span>
+                <span style="font-size:10px;color:#8e8e93;">${open ? 'hide' : 'show'}</span></div>`;
+            if (!open) { targets.forEach(t => { t.innerHTML = head; }); return; }
+            const key = _mcKey((typeof _meteoLast !== 'undefined') ? _meteoLast : null);
+            if (key && _mc.key !== key && !_mc.loading) { setTimeout(_mcLoad, 0); }
+            const N = h.time.length;
+            const nowIdx = meteoIndexAt(h, Date.now());
+            const lbl = 'font-size:10px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:5px 0 2px;';
+            const rowCss = `display:grid;grid-template-columns:repeat(${N},minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/${2 * (N - 1)});`;
+            const past = i => i < nowIdx ? 'filter:brightness(0.62);' : '';
+            const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
+            const cell = i => `onclick="trendStripTap(${i})" style="cursor:pointer;min-width:0;overflow:hidden;box-shadow:inset -1px 0 0 rgba(0,0,0,0.35);${past(i)}`;
+            const rows = MC_MODELS.map(() => ''), ceilOnlyIds = new Set();
+            let agree = '';
+            const loaded = !!(_mc.data && _mc.key === key);
+            for (let i = 0; i < N; i++) {
+                const row = _mcRow(h, i);
+                row.forEach((x, k) => {
+                    if (x.ceilOnly) ceilOnlyIds.add(x.id);
+                    const bg = x.cat ? _CAT_COLOR[x.cat] : '#3a3a3c';
+                    const hatch = x.ceilOnly ? 'background-image:repeating-linear-gradient(135deg,rgba(0,0,0,0.35) 0 2px,transparent 2px 5px);' : '';
+                    rows[k] += `<div ${cell(i)}height:12px;background:${bg};${hatch}${sel(i)}"></div>`;
+                });
+                const ag = _mcAgree(row);
+                const abg = !ag ? '#3a3a3c' : ['#32d74b', '#ff9f0a', '#ff453a'][ag.level];
+                agree += `<div ${cell(i)}height:8px;background:${abg};${sel(i)}"></div>`;
+            }
+            let status = '';
+            if (!loaded && _mc.loading) status = '<div style="font-size:11px;color:#8e8e93;margin:4px 0;">Loading GFS / ECMWF / ICON / JMA…</div>';
+            else if (!loaded && _mc.err) status = `<div style="font-size:11px;color:#ff9f0a;margin:4px 0;">Other models unavailable (${escHtml(_mc.err)}). <button type="button" onclick="trendCompareRetry()" style="${btn}">Retry</button></div>`;
+            let html = head + status;
+            MC_MODELS.forEach((m, k) => {
+                const missing = m.id !== 'best_match' && loaded && !_mc.data[m.id];
+                html += `<div style="${lbl}">${escHtml(m.name)}${ceilOnlyIds.has(m.id) ? ' <span style="color:#636366;">· ceiling only (no visibility)</span>' : ''}${missing ? ' <span style="color:#636366;">· no data here</span>' : ''}</div><div style="${rowCss}">${rows[k]}</div>`;
+            });
+            html += `<div style="${lbl}margin-top:6px;">Agreement <span style="color:#636366;">· <span style="color:#32d74b;">■</span> same <span style="color:#ff9f0a;">■</span> 1 apart <span style="color:#ff453a;">■</span> 2+ apart / wind ${windSpeedNum(10)}+ ${windUnitLabel()}</span></div><div style="${rowCss}">${agree}</div>`;
+            const cl = loaded ? _mcClosest(h, nowIdx) : null;
+            if (cl) html += `<div class="mc-closest" style="font-size:11px;color:#ddd;margin-top:6px;">Closest to the METAR, last ${cl.hours} h: <b>${escHtml(cl.best.name)}</b> (${cl.best.same}/${cl.best.n} h same category${cl.best.wN ? `, wind ±${windSpeedNum(cl.best.w)} ${windUnitLabel()}` : ''})</div>`;
+            if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
+                const i = _trendSel;
+                const when = _trendHourDate(h, i);
+                const ts = when ? tafStateAt((typeof tafDataCache !== 'undefined') ? tafDataCache : null, (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null, new Date(when.getTime() + 1800000)) : null;
+                const td = 'padding:2px 6px 2px 0;white-space:nowrap;';
+                const dirS = d => d != null ? String(Math.round(d) % 360 || 360).padStart(3, '0') + '°' : '–';
+                let t = `<table class="mc-detail" style="font-size:11px;color:#ddd;border-collapse:collapse;margin-top:6px;"><tr style="color:#8e8e93;"><td style="${td}">${escHtml(_meteoZLabel(h.time[i], i))}</td><td style="${td}">Cat</td><td style="${td}">Ceiling</td><td style="${td}">Vis</td><td style="${td}">Wind ${windUnitLabel()}</td><td style="${td}">Rain</td></tr>`;
+                _mcRow(h, i).forEach(x => {
+                    if (x.cat == null && x.steady == null) { t += `<tr><td style="${td}">${escHtml(x.name)}</td><td style="${td}" colspan="5">–</td></tr>`; return; }
+                    t += `<tr><td style="${td}font-weight:700;">${escHtml(x.name)}</td>` +
+                        `<td style="${td}color:${x.cat ? _CAT_COLOR[x.cat] : '#8e8e93'};font-weight:700;">${escHtml(x.cat || '–')}${x.ceilOnly ? '*' : ''}</td>` +
+                        `<td style="${td}">${x.ce != null ? escHtml(formatAltDisplay(x.ce, { approx: true })) : 'none'}</td>` +
+                        `<td style="${td}">${x.vis != null ? (x.vis >= 10 ? '10+' : x.vis.toFixed(1)) + ' SM' : '–'}</td>` +
+                        `<td style="${td}">${dirS(x.dir)} ${x.steady != null ? windSpeedNum(x.steady) : '–'}${x.gust != null ? 'G' + windSpeedNum(x.gust) : ''}</td>` +
+                        `<td style="${td}">${x.pop != null ? Math.round(x.pop) + '%' : x.mm != null ? x.mm.toFixed(1) + ' mm' : '–'}</td></tr>`;
+                });
+                if (ts) {
+                    const tw = ts.wind;
+                    t += `<tr style="border-top:1px solid rgba(255,255,255,0.12);"><td style="${td}font-weight:700;">TAF</td><td style="${td}color:${_CAT_COLOR[ts.cat] || '#8e8e93'};font-weight:700;">${escHtml(ts.cat || '–')}${ts.temp ? ' / ' + escHtml(ts.temp.type) + ' ' + escHtml(ts.temp.cat) : ''}</td>` +
+                        `<td style="${td}">${ts.ceil != null && ts.ceil < 9999 ? escHtml(formatAltDisplay(ts.ceil)) : 'none'}</td><td style="${td}">${ts.vis != null ? (ts.vis >= 10 ? '10+' : (+ts.vis).toFixed(1)) + ' SM' : '–'}</td>` +
+                        `<td style="${td}">${tw && tw.spd != null ? (tw.dir != null && tw.dir !== 'VRB' ? dirS(tw.dir) : 'VRB') + ' ' + windSpeedNum(tw.spd) + (tw.gust ? 'G' + windSpeedNum(tw.gust) : '') : '–'}</td><td style="${td}"></td></tr>`;
+                } else t += `<tr><td style="${td}font-weight:700;">TAF</td><td style="${td}" colspan="5">not covering this hour</td></tr>`;
+                html += t + '</table>' + (ceilOnlyIds.size ? '<div style="font-size:9px;color:#8e8e93;">* ceiling only: this model gives no visibility here.</div>' : '');
+            } else html += '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour to see each model side by side with the TAF.</div>';
+            html += `<div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo), wind direction true. Ceilings estimated from cloud cover and the temperature / dew-point spread. Where the models disagree, expect the forecast to be less reliable. Advisory only.${loaded && _mc.ts ? ' Downloaded ' + escHtml(_ageTxt(_mc.ts)) + '.' : ''}</div>`;
             targets.forEach(t => { t.innerHTML = html; });
         }
 

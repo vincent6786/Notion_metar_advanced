@@ -27,6 +27,7 @@ Dashboard and map
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider), and every METAR station in view as a dot in its flight-category colour
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
+- Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - CLOCK tab with UTC and local time
 
 Tools

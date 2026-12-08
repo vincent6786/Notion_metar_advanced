@@ -4614,3 +4614,95 @@ test('TAF track record: hidden without a TAF, loads only when opened, polls unti
         server.close();
     }
 });
+
+test('Compare models: closed makes no request, one lazy multi-model call, rows + agreement + closest + hour detail, device cache, escaped error', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const H = 3600e3, t0 = Math.floor(Date.now() / H) * H;
+        const time = [], hrs = [];
+        for (let i = -6; i < 24; i++) { time.push(new Date(t0 + i * H).toISOString().slice(0, 13) + ':00'); hrs.push(i); }
+        const fill = f => hrs.map(f);
+        const model = (vis, low, wind) => ({ visibility: vis == null ? null : fill(() => vis), cloud_cover_low: fill(k => typeof low === 'function' ? low(k) : low), cloud_cover_mid: fill(() => 0),
+            temperature_2m: fill(() => 20), dewpoint_2m: fill(() => 18), wind_speed_10m: fill(() => wind), wind_gusts_10m: fill(() => wind + 5), wind_direction_10m: fill(() => 240),
+            precipitation_probability: fill(() => 10), precipitation: fill(() => 0) });
+        const best = Object.assign({ time }, model(20000, 0, 12));
+        const multi = { time };
+        const add = (id, m) => Object.entries(m).forEach(([k, v]) => { if (v) multi[k + '_' + id] = v; });
+        add('gfs_seamless', model(20000, k => k >= 3 ? 100 : 0, 9));   // IFR (800 ft) from +3 h
+        add('ecmwf_ifs025', model(20000, 0, 8));                        // matches the METARs best
+        add('icon_seamless', model(6000, 0, 9));                         // MVFR on visibility
+        add('jma_seamless', model(null, 0, 10));                         // no visibility → ceiling only
+        let mcCalls = 0, mcFail = false;
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route('https://api.open-meteo.com/**', r => {
+            const u = r.request().url();
+            if (/geopotential_height_/.test(u)) return r.fulfill({ status: 503, body: 'winds aloft not under test' });
+            if (/models=/.test(u)) {
+                mcCalls++;
+                assert.match(u, /models=gfs_seamless,ecmwf_ifs025,icon_seamless,jma_seamless/);
+                if (mcFail) return r.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*' }, json: { error: true, reason: '<img src=x onerror=window.__xss=1>' } });
+                return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { utc_offset_seconds: 0, hourly: multi } });
+            }
+            return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { utc_offset_seconds: 0, hourly: best } });
+        });
+        const obs = [];
+        for (let k = 6; k >= 1; k--) obs.push({ t: new Date(t0 - k * H + 10 * 60e3).toISOString(), cat: 'VFR', wspd: 8, wdir: 240, visSM: 10, ceilFt: null });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/obs-history') return route.fulfill({ json: obs });
+            if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'station') return route.fulfill({ json: { icao: 'RCTP', latitude: 25.0777, longitude: 121.2322, runways: [] } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { setTab('taf'); document.getElementById('icao').value = 'RCTP'; loadData(); });
+        await page.waitForFunction(() => meteoDataCache && obsHistory && obsHistory.length, null, { timeout: 15000 });
+        await page.waitForSelector('#trendCompare .mc-head', { state: 'visible' });
+        await page.waitForTimeout(300);
+        assert.equal(mcCalls, 0, 'closed section makes no request');
+        await page.click('#trendCompare .mc-head');
+        await page.waitForSelector('#trendCompare .mc-closest', { timeout: 10000 });
+        assert.equal(mcCalls, 1, 'one multi-model request');
+        const txt = await page.textContent('#trendCompare');
+        for (const n of ['AUTO', 'GFS', 'ECMWF', 'ICON', 'JMA', 'AGREEMENT']) assert.match(txt.toUpperCase(), new RegExp(n));
+        assert.match(txt, /JMA · ceiling only/);
+        assert.match(await page.textContent('#trendCompare .mc-closest'), /Closest to the METAR, last \d h: ECMWF \(\d\/\d h same category, wind ±0 kt\)/);
+        const agree = await page.evaluate(() => { const g = [...document.querySelectorAll('#trendCompare [style*="grid-template-columns"]')]; const last = g[g.length - 1];
+            return { n: last.children.length, cols: [...last.children].map(c => getComputedStyle(c).backgroundColor) }; });
+        assert.equal(agree.n, 30, 'one agreement cell per trend hour');
+        assert.ok(agree.cols.includes('rgb(255, 159, 10)'), 'amber where ICON is one category off');
+        assert.ok(agree.cols.includes('rgb(255, 69, 58)'), 'red where GFS is IFR');
+        // Tap an hour (+5 h): side-by-side table with each model and the TAF line
+        await page.evaluate(() => trendStripTap(meteoIndexAt(meteoDataCache, Date.now()) + 5));
+        const det = await page.textContent('#trendCompare .mc-detail');
+        assert.match(det, /GFS\s*IFR/);
+        assert.match(det, /ICON\s*MVFR/);
+        assert.match(det, /JMA\s*VFR\*/);
+        assert.match(det, /TAF/);
+        // Close + reopen, and a fresh page state: served from memory / the device cache, no new request
+        await page.click('#trendCompare .mc-head');
+        await page.click('#trendCompare .mc-head');
+        await page.evaluate(() => { _mc.key = null; _mc.data = null; renderTrendCompare(); });
+        await page.waitForSelector('#trendCompare .mc-closest', { timeout: 5000 });
+        assert.equal(mcCalls, 1, 'device cache within 30 min');
+        // Failure: reason shown escaped, Retry offered
+        mcFail = true;
+        await page.evaluate(() => { Object.keys(localStorage).filter(k => k.startsWith('efb_mc_')).forEach(k => localStorage.removeItem(k)); _mc.key = null; _mc.data = null; renderTrendCompare(); });
+        await page.waitForFunction(() => /Other models unavailable/.test(document.getElementById('trendCompare').textContent), null, { timeout: 10000 });
+        assert.equal(await page.evaluate(() => window.__xss), undefined, 'error reason is escaped');
+        assert.equal(await page.locator('#trendCompare button', { hasText: 'Retry' }).count(), 1);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

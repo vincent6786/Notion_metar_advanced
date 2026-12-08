@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.28.0",
+ "title": "Compare the Models",
+ "date": "2026-12-08",
+ "sha": null,
+ "prev": "ca464bf",
+ "summary": "v5.28.0: Compare models in the 24H trend: flight category from Auto, GFS, ECMWF, ICON and JMA hour by hour, an agreement row, the model closest to the METAR over the last hours, and a side-by-side hour detail with the TAF",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🧮",
+   "title": "Compare models",
+   "desc": "Under the 24H trend, open COMPARE MODELS (or tap Models in the title bar on iPad and desktop) to see the estimated flight category from five weather models side by side: Auto, GFS, ECMWF, ICON and JMA. It loads only when you open it."
+  },
+  {
+   "icon": "🚦",
+   "title": "Do the models agree?",
+   "desc": "The AGREEMENT row turns green when all models give the same category, amber when they are one category apart, and red when they are two or more apart or the wind differs by 10 kt or more. Where the models disagree, the forecast is less certain."
+  },
+  {
+   "icon": "🎯",
+   "title": "Closest to the METAR",
+   "desc": "A line shows which model matched the real METARs best over the last hours. Tap any hour to see each model's ceiling, visibility, wind and rain next to the TAF."
+  }
+ ],
+ "notes": [
+  "core.js: renderTrendCompare() into #trendCompare / #trendCompare2 (after the trend strips), re-rendered by renderTrendStrips (shared _trendSel hour). Closed by default (efb_trendcmp_open). Auto = meteoDataCache (best_match, no extra request); GFS/ECMWF/ICON/JMA from one Open-Meteo request (models=gfs_seamless,ecmwf_ifs025,icon_seamless,jma_seamless, keys suffixed per model, same past_hours=6 / forecast_hours=24 / timezone=auto), only while open; device cache 30 min in efb_mc_<lat,lon> (one location kept). Models without visibility get a ceiling-only category (striped, marked *). Agreement: category spread 0 / 1 / 2+ or steady/gust spread >= 10 kt. Closest: past hours with an OBS, same category share then mean wind error. Errors show the escaped reason and Retry.",
+  "index.html: Models button in both 24H trend headers (hidden below 600 px; the section bar is the control there), #trendCompare containers. Trend guide: one bullet.",
+  "tests: smoke test with a mocked multi-model response (no request while closed, one request, rows, agreement colours, closest line, hour detail, device cache, escaped error).",
+  "releases.js: 5.27.0 sha set to ca464bf."
+ ],
+ "stats": null
+},
+{
  "v": "5.27.0",
  "title": "Raw First on iPad and Desktop",
  "date": "2026-12-08",
- "sha": null,
+ "sha": "ca464bf",
  "prev": "aae2900",
  "summary": "v5.27.0: the phone's raw-first METAR and TAF layout on every screen; iPad landscape and desktop use compact two columns (decoded cards / TAF track record on the right) so the briefing fits on one screen",
  "commits": 1,
@@ -3099,6 +3132,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.28": {
+  "title": "Compare the Models",
+  "highlights": [
+   "🧮 Five weather models side by side in the 24H trend",
+   "🚦 Agreement row and the model closest to the METAR"
+  ]
+ },
  "5.27": {
   "title": "Raw First on Every Screen",
   "highlights": [
