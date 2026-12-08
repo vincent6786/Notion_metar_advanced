@@ -11,6 +11,22 @@ const playwright = require('playwright');
 // iPad viewport; default is Chromium.
 const ENGINE = process.env.SMOKE_BROWSER || 'chromium';
 const DEVICE = ENGINE === 'webkit' ? playwright.devices['iPad (gen 7)'] : {};
+// Tests never depend on the real Open-Meteo: on shared CI machines it sometimes refuses requests (WebKit then logs
+// "access control checks" errors that tests catch). Every new context answers it with an empty 503 unless the test
+// routes it itself (Playwright uses the most recently added matching route, so a test's own route wins).
+{
+    const launch = playwright[ENGINE].launch.bind(playwright[ENGINE]);
+    playwright[ENGINE].launch = async (...a) => {
+        const browser = await launch(...a);
+        const newContext = browser.newContext.bind(browser);
+        browser.newContext = async (...o) => {
+            const ctx = await newContext(...o);
+            await ctx.route(/^https:\/\/(api|ensemble-api|marine-api|air-quality-api)\.open-meteo\.com\//, r => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":true,"reason":"not under test"}' }));
+            return ctx;
+        };
+        return browser;
+    };
+}
 
 const ROOT = path.join(__dirname, '..', 'public');
 // Release list as the app sees it — expectations below are derived from it so
