@@ -27,7 +27,7 @@ window.RELEASES = [
   {
    "icon": "✈️",
    "title": "Aircraft list managed by the admin",
-   "desc": "The admin can now hide or show aircraft for everyone. Hidden aircraft leave the Startup Aircraft picker, the shuffles and the runway scene. If you had picked one, the app uses your other picks or the first aircraft shown."
+   "desc": "New in the Special group: Lufthansa's 787-9 in its 100 Years livery. The admin can now hide or show aircraft for everyone. Hidden aircraft leave the Startup Aircraft picker, the shuffles and the runway scene. If you had picked one, the app uses your other picks or the first aircraft shown."
   }
  ],
  "notes": [
@@ -36,6 +36,7 @@ window.RELEASES = [
   "index.html: window.applyHiddenAircraft filters window.LAUNCH_AIRCRAFT (full list kept in LAUNCH_AIRCRAFT_ALL, never empty) from efb_hidden_aircraft before the launch image is chosen. core.js applyAdminHiddenAircraft (called from fetchToolVisibility) saves the list on the device and re-renders the startup and runway pickers.",
   "admin.html: ✈️ Aircraft tab: thumbnails by airline / Special, tap to hide or show, filter, Show all, Undo changes, Save (at least one aircraft stays shown); DEFAULT marks the first shown aircraft.",
   "tests: API (admin only, validation, get_config), smoke (picker, runway list and next launch skip hidden aircraft; admin tab saves; key-row arrows, other airport's history ignored).",
+  "aircraft: Lufthansa 787-9 '100 Years' (dlh-787-100, special) added: PNG uploaded on main (d07022e), renamed to lowercase, launch 640×213 / thumb 320×107 WebP (Pillow LANCZOS, q82/q80).",
   "aircraft: U.S. Navy E-6B Mercury (usn-e6b) removed from list.js with its PNG, launch and thumb files; anyone who had picked it gets their other picks or the first aircraft.",
   "tests: aircraft counts read from list.js (AIRCRAFT, SPECIAL_N) instead of fixed numbers.",
   "GO / NO-GO (checked against 20 live TAFs: hour states, TEMPO/PROB/BECMG/FM, m/SM and m/s conversions correct): departure before the current hour rolls to tomorrow (was: up to 12 h in the past stayed today → 'outside the TAF validity'); weekday shown for a window or NO-GO time not today; evaluateAgainstMins rounds visibility in the reason to 2 decimals; getCeilingFt / currentMetarCond skip BKN/OVC/VV layers without a height (was NaN, so the ceiling limit was never checked).",

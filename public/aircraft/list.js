@@ -64,6 +64,7 @@ window.LAUNCH_AIRCRAFT = [
     { id: 'caf-b29-fifi', special: true, airline: 'Commemorative Air Force', type: 'B-29 Superfortress', maker: 'Boeing', family: 'Boeing B-29', livery: 'FIFI', src: '/aircraft/special/launch/boeing-b29-fifi.webp', thumb: '/aircraft/special/thumb/boeing-b29-fifi.webp' },
     { id: 'aai-l1011', special: true, airline: 'Air Atlanta Icelandic', type: 'L-1011-100 TriStar', maker: 'Lockheed', family: 'Lockheed L-1011', src: '/aircraft/special/launch/lockheed-l1011-100.webp', thumb: '/aircraft/special/thumb/lockheed-l1011-100.webp' },
     { id: 'dlh-ju52', special: true, airline: 'Lufthansa', type: 'Ju 52/3m', maker: 'Junkers', family: 'Junkers Ju 52', livery: 'Berlin-Tempelhof', src: '/aircraft/special/launch/lufthansa-junkers-ju52.webp', thumb: '/aircraft/special/thumb/lufthansa-junkers-ju52.webp' },
+    { id: 'dlh-787-100', special: true, airline: 'Lufthansa', type: '787-9', livery: '100 Years', src: '/aircraft/special/launch/lufthansa-b787-9-100-years.webp', thumb: '/aircraft/special/thumb/lufthansa-b787-9-100-years.webp' },
     { id: 'eva-da40', special: true, airline: 'EVA Air', type: 'DA40', maker: 'Diamond', family: 'Diamond DA40', livery: 'Flight Training Academy', src: '/aircraft/special/launch/eva-da40.webp', thumb: '/aircraft/special/thumb/eva-da40.webp' },
 ];
 
