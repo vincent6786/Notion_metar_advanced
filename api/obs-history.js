@@ -71,7 +71,7 @@ async function fetchUpstream(icao, hours = 7) {
 }
 
 // ── Official warnings (5.37.0): ?icao=XXXX&warnings=1 ────────────────────────────
-// Hong Kong Observatory (no key), Taiwan CWA (CWA_API_KEY), Korea KMA API Hub (KMA_API_KEY).
+// Hong Kong Observatory (no key) and Taiwan CWA (CWA_API_KEY).
 // Keys stay on the server; results cached 5 min per airport in Redis. Lives here (not a new
 // file) because the project is at its serverless-function count.
 const WARN_TTL = 300;
@@ -87,7 +87,6 @@ const TW_SIG = { '特報': 'advisory', '警報': 'warning', '注意': 'watch' };
 function warnSource(icao) {
     if (icao.startsWith('VH')) return 'HKO';
     if (icao.startsWith('RC')) return 'CWA';
-    if (icao.startsWith('RK')) return 'KMA';
     return null;
 }
 async function getJson(url, ms = 8000) {
@@ -104,19 +103,6 @@ const isoOrNull = v => { const t = Date.parse(v); return isFinite(t) ? new Date(
 function twIso(v) {
     const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/.exec(String(v || '').trim());
     return m ? isoOrNull(`${m[1]}T${m[2].length === 5 ? m[2] + ':00' : m[2]}+08:00`) : isoOrNull(v);
-}
-/** KMA times "yyyymmddhhmi" (KST, UTC+9) → ISO. */
-function kstIso(v) {
-    const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(v || '').trim());
-    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5])).toISOString() : null;
-}
-/** Every object in a nested JSON value that has key k (KMA wraps items in response.body.items.item). */
-function findWithKey(o, k, out = [], depth = 0) {
-    if (!o || typeof o !== 'object' || depth > 8) return out;
-    if (Array.isArray(o)) { for (const x of o) findWithKey(x, k, out, depth + 1); return out; }
-    if (k in o) out.push(o);
-    for (const v of Object.values(o)) if (v && typeof v === 'object') findWithKey(v, k, out, depth + 1);
-    return out;
 }
 async function hkoWarnings() {
     const B = 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?lang=en&dataType=';
@@ -148,31 +134,24 @@ async function cwaWarnings(icao, key) {
     }
     return { warnings: out, area: county };
 }
-async function kmaWarnings(icao, key) {
-    const d = await getJson(`https://apihub.kma.go.kr/api/typ02/openApi/AmmService/getWarning?pageNo=1&numOfRows=100&dataType=JSON&authKey=${encodeURIComponent(key)}`);
-    const now = Date.now();
-    return { warnings: findWithKey(d, 'icaoCode').filter(x => String(x.icaoCode).toUpperCase() === icao).map(x => ({
-        title: clip(x.wrngType, 60) || 'Airport warning', issued: kstIso(x.validTm1), expires: kstIso(x.validTm2), text: clip(x.wrngMsg, 600),
-    })).filter(w => !w.expires || Date.parse(w.expires) > now) };
-}
 async function officialWarnings(icao, res) {
     const src = warnSource(icao);
     const priv = process.env.ACCESS_GATE_ENABLED === 'true';
     if (!src) { res.setHeader('Cache-Control', priv ? 'private, max-age=3600' : 'public, s-maxage=3600'); return res.status(200).json({ icao, source: null, supported: false }); }
-    const key = src === 'CWA' ? process.env.CWA_API_KEY : src === 'KMA' ? process.env.KMA_API_KEY : 'none';
+    const key = src === 'CWA' ? process.env.CWA_API_KEY : 'none';
     if (!key) { res.setHeader('Cache-Control', 'no-store'); return res.status(200).json({ icao, source: src, supported: true, configured: false }); }
     const ck = `efb:offwarn:${icao}`;
     try { const hit = await kv.get(ck); if (hit && typeof hit === 'object' && Array.isArray(hit.warnings)) { res.setHeader('Cache-Control', priv ? 'private, max-age=120' : 'public, s-maxage=120'); return res.status(200).json(hit); } }
     catch (e) { console.error('[OfficialWarn] Redis read failed:', e.message); }
     let body;
     try {
-        const r = src === 'HKO' ? { warnings: await hkoWarnings() } : src === 'CWA' ? await cwaWarnings(icao, key) : await kmaWarnings(icao, key);
+        const r = src === 'HKO' ? { warnings: await hkoWarnings() } : await cwaWarnings(icao, key);
         body = { icao, source: src, supported: true, configured: true, fetched: new Date().toISOString(), ...r };
     } catch (e) {
         console.error('[OfficialWarn]', src, e.message);
         res.setHeader('Cache-Control', 'no-store');
         const auth = e.status === 401 || e.status === 403;
-        return res.status(502).json({ icao, source: src, error: auth ? 'Key rejected by the weather service (check the key and, for KMA, the API application)' : 'Official source unavailable' });
+        return res.status(502).json({ icao, source: src, error: auth ? 'Key rejected by the weather service (check the key)' : 'Official source unavailable' });
     }
     try { await kv.set(ck, body, { ex: WARN_TTL }); } catch (e) { console.error('[OfficialWarn] Redis write failed:', e.message); }
     res.setHeader('Cache-Control', priv ? 'private, max-age=120' : 'public, s-maxage=120');

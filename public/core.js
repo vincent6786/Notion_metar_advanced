@@ -7437,11 +7437,11 @@
             }
             box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some sites need a free sign-up'}.</div>`;
         }
-        // ── Official warnings (5.37.0) ── Hong Kong Observatory, Taiwan CWA, Korea KMA airport warnings, via
+        // ── Official warnings (5.37.0) ── Hong Kong Observatory and Taiwan CWA county warnings, via
         // /api/obs-history?warnings=1 (keys stay on the server; 5 min cache there and in secureFetch).
-        const OW_NAMES = { HKO: 'Hong Kong Observatory', CWA: 'Taiwan Central Weather Administration', KMA: 'Korea Meteorological Administration' };
+        const OW_NAMES = { HKO: 'Hong Kong Observatory', CWA: 'Taiwan Central Weather Administration' };
         let _owLast = null, _owToken = 0;
-        function owSupported(icao) { return /^(VH|RC|RK)/.test(String(icao || '').toUpperCase()); }
+        function owSupported(icao) { return /^(VH|RC)/.test(String(icao || '').toUpperCase()); }
         async function loadOfficialWarnings(icao) {
             const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn');
             if (!wrap || !box) return;

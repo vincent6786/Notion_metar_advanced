@@ -2739,7 +2739,7 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
                     warnings: [{ title: 'Thunderstorm Warning', code: 'WTS', issued: '2026-12-08T20:00:00Z', expires: '2026-12-09T08:15:00Z', text: 'Squally <img src=x onerror=alert(1)> thunderstorms.' }] } });
                 if (icao === 'RCTP') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: false } });
                 if (icao === 'RCSS') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: true, area: '臺北市', fetched: '2026-12-09T06:00:00Z', warnings: [] } });
-                return route.fulfill({ status: 502, json: { icao, source: 'KMA', error: 'Official source unavailable' } });
+                return route.fulfill({ status: 502, json: { icao, source: 'CWA', error: 'Official source unavailable' } });
             }
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
@@ -2757,7 +2757,8 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
             localStorage.setItem('efb_time_zone', 'utc');
             await loadOfficialWarnings('RCTP'); out.tw = snap();
             await loadOfficialWarnings('RCSS'); out.tpe = snap();
-            await loadOfficialWarnings('RKSI'); out.kr = snap();
+            await loadOfficialWarnings('RCKH'); out.kr = snap();
+            await loadOfficialWarnings('RKSI'); out.korea = snap();
             await loadOfficialWarnings('KSFO'); out.us = snap();
             return out;
         });
@@ -2772,7 +2773,8 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
         assert.match(r.tpe.text, /No warnings in force for this area\..*臺北市/);
         assert.match(r.kr.text, /unavailable right now/);
         assert.equal(r.us.hidden, true);
-        assert.deepEqual(calls, ['VHHH', 'RCTP', 'RCSS', 'RKSI'], 'no request for an unsupported country');
+        assert.equal(r.korea.hidden, true, 'Korea not offered');
+        assert.deepEqual(calls, ['VHHH', 'RCTP', 'RCSS', 'RCKH'], 'no request for an unsupported country');
     } finally {
         await browser.close();
         server.close();

@@ -29,7 +29,7 @@ Dashboard and map
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
-- Official warnings on the airport page: Hong Kong Observatory (no key), Taiwan CWA county warnings and Korea KMA airport warnings when their keys are set
+- Official warnings on the airport page: Hong Kong Observatory (no key) and Taiwan CWA county warnings (CWA_API_KEY)
 - Settings → Times: every time on screen in UTC (Z), airport local (L, from the airport's time zone) or phone time; typed GO/NO-GO and route times follow it; shared briefings stay UTC
 - Airport Info → Publications, Charts & Weather: FAA Chart Supplement / d-TPP / 5010 for US airports, the official AIP portal elsewhere, and the national weather service (aviationweather.gov for the US, checked landing pages for 11 other EVA Air countries)
 - Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag
@@ -84,7 +84,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
-| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA, Korea KMA airport warnings; cached 5 min) |
+| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA; cached 5 min) |
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
@@ -117,7 +117,6 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |
 | `CARTO_TILE_KEY` | CARTO map tile key |
 | `CWA_API_KEY` | Taiwan Central Weather Administration open-data key (opendata.cwa.gov.tw → API授權碼) for official warnings at Taiwan airports; unset = off |
-| `KMA_API_KEY` | Korea KMA API Hub key (apihub.kma.go.kr; apply for 공항 경보 조회 서비스) for official airport warnings in Korea; unset = off |
 | `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off. The admin console warns 14 days before it expires |
 | `AIRCRAFT_GITHUB_BRANCH` / `AIRCRAFT_GITHUB_REPO` | Optional: branch (default `main`) and repository for those commits |
 | `VERCEL_ENV` | Set by Vercel itself (production, preview, development) |

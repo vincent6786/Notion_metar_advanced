@@ -1698,7 +1698,7 @@ test('admin aircraft on GitHub: add / delete as one commit on main, admin only, 
 });
 
 // ── official warnings (obs-history ?warnings=1) ─────────────────────────────
-test('official warnings: unsupported country, no key, HKO (no key, cached), CWA county, KMA airport filter, key rejected', async () => {
+test('official warnings: unsupported country (incl. Korea), no key, HKO (no key, cached), CWA county, key rejected', async () => {
     const origFetch = globalThis.fetch;
     const seen = [];
     let mode = 'ok';
@@ -1714,17 +1714,15 @@ test('official warnings: unsupported country, no key, HKO (no key, cached), CWA 
         if (u.startsWith('https://opendata.cwa.gov.tw/')) return new Response(JSON.stringify({ success: 'true', records: { location: [{ locationName: '桃園市',
             hazardConditions: { hazards: [{ info: { language: 'zh-TW', phenomena: '大雨', significance: '特報' }, validTime: { startTime: '2026-12-09 08:00:00', endTime: '2026-12-09 20:00:00' } },
                                           { info: { phenomena: '神秘', significance: '警報' }, validTime: {} }] } }] } }), { status: 200 });
-        if (u.startsWith('https://apihub.kma.go.kr/')) return new Response(JSON.stringify({ response: { header: { resultCode: '00' }, body: { items: { item: [
-            { icaoCode: 'RKSI', airportName: 'Incheon', wrngType: 'Wind shear warning', validTm1: '202612091500', validTm2: '209912092100', wrngMsg: 'RKSI WS WRNG 1 ...' },
-            { icaoCode: 'RKSI', wrngType: 'Old', validTm1: '202001010000', validTm2: '202001010100', wrngMsg: 'expired' },
-            { icaoCode: 'RKPC', wrngType: 'Strong wind', validTm1: '202612091500', validTm2: '209912092100', wrngMsg: 'other airport' }] } } } }), { status: 200 });
         return new Response('not found', { status: 404 });
     };
     const q = icao => call('obs-history', { query: { icao, warnings: '1' } });
     try {
-        delete process.env.CWA_API_KEY; delete process.env.KMA_API_KEY;
+        delete process.env.CWA_API_KEY;
         let r = await q('KSFO');
         assert.equal(r.code, 200); assert.equal(r.body.supported, false); assert.equal(seen.length, 0);
+        r = await q('RKSI');
+        assert.equal(r.body.supported, false, 'Korea not offered');
         r = await q('RCTP');
         assert.deepEqual([r.body.source, r.body.configured], ['CWA', false]); assert.equal(seen.length, 0, 'no key: no upstream call');
 
@@ -1747,17 +1745,12 @@ test('official warnings: unsupported country, no key, HKO (no key, cached), CWA 
         r = await q('RCLG');
         assert.equal(r.body.note, 'Airport not mapped to a county');
 
-        process.env.KMA_API_KEY = 'kma-test';
-        r = await q('RKSI');
-        assert.match(seen.find(u => u.startsWith('https://apihub.kma.go.kr/')), /getWarning\?pageNo=1&numOfRows=100&dataType=JSON&authKey=kma-test$/);
-        assert.deepEqual(r.body.warnings.map(w => w.title), ['Wind shear warning'], 'this airport only, expired dropped');
-        assert.equal(r.body.warnings[0].issued, '2026-12-09T06:00:00.000Z', 'KST → UTC');
-
         mode = 'reject';
-        r = await q('RKSS');
+        await redis.store.delete('efb:offwarn:RCSS');
+        r = await q('RCSS');
         assert.equal(r.code, 502); assert.match(r.body.error, /Key rejected/);
-        assert.ok(!JSON.stringify(r.body).includes('kma-test'), 'key never echoed');
+        assert.ok(!JSON.stringify(r.body).includes('CWA-TEST'), 'key never echoed');
     } finally {
-        globalThis.fetch = origFetch; delete process.env.CWA_API_KEY; delete process.env.KMA_API_KEY;
+        globalThis.fetch = origFetch; delete process.env.CWA_API_KEY;
     }
 });
