@@ -490,6 +490,20 @@
   .ac-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
   .ac-hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
   #acPreview { width: 100%; max-width: 640px; height: auto; background: linear-gradient(#1c2a3a, #0b0f14); border-radius: 8px; display: block; }
+  .who-line { margin-top: 8px; font-size: 12px; color: var(--sub); }
+  .adm-add { display: grid; gap: 8px; }
+  .adm-add input { margin: 0; }
+  .adm-pw { display: flex; gap: 8px; }
+  .adm-perms { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+  .adm-perms label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .adm-perms input { width: auto; margin: 0; }
+  .adm-row { border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: var(--card2); }
+  .adm-row.off { opacity: 0.6; }
+  .adm-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .adm-top .adm-sub { color: var(--sub); font-size: 12px; }
+  .adm-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .adm-log { font-size: 12px; color: var(--sub); padding: 4px 0; border-bottom: 1px solid var(--border2); }
+  .adm-log b { color: var(--text, #fff); }
   .rw-add { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 8px; align-items: center; }
   .rw-add input { margin: 0; }
   @media (max-width: 560px) { .rw-add { grid-template-columns: 1fr 1fr; } .rw-add input#rwNote { grid-column: 1 / -1; } .rw-add button { grid-column: 1 / -1; } }
@@ -617,6 +631,7 @@
     <div class="header-badge">Admin Console</div>
     <h1>METAR <span>GO</span></h1>
     <p>Access code management &amp; API monitoring</p>
+    <div class="who-line" id="whoLine" hidden></div>
   </div>
 
   <!-- LOGIN SCREEN -->
@@ -625,6 +640,9 @@
     <h2>Admin Access</h2>
     <p>Enter your admin password to manage access codes and view API stats.</p>
     <div style="max-width:280px;margin:0 auto;">
+      <input type="text" id="loginName" placeholder="Name (leave blank if you are the owner)" autocomplete="username"
+             onkeypress="if(event.key==='Enter') document.getElementById('loginPassword').focus()"
+             style="margin-bottom:8px; text-align:center; font-size:15px;">
       <input type="password" id="loginPassword" placeholder="Admin password"
              onkeypress="if(event.key==='Enter') doLogin()"
              style="margin-bottom:12px; text-align:center; font-size:16px; letter-spacing:2px;">
@@ -648,6 +666,7 @@
       <button class="tab-btn" id="tabBtnRunways" onclick="switchTab('runways')">🛬 Runways</button>
       <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
       <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
+      <button class="tab-btn" id="tabBtnAdmins" onclick="switchTab('admins')" hidden>🔑 Admins</button>
       <button class="tab-btn" id="tabBtnReports" onclick="switchTab('reports')">📮 Reports<span class="tab-badge" id="reportsBadge" hidden>0</span></button>
     </div>
 
@@ -793,6 +812,23 @@
       <div id="eventsContent"><div class="empty">Loading...</div></div>
     </div>
 
+    <!-- ── ADMINS TAB (5.32.0) — owner only: named admins with their own password and permissions ── -->
+    <div id="tabAdmins" style="display:none;">
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Add an admin</div>
+      <div class="u-note" style="margin-bottom:10px;">Each admin logs in with their name and own password and sees only the parts you tick. Only you (the owner, no name) can manage admins. Passwords are stored only as a salted hash: copy a generated one now, it can't be shown again.</div>
+      <div class="adm-add">
+        <input type="text" id="admName" maxlength="30" placeholder="Name (e.g. Amy Lin)" autocomplete="off">
+        <div class="adm-pw"><input type="text" id="admPw" maxlength="200" placeholder="Password (12+ characters)" autocomplete="new-password"><button class="btn btn-sm" onclick="admGen('admPw')">Generate</button></div>
+        <div class="adm-perms" id="admNewPerms"></div>
+        <button class="btn btn-primary" onclick="admCreate()">Add admin</button>
+      </div>
+      <div class="msg" id="admMsg"></div>
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Admins</div>
+      <div id="admList"><div class="empty">Loading…</div></div>
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Activity (last 100 changes)</div>
+      <div id="admLog"></div>
+    </div>
+
     <!-- ── RUNWAYS TAB (5.32.0) — preferred / calm-wind runway per airport, from the AIP ── -->
     <div id="tabRunways" style="display:none;">
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Preferred runways (AIP)</div>
@@ -867,6 +903,8 @@
 const APP_URL = window.location.origin;   // BUG FIX: origin never contains '/admin', replace() was a no-op
 
 let _password = null;
+let _adminName = '';     // blank = owner (API_ADMIN_PASSWORD); else a named admin (5.32.0)
+let _me = null;          // { role, name, perms, all_perms } from whoami
 let _currentFilter = 'all';
 
 const NATO = ['ALPHA','BRAVO','CHARLIE','DELTA','ECHO','FOXTROT','GOLF','HOTEL','INDIA','JULIET','KILO','LIMA','MIKE','NOVEMBER','OSCAR','PAPA','QUEBEC','ROMEO','SIERRA','TANGO','UNIFORM','VICTOR','WHISKEY'];
@@ -882,6 +920,7 @@ function toast(msg) {
 // ── Login ─────────────────────────────────────────────────────────────────
 async function doLogin() {
   const pw  = document.getElementById('loginPassword').value;
+  const nm  = (document.getElementById('loginName').value || '').trim();
   const msg = document.getElementById('loginMsg');
   const btn = document.getElementById('loginBtn');
   if (!pw) return;
@@ -890,10 +929,10 @@ async function doLogin() {
   msg.style.color = '#8e8e93'; msg.textContent = 'Verifying...';
 
   try {
-    const res  = await fetch('/api/api-stats', {
+    const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pw })
+      body: JSON.stringify({ action: 'whoami', password: pw, admin_name: nm })
     });
     if (res.status === 401) {
       msg.style.color = 'var(--danger)'; msg.textContent = '❌ Wrong password';
@@ -911,15 +950,19 @@ async function doLogin() {
       btn.disabled = false; btn.textContent = 'Unlock →';
       return;
     }
-    const statsData = await res.json();
+    _me = await res.json();
     _password = pw;
+    _adminName = nm;
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('mainPanel').style.display  = 'block';
-    window._statsData = statsData;
-    updateApiUsageBanner(statsData);
-    loadUsers();
-    loadReports(true);   // fills the red count on the Reports tab
-    tokCheck();          // GitHub token renewal reminder
+    applyAdminPerms();
+    if (can('stats')) {
+      fetch('/api/api-stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: _password, admin_name: _adminName }) })
+        .then(r => r.ok ? r.json() : null).then(d => { if (d) { window._statsData = d; updateApiUsageBanner(d); } }).catch(() => {});
+    }
+    if (can('codes')) loadUsers();
+    if (can('reports')) loadReports(true);   // fills the red count on the Reports tab
+    if (can('aircraft')) tokCheck();          // GitHub token renewal reminder
   } catch(e) {
     msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Network error';
     btn.disabled = false; btn.textContent = 'Unlock →';
@@ -949,6 +992,8 @@ function switchTab(tab) {
   document.getElementById('tabAircraft').style.display = tab === 'aircraft' ? 'block' : 'none';
   document.getElementById('tabBtnAircraft').classList.toggle('active', tab === 'aircraft');
   document.getElementById('tabRunways').style.display = tab === 'runways' ? 'block' : 'none';
+  document.getElementById('tabAdmins').style.display = tab === 'admins' ? 'block' : 'none';
+  document.getElementById('tabBtnAdmins').classList.toggle('active', tab === 'admins');
   document.getElementById('tabBtnRunways').classList.toggle('active', tab === 'runways');
   document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
   document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
@@ -963,6 +1008,7 @@ function switchTab(tab) {
   if (tab === 'tools') loadToolsConfig();
   if (tab === 'aircraft') loadAircraftTab();
   if (tab === 'runways') rwLoad();
+  if (tab === 'admins') admLoad();
   if (tab === 'events') loadEvents();
   if (tab === 'control') loadControl();
   if (tab === 'reports') loadReports();
@@ -974,7 +1020,7 @@ async function loadFreshStats() {
   const el = document.getElementById('statsContent');
   el.innerHTML = `<div class="empty">⏳ Loading...</div>`;
   try {
-    const res  = await fetch('/api/api-stats', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password: _password }) });
+    const res  = await fetch('/api/api-stats', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password: _password, admin_name: _adminName }) });
     const data = await res.json();
     window._statsData = data;
     updateApiUsageBanner(data);
@@ -992,7 +1038,7 @@ async function loadEvents() {
     const res = await fetch('/api/api-stats', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: _password, action: 'events' })
+      body: JSON.stringify({ password: _password, admin_name: _adminName, action: 'events' })
     });
     if (res.status === 401) { el.innerHTML = `<div class="empty" style="color:var(--danger);">❌ Wrong password</div>`; return; }
     if (res.status === 429) { el.innerHTML = `<div class="empty" style="color:var(--danger);">⏳ Too many failed attempts — try again later</div>`; return; }
@@ -1043,7 +1089,7 @@ async function loadUsers() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'list', password: _password })
+      body: JSON.stringify({ action: 'list', password: _password, admin_name: _adminName })
     });
     let data = {};
     try { data = await res.json(); } catch { /* non-JSON response */ }
@@ -1180,7 +1226,7 @@ async function createCode() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'create', code, name, hourly_limit: (document.getElementById('newLimit').value.trim() || null), data_source: document.getElementById('newSource').value, password: _password })
+      body: JSON.stringify({ action: 'create', code, name, hourly_limit: (document.getElementById('newLimit').value.trim() || null), data_source: document.getElementById('newSource').value, password: _password, admin_name: _adminName })
     });
     const data = await res.json();
 
@@ -1346,7 +1392,7 @@ async function saveDrawerName() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'update', code: _drawerCode, name, hourly_limit: (document.getElementById('drawerLimit').value.trim() || null), data_source: document.getElementById('drawerSource').value, password: _password })
+      body: JSON.stringify({ action: 'update', code: _drawerCode, name, hourly_limit: (document.getElementById('drawerLimit').value.trim() || null), data_source: document.getElementById('drawerSource').value, password: _password, admin_name: _adminName })
     });
     const data = await res.json();
     if (data.success) {
@@ -1391,7 +1437,7 @@ async function drawerToggleStatus() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, code: _drawerCode, password: _password })
+      body: JSON.stringify({ action, code: _drawerCode, password: _password, admin_name: _adminName })
     });
     const data = await res.json();
     if (data.success) {
@@ -1416,7 +1462,7 @@ async function drawerDelete() {
     const res  = await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete', code: _drawerCode, password: _password })
+      body: JSON.stringify({ action: 'delete', code: _drawerCode, password: _password, admin_name: _adminName })
     });
     const data = await res.json();
     if (data.success) {
@@ -1503,7 +1549,7 @@ async function toggleToolVisibility(toolId, hide) {
     await fetch('/api/access', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'set_config', hidden_tools: list, password: _password })
+      body: JSON.stringify({ action: 'set_config', hidden_tools: list, password: _password, admin_name: _adminName })
     });
     _hiddenTools = list;
     renderToolToggles();
@@ -1858,12 +1904,110 @@ async function adminCall(body) {
   const res = await fetch('/api/access', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, password: _password })
+    body: JSON.stringify({ ...body, password: _password, admin_name: _adminName })
   });
   let data = {};
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+// ── Admin permissions and the 🔑 Admins tab (5.32.0) ─────────────────────────
+const PERM_LABELS = { codes: 'Access codes', presets: 'Per-user settings', stats: 'API stats & events', visibility: 'Tools & aircraft visibility',
+  aircraft: 'Aircraft upload / delete', runways: 'Preferred runways', control: 'Announcements & maintenance', reports: 'Reports' };
+const TAB_PERMS = { users: ['codes'], stats: ['stats'], events: ['stats'], tools: ['visibility'], aircraft: ['visibility', 'aircraft'],
+  runways: ['runways'], control: ['control'], reports: ['reports'], admins: ['owner'] };
+function can(perm) {
+  if (!_me) return false;
+  if (_me.role === 'owner') return true;
+  return perm !== 'owner' && Array.isArray(_me.perms) && _me.perms.includes(perm);
+}
+function applyAdminPerms() {
+  let first = null;
+  Object.entries(TAB_PERMS).forEach(([tab, perms]) => {
+    const btn = document.getElementById('tabBtn' + tab[0].toUpperCase() + tab.slice(1));
+    const ok = perms.some(can);
+    if (btn) btn.hidden = !ok;
+    if (ok && !first) first = tab;
+  });
+  const files = document.getElementById('acFiles');
+  if (files) files.hidden = !can('aircraft');
+  const who = document.getElementById('whoLine');
+  who.textContent = _me.role === 'owner' ? 'Signed in as owner' : `Signed in as ${_me.name} · ${(_me.perms || []).map(p => PERM_LABELS[p] || p).join(', ') || 'no permissions yet'}`;
+  who.hidden = false;
+  if (first) switchTab(first);
+  else document.getElementById('tabUsers').style.display = 'none';
+}
+
+function admPermBoxes(prefix, selected) {
+  return (_me && _me.all_perms || Object.keys(PERM_LABELS)).map(p =>
+    `<label><input type="checkbox" data-perm="${esc(p)}" class="${esc(prefix)}"${selected.includes(p) ? ' checked' : ''}> ${esc(PERM_LABELS[p] || p)}</label>`).join('');
+}
+function admGen(inputId) {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const a = new Uint32Array(16); crypto.getRandomValues(a);
+  document.getElementById(inputId).value = [...a].map(x => abc[x % abc.length]).join('').replace(/(.{4})(?=.)/g, '$1-');
+}
+let _admList = [];
+async function admLoad() {
+  document.getElementById('admNewPerms').innerHTML = admPermBoxes('adm-new', []);
+  try {
+    const d = await adminCall({ action: 'admin_list' });
+    _admList = d.admins || [];
+    const fmt = t => t ? new Date(t).toLocaleString() : 'never';
+    document.getElementById('admList').innerHTML = _admList.length ? _admList.map((a, i) => `
+      <div class="adm-row${a.disabled ? ' off' : ''}">
+        <div class="adm-top"><b>${esc(a.name)}</b>${a.disabled ? '<span class="adm-sub">· disabled</span>' : ''}<span class="adm-sub">· last login ${esc(fmt(a.last_login))}</span></div>
+        <div class="adm-perms">${admPermBoxes('adm-p' + i, a.perms || [])}</div>
+        <div class="adm-acts">
+          <button class="btn btn-sm" onclick="admSavePerms(${i})">Save permissions</button>
+          <button class="btn btn-sm" onclick="admReset(${i})">New password</button>
+          <button class="btn btn-sm" onclick="admToggle(${i})">${a.disabled ? 'Enable' : 'Disable'}</button>
+          <button class="btn btn-sm" style="color:var(--danger);border-color:var(--danger);" onclick="admDelete(${i})">Delete</button>
+        </div>
+      </div>`).join('') : '<div class="empty">No other admins yet.</div>';
+    const log = d.log || [];
+    document.getElementById('admLog').innerHTML = log.length ? log.map(e => `<div class="adm-log">${esc(new Date(e.t).toLocaleString())} · <b>${esc(e.who)}</b> · ${esc(e.action)}${e.target ? ' · ' + esc(e.target) : ''}</div>`).join('')
+      : '<div class="empty">Nothing yet.</div>';
+  } catch (e) {
+    document.getElementById('admList').innerHTML = `<div class="empty">⚠️ ${esc(e.message || e)}</div>`;
+  }
+}
+function admMsg(text, ok) { const m = document.getElementById('admMsg'); m.style.color = ok ? 'var(--success)' : 'var(--danger)'; m.textContent = text; }
+const admChecked = cls => [...document.querySelectorAll('input.' + cls)].filter(x => x.checked).map(x => x.dataset.perm);
+async function admCreate() {
+  const name = document.getElementById('admName').value.trim(), pw = document.getElementById('admPw').value;
+  if (pw.length < 12) return admMsg('❌ Password: 12 characters or more (tap Generate)');
+  try {
+    await adminCall({ action: 'admin_create', name, new_password: pw, perms: admChecked('adm-new') });
+    admMsg(`✅ ${name} added. Send them their name and password: ${pw}`, true);
+    document.getElementById('admName').value = ''; document.getElementById('admPw').value = '';
+    admLoad();
+  } catch (e) { admMsg('❌ ' + (e.message || e)); }
+}
+async function admSavePerms(i) {
+  const a = _admList[i];
+  try { await adminCall({ action: 'admin_update', name: a.name, perms: admChecked('adm-p' + i) }); admMsg(`✅ ${a.name}: permissions saved (from their next request)`, true); admLoad(); }
+  catch (e) { admMsg('❌ ' + (e.message || e)); }
+}
+async function admReset(i) {
+  const a = _admList[i];
+  admGen('admPw');
+  const pw = document.getElementById('admPw').value; document.getElementById('admPw').value = '';
+  if (!confirm(`Give ${a.name} a new password? Their old one stops working.`)) return;
+  try { await adminCall({ action: 'admin_update', name: a.name, new_password: pw }); admMsg(`✅ New password for ${a.name}: ${pw}`, true); }
+  catch (e) { admMsg('❌ ' + (e.message || e)); }
+}
+async function admToggle(i) {
+  const a = _admList[i];
+  try { await adminCall({ action: 'admin_update', name: a.name, disabled: !a.disabled }); admMsg(`✅ ${a.name} ${a.disabled ? 'enabled' : 'disabled'}`, true); admLoad(); }
+  catch (e) { admMsg('❌ ' + (e.message || e)); }
+}
+async function admDelete(i) {
+  const a = _admList[i];
+  if (!confirm(`Delete admin ${a.name}? They can no longer log in.`)) return;
+  try { await adminCall({ action: 'admin_delete', name: a.name }); admMsg(`✅ ${a.name} deleted`, true); admLoad(); }
+  catch (e) { admMsg('❌ ' + (e.message || e)); }
 }
 
 // ── Preferred runways (5.32.0): efb:config:pref_runways via set_pref_runways ─────

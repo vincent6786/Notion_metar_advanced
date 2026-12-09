@@ -46,6 +46,72 @@ async function recordAdminFailure(ip) {
     }
 }
 
+// ── Admins (5.32.0) ──────────────────────────────────────────────────────────────────────────────
+// The owner logs in with API_ADMIN_PASSWORD and no name, as before. The owner can add named admins, each with
+// their own password (scrypt hash + random salt in Redis efb:admins; the password itself is never stored) and
+// a set of permissions. The same authAdmin code is in api/api-stats.js (no shared module, as in 5.7.x).
+const ADMIN_PERMS = ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'];
+const ADMIN_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,29}$/u;
+const ADMIN_MAX = 50;
+const adminKey = name => String(name).trim().toLowerCase();
+
+function scryptHex(password, salt) {
+    return new Promise((ok, no) => crypto.scrypt(password, salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => e ? no(e) : ok(k.toString('hex'))));
+}
+
+async function loadAdmins() {
+    const a = await kv.get('efb:admins');           // Redis errors propagate: named admins can't log in (fail closed)
+    return a && typeof a === 'object' && !Array.isArray(a) ? a : {};
+}
+
+// → { role: 'owner', name: null, perms } | { role: 'admin', name, key, perms } | null
+async function authAdmin(body) {
+    const name = typeof body?.admin_name === 'string' ? body.admin_name.trim() : '';
+    const password = body?.password;
+    if (!name) return checkAdmin(password) ? { role: 'owner', name: null, key: null, perms: ADMIN_PERMS.slice() } : null;
+    if (typeof password !== 'string' || !password || password.length > 200 || name.length > 30) return null;
+    let a = null;
+    try { a = (await loadAdmins())[adminKey(name)] || null; } catch (e) { console.error('[Admin] admins read failed:', e.message); return null; }
+    // Hash even for an unknown name, so the answer takes as long either way.
+    const got = Buffer.from(await scryptHex(password, a?.salt || 'no-such-admin'), 'hex');
+    if (!a || a.disabled || typeof a.hash !== 'string' || !/^[0-9a-f]{64}$/.test(a.hash)) return null;
+    if (!crypto.timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return null;
+    return { role: 'admin', name: a.name, key: adminKey(name), perms: (Array.isArray(a.perms) ? a.perms : []).filter(p => ADMIN_PERMS.includes(p)) };
+}
+
+// Which permission each admin action needs (null = any signed-in admin). Actions not listed are owner only.
+const ACTION_PERM = {
+    whoami: null, aircraft_status: null,
+    list: 'codes', create: 'codes', update: 'codes', revoke: 'codes', restore: 'codes', delete: 'codes', user_detail: 'codes',
+    preset_get: 'presets', preset_set: 'presets', preset_clear: 'presets',
+    set_config: 'visibility', set_hidden_aircraft: 'visibility',
+    aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
+    set_pref_runways: 'runways',
+    control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
+    report_list: 'reports', report_update: 'reports',
+};
+function adminMay(who, action) {
+    if (who.role === 'owner') return true;
+    if (!Object.prototype.hasOwnProperty.call(ACTION_PERM, action)) return false;
+    return ACTION_PERM[action] === null || who.perms.includes(ACTION_PERM[action]);
+}
+
+// Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
+const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft',
+    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'report_update', 'set_pref_runways',
+    'admin_create', 'admin_update', 'admin_delete']);
+async function adminLog(who, action, body) {
+    const target = body?.code ?? body?.id ?? body?.name ?? null;
+    try {
+        await kv.lpush('efb:admin:log', JSON.stringify({ t: Date.now(), who: who.name || 'owner', action, target: target == null ? null : String(target).slice(0, 60) }));
+        await kv.ltrim('efb:admin:log', 0, 299);
+    } catch (e) { console.error('[Admin] log write failed:', e.message); }
+}
+
+function adminPublic(a, seen) {
+    return { name: a.name, perms: a.perms || [], disabled: !!a.disabled, created: a.created || null, created_by: a.created_by || null, last_login: seen || null };
+}
+
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -453,9 +519,61 @@ export default async function handler(req, res) {
     if (await isAdminLockedOut(adminIp)) {
         return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
     }
-    if (!checkAdmin(password)) {
+    const who = await authAdmin(req.body);
+    if (!who) {
         await recordAdminFailure(adminIp);
         return res.status(401).json({ error: 'Unauthorized' });
+    }
+    if (!adminMay(who, action)) return res.status(403).json({ error: 'Your admin account does not have permission for this' });
+    if (ADMIN_LOGGED.has(action)) await adminLog(who, action, req.body);
+
+    // ── WHOAMI — who is signed in and what they may do (the console shows only those tabs) ──
+    if (action === 'whoami') {
+        if (who.role === 'admin') { try { await kv.set(`efb:admins:seen:${who.key}`, Date.now()); } catch (e) { /* not critical */ } }
+        return res.json({ role: who.role, name: who.name, perms: who.perms, all_perms: ADMIN_PERMS });
+    }
+
+    // ── ADMINS — owner only (adminMay): add, change, delete named admins; activity log ──
+    if (action === 'admin_list') {
+        const admins = await loadAdmins();
+        const list = await Promise.all(Object.entries(admins).map(async ([k, a]) => adminPublic(a, await kv.get(`efb:admins:seen:${k}`).catch(() => null))));
+        const raw = await kv.lrange('efb:admin:log', 0, 99).catch(() => []);
+        const log = (Array.isArray(raw) ? raw : []).map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { return null; } }).filter(Boolean);
+        return res.json({ admins: list.sort((a, b) => a.name.localeCompare(b.name)), perms: ADMIN_PERMS, log });
+    }
+    if (action === 'admin_create' || action === 'admin_update' || action === 'admin_delete') {
+        const b = req.body || {};
+        const nm = typeof b.name === 'string' ? b.name.trim() : '';
+        if (!ADMIN_NAME_RE.test(nm)) return res.status(400).json({ error: 'Name: 2–30 letters, digits, spaces, . _ -' });
+        const k = adminKey(nm);
+        const admins = await loadAdmins();
+        const pw = b.new_password;
+        if (pw != null && (typeof pw !== 'string' || pw.length < 12 || pw.length > 200)) return res.status(400).json({ error: 'Password: 12–200 characters' });
+        let perms = null;
+        if (b.perms != null) {
+            if (!Array.isArray(b.perms) || b.perms.some(p => !ADMIN_PERMS.includes(p))) return res.status(400).json({ error: 'Unknown permission' });
+            perms = [...new Set(b.perms)];
+        }
+        if (action === 'admin_create') {
+            if (k === 'owner') return res.status(400).json({ error: '"owner" is reserved' });
+            if (admins[k]) return res.status(409).json({ error: 'An admin with this name already exists' });
+            if (Object.keys(admins).length >= ADMIN_MAX) return res.status(400).json({ error: `At most ${ADMIN_MAX} admins` });
+            if (typeof pw !== 'string') return res.status(400).json({ error: 'Password: 12–200 characters' });
+            const salt = crypto.randomBytes(16).toString('hex');
+            admins[k] = { name: nm, salt, hash: await scryptHex(pw, salt), perms: perms || [], disabled: false, created: Date.now(), created_by: 'owner' };
+        } else {
+            if (!admins[k]) return res.status(404).json({ error: 'No admin with this name' });
+            if (action === 'admin_delete') {
+                delete admins[k];
+                await kv.del(`efb:admins:seen:${k}`).catch(() => {});
+            } else {
+                if (perms) admins[k].perms = perms;
+                if (typeof b.disabled === 'boolean') admins[k].disabled = b.disabled;
+                if (typeof pw === 'string') { admins[k].salt = crypto.randomBytes(16).toString('hex'); admins[k].hash = await scryptHex(pw, admins[k].salt); }
+            }
+        }
+        await kv.set('efb:admins', admins);
+        return res.json({ success: true, admin: admins[k] ? adminPublic(admins[k]) : null });
     }
 
     // ── SET_CONFIG — update tool visibility (admin only) ──────────────────

@@ -44,6 +44,17 @@ const popupVersionsSince = seen => { const sel = RELEASES.filter(r => !r.status 
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
                 '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' };
 
+// admin.html login (5.32.0) asks /api/access for whoami before anything else: owner when the password matches.
+const OWNER_ME = { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] };
+function whoamiMock(route, u, secret) {
+    if (u.pathname !== '/api/access') return false;
+    let b = {};
+    try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) { return false; }
+    if (b.action !== 'whoami') return false;
+    route.fulfill(b.password === secret ? { json: OWNER_ME } : { status: 401, json: { error: 'Unauthorized' } });
+    return true;
+}
+
 function serve() {
     const server = http.createServer((req, res) => {
         let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -73,6 +84,7 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
         // Fake every API endpoint; the app must cope with errors gracefully.
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -259,6 +271,7 @@ test('no background polling: periodic timers make zero weather calls', { timeout
         let weatherCalls = 0;
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/weather') { weatherCalls++; return route.fulfill({ status: 503, json: { error: 'test' } }); }
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
@@ -313,6 +326,7 @@ test('likely runway: wind pick, preferred ≤ 5 kt tailwind, calm → preferred 
         const winds = Array.from({ length: 160 }, (_, i) => [Date.now() - i * 3600000, i % 5 === 0 ? 40 : (i % 7 === 0 ? 'VRB' : 230), i % 7 === 0 ? 2 : 12]);
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/obs-history' && u.searchParams.get('span') === '7d') { calls.w7++; return route.fulfill({ json: { icao: u.searchParams.get('icao'), span: '7d', winds } }); }
             if (u.pathname === '/api/atis') { calls.atis++; return route.fulfill({ json: { single: { letter: 'K', text: 'SFO ATIS INFO K 1756Z. 28012KT 10SM FEW008 15/12 A3001 (THREE ZERO ZERO ONE). SIMUL CHARTED VIS APCHS IN PROG RWY 28L AND RWY 28R. DEPG RWYS 1L, 1R. RWY 10L 28R CLSD BTN 0700Z AND 1300Z. TWY C CLSD.' } } }); }
@@ -404,6 +418,7 @@ test('dashboard refetches a TAF whose cache entry is older than 30 minutes', { t
         const counts = { taf: 0 };
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             if (u.pathname === '/api/weather') {
@@ -446,6 +461,7 @@ test('24H trend strips: model category, TAF category, wind vs minimums, renderin
         page.on('pageerror', e => errors.push(e.message));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -562,6 +578,7 @@ test('30-hour trend window: nearest-hour index, storm/freezing/DA helpers, strip
         page.on('pageerror', e => errors.push(e.message));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -663,6 +680,7 @@ test('unit preferences: altitude/wind converters, pills, and the hour-detail she
         page.on('pageerror', e => errors.push(e.message));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -757,6 +775,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         const ctx = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport, deviceScaleFactor: 2 } : {}) });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -1068,6 +1087,7 @@ test('service worker update: banner flow and broken-lifecycle fallback', { timeo
         const ctx = await browser.newContext();
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -1166,6 +1186,7 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
         await ctx.addInitScript(() => { try { localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_onboarded', 'true'); } catch (e) {} });
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/my-usage') return route.fulfill({ json: { authenticated: true,
                 hourly: { used: 37, limit: 1000, pct: 4, resets_in_ms: 600000 }, daily: { used: 120, cached: 90, avwx: 30, blocked: 2, date: '2030-01-01' } } });
@@ -1256,6 +1277,7 @@ test('runwayHeadingFor: real heading when consistent, number x 10 when not; esti
         page.on('pageerror', e => errors.push(e.message));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -1332,6 +1354,7 @@ test('AWC user: dashboard refresh makes one metar_batch request and no per-airpo
             units: { visibility: 'sm', altimeter: 'hPa', wind_speed: 'kt' } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
             if (u.pathname === '/api/my-usage') { seen.usage++; return route.fulfill({ json: { authenticated: true, data_source: 'awc', hourly: { used: 1, limit: 1000, pct: 0 }, daily: { used: 1 } } }); }
@@ -1436,6 +1459,7 @@ test('24H trend starts before slow station data and reopens from the device cach
         await ctx.route('https://api.open-meteo.com/**', r => { if (/geopotential_height_/.test(r.request().url())) return r.fulfill({ status: 503, body: 'winds aloft not under test' }); meteoCalls++; return r.fulfill({ json: { utc_offset_seconds: 0, hourly } }); });
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'station') {
                 await new Promise(res => setTimeout(res, 3000));
                 return route.fulfill({ json: { icao: 'RCTP', latitude: 25.0777, longitude: 121.2322, runways: [] } });
@@ -1887,6 +1911,7 @@ test('bad airport code: previous airport data cleared, one banner, code not save
         await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ status: 503, body: '' }));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const t = u.searchParams.get('type'), s = u.searchParams.get('station');
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/weather' && t === 'station') return station[s] ? route.fulfill({ json: station[s] }) : route.fulfill({ status: 404, json: { error: 'Station not found' } });
@@ -1962,6 +1987,7 @@ test('AWC quick links: buttons on METAR tab, dashboard and route panel open one 
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
@@ -2664,6 +2690,7 @@ test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decode
         const mosCalls = [];
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/mos') {
                 const icao = u.searchParams.get('icao'); mosCalls.push(icao);
@@ -2762,6 +2789,7 @@ test('MOS cards survive a dashboard card refresh for the same airport (5.10.0 bu
         const lamp = Array.from({ length: 25 }, (_, k) => ({ t: t(k + 1), cig: 7, vis: 7, cat: 'VFR', wdir: 90, wspd: 5 }));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/mos') return route.fulfill({ json: { icao: u.searchParams.get('icao'), lamp: { run: t(0), rows: lamp }, nbm: null, source: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -2803,6 +2831,7 @@ test('data age line on MOS, 24H TREND and WINDS: text, amber/red when stale, hid
         const lamp = Array.from({ length: 25 }, (_, k) => ({ t: new Date(Date.now() + (k + 1) * 3600000).toISOString(), cig: 7, vis: 7, cat: 'VFR', wdir: 90, wspd: 5 }));
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/mos' && u.searchParams.get('icao') === 'KBKP')   // IEM down: LAMP straight from NOAA's bulletin
                 return route.fulfill({ json: { icao: 'KBKP', lamp: { run, rows: lamp }, nbm: null, source: 'test', backup: true } });
@@ -3260,6 +3289,7 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         });
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/api-stats') {
                 if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
@@ -3382,6 +3412,7 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         let replies = 1;
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') {
                 const body = JSON.parse(route.request().postData() || '{}');
                 if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], announcement: null, report_replies: replies } });
@@ -3495,6 +3526,7 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
             { id: 'r3', code: 'BRAVO-02', name: 'Bob', at: new Date(Date.now() - 86400e3).toISOString(), cat: 'broken', msg: 'Map blank', status: 'fixed', reply: 'Fixed', user_read: true, ctx: {} }];
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/api-stats') {
                 if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
@@ -3539,7 +3571,7 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
         await page.fill('#rpReply-r1', 'Thanks, checking the TAF parser');
         await page.click('[data-report="r1"] .rp-a-replyrow button');
         await page.waitForFunction(() => document.getElementById('reportsBadge').textContent === '1');
-        assert.deepEqual(calls[0], { action: 'report_update', id: 'r1', reply: 'Thanks, checking the TAF parser', password: SECRET });
+        assert.deepEqual(calls[0], { action: 'report_update', id: 'r1', reply: 'Thanks, checking the TAF parser', password: SECRET, admin_name: '' });
         assert.match(await page.textContent('[data-report="r1"]'), /Your reply \(not read yet\): Thanks, checking/);
         // status select
         await page.selectOption('[data-report="r2"] select', 'wontfix');
@@ -3565,6 +3597,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
             altimeter: { value: 30.02 }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt' }, wx_codes: [] };
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
@@ -3672,6 +3705,7 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
                        per(6, 24, 'FROM', 'FM062200 30008KT 5SM BR BKN008', 'IFR', 5, [{ type: 'BKN', altitude: 8 }])] };
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/awos-live') return route.fulfill({ json: { available: false, unknown: false } });
@@ -3760,6 +3794,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -3879,6 +3914,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
             const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, ...extra });
             await ctx.route(`${base}/api/**`, route => {
                 const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
                 if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
                 if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
                 return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -4038,6 +4074,7 @@ test('app name on iPad / desktop: logo + METAR GO top-left, tap goes back to the
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1024, height: 1366 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -4089,6 +4126,7 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -4269,6 +4307,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -4415,6 +4454,7 @@ test('dashboard Arrange: move airports inside any grouping (flat, country, custo
             units: { visibility: 'sm', altimeter: 'hPa', wind_speed: 'kt' } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/weather') {
@@ -4527,6 +4567,7 @@ test('admin settings preset: applied once on launch (theme, aircraft, runway, we
         let configCalls = 0;
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') {
                 const b = JSON.parse(route.request().postData() || '{}');
                 if (b.action === 'get_config') { configCalls++; return route.fulfill({ json: { hidden_tools: [], announcement: null, report_replies: 0, preset } }); }
@@ -4581,6 +4622,7 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
@@ -4688,6 +4730,7 @@ test('TAF track record: hidden without a TAF, loads only when opened, polls unti
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'taf_history') {
                 calls++;
                 assert.equal(u.searchParams.get('station'), 'RCTP');
@@ -4773,6 +4816,7 @@ test('Compare models: closed makes no request, one lazy multi-model call, rows +
         for (let k = 6; k >= 1; k--) obs.push({ t: new Date(t0 - k * H + 10 * 60e3).toISOString(), cat: 'VFR', wspd: 8, wdir: 240, visSM: 10, ceilFt: null });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/obs-history') return route.fulfill({ json: obs });
             if (u.pathname === '/api/weather' && u.searchParams.get('type') === 'station') return route.fulfill({ json: { icao: 'RCTP', latitude: 25.0777, longitude: 121.2322, runways: [] } });
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
@@ -4840,6 +4884,7 @@ test('hidden aircraft (admin → Aircraft): left out of the picker, runway list 
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/access') {
                 if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: hiddenAc, report_replies: 0 } });
@@ -4954,6 +4999,78 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
     }
 });
 
+test('admin: named admin sees only their tabs; owner manages admins (create with generated password, permissions, delete) and sees the log', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        let admins = [{ name: 'Amy Lin', perms: ['reports'], disabled: false, created: 1, last_login: null }];
+        const sent = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            const who = !body.admin_name && body.password === 'owner-pw' ? 'owner' : (body.admin_name === 'Amy Lin' && body.password === 'amy-password-123' ? 'amy' : null);
+            if (!who) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (u.pathname === '/api/api-stats') return who === 'owner' ? route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } }) : route.fulfill({ status: 403, json: { error: 'no' } });
+            if (body.action === 'whoami') return route.fulfill({ json: who === 'owner' ? OWNER_ME : { role: 'admin', name: 'Amy Lin', perms: ['reports'], all_perms: OWNER_ME.all_perms } });
+            if (body.action === 'report_list') return route.fulfill({ json: { reports: [] } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'aircraft_status') return route.fulfill({ json: { configured: false, branch: null } });
+            if (body.action === 'admin_list') return route.fulfill({ json: { admins, perms: OWNER_ME.all_perms, log: [{ t: Date.now(), who: 'Amy Lin', action: 'report_update', target: 'r1' }] } });
+            if (/^admin_/.test(body.action)) {
+                sent.push(body);
+                if (body.action === 'admin_create') admins = admins.concat([{ name: body.name, perms: body.perms, disabled: false }]);
+                if (body.action === 'admin_delete') admins = admins.filter(a => a.name !== body.name);
+                return route.fulfill({ json: { success: true } });
+            }
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('dialog', d => d.accept());
+        // named admin with only Reports
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginName', 'Amy Lin');
+        await page.fill('#loginPassword', 'amy-password-123');
+        await page.click('#loginBtn');
+        await page.waitForSelector('#mainPanel', { state: 'visible' });
+        const visibleTabs = () => page.$$eval('.tab-bar .tab-btn', els => els.filter(e => !e.hidden).map(e => e.id));
+        assert.deepEqual(await visibleTabs(), ['tabBtnReports']);
+        assert.match(await page.textContent('#whoLine'), /Signed in as Amy Lin · Reports/);
+        assert.equal(await page.isVisible('#tabReports'), true, 'opens on the first allowed tab');
+        // owner
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', 'owner-pw');
+        await page.click('#loginBtn');
+        await page.waitForSelector('#mainPanel', { state: 'visible' });
+        assert.ok((await visibleTabs()).includes('tabBtnAdmins'));
+        assert.match(await page.textContent('#whoLine'), /Signed in as owner/);
+        await page.click('#tabBtnAdmins');
+        await page.waitForFunction(() => /Amy Lin/.test(document.getElementById('admList').textContent));
+        assert.match(await page.textContent('#admLog'), /Amy Lin · report_update · r1/);
+        await page.fill('#admName', 'Bo Chen');
+        await page.click('.adm-pw button');   // Generate
+        const pw = await page.inputValue('#admPw');
+        assert.match(pw, /^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}$/);
+        await page.check('#admNewPerms input[data-perm="runways"]');
+        await page.check('#admNewPerms input[data-perm="aircraft"]');
+        await page.click('.adm-add > button.btn-primary');
+        await page.waitForFunction(() => /Bo Chen added/.test(document.getElementById('admMsg').textContent));
+        assert.deepEqual(sent[0], { action: 'admin_create', name: 'Bo Chen', new_password: pw, perms: ['aircraft', 'runways'], password: 'owner-pw', admin_name: '' });
+        assert.match(await page.textContent('#admMsg'), new RegExp(pw), 'password shown once to pass on');
+        await page.waitForFunction(() => /Bo Chen/.test(document.getElementById('admList').textContent));
+        await page.click('.adm-row:has-text("Bo Chen") button:has-text("Delete")');
+        await page.waitForFunction(() => !/Bo Chen/.test(document.getElementById('admList').textContent));
+        assert.deepEqual(sent[1], { action: 'admin_delete', name: 'Bo Chen', password: 'owner-pw', admin_name: '' });
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('admin → Runways: add (normalised), list, remove preferred runways', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -4965,11 +5082,13 @@ test('admin → Runways: add (normalised), list, remove preferred runways', { ti
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
             if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
             if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [], pref_runways: map } });
             if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'whoami') return route.fulfill({ json: { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] } });
             if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
             if (body.action === 'aircraft_status') return route.fulfill({ json: { configured: false, branch: null } });
             if (body.action === 'set_pref_runways') { sent.push(body.pref_runways); map = body.pref_runways; return route.fulfill({ json: { success: true, pref_runways: map } }); }
@@ -5017,11 +5136,13 @@ test('admin: GitHub token renewal reminder (14-day banner with snooze, red at 3 
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
             if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
             if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [] } });
             if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'whoami') return route.fulfill({ json: { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] } });
             if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
             if (body.action === 'aircraft_status') return route.fulfill({ json: status });
             if (body.action === 'set_token_expiry') { saved.push(body.date); status = { ...status, token_expires_manual: body.date }; return route.fulfill({ json: { success: true, date: body.date } }); }
@@ -5088,11 +5209,13 @@ test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) 
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
             if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
             if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [] } });
             if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'whoami') return route.fulfill({ json: { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] } });
             if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
             if (body.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
             if (body.action === 'aircraft_status') return route.fulfill({ json: { configured, branch: configured ? 'main' : null } });

@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.33.0",
+ "title": "More Admins",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "9cff728",
+ "summary": "v5.33.0: the owner can add admins with their own name, password and permissions; every change they make is logged",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔑",
+   "title": "Shared admin work",
+   "desc": "The app owner can now give colleagues their own admin login for just the parts they look after, such as reports or preferred runways."
+  }
+ ],
+ "notes": [
+  "api/access.js + api/api-stats.js: authAdmin — no name = owner (API_ADMIN_PASSWORD, unchanged); with admin_name = named admin from Redis efb:admins (scrypt N=16384 r=8 p=1, 16-byte random salt, 32-byte hash, timingSafeEqual; unknown names hashed too). Disabled admins and Redis read errors fail closed. Same 10-per-hour per-IP lockout for any failed login.",
+  "Permissions: codes, presets, stats, visibility, aircraft, runways, control, reports (ACTION_PERM map; actions not listed = owner only, 403). whoami (any admin), admin_list / admin_create / admin_update (permissions, disable, new password) / admin_delete (owner only, max 50 admins, names 2–30 characters, case-insensitive, 'owner' reserved, passwords 12–200). Activity log efb:admin:log (last 300; who, action, target; never passwords); last login efb:admins:seen:<name>.",
+  "admin.html: optional Name on the login screen; login checks whoami, then shows only the tabs the permissions allow and opens the first one; 'Signed in as …' line; 🔑 Admins tab for the owner (add with a generated password shown once, permission checkboxes, save, new password, disable / enable, delete, last login, activity log). Every request sends admin_name.",
+  "tests: API (owner unchanged, validation, login by name, wrong / unknown / owner password with a name, permission matrix incl. api-stats, permission change on the next request, log, disable, password reset, delete, owner env unset, lockout); smoke (named admin sees only Reports; owner adds with a generated password, sets permissions, deletes, sees the log). Admin test mocks answer whoami."
+ ],
+ "stats": null
+},
+{
  "v": "5.32.1",
  "title": "ANA Fleet",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "9cff728",
  "prev": "6118604",
  "summary": "v5.32.1: 17 ANA aircraft, including the A380 Flying Honu trio, the Pokémon and Chiikawa jets and ANA Cargo, for the startup screen and runway scene",
  "commits": 1,
@@ -3262,6 +3285,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.33": {
+  "title": "More Admins",
+  "highlights": [
+   "🔑 Admins with their own login and permissions"
+  ]
+ },
  "5.32": {
   "title": "Likely Runway",
   "highlights": [

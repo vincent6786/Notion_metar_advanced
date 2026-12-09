@@ -85,7 +85,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways) |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways, named admins with permissions) |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |
@@ -108,7 +108,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `PIN_SYNC_HOURLY_LIMIT` | Hourly limit for settings requests on a PIN that already has data |
 | `VALIDATE_HOURLY_LIMIT` | Hourly limit for access code validation attempts |
 | `ALLOWED_ORIGIN` | Restricts CORS to this origin (open to all if unset) |
-| `API_ADMIN_PASSWORD` | Password for the admin console and admin API actions |
+| `API_ADMIN_PASSWORD` | Owner password for the admin console and admin API actions (log in with the name left blank). The owner can add named admins with their own password and permissions in 🔑 Admins (stored as scrypt hashes in Redis `efb:admins`) |
 | `ADMIN_PASSCODE` | Passcode used on the maintenance page |
 | `MAINTENANCE_MODE` | Set to `true` to turn maintenance mode on |
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |

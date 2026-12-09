@@ -47,6 +47,39 @@ async function recordAdminFailure(ip) {
     }
 }
 
+// ── Admins (5.32.0) ──────────────────────────────────────────────────────────────────────────────
+// The owner logs in with API_ADMIN_PASSWORD and no name, as before. The owner can add named admins, each with
+// their own password (scrypt hash + random salt in Redis efb:admins; the password itself is never stored) and
+// a set of permissions. Copy of the code in api/access.js (no shared module, as in 5.7.x); stats need 'stats'.
+const ADMIN_PERMS = ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'];
+const ADMIN_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,29}$/u;
+const ADMIN_MAX = 50;
+const adminKey = name => String(name).trim().toLowerCase();
+
+function scryptHex(password, salt) {
+    return new Promise((ok, no) => crypto.scrypt(password, salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => e ? no(e) : ok(k.toString('hex'))));
+}
+
+async function loadAdmins() {
+    const a = await kv.get('efb:admins');           // Redis errors propagate: named admins can't log in (fail closed)
+    return a && typeof a === 'object' && !Array.isArray(a) ? a : {};
+}
+
+// → { role: 'owner', name: null, perms } | { role: 'admin', name, key, perms } | null
+async function authAdmin(body) {
+    const name = typeof body?.admin_name === 'string' ? body.admin_name.trim() : '';
+    const password = body?.password;
+    if (!name) return checkAdmin(password) ? { role: 'owner', name: null, key: null, perms: ADMIN_PERMS.slice() } : null;
+    if (typeof password !== 'string' || !password || password.length > 200 || name.length > 30) return null;
+    let a = null;
+    try { a = (await loadAdmins())[adminKey(name)] || null; } catch (e) { console.error('[Admin] admins read failed:', e.message); return null; }
+    // Hash even for an unknown name, so the answer takes as long either way.
+    const got = Buffer.from(await scryptHex(password, a?.salt || 'no-such-admin'), 'hex');
+    if (!a || a.disabled || typeof a.hash !== 'string' || !/^[0-9a-f]{64}$/.test(a.hash)) return null;
+    if (!crypto.timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return null;
+    return { role: 'admin', name: a.name, key: adminKey(name), perms: (Array.isArray(a.perms) ? a.perms : []).filter(p => ADMIN_PERMS.includes(p)) };
+}
+
 function setCors(res) {
     const allowed = process.env.ALLOWED_ORIGIN;
     res.setHeader('Access-Control-Allow-Origin', allowed || '*');
@@ -69,10 +102,12 @@ export default async function handler(req, res) {
     if (await isAdminLockedOut(adminIp)) {
         return res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
     }
-    if (!checkAdmin(password)) {
+    const who = await authAdmin(req.body);
+    if (!who) {
         await recordAdminFailure(adminIp);
         return res.status(401).json({ error: 'Unauthorized' });
     }
+    if (!who.perms.includes('stats')) return res.status(403).json({ error: 'Your admin account does not have permission for this' });
 
     // ── Events: return recent API anomaly log from Redis ──────────────────
     if (action === 'events') {

@@ -198,6 +198,90 @@ for (const name of ['access', 'api-stats']) {
     });
 }
 
+// ── named admins (5.32.0 / 5.33.0): owner manages them; each has a password hash and permissions ──
+test('admins: owner creates named admins; they log in by name + password and only reach their permissions; log; disable / reset / delete', async () => {
+    process.env.API_ADMIN_PASSWORD = 'owner-pw';
+    let n = 120;
+    const acc = body => call('access', { method: 'POST', headers: ip(n++ % 250), body });
+    const owner = body => acc({ ...body, password: 'owner-pw' });
+    try {
+        // owner, as before (no name)
+        let r = await owner({ action: 'whoami' });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.role, 'owner');
+        assert.ok(r.body.all_perms.includes('runways'));
+        // create: validation
+        for (const bad of [{ name: 'x', new_password: 'a-long-password' }, { name: 'Amy', new_password: 'short' }, { name: 'Amy', new_password: 'a-long-password', perms: ['root'] },
+                           { name: 'owner', new_password: 'a-long-password' }, { name: '<b>', new_password: 'a-long-password' }, { name: 'Amy' }]) {
+            r = await owner({ action: 'admin_create', ...bad });
+            assert.equal(r.code, 400, JSON.stringify(bad));
+        }
+        r = await owner({ action: 'admin_create', name: 'Amy Lin', new_password: 'amy-password-123', perms: ['reports', 'runways', 'runways'] });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.admin.perms, ['reports', 'runways']);
+        assert.ok(!('hash' in r.body.admin) && !('salt' in r.body.admin), 'no hash in answers');
+        assert.equal((await owner({ action: 'admin_create', name: 'amy lin', new_password: 'another-password' })).code, 409, 'names are case-insensitive');
+        const stored = redis.store.get('efb:admins');
+        assert.ok(stored && !JSON.stringify(stored).includes('amy-password-123'), 'password itself never stored');
+        // Amy: login, permissions
+        const amy = (body, pw = 'amy-password-123', name = 'amy lin') => acc({ ...body, password: pw, admin_name: name });
+        r = await amy({ action: 'whoami' });
+        assert.equal(r.code, 200);
+        assert.deepEqual([r.body.role, r.body.name, r.body.perms], ['admin', 'Amy Lin', ['reports', 'runways']]);
+        assert.equal((await amy({ action: 'whoami' }, 'wrong-password')).code, 401);
+        assert.equal((await amy({ action: 'whoami' }, 'amy-password-123', 'Nobody')).code, 401, 'unknown name');
+        assert.equal((await amy({ action: 'whoami' }, 'owner-pw', 'Amy Lin')).code, 401, 'owner password does not work with a name');
+        assert.equal((await amy({ action: 'report_list' })).code, 200);
+        assert.equal((await amy({ action: 'set_pref_runways', pref_runways: { RCTP: { rwy: '05R' } } })).code, 200);
+        for (const a of ['list', 'create', 'set_config', 'set_hidden_aircraft', 'set_maintenance', 'aircraft_add', 'admin_list', 'admin_create', 'admin_update', 'admin_delete', 'some_future_action']) {
+            assert.equal((await amy({ action: a, name: 'Amy Lin' })).code, 403, a);
+        }
+        assert.equal((await call('api-stats', { method: 'POST', headers: ip(n++), body: { password: 'amy-password-123', admin_name: 'Amy Lin' } })).code, 403, 'no stats permission');
+        // owner widens permissions → takes effect on the next request
+        assert.equal((await owner({ action: 'admin_update', name: 'Amy Lin', perms: ['stats', 'codes'] })).code, 200);
+        assert.equal((await amy({ action: 'list' })).code, 200);
+        assert.equal((await amy({ action: 'report_list' })).code, 403);
+        assert.equal((await call('api-stats', { method: 'POST', headers: ip(n++), body: { password: 'amy-password-123', admin_name: 'Amy Lin' } })).code, 200);
+        // log and last login (owner only)
+        r = await owner({ action: 'admin_list' });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.admins.length, 1);
+        assert.ok(r.body.admins[0].last_login > 0);
+        assert.ok(!JSON.stringify(r.body).includes('amy-password-123') && !JSON.stringify(r.body).includes('"hash"'));
+        assert.ok(r.body.log.some(e => e.who === 'Amy Lin' && e.action === 'set_pref_runways'));
+        assert.ok(r.body.log.some(e => e.who === 'owner' && e.action === 'admin_create' && e.target === 'Amy Lin'));
+        // disable, reset password, delete
+        await owner({ action: 'admin_update', name: 'Amy Lin', disabled: true });
+        assert.equal((await amy({ action: 'whoami' })).code, 401, 'disabled');
+        await owner({ action: 'admin_update', name: 'Amy Lin', disabled: false, new_password: 'new-amy-password' });
+        assert.equal((await amy({ action: 'whoami' })).code, 401, 'old password stops working');
+        assert.equal((await amy({ action: 'whoami' }, 'new-amy-password')).code, 200);
+        assert.equal((await owner({ action: 'admin_delete', name: 'Nobody' })).code, 404);
+        assert.equal((await owner({ action: 'admin_delete', name: 'AMY LIN' })).code, 200);
+        assert.equal((await amy({ action: 'whoami' }, 'new-amy-password')).code, 401, 'deleted');
+        // owner still fine with the env password unset? fails closed for the owner, named admins unaffected by it
+        await owner({ action: 'admin_create', name: 'Bo', new_password: 'bo-password-12', perms: ['reports'] });
+        delete process.env.API_ADMIN_PASSWORD;
+        assert.equal((await acc({ action: 'whoami', password: 'owner-pw' })).code, 401);
+        assert.equal((await acc({ action: 'whoami', password: 'bo-password-12', admin_name: 'Bo' })).code, 200);
+        process.env.API_ADMIN_PASSWORD = 'owner-pw';
+        await owner({ action: 'admin_delete', name: 'Bo' });
+        await owner({ action: 'set_pref_runways', pref_runways: {} });
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
+test('admins: failed named logins count toward the per-IP lockout', async () => {
+    process.env.API_ADMIN_PASSWORD = 'owner-pw';
+    try {
+        for (let i = 0; i < 10; i++) {
+            const r = await call('access', { method: 'POST', headers: ip(249), body: { action: 'whoami', password: 'guess-' + i, admin_name: 'Someone' } });
+            assert.equal(r.code, 401);
+        }
+        const r = await call('access', { method: 'POST', headers: ip(249), body: { action: 'whoami', password: 'owner-pw' } });
+        assert.equal(r.code, 429, 'locked out after 10 failures');
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 // ── settings ──────────────────────────────────────────────────────────────
 test('settings: internal keys blocked, _lastUpdated readable, oversized values rejected', async () => {
     let r = await call('settings', { query: { pin: '1234', key: '_registry' } });
