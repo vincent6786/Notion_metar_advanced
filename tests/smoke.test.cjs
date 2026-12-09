@@ -5743,6 +5743,7 @@ async function withApi({ stations, metars, tafs = {} }, fn, viewport) {
     try {
         const ctx = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport } : {}) });
         await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));   // no live network: WebKit reports a blocked cross-origin fetch as a page error even when the app catches it
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
             const t = u.searchParams.get('type'), s = u.searchParams.get('station');
