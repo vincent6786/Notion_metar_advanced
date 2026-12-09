@@ -742,7 +742,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -7457,6 +7457,70 @@
             if (tok !== _owToken) return;   // another airport was opened meanwhile
             _owLast = Object.assign({ icao, at: Date.now() }, d);
             renderOfficialWarnings();
+            try { owMaybePopup(_owLast); } catch (e) { console.warn('[warn popup]', e); }
+        }
+        // One-time pop-up (5.38.0): the first time this device sees a warning in force at the loaded airport, show it.
+        // Seen ids live in efb_warn_seen (device-local) until the warning ends (or 2 days when it has no end time).
+        const OW_SEEN_KEY = 'efb_warn_seen';
+        function _owSeenGet() {
+            let m = {};
+            try { m = JSON.parse(localStorage.getItem(OW_SEEN_KEY) || '{}') || {}; } catch (e) { m = {}; }
+            const now = Date.now(); for (const k of Object.keys(m)) if (!(m[k] > now)) delete m[k];
+            return m;
+        }
+        function _owId(icao, w) { return `${icao}|${w.title || ''}|${w.issued || ''}`; }
+        function owMaybePopup(d) {
+            if (!d || !d.icao || d.error || d.configured === false || !Array.isArray(d.warnings) || !d.warnings.length) return;
+            const seen = _owSeenGet();
+            const fresh = d.warnings.filter(w => !seen[_owId(d.icao, w)]);
+            if (!fresh.length) return;
+            let tries = 0;
+            const ready = () => {
+                const vis = id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none'; };
+                const setup = [...document.querySelectorAll('.setup-overlay')].some(e => getComputedStyle(e).display !== 'none');   // first-run storage choice, access code, etc.
+                return !vis('launchScreen') && !vis('accessGate') && !setup && !document.querySelector('.modal-overlay.active');
+            };
+            const show = () => {
+                if (!_owLast || _owLast.icao !== d.icao) return;   // another airport was opened meanwhile
+                if (!ready()) { if (++tries < 300) setTimeout(show, 1000); return; }   // up to 5 min (first-run set-up can take a while)
+                const m = _owSeenGet(), now = Date.now();
+                fresh.forEach(w => { const end = Date.parse(w.expires); m[_owId(d.icao, w)] = isFinite(end) && end > now ? end : now + 2 * 86400000; });
+                try { localStorage.setItem(OW_SEEN_KEY, JSON.stringify(m)); } catch (e) {}
+                owShowPopup(d, fresh);
+            };
+            setTimeout(show, 600);
+        }
+        function owShowPopup(d, list) {
+            let el = document.getElementById('owModal');
+            if (!el) {
+                el = document.createElement('div'); el.id = 'owModal'; el.className = 'modal-overlay';
+                el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'owModalTitle');
+                el.addEventListener('click', e => { if (e.target === el) owClosePopup(); });
+                document.body.appendChild(el);
+            }
+            const t = v => { const ms = Date.parse(v); return isFinite(ms) ? fmtHM(ms) : ''; };
+            const rows = list.slice(0, 5).map(w => {
+                const when = [w.issued ? 'from ' + t(w.issued) : '', w.expires ? 'until ' + t(w.expires) : ''].filter(Boolean).join(' · ');
+                return `<div class="ow-pop-row"><b>${escHtml(w.title || 'Warning')}</b>${[w.local, when].filter(Boolean).length ? `<span>${escHtml([w.local, when].filter(Boolean).join(' · '))}</span>` : ''}</div>`;
+            }).join('') + (list.length > 5 ? `<div class="ow-pop-row"><span>+ ${list.length - 5} more</span></div>` : '');
+            el.innerHTML = `<div class="ow-pop" onclick="event.stopPropagation()">
+                <div class="ow-pop-head"><span aria-hidden="true">⚠️</span><div><div id="owModalTitle" class="ow-pop-title">Official ${list.length > 1 ? 'warnings' : 'warning'} at ${escHtml(d.icao)}</div><div class="ow-pop-src">${escHtml(OW_NAMES[d.source] || 'Official source')}</div></div></div>
+                ${rows}
+                <div class="ow-pop-note">Shown once. The full text is on the Info page.</div>
+                <div class="ow-pop-btns"><button type="button" class="ow-pop-btn" onclick="owClosePopup()">OK</button><button type="button" class="ow-pop-btn primary" onclick="owViewDetails()">View details</button></div>
+            </div>`;
+            el.classList.add('active');
+            setTimeout(() => { const b = el.querySelector('.ow-pop-btn.primary'); if (b) b.focus(); }, 50);
+        }
+        function owClosePopup() { const el = document.getElementById('owModal'); if (el) el.classList.remove('active'); }
+        function owViewDetails() {
+            owClosePopup();
+            try { if (typeof setTab === 'function') setTab('info'); } catch (e) {}
+            setTimeout(() => {
+                const w = document.getElementById('offWarnWrap'); if (!w) return;
+                const first = w.querySelector('details.ow-row'); if (first) first.open = true;
+                w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 120);
         }
         function renderOfficialWarnings() {
             const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn'), d = _owLast;

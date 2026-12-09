@@ -4067,6 +4067,17 @@
         .ow-row summary { list-style: none; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
         .ow-row summary::-webkit-details-marker { display: none; }
         .ow-row .ow-text { font-size: 12px; line-height: 1.5; color: var(--sub-text, #8e8e93); margin-top: 8px; overflow-wrap: anywhere; }
+        #offWarnWrap { scroll-margin-top: 170px; }   /* clear the sticky header after View details */
+        .ow-pop { width: 92%; max-width: 380px; background: var(--card-bg, #1c1c1e); border: 1px solid rgba(255,159,10,0.6); border-radius: 16px; padding: 16px; color: var(--text, #fff); box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+        .ow-pop-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 26px; }
+        .ow-pop-title { font-size: 16px; font-weight: 800; }
+        .ow-pop-src { font-size: 11px; color: var(--sub-text, #8e8e93); }
+        .ow-pop-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; background: rgba(255,159,10,0.10); font-size: 14px; }
+        .ow-pop-row span { font-size: 11px; color: var(--sub-text, #8e8e93); }
+        .ow-pop-note { font-size: 11px; color: var(--sub-text, #8e8e93); margin: 6px 2px 12px; }
+        .ow-pop-btns { display: flex; gap: 8px; }
+        .ow-pop-btn { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--border, #2c2c2e); background: transparent; color: var(--text, #fff); font-size: 15px; font-weight: 700; cursor: pointer; }
+        .ow-pop-btn.primary { background: var(--accent, #0a84ff); border-color: var(--accent, #0a84ff); color: #fff; }
         .ow-none { padding: 10px 14px; border: 1px solid var(--border, #2c2c2e); border-radius: 12px; font-size: 12px; color: var(--sub-text, #8e8e93); }
         .aloft-full-btn { background: rgba(10,132,255,0.14); border: 1px solid rgba(10,132,255,0.35); color: var(--accent, #0a84ff); font-size: 10px; font-weight: 800;
             letter-spacing: .4px; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }

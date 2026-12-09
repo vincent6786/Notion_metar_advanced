@@ -11,13 +11,18 @@ window.RELEASES = [
  "date": "2026-12-09",
  "sha": null,
  "prev": "3a2bc50",
- "summary": "v5.38.0: official warnings for US airports (National Weather Service) and the full text of Taiwan's warnings",
+ "summary": "v5.38.0: official warnings for US airports (National Weather Service), the full text of Taiwan's warnings, and a one-time pop-up when an airport has a warning in force",
  "commits": 1,
  "items": [
   {
    "icon": "🇺🇸",
    "title": "US weather warnings",
    "desc": "US airports now show the National Weather Service watches, warnings and advisories in force at the airport, such as High Wind Warning or Dense Fog Advisory, with the full text. Severe ones are listed first."
+  },
+  {
+   "icon": "🔔",
+   "title": "Warning pop-up",
+   "desc": "When you open an airport with an official warning in force, a pop-up shows it once, with View details to read the full text. You won't see the same warning again on this device; a new or reissued one pops up once."
   },
   {
    "icon": "📝",
@@ -29,7 +34,8 @@ window.RELEASES = [
   "api/obs-history.js ?warnings=1: US ICAO (Kxxx, Pxxx) → NWS api.weather.gov/alerts/active?status=actual&point=lat,lon (no key; User-Agent 'METAR-GO (metar-advanced.vercel.app)'); the app sends the airport lat/lon (3 decimals, validated; 400 without). Test messages, cancels and ended alerts dropped; Extreme / Severe first and labelled; text = headline — description (900 chars). Checked live (Flood Warning, Indiana).",
   "CWA W-C0033-002: full text per warning, matched by phenomenon and affected county (台/臺 alike); one fetch for all of Taiwan, Redis efb:cwa:texts 5 min; object-or-array shapes handled; a text failure keeps the warning list. Format from public projects using the API (not yet seen live here: needs the key).",
   "core.js: card for VH, RC and US airports; loadOfficialWarnings(icao, lat, lon).",
-  "tests: API (NWS URL + User-Agent, ordering, filters, times, bad lat/lon; CWA texts by county, shared cache, text failure); smoke (US card, UK hidden, position sent)."
+  "core.js: one-time pop-up (owMaybePopup / owShowPopup): warnings not yet seen on this device (efb_warn_seen, device-local, id = ICAO|title|issued, kept until the warning ends or 2 days); waits until the launch screen, access gate, first-run set-up and any other pop-up are gone (up to 5 min); OK / View details (Info tab, first warning opened). Up to 5 listed.",
+  "tests: API (NWS URL + User-Agent, ordering, filters, times, bad lat/lon; CWA texts by county, shared cache, text failure); smoke (US card, UK hidden, position sent; pop-up waits for launch screen and first-run set-up, shown once, again when reissued, View details)."
  ],
  "stats": null
 },
@@ -3419,7 +3425,8 @@ window.RELEASE_GROUPS = {
   "title": "US & Taiwan Warnings",
   "highlights": [
    "🇺🇸 National Weather Service warnings at US airports",
-   "📝 Full text of Taiwan warnings"
+   "📝 Full text of Taiwan warnings",
+   "🔔 One-time pop-up when an airport has a warning"
   ]
  },
  "5.37": {

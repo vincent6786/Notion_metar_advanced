@@ -2788,6 +2788,61 @@ test('INFO: official warnings card (HKO with text, NWS for US, none in force, no
     }
 });
 
+test('warning pop-up: shown once per warning per device, waits for the launch screen, again for a new warning; View details opens the Info card', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        let issued = '2026-12-08T20:00:00Z';
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/obs-history' && u.searchParams.get('warnings') === '1') return route.fulfill({ json: { icao: 'VHHH', source: 'HKO', supported: true, configured: true, fetched: '2026-12-09T06:00:00Z',
+                warnings: [{ title: 'Thunderstorm Warning', issued, expires: '2099-12-09T08:15:00Z', text: 'Squally thunderstorms.' }] } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof owMaybePopup === 'function', null, { timeout: 30000 });
+        const open = () => page.evaluate(() => !!document.querySelector('#owModal.active'));
+        const load = () => page.evaluate(async () => { _owLast = null; Object.keys(localStorage).filter(k => k.startsWith('cache_/api/obs-history')).forEach(k => localStorage.removeItem(k)); await loadOfficialWarnings('VHHH'); });   // skip the 5-min download cache
+        // Launch screen up: nothing yet, then it appears once the screen goes away
+        await page.evaluate(() => { const g = document.getElementById('accessGate'); if (g) g.remove();   /* no access code in this test page: the app would keep re-showing the gate */ document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active')); const ls = document.getElementById('launchScreen'); if (ls) ls.style.display = 'block'; });
+        await load();
+        await page.waitForTimeout(1500);
+        assert.equal(await open(), false, 'waits while the launch screen shows');
+        await page.evaluate(() => { document.getElementById('launchScreen').style.display = 'none'; });
+        await page.waitForTimeout(1500);
+        const setupUp = await page.evaluate(() => [...document.querySelectorAll('.setup-overlay')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.id));
+        assert.ok(setupUp.length > 0, 'first-run set-up screen is up in this fresh page');
+        assert.equal(await open(), false, 'waits behind the first-run set-up screen');
+        await page.evaluate(() => document.querySelectorAll('.setup-overlay').forEach(e => { e.style.display = 'none'; }));
+        await page.waitForSelector('#owModal.active', { timeout: 5000 });
+        const txt = await page.evaluate(() => document.querySelector('#owModal .ow-pop').innerText.replace(/\s+/g, ' '));
+        assert.match(txt, /Official warning at VHHH/);
+        assert.match(txt, /Hong Kong Observatory/);
+        assert.match(txt, /Thunderstorm Warning/);
+        await page.click('#owModal .ow-pop-btn:not(.primary)');
+        assert.equal(await open(), false, 'OK closes');
+        // Same warning again (reload / reopen): no pop-up
+        await load(); await page.waitForTimeout(1200);
+        assert.equal(await open(), false, 'shown only once');
+        // Reissued warning: shown again; View details opens the Info card
+        issued = '2026-12-09T06:30:00Z';
+        await load();
+        await page.waitForSelector('#owModal.active', { timeout: 5000 });
+        await page.click('#owModal .ow-pop-btn.primary');
+        await page.waitForTimeout(400);
+        const st = await page.evaluate(() => ({ modal: !!document.querySelector('#owModal.active'), info: document.getElementById('tab-info').classList.contains('active'), det: !!document.querySelector('#offWarn details.ow-row[open]'),
+            seen: Object.keys(JSON.parse(localStorage.getItem('efb_warn_seen') || '{}')).length }));
+        assert.deepEqual(st, { modal: false, info: true, det: true, seen: 2 });
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decoded card for the selected time (tap / ‹ ›), fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
