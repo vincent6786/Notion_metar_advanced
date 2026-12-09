@@ -1598,7 +1598,7 @@
             let tempC  = uTemp === 'f' ? (rawTemp - 32) * 5/9 : rawTemp;
             let dewC   = isNaN(rawDew) ? null : (uTemp === 'f' ? (rawDew - 32) * 5/9 : rawDew);
 
-            const pa      = alt + (1013.25 - qnhHpa) * 30;
+            const pa      = pressureAltitudeFt(alt, qnhHpa);
             const isaTemp = 15 - (2 * (pa / 1000));
             const da      = pa + 120 * (tempC - isaTemp);
             const tas     = ias * (1 + ((alt / 1000) * 0.02));
@@ -1634,7 +1634,7 @@
         const FORMULA_CONTENT = {
             pa: {
                 title: 'Pressure Altitude',
-                body: `<p style="color:var(--sub-text);font-size:13px;line-height:1.6;margin:0 0 14px;">Pressure Altitude is the altitude indicated when the altimeter is set to the standard pressure of <strong>1013.25 hPa (29.92 inHg)</strong>. It is the reference used for density altitude, TAS, and flight levels.</p><div style="background:#111;border-radius:10px;padding:14px 16px;font-family:'SF Mono',monospace;font-size:14px;color:var(--accent);margin-bottom:14px;line-height:2;">PA = Indicated Alt + (1013.25 − QNH) × 30</div><p style="color:var(--sub-text);font-size:12px;line-height:1.5;margin:0;">QNH in hPa. The <strong>30 ft/hPa</strong> factor is the standard pressure lapse rate near sea level. QNH below 1013 → PA above indicated altitude. QNH above 1013 → PA below indicated altitude.</p>`
+                body: `<p style="color:var(--sub-text);font-size:13px;line-height:1.6;margin:0 0 14px;">Pressure Altitude is the altitude indicated when the altimeter is set to the standard pressure of <strong>1013.25 hPa (29.92 inHg)</strong>. It is the reference used for density altitude, TAS, and flight levels.</p><div style="background:#111;border-radius:10px;padding:14px 16px;font-family:'SF Mono',monospace;font-size:14px;color:var(--accent);margin-bottom:14px;line-height:2;">PA = Alt + 145366.45 × (1 − (QNH / 1013.25)<sup>0.190284</sup>)</div><p style="color:var(--sub-text);font-size:12px;line-height:1.5;margin:0;">QNH in hPa (standard atmosphere; about <strong>30 ft per hPa</strong> near sea level). QNH below 1013 → PA above indicated altitude. QNH above 1013 → PA below indicated altitude.</p>`
             },
             da: {
                 title: 'Density Altitude',
@@ -6041,7 +6041,7 @@
             if (elev != null && temp != null && m.altimeter?.value != null) {
                 let qnhHpa = m.altimeter.value;
                 if (m.units?.altimeter === 'inHg') qnhHpa *= 33.8639;
-                const pa     = elev + (1013.25 - qnhHpa) * 30;    // keep exact for ISA calc
+                const pa     = pressureAltitudeFt(elev, qnhHpa);    // keep exact for ISA calc
                 const isaT   = 15 - (2 * pa / 1000);
                 const da     = Math.round(pa + 120 * (temp - isaT)); // round only final result
                 daStr  = `DA ${da.toLocaleString()} ft`;

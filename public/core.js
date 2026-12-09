@@ -4988,9 +4988,14 @@
             return m == null ? null : Math.round(m * 3.28084);
         }
 
-        // Density altitude, same convention as the E6B (calcE6B): PA = elev + (1013.25 - QNH) * 30.
+        // Pressure altitude, standard-atmosphere formula (same as the E6B, calcE6B): the altitude the field is at when the altimeter is set to 1013.25.
+        function pressureAltitudeFt(elevFt, qnhHpa) {
+            return (elevFt || 0) + 145366.45 * (1 - Math.pow(qnhHpa / 1013.25, 0.190284));
+        }
+
+        // Density altitude, same convention as the E6B (calcE6B).
         function densityAltitudeFt(tempC, qnhHpa, elevFt) {
-            const pa = (elevFt || 0) + (1013.25 - qnhHpa) * 30;
+            const pa = pressureAltitudeFt(elevFt, qnhHpa);
             return pa + 120 * (tempC - (15 - 2 * pa / 1000));
         }
 
@@ -7797,8 +7802,8 @@
             if (currentMetar.alt == null) return { elev, temp, pa: null, da: null };
             let qnhHpa = currentMetar.alt;
             if (currentMetar.altUnit === 'inHg') qnhHpa = currentMetar.alt * 33.8639;
-            const dev = +(1013.25 - qnhHpa).toFixed(2), correction = +(dev * 30).toFixed(0);
-            const pa = Math.round(elev + correction), isaTemp = +(15 - (2 * pa / 1000)).toFixed(1);
+            const dev = +(1013.25 - qnhHpa).toFixed(2);
+            const pa = Math.round(pressureAltitudeFt(elev, qnhHpa)), correction = pa - Math.round(elev), isaTemp = +(15 - (2 * pa / 1000)).toFixed(1);
             const base = { elev, temp, qnhHpa: +qnhHpa.toFixed(2), qnhRaw: currentMetar.alt, unit: currentMetar.altUnit, dev, correction, pa, isaTemp };
             if (temp == null) return { ...base, isaDev: null, daDiff: null, da: null };
             const isaDev = Math.round(temp - isaTemp), daDiff = Math.round(120 * (temp - isaTemp));
@@ -7836,9 +7841,9 @@
                 _iRow('Standard Pressure', '1013.25 hPa') +
                 _iRow('QNH Deviation', s + n.dev + ' hPa') +
                 '<div style="margin-top:14px;font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
-                _iFormula('PA = Elevation + (1013.25 - QNH) x 30\nPA = ' + n.elev + ' + (' + s + n.dev + ') x 30\nPA = ' + n.elev + ' ' + cs + n.correction) +
+                _iFormula('PA = Elevation + 145366.45 x (1 - (QNH / 1013.25) ^ 0.190284)\nPA = ' + n.elev + ' ' + cs + n.correction + ' (QNH ' + n.qnhHpa + ')') +
                 _iResult('Pressure Altitude', n.pa + ' ft') +
-                _iNote('Each 1 hPa below standard = +30 ft &nbsp;&middot;&nbsp; Each 1 hPa above = -30 ft'));
+                _iNote('About +30 ft for each 1 hPa below standard and -30 ft for each 1 hPa above, near sea level.'));
         }
 
         function showDADetail() {

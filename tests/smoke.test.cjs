@@ -5983,3 +5983,18 @@ test('meteogram: WMO shower codes get shower icons (not storm), thunderstorm 95-
     assert.ok(r.gust10 > 0, 'a 10 kt spread is labelled');
     assert.deepEqual(errors, []);
 });
+
+test('pressure altitude: Info card, density altitude helper and E6B use the same standard-atmosphere formula', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const elev = 5000, qnh = 960, temp = 10;
+        const exact = elev + 145366.45 * (1 - Math.pow(qnh / 1013.25, 0.190284));
+        currentMetar = { temp, alt: qnh, altUnit: 'hPa' };
+        const n = _getAtmoNumbers({ elevation_ft: elev });
+        const isa = 15 - 2 * exact / 1000;
+        return { exact, pa: n.pa, da: densityAltitudeFt(temp, qnh, elev), expDa: exact + 120 * (temp - isa), old30: elev + (1013.25 - qnh) * 30 };
+    }, null, ['densityAltitudeFt', '_getAtmoNumbers']);
+    assert.equal(r.pa, Math.round(r.exact), 'Info PA is the standard-atmosphere value');
+    assert.ok(Math.abs(r.da - r.expDa) < 0.5, 'density altitude helper uses it too');
+    assert.notEqual(r.pa, Math.round(r.old30), 'no longer the 30 ft/hPa shortcut');
+    assert.deepEqual(errors, []);
+});
