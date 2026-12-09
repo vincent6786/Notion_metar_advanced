@@ -1670,19 +1670,27 @@ function e6bAutofillCurrent() {
     const dewC  = m.dewpoint?.value;
     // QNH
     const altRaw = m.altimeter?.value;
-    const altUnit = (altRaw !== null && altRaw < 200) ? 'inhg' : 'hpa';
-    // Elevation → use as indicated altitude
-    const elev = stn?.elevation_ft ?? 0;
+    const altUnit = (altRaw != null && altRaw < 200) ? 'inhg' : 'hpa';
+    // Elevation → use as indicated altitude (unknown stays blank: not 0 ft)
+    const elev = stn?.elevation_ft;
 
     const uQnh  = document.getElementById('unitQnh');
     const uTemp = document.getElementById('unitTemp');
-    if (uQnh)  uQnh.value  = altUnit;
+    if (uQnh && altRaw != null) uQnh.value = altUnit;
     if (uTemp) uTemp.value = 'c';
 
-    if (elev !== null)   document.getElementById('e6bAlt').value  = Math.round(elev);
-    if (altRaw !== null) document.getElementById('e6bQnh').value  = altUnit === 'inhg' ? parseFloat(altRaw).toFixed(2) : Math.round(altRaw);
-    if (tempC !== null && tempC !== undefined)  document.getElementById('e6bTemp').value = tempC;
-    if (dewC  !== null && dewC  !== undefined)  document.getElementById('e6bDew').value  = dewC;
+    // Anything the data does not have is left blank (no 0 ft / NaN QNH), and the pilot is told
+    const num = x => (typeof x === 'number' && isFinite(x));
+    const missing = [];
+    document.getElementById('e6bAlt').value  = num(Number(elev)) && elev != null ? Math.round(elev) : '';
+    if (!(num(Number(elev)) && elev != null)) missing.push('elevation');
+    document.getElementById('e6bQnh').value  = num(altRaw) ? (altUnit === 'inhg' ? parseFloat(altRaw).toFixed(2) : Math.round(altRaw)) : '';
+    if (!num(altRaw)) missing.push('QNH');
+    document.getElementById('e6bTemp').value = num(tempC) ? tempC : '';
+    if (!num(tempC)) missing.push('temperature');
+    document.getElementById('e6bDew').value  = num(dewC) ? dewC : '';
+    if (!num(dewC)) missing.push('dew point');
+    if (missing.length) e6bShowStatus(`No current data for: ${missing.join(', ')} — enter it by hand.`);
 
     // Update button label
     const lbl = document.getElementById('e6bAutofillLabel');

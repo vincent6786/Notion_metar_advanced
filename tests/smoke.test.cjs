@@ -5998,3 +5998,29 @@ test('pressure altitude: Info card, density altitude helper and E6B use the same
     assert.notEqual(r.pa, Math.round(r.old30), 'no longer the 30 ft/hPa shortcut');
     assert.deepEqual(errors, []);
 });
+
+test('small data-honesty fixes: E6B autofill leaves unknown fields blank, wxSeverity ranks FC / SS / DS / SQ, dashboard card converts m/s wind and shows unreported direction as N/A', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        document.getElementById('icao').value = 'TEST';
+        lastMetarObj = { raw: 'TEST 031200Z', temperature: null, dewpoint: null, altimeter: null, wind_speed: { value: 5 } };
+        stationData = null;
+        ['e6bAlt', 'e6bQnh', 'e6bTemp', 'e6bDew'].forEach(id => { document.getElementById(id).value = '77'; });
+        e6bAutofillCurrent();
+        out.fields = ['e6bAlt', 'e6bQnh', 'e6bTemp', 'e6bDew'].map(id => document.getElementById(id).value);
+        out.status = (document.getElementById('e6bCustomStatus') || {}).textContent || '';
+        out.sev = ['+FC', 'SS', 'DS', 'SQ', 'TSRA', 'RA'].map(c => wxSeverity([{ repr: c }]));
+        const m = { flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString() }, wind_direction: { value: 90 }, wind_speed: { value: 10 }, wind_gust: { value: 15 },
+            visibility: { value: 9999 }, temperature: { value: 20 }, dewpoint: { value: 10 }, altimeter: { value: 1013 }, clouds: [], wx_codes: [], units: { wind_speed: 'm/s', visibility: 'm', altimeter: 'hPa' }, raw: 'TEST 03 09010G15MPS' };
+        out.ms = renderDetailedCardHTML('TEST', { metar: m, stationElevation: 10 }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        m.wind_direction = null; m.wind_speed = { value: 4 }; m.units.wind_speed = 'kt'; m.wind_gust = null;
+        out.noDir = renderDetailedCardHTML('TEST', { metar: m, stationElevation: 10 }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        return out;
+    }, null, ['e6bAutofillCurrent', 'wxSeverity', 'renderDetailedCardHTML']);
+    assert.deepEqual(r.fields, ['', '', '', ''], 'no 0 ft / NaN / stale values');
+    assert.match(r.status, /No current data/);
+    assert.deepEqual(r.sev, [4, 3, 3, 3, 4, 1]);
+    assert.ok(/ 19 /.test(r.ms) && / G29 /.test(r.ms) || /19/.test(r.ms) && /G29/.test(r.ms), '10 m/s = 19 kt, gust 15 m/s = 29 kt: ' + r.ms);
+    assert.ok(/N\/A/.test(r.noDir) && !/000°/.test(r.noDir), 'direction not reported: ' + r.noDir);
+    assert.deepEqual(errors, []);
+});
