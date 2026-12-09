@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.38.0",
+ "title": "US & Taiwan Warnings",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "3a2bc50",
+ "summary": "v5.38.0: official warnings for US airports (National Weather Service) and the full text of Taiwan's warnings",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🇺🇸",
+   "title": "US weather warnings",
+   "desc": "US airports now show the National Weather Service watches, warnings and advisories in force at the airport, such as High Wind Warning or Dense Fog Advisory, with the full text. Severe ones are listed first."
+  },
+  {
+   "icon": "📝",
+   "title": "Taiwan warning text",
+   "desc": "Taiwan warnings now include the Central Weather Administration's full wording. Tap a warning to read it."
+  }
+ ],
+ "notes": [
+  "api/obs-history.js ?warnings=1: US ICAO (Kxxx, Pxxx) → NWS api.weather.gov/alerts/active?status=actual&point=lat,lon (no key; User-Agent 'METAR-GO (metar-advanced.vercel.app)'); the app sends the airport lat/lon (3 decimals, validated; 400 without). Test messages, cancels and ended alerts dropped; Extreme / Severe first and labelled; text = headline — description (900 chars). Checked live (Flood Warning, Indiana).",
+  "CWA W-C0033-002: full text per warning, matched by phenomenon and affected county (台/臺 alike); one fetch for all of Taiwan, Redis efb:cwa:texts 5 min; object-or-array shapes handled; a text failure keeps the warning list. Format from public projects using the API (not yet seen live here: needs the key).",
+  "core.js: card for VH, RC and US airports; loadOfficialWarnings(icao, lat, lon).",
+  "tests: API (NWS URL + User-Agent, ordering, filters, times, bad lat/lon; CWA texts by county, shared cache, text failure); smoke (US card, UK hidden, position sent)."
+ ],
+ "stats": null
+},
+{
  "v": "5.37.0",
  "title": "Official Warnings",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "3a2bc50",
  "prev": "66013b2",
  "summary": "v5.37.0: official warnings on the airport page from the Hong Kong Observatory and Taiwan's Central Weather Administration",
  "commits": 1,
@@ -3387,6 +3415,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.38": {
+  "title": "US & Taiwan Warnings",
+  "highlights": [
+   "🇺🇸 National Weather Service warnings at US airports",
+   "📝 Full text of Taiwan warnings"
+  ]
+ },
  "5.37": {
   "title": "Official Warnings",
   "highlights": [

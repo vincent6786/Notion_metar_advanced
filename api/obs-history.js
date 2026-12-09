@@ -71,7 +71,8 @@ async function fetchUpstream(icao, hours = 7) {
 }
 
 // ── Official warnings (5.37.0): ?icao=XXXX&warnings=1 ────────────────────────────
-// Hong Kong Observatory (no key) and Taiwan CWA (CWA_API_KEY).
+// Hong Kong Observatory (no key), Taiwan CWA (CWA_API_KEY) and, for US airports, NWS alerts (no key;
+// the app sends the airport's lat/lon because the NWS looks alerts up by point).
 // Keys stay on the server; results cached 5 min per airport in Redis. Lives here (not a new
 // file) because the project is at its serverless-function count.
 const WARN_TTL = 300;
@@ -87,6 +88,7 @@ const TW_SIG = { '特報': 'advisory', '警報': 'warning', '注意': 'watch' };
 function warnSource(icao) {
     if (icao.startsWith('VH')) return 'HKO';
     if (icao.startsWith('RC')) return 'CWA';
+    if (/^(K[A-Z0-9]{3}|P[A-Z]{3})$/.test(icao)) return 'NWS';
     return null;
 }
 async function getJson(url, ms = 8000) {
@@ -118,6 +120,31 @@ async function hkoWarnings() {
     }
     return out;
 }
+// W-C0033-002: the full text of each warning and the counties it covers. One fetch for all of Taiwan,
+// cached 5 min and shared by every airport. Shapes seen in the wild: hazard / content as an object or an
+// array, so everything goes through asArr. A failure here never hides the warning list itself.
+const asArr = x => Array.isArray(x) ? x : (x && typeof x === 'object') ? [x] : [];
+const twCounty = v => String(v || '').trim().replace(/台/g, '臺');
+async function cwaTexts(key) {
+    const ck = 'efb:cwa:texts';
+    try { const hit = await kv.get(ck); if (Array.isArray(hit)) return hit; } catch (e) { console.error('[OfficialWarn] Redis read failed:', e.message); }
+    const d = await getJson(`https://opendata.cwa.gov.tw/api/v1/rest/datastore/W-C0033-002?Authorization=${encodeURIComponent(key)}&format=JSON`);
+    const recs = asArr(d && d.records && (d.records.record || d.records.Record));
+    const out = [];
+    for (const r of recs) {
+        const contents = asArr(r && r.contents && r.contents.content);
+        const c = contents.find(x => x && x.contentLanguage === 'zh-TW') || contents.find(x => x && x.contentText) || null;
+        const text = c ? clip(c.contentText, 900) : '';
+        if (!text) continue;
+        for (const h of asArr(r.hazardConditions && r.hazardConditions.hazards && r.hazardConditions.hazards.hazard)) {
+            const info = (h && h.info) || {};
+            const areas = asArr(info.affectedAreas && info.affectedAreas.location).map(l => twCounty(l && l.locationName)).filter(Boolean);
+            if (info.phenomena) out.push({ ph: clip(info.phenomena, 30), areas, text });
+        }
+    }
+    try { await kv.set(ck, out, { ex: WARN_TTL }); } catch (e) { console.error('[OfficialWarn] Redis write failed:', e.message); }
+    return out;
+}
 async function cwaWarnings(icao, key) {
     const county = TW_COUNTY[icao];
     if (!county) return { warnings: [], note: 'Airport not mapped to a county' };
@@ -129,23 +156,58 @@ async function cwaWarnings(icao, key) {
         for (const h of hz) {
             const ph = clip(h && h.info && h.info.phenomena, 30), sg = clip(h && h.info && h.info.significance, 10);
             if (!ph) continue;
-            out.push({ title: `${TW_PHEN[ph] || ph} ${TW_SIG[sg] || ''}`.trim(), local: `${ph}${sg}`, issued: twIso(h.validTime && h.validTime.startTime), expires: twIso(h.validTime && h.validTime.endTime), text: '' });
+            out.push({ ph, title: `${TW_PHEN[ph] || ph} ${TW_SIG[sg] || ''}`.trim(), local: `${ph}${sg}`, issued: twIso(h.validTime && h.validTime.startTime), expires: twIso(h.validTime && h.validTime.endTime), text: '' });
         }
     }
+    if (out.length) {
+        try {
+            const texts = await cwaTexts(key);
+            for (const w of out) {
+                const m = texts.find(t => t.ph === w.ph && (!t.areas.length || t.areas.includes(county))) || texts.find(t => t.ph === w.ph);
+                if (m) w.text = m.text;
+            }
+        } catch (e) { console.error('[OfficialWarn] CWA texts failed:', e.message); }
+    }
+    for (const w of out) delete w.ph;
     return { warnings: out, area: county };
 }
-async function officialWarnings(icao, res) {
+// NWS watches / warnings / advisories in force at the airport's location (api.weather.gov; no key, but
+// the NWS asks every client to send a User-Agent naming the app).
+async function nwsWarnings(lat, lon) {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+    let d;
+    try {
+        const r = await fetch(`https://api.weather.gov/alerts/active?status=actual&point=${lat},${lon}`, { signal: ctrl.signal,
+            headers: { Accept: 'application/geo+json', 'User-Agent': 'METAR-GO (metar-advanced.vercel.app)' } });
+        if (!r.ok) { const e = new Error(`upstream ${r.status}`); e.status = r.status; throw e; }
+        d = await r.json();
+    } finally { clearTimeout(t); }
+    const now = Date.now();
+    return asArr(d && d.features).map(f => (f && f.properties) || {}).filter(p => p.event && p.status !== 'Test' && p.messageType !== 'Cancel')
+        .map(p => ({ title: clip(p.event, 80), local: ['Extreme', 'Severe'].includes(p.severity) ? clip(p.severity, 12) : '',
+            issued: isoOrNull(p.onset || p.effective), expires: isoOrNull(p.ends || p.expires),
+            text: clip([p.headline, p.description].filter(Boolean).join(' — '), 900) }))
+        .filter(w => !w.expires || Date.parse(w.expires) > now)
+        .sort((a, b) => (b.local ? 1 : 0) - (a.local ? 1 : 0));
+}
+async function officialWarnings(icao, res, q = {}) {
     const src = warnSource(icao);
     const priv = process.env.ACCESS_GATE_ENABLED === 'true';
     if (!src) { res.setHeader('Cache-Control', priv ? 'private, max-age=3600' : 'public, s-maxage=3600'); return res.status(200).json({ icao, source: null, supported: false }); }
     const key = src === 'CWA' ? process.env.CWA_API_KEY : 'none';
     if (!key) { res.setHeader('Cache-Control', 'no-store'); return res.status(200).json({ icao, source: src, supported: true, configured: false }); }
+    let lat = null, lon = null;
+    if (src === 'NWS') {
+        lat = Number(q.lat); lon = Number(q.lon);
+        if (!isFinite(lat) || !isFinite(lon) || lat < -15 || lat > 72 || lon < -180 || lon > 180) return res.status(400).json({ error: 'lat/lon required for US airports' });
+        lat = lat.toFixed(3); lon = lon.toFixed(3);
+    }
     const ck = `efb:offwarn:${icao}`;
     try { const hit = await kv.get(ck); if (hit && typeof hit === 'object' && Array.isArray(hit.warnings)) { res.setHeader('Cache-Control', priv ? 'private, max-age=120' : 'public, s-maxage=120'); return res.status(200).json(hit); } }
     catch (e) { console.error('[OfficialWarn] Redis read failed:', e.message); }
     let body;
     try {
-        const r = src === 'HKO' ? { warnings: await hkoWarnings() } : await cwaWarnings(icao, key);
+        const r = src === 'HKO' ? { warnings: await hkoWarnings() } : src === 'NWS' ? { warnings: await nwsWarnings(lat, lon) } : await cwaWarnings(icao, key);
         body = { icao, source: src, supported: true, configured: true, fetched: new Date().toISOString(), ...r };
     } catch (e) {
         console.error('[OfficialWarn]', src, e.message);
@@ -168,7 +230,7 @@ export default async function handler(req, res) {
         return res.status(403).json({ error: 'Invalid or missing access code' });
     }
 
-    if (req.query.warnings === '1') return officialWarnings(icao, res);
+    if (req.query.warnings === '1') return officialWarnings(icao, res, req.query);
 
     // 7 days of winds as [epoch ms, dir ('VRB' | degrees true | null), speed kt] — about 360 rows, cached 6 h.
     if (req.query.span === '7d') {

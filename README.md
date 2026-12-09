@@ -29,7 +29,7 @@ Dashboard and map
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
-- Official warnings on the airport page: Hong Kong Observatory (no key) and Taiwan CWA county warnings (CWA_API_KEY)
+- Official warnings on the airport page: Hong Kong Observatory (no key), Taiwan CWA county warnings with full text (CWA_API_KEY) and US National Weather Service alerts at the airport (no key)
 - Settings → Times: every time on screen in UTC (Z), airport local (L, from the airport's time zone) or phone time; typed GO/NO-GO and route times follow it; shared briefings stay UTC
 - Airport Info → Publications, Charts & Weather: FAA Chart Supplement / d-TPP / 5010 for US airports, the official AIP portal elsewhere, and the national weather service (aviationweather.gov for the US, checked landing pages for 11 other EVA Air countries)
 - Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag
@@ -84,7 +84,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
-| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA; cached 5 min) |
+| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA with full text, US NWS alerts by `lat`/`lon`; cached 5 min) |
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.37.0',  // ← set once in index.html
-            title: 'METAR GO — v5.37.0'
+            version: window.APP_VERSION || '5.38.0',  // ← set once in index.html
+            title: 'METAR GO — v5.38.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -7437,12 +7437,12 @@
             }
             box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some sites need a free sign-up'}.</div>`;
         }
-        // ── Official warnings (5.37.0) ── Hong Kong Observatory and Taiwan CWA county warnings, via
+        // ── Official warnings (5.37.0; US 5.38.0) ── Hong Kong Observatory, Taiwan CWA county warnings, US NWS alerts, via
         // /api/obs-history?warnings=1 (keys stay on the server; 5 min cache there and in secureFetch).
-        const OW_NAMES = { HKO: 'Hong Kong Observatory', CWA: 'Taiwan Central Weather Administration' };
+        const OW_NAMES = { HKO: 'Hong Kong Observatory', CWA: 'Taiwan Central Weather Administration', NWS: 'US National Weather Service' };
         let _owLast = null, _owToken = 0;
-        function owSupported(icao) { return /^(VH|RC)/.test(String(icao || '').toUpperCase()); }
-        async function loadOfficialWarnings(icao) {
+        function owSupported(icao) { icao = String(icao || '').toUpperCase(); return /^(VH|RC)/.test(icao) || /^(K[A-Z0-9]{3}|P[A-Z]{3})$/.test(icao); }
+        async function loadOfficialWarnings(icao, lat, lon) {
             const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn');
             if (!wrap || !box) return;
             icao = String(icao || '').toUpperCase();
@@ -7451,7 +7451,8 @@
             wrap.hidden = false;
             if (!_owLast || _owLast.icao !== icao) box.innerHTML = '<div class="ow-none">Checking official warnings…</div>';
             let d;
-            try { d = await secureFetch('/api/obs-history?warnings=1&icao=' + encodeURIComponent(icao)); }
+            const pt = isFinite(lat) && isFinite(lon) && lat !== null && lon !== null ? `&lat=${Number(lat).toFixed(3)}&lon=${Number(lon).toFixed(3)}` : '';
+            try { d = await secureFetch('/api/obs-history?warnings=1&icao=' + encodeURIComponent(icao) + pt); }
             catch (e) { d = { icao, error: 'unavailable' }; }
             if (tok !== _owToken) return;   // another airport was opened meanwhile
             _owLast = Object.assign({ icao, at: Date.now() }, d);
@@ -7493,7 +7494,7 @@
             document.getElementById('infoElev').innerText   = `${d.elevation_ft} ft`;
             document.getElementById('infoCoords').innerText = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
             try { renderMagVar(d); renderAirportPubs(d); } catch (e) { console.warn('[info] publications', e); }
-            try { if (!_owLast || _owLast.icao !== String(d.icao || '').toUpperCase() || Date.now() - (_owLast.at || 0) > 300000) loadOfficialWarnings(d.icao); } catch (e) { console.warn('[info] warnings', e); }
+            try { if (!_owLast || _owLast.icao !== String(d.icao || '').toUpperCase() || Date.now() - (_owLast.at || 0) > 300000) loadOfficialWarnings(d.icao, d.latitude, d.longitude); } catch (e) { console.warn('[info] warnings', e); }
             const n = _getAtmoNumbers(d);
             const paEl = document.getElementById('calcPA'), daEl0 = document.getElementById('calcDA'), isaEl = document.getElementById('calcISA');
             const na = (el, why) => { el.innerText = '—'; el.style.color = '#888'; el.title = why; };

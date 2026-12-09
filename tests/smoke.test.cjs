@@ -2723,7 +2723,7 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
     }
 });
 
-test('INFO: official warnings card (HKO with text, none in force, not switched on, unavailable, hidden elsewhere; times follow the setting)', { timeout: 60000 }, async () => {
+test('INFO: official warnings card (HKO with text, NWS for US, none in force, not switched on, unavailable, hidden elsewhere; times follow the setting)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -2734,10 +2734,12 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
             const u = new URL(route.request().url());
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             if (u.pathname === '/api/obs-history' && u.searchParams.get('warnings') === '1') {
-                const icao = u.searchParams.get('icao'); calls.push(icao);
+                const icao = u.searchParams.get('icao'); calls.push(icao + (u.searchParams.get('lat') ? `?lat=${u.searchParams.get('lat')}&lon=${u.searchParams.get('lon')}` : ''));
                 if (icao === 'VHHH') return route.fulfill({ json: { icao, source: 'HKO', supported: true, configured: true, fetched: '2026-12-09T06:00:00Z',
                     warnings: [{ title: 'Thunderstorm Warning', code: 'WTS', issued: '2026-12-08T20:00:00Z', expires: '2026-12-09T08:15:00Z', text: 'Squally <img src=x onerror=alert(1)> thunderstorms.' }] } });
                 if (icao === 'RCTP') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: false } });
+                if (icao === 'KDEN') return route.fulfill({ json: { icao, source: 'NWS', supported: true, configured: true, fetched: '2026-12-09T06:00:00Z', calledWith: u.search,
+                    warnings: [{ title: 'High Wind Warning', local: 'Severe', issued: '2026-12-09T16:00:00Z', expires: '2026-12-10T13:00:00Z', text: 'Gusts to 75 mph.' }] } });
                 if (icao === 'RCSS') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: true, area: '臺北市', fetched: '2026-12-09T06:00:00Z', warnings: [] } });
                 return route.fulfill({ status: 502, json: { icao, source: 'CWA', error: 'Official source unavailable' } });
             }
@@ -2759,7 +2761,8 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
             await loadOfficialWarnings('RCSS'); out.tpe = snap();
             await loadOfficialWarnings('RCKH'); out.kr = snap();
             await loadOfficialWarnings('RKSI'); out.korea = snap();
-            await loadOfficialWarnings('KSFO'); out.us = snap();
+            await loadOfficialWarnings('KDEN', 39.8617, -104.6731); out.us = snap(); out.usTitle = box.querySelector('.pub-title').textContent;
+            await loadOfficialWarnings('EGLL', 51.47, -0.45); out.uk = snap();
             return out;
         });
         assert.equal(r.hk.hidden, false);
@@ -2772,9 +2775,13 @@ test('INFO: official warnings card (HKO with text, none in force, not switched o
         assert.match(r.tw.text, /Taiwan Central Weather Administration are not switched on yet/);
         assert.match(r.tpe.text, /No warnings in force for this area\..*臺北市/);
         assert.match(r.kr.text, /unavailable right now/);
-        assert.equal(r.us.hidden, true);
+        assert.equal(r.us.hidden, false);
+        assert.equal(r.usTitle, 'High Wind Warning');
+        assert.match(r.us.text, /Severe · from 16:00Z · until 13:00Z/);
+        assert.match(r.us.text, /US National Weather Service · checked 06:00Z/);
+        assert.equal(r.uk.hidden, true);
         assert.equal(r.korea.hidden, true, 'Korea not offered');
-        assert.deepEqual(calls, ['VHHH', 'RCTP', 'RCSS', 'RCKH'], 'no request for an unsupported country');
+        assert.deepEqual(calls, ['VHHH', 'RCTP', 'RCSS', 'RCKH', 'KDEN?lat=39.862&lon=-104.673'], 'no request for an unsupported country; US sends the airport position');
     } finally {
         await browser.close();
         server.close();

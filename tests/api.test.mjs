@@ -1698,7 +1698,7 @@ test('admin aircraft on GitHub: add / delete as one commit on main, admin only, 
 });
 
 // ── official warnings (obs-history ?warnings=1) ─────────────────────────────
-test('official warnings: unsupported country (incl. Korea), no key, HKO (no key, cached), CWA county, key rejected', async () => {
+test('official warnings: unsupported country (incl. Korea), no key, HKO (no key, cached), CWA county + texts, NWS by point, key rejected', async () => {
     const origFetch = globalThis.fetch;
     const seen = [];
     let mode = 'ok';
@@ -1711,6 +1711,22 @@ test('official warnings: unsupported country (incl. Korea), no key, HKO (no key,
             WTCSGNL: { name: 'Tropical Cyclone Warning Signal', code: 'TC8NE', type: 'TC8NE', actionCode: 'ISSUE', issueTime: '2026-12-09T05:00:00+08:00' },
             WFIRE: { name: 'Fire Danger Warning', code: 'WFIRER', actionCode: 'CANCEL' } }), { status: 200 });
         if (u.includes('dataType=warningInfo')) return new Response(JSON.stringify({ details: [{ warningStatementCode: 'WTS', contents: ['Thunderstorm <b>Warning</b> issued.', 'Seek shelter.', 'Line 3', 'Line 4 dropped'] }] }), { status: 200 });
+        if (u.startsWith('https://api.weather.gov/')) {
+            assert.equal(opts.headers['User-Agent'], 'METAR-GO (metar-advanced.vercel.app)');
+            return new Response(JSON.stringify({ features: [
+                { properties: { event: 'Wind Advisory', status: 'Actual', messageType: 'Alert', severity: 'Moderate', onset: '2026-12-09T10:00:00-07:00', ends: '2099-12-09T18:00:00-07:00', headline: 'Wind Advisory until 6 PM', description: 'West winds 25 to 35 mph.' } },
+                { properties: { event: 'High Wind Warning', status: 'Actual', messageType: 'Update', severity: 'Severe', effective: '2026-12-09T09:00:00-07:00', expires: '2099-12-10T06:00:00-07:00', description: 'Gusts to 75 mph.' } },
+                { properties: { event: 'Test Message', status: 'Test' } },
+                { properties: { event: 'Old Advisory', status: 'Actual', ends: '2020-01-01T00:00:00Z' } }] }), { status: 200 });
+        }
+        if (u.includes('W-C0033-002')) {
+            if (mode === 'notext') return new Response('{}', { status: 500 });
+            return new Response(JSON.stringify({ success: 'true', records: { record: [
+                { datasetInfo: { datasetDescription: '大雨特報' }, contents: { content: { contentLanguage: 'zh-TW', contentText: '  鋒面影響，桃園市有局部大雨發生的機率。 ' } },
+                  hazardConditions: { hazards: { hazard: [{ info: { phenomena: '大雨', affectedAreas: { location: [{ locationName: '台北市' }, { locationName: '桃園市' }] } } }] } } },
+                { contents: { content: [{ contentLanguage: 'zh-TW', contentText: '南部大雨，不含桃園。' }] },
+                  hazardConditions: { hazards: { hazard: { info: { phenomena: '大雨', affectedAreas: { location: { locationName: '高雄市' } } } } } } }] } }), { status: 200 });
+        }
         if (u.startsWith('https://opendata.cwa.gov.tw/')) return new Response(JSON.stringify({ success: 'true', records: { location: [{ locationName: '桃園市',
             hazardConditions: { hazards: [{ info: { language: 'zh-TW', phenomena: '大雨', significance: '特報' }, validTime: { startTime: '2026-12-09 08:00:00', endTime: '2026-12-09 20:00:00' } },
                                           { info: { phenomena: '神秘', significance: '警報' }, validTime: {} }] } }] } }), { status: 200 });
@@ -1719,7 +1735,7 @@ test('official warnings: unsupported country (incl. Korea), no key, HKO (no key,
     const q = icao => call('obs-history', { query: { icao, warnings: '1' } });
     try {
         delete process.env.CWA_API_KEY;
-        let r = await q('KSFO');
+        let r = await q('EGLL');
         assert.equal(r.code, 200); assert.equal(r.body.supported, false); assert.equal(seen.length, 0);
         r = await q('RKSI');
         assert.equal(r.body.supported, false, 'Korea not offered');
@@ -1742,9 +1758,30 @@ test('official warnings: unsupported country (incl. Korea), no key, HKO (no key,
         assert.equal(r.body.area, '桃園市');
         assert.deepEqual([r.body.warnings[0].issued, r.body.warnings[0].expires], ['2026-12-09T00:00:00.000Z', '2026-12-09T12:00:00.000Z'], 'zoneless CWA times are Taiwan time');
         assert.deepEqual(r.body.warnings.map(w => [w.title, w.local]), [['Heavy rain advisory', '大雨特報'], ['神秘 warning', '神秘警報']]);
+        assert.equal(r.body.warnings[0].text, '鋒面影響，桃園市有局部大雨發生的機率。', 'text for this county (台/臺 alike), trimmed');
+        assert.equal(r.body.warnings[1].text, '', 'no text for an unmatched warning');
+        assert.ok(!('ph' in r.body.warnings[0]), 'internal field removed');
+        assert.equal(seen.filter(u => u.includes('W-C0033-002')).length, 1);
+        r = await q('RCKH');
+        assert.equal(r.body.warnings[0].text, '南部大雨，不含桃園。', 'the Kaohsiung text, from the shared cache');
+        assert.equal(seen.filter(u => u.includes('W-C0033-002')).length, 1, 'texts fetched once for all airports');
+        mode = 'notext'; await redis.store.delete('efb:cwa:texts');
+        r = await q('RCNN');
+        assert.equal(r.code, 200, 'text failure keeps the warning list'); assert.equal(r.body.warnings[0].text, '');
+        mode = 'ok';
         r = await q('RCLG');
         assert.equal(r.body.note, 'Airport not mapped to a county');
 
+        r = await q('KDEN');
+        assert.equal(r.code, 400, 'US airports need lat/lon');
+        r = await call('obs-history', { query: { icao: 'KDEN', warnings: '1', lat: '39.8617', lon: '-104.6731' } });
+        assert.equal(r.code, 200); assert.equal(r.body.source, 'NWS');
+        assert.match(seen.find(u => u.startsWith('https://api.weather.gov/')), /alerts\/active\?status=actual&point=39\.862,-104\.673$/);
+        assert.deepEqual(r.body.warnings.map(w => [w.title, w.local]), [['High Wind Warning', 'Severe'], ['Wind Advisory', '']], 'severe first; test and ended dropped');
+        assert.equal(r.body.warnings[1].text, 'Wind Advisory until 6 PM — West winds 25 to 35 mph.');
+        assert.equal(r.body.warnings[1].issued, '2026-12-09T17:00:00.000Z');
+        r = await call('obs-history', { query: { icao: 'PANC', warnings: '1', lat: '91', lon: '0' } });
+        assert.equal(r.code, 400, 'bad latitude');
         mode = 'reject';
         await redis.store.delete('efb:offwarn:RCSS');
         r = await q('RCSS');
