@@ -2011,7 +2011,7 @@
         }
 
         /** Format visibility value (in SM) according to user's unit preference */
-        function formatVisDisplay(smValue) {
+        function formatVisDisplay(smValue, visObj) {   // visObj (optional): the METAR visibility {value, repr} so a plain 10 SM is not shown as P6SM
             if (smValue == null) return '--';
             const unit = getVisUnit();
             if (unit === 'km') {
@@ -2020,12 +2020,21 @@
                 return `${km.toFixed(1)} km`;
             }
             // Statute miles
-            if (smValue >= 10) return 'P6SM';
-            // Round to nearest quarter-mile for clean display (e.g. 1.75 → 1¾ SM)
-            const rounded = Math.round(smValue * 4) / 4;
+            if (smValue >= 10) return visObj && visObj.repr != null && !/^P/i.test(String(visObj.repr).trim()) && visObj.value >= 10 ? '10 SM' : 'P6SM';
+            // Quarter-mile steps for clean display (1.75 → 1.75 SM). Below 5 SM round DOWN, so a shown value never lands
+            // on the better side of a category boundary (4800 m = 2.98 SM must not read "3 SM", 1500 m = 0.93 SM not "1 SM").
+            const rounded = smValue < 5 ? Math.floor(smValue * 4 + 1e-9) / 4 : Math.round(smValue * 4) / 4;
             return `${rounded} SM`;
         }
         
+        /** METAR visibility in statute miles as the report gives it: the repr when it is P6SM ('6+'), else 'value SM' (10 is 10 SM, 6 is 6 SM) */
+        function fmtVisSMRepr(vis) {
+            if (!vis || vis.value == null) return '--';
+            const r = String(vis.repr == null ? '' : vis.repr).trim().toUpperCase();
+            if (/^P\d/.test(r)) return r.replace(/SM$/, '') + 'SM';
+            return `${vis.value}SM`;
+        }
+
         /** Format Celsius temperature according to user's unit preference */
         function formatTempDisplay(celsius) {
             if (celsius == null) return '--';
@@ -2042,8 +2051,10 @@
                 VV:  'vertical visibility'
             };
             // Prefer ceiling layer (BKN/OVC/VV), fallback to topmost
-            const ceiling = clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-            const layer   = ceiling || clouds[clouds.length - 1];
+            const hasH = c => c.altitude != null && isFinite(c.altitude);       // BKN/// : height not reported (not 0 ft)
+            const ceiling = clouds.find(c => ['BKN','OVC','VV'].includes(c.type) && hasH(c));
+            const layer   = ceiling || clouds.find(c => ['BKN','OVC','VV'].includes(c.type)) || clouds[clouds.length - 1];
+            if (!hasH(layer)) return `${typeMap[layer.type] || layer.type}, height unknown`;
             const altFt   = (layer.altitude * 100).toLocaleString();
             return `${typeMap[layer.type] || layer.type} at ${altFt} ft`;
         }
@@ -4486,6 +4497,13 @@
             if (modal) modal.style.display = 'none';
         }
 
+        // WMO weather code → icon (80-82 rain showers, 85-86 snow showers, 95-99 thunderstorm)
+        function meteoWxIcon(code) {
+            if (code <= 1) return '☀️'; if (code <= 3) return '⛅'; if (code <= 48) return '🌫️';
+            if (code <= 57) return '🌧️'; if (code <= 67) return '☔'; if (code <= 77) return '❄️';
+            if (code <= 82) return '🌦️'; if (code <= 86) return '🌨️'; if (code >= 95 && code <= 99) return '⛈️'; return '☁️';
+        }
+
         function drawMeteogram(h, canvasId = 'meteoCanvas') {
             const cvs = document.getElementById(canvasId);
             if (!cvs) return;
@@ -4511,11 +4529,7 @@
             minT -= 2; maxT += 2; const rangeT = maxT - minT;
             const getX = (i) => padding.left + (i / (len - 1)) * (W - padding.left - padding.right);
             const getY = (v) => H - padding.bottom - ((v - minT) / rangeT) * (H - padding.top - padding.bottom);
-            const getWxIcon = (code) => {
-                if (code <= 1) return '☀️'; if (code <= 3) return '⛅'; if (code <= 48) return '🌫️';
-                if (code <= 57) return '🌧️'; if (code <= 67) return '☔'; if (code <= 77) return '❄️';
-                if (code <= 82) return '⛈️'; if (code <= 99) return '⚡'; return '☁️';
-            };
+            const getWxIcon = meteoWxIcon;
             // Vertical grid
             ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.beginPath();
             const lblStep = len > 26 ? 4 : 3;
@@ -4582,7 +4596,8 @@
                 ctx.fillStyle = '#0a84ff'; ctx.fill(); ctx.restore();
                 ctx.font = '700 11px "SF Mono",monospace';
                 let spdText = `${windSpeedNum(windSpd)}`;
-                if (windGust > windSpd + 5) { spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
+                if (windGust - windSpd >= 10) {   // same threshold as the trend strips / guide: gusts 10 kt or more above the steady wind
+                    spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
                 ctx.fillText(spdText, x, H - 10);
                 ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
@@ -6844,7 +6859,7 @@
                     visText = d.visibility.value >= 10 ? '10km+' : `${d.visibility.value}km`;
                 } else {
                     // Statute miles
-                    visText = d.visibility.value >= 10 ? 'P6SM' : `${d.visibility.value}SM`;
+                    visText = fmtVisSMRepr(d.visibility);
                 }
             }
             const visTrend = (metarTrend(icao, 'vis', visSM ?? 10, _metarObsMs(d)) || {}).trend;
@@ -6948,21 +6963,21 @@
             const container = document.getElementById('skyLayersContainer');
             container.innerHTML = '';
             if (!m.clouds || m.clouds.length === 0) { container.innerHTML = '<div class="sky-no-data">Sky Clear (SKC/CLR)</div>'; return; }
-            const sorted = [...m.clouds].sort((a, b) => b.altitude - a.altitude);
+            const sorted = [...m.clouds].sort((a, b) => (b.altitude == null ? -1 : b.altitude) - (a.altitude == null ? -1 : a.altitude));
             sorted.forEach(c => {
                 const count = { FEW: 2, SCT: 4, BKN: 7, OVC: 8, VV: 8 }[c.type] || 0;
                 let iconsHtml = '';
                 for (let i = 0; i < count; i++) iconsHtml += `<svg class="sky-icon" viewBox="0 0 30 20"><path d="${CLOUD_ICON_PATH}"/></svg>`;
                 const typeName = { FEW: 'Few', SCT: 'Scattered', BKN: 'Broken', OVC: 'Overcast', VV: 'Vert. Vis' }[c.type] || c.type;
                 const layer = document.createElement('div'); layer.className = 'sky-layer';
-                layer.innerHTML = `<div class="sky-icons-row">${iconsHtml}</div><div class="sky-layer-text">${typeName} ${c.altitude * 100}'</div>`;
+                layer.innerHTML = `<div class="sky-icons-row">${iconsHtml}</div><div class="sky-layer-text">${typeName} ${c.altitude == null ? 'height unknown' : c.altitude * 100 + "'"}</div>`;
                 container.appendChild(layer);
             });
         }
 
         function renderFlightRuleBar(m) {
             let ceiling = 99999;
-            const ceilLayer = m.clouds?.find(c => ['BKN','OVC','VV'].includes(c.type));
+            const ceilLayer = m.clouds?.find(c => ['BKN','OVC','VV'].includes(c.type) && c.altitude != null && isFinite(c.altitude));   // a layer without a height is skipped (like getCeilingFt), not 0 ft
             if (ceilLayer) ceiling = ceilLayer.altitude * 100;
             let vis = visToSM(m.visibility?.value, m.units?.visibility) ?? 10;
 
@@ -6986,7 +7001,7 @@
             const cStats = getStats(ceiling, 'ceil');
             const vStats = getStats(vis, 'vis');
             const ceilBar = document.getElementById('gaugeCeil'); ceilBar.style.width = cStats.width; ceilBar.style.backgroundColor = cStats.color;
-            document.getElementById('labelCeilVal').innerText = ceiling === 99999 ? 'Unlimited' : `${ceiling} ft`;
+            document.getElementById('labelCeilVal').innerText = ceiling === 99999 ? ((m.clouds || []).some(c => ['BKN','OVC','VV'].includes(c.type)) ? 'height unknown' : 'Unlimited') : `${ceiling} ft`;
             document.getElementById('labelCeilVal').style.color = cStats.color;
             const visBar  = document.getElementById('gaugeVis'); visBar.style.width  = vStats.width; visBar.style.backgroundColor = vStats.color;
             // Show raw METAR visibility value (same as the card above — no unit conversion)
@@ -6995,7 +7010,7 @@
             if (m.visibility?.value != null) {
                 if (rawVisUnit === 'm')       visLabel = m.visibility.value >= 9999 ? '10km+' : `${m.visibility.value}m`;
                 else if (rawVisUnit === 'km') visLabel = m.visibility.value >= 10   ? '10km+' : `${m.visibility.value}km`;
-                else                         visLabel = m.visibility.value >= 10    ? 'P6SM'  : `${m.visibility.value} SM`;
+                else                         visLabel = fmtVisSMRepr(m.visibility).replace(/SM$/, ' SM');
             }
             document.getElementById('labelVisVal').innerText = visLabel;
             document.getElementById('labelVisVal').style.color = vStats.color;
@@ -7178,8 +7193,8 @@
                     const wind = m.wind_direction?.repr === 'VRB'
                         ? `VRB / ${m.wind_speed?.value || 0}kt`
                         : `${String(m.wind_direction?.value ?? 0).padStart(3,'0')}° / ${m.wind_speed?.value || 0}kt`;
-                    const vis   = m.visibility ? formatVisDisplay(visToSM(m.visibility.value, m.units?.visibility)) : '--';
-                    const ceil  = m.clouds?.[0] ? `${m.clouds[0].type} ${m.clouds[0].altitude * 100}'` : 'CLR';
+                    const vis   = m.visibility ? formatVisDisplay(visToSM(m.visibility.value, m.units?.visibility), m.units?.visibility === 'sm' || !m.units?.visibility ? m.visibility : null) : '--';
+                    const ceil  = m.clouds?.[0] ? `${m.clouds[0].type} ${m.clouds[0].altitude == null ? 'height unknown' : m.clouds[0].altitude * 100 + "'"}` : 'CLR';
                     const temp  = m.temperature?.value != null ? `${m.temperature.value}°C` : '--';
                     const alt   = m.altimeter?.value
                         ? (m.altimeter.value < 200 ? `A${m.altimeter.value.toFixed(2)}` : `Q${m.altimeter.value}`)

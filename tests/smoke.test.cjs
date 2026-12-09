@@ -5849,3 +5849,137 @@ test('METAR help sheets: altimeter high-to-low, crosswind rule of thumb removed,
     assert.ok(!/>60°/.test(r.wind));
     assert.deepEqual(errors, []);
 });
+
+test('TAF sky strip: day / night follows the station in zones where sunrise/sunset fall on another UTC date (RCTP, KSFO); sunrise keeps its minutes', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        const DAY = 86400000, d0 = Math.floor(Date.now() / DAY) * DAY;
+        const probe = (name, lat, lon, probes) => {
+            stationData = { icao: name, latitude: lat, longitude: lon, elevation_ft: 10, name, city: '', country: '', runways: [] }; tafDataCache = null;
+            renderInfo(stationData);            // sets stationSunTimes and draws the strip
+            const sd = getSunTimes(lat, lon), t0 = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+            out[name + 'Err'] = Math.abs(stationSunTimes.sunrise.getTime() - (t0 + sd.rawRise * 3600000));   // minutes kept (setUTCHours dropped them)
+            const start = new Date(d0), end = new Date(d0 + 24 * 3600000);
+            updateTafSkyGradient(start, end);
+            const stops = document.getElementById('tafSkyStrip').dataset.stops.split(',');
+            const colorAt = hUTC => { const pct = hUTC / 24 * 100; let best = stops[0], bd = 1e9; stops.forEach(x => { const q = parseFloat(x.split(' ')[1]); if (Math.abs(q - pct) < bd) { bd = Math.abs(q - pct); best = x.split(' ')[0]; } }); return best; };
+            out[name] = probes.map(h => colorAt(h));
+        };
+        const DAYC = '#0ea5e9', NIGHT = '#0f172a';
+        probe('RCTP', 25.0777, 121.2328, [4, 16, 8, 20]);          // Taipei: day at 04Z and 08Z, night at 16Z and 20Z
+        probe('KSFO', 37.619, -122.375, [20, 23, 10, 6]);          // San Francisco: day 20Z and 23Z, night 10Z and 06Z
+        out.DAYC = DAYC; out.NIGHT = NIGHT;
+        return out;
+    }, null, ['updateTafSkyGradient', 'getSunTimes']);
+    assert.deepEqual(r.RCTP, [r.DAYC, r.NIGHT, r.DAYC, r.NIGHT], 'RCTP: ' + r.RCTP);
+    assert.deepEqual(r.KSFO, [r.DAYC, r.DAYC, r.NIGHT, r.NIGHT], 'KSFO: ' + r.KSFO);
+    assert.ok(r.RCTPErr < 1000 && r.KSFOErr < 1000, 'sunrise keeps its minutes: ' + r.RCTPErr);
+    assert.deepEqual(errors, []);
+});
+
+test('TAF bar: blocks are time-linear (width = duration, aligned with the NOW needle and axis), TEMPO / PROB overlaid on the base with PROB30 label, no overflow at 390 px', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const H = 3600000, B = Math.floor(Date.now() / H) * H - 2 * H, T = h => ({ dt: new Date(B + h * H).toISOString() });
+        const per = (s, e, type, fr, extra) => Object.assign({ start_time: T(s), end_time: T(e), type, flight_rules: fr, wind_direction: { value: 280 }, wind_speed: { value: 10 }, visibility: { value: 10 }, clouds: [], wx_codes: [] }, extra);
+        const d = { raw: 'TAF TEST', time: T(-1), units: { visibility: 'sm', wind_speed: 'kt' }, forecast: [
+            per(0, 4, 'FROM', 'VFR'), per(4, 6, 'BECMG', 'IFR'), per(6, 30, 'FROM', 'MVFR'),
+            per(10, 14, 'TEMPO', 'IFR'), per(16, 20, 'PROB', 'LIFR', { probability: { value: 30, repr: 'PROB30' } })] };
+        setTab('taf'); localStorage.setItem('efb_taf_decoded', '1'); try { toggleTafDecoded(); toggleTafDecoded(); } catch (e) {}
+        renderTaf(d);
+        const bar = document.getElementById('tafBar'), br = bar.getBoundingClientRect();
+        const blocks = [...bar.children].map(b => { const q = b.getBoundingClientRect(); return { txt: b.innerText.replace(/\s+/g, ' ').trim(), l: (q.left - br.left) / br.width, w: q.width / br.width, temp: b.classList.contains('taf-block-temp'), top: q.top - br.top }; });
+        const needle = document.getElementById('tafNeedle').getBoundingClientRect();
+        return { blocks, needle: (needle.left - br.left) / br.width, expectNeedle: (Date.now() - B) / (30 * H), barW: br.width,
+                 overflow: document.documentElement.scrollWidth > window.innerWidth, axis: [...document.getElementById('tafAxis').children].map(x => x.innerText) };
+    }, null, ['renderTaf']);
+    const [b0, b1, b2, t1, t2] = r.blocks;
+    assert.ok(r.barW > 100, 'bar visible');
+    assert.ok(Math.abs(b0.w - 4 / 30) < 0.01 && Math.abs(b1.w - 2 / 30) < 0.01 && Math.abs(b2.w - 24 / 30) < 0.01, 'widths follow durations: ' + JSON.stringify(r.blocks));
+    assert.ok(Math.abs(b2.l - 6 / 30) < 0.01, 'base blocks start at their time');
+    assert.ok(t1.temp && Math.abs(t1.l - 10 / 30) < 0.01 && Math.abs(t1.w - 4 / 30) < 0.01, 'TEMPO overlaid at its own time');
+    assert.ok(t1.top > b2.top + 8, 'TEMPO sits in the lower band of the base row');
+    assert.match(t2.txt, /PROB30/, 'PROB percentage shown');
+    assert.ok(Math.abs(r.needle - r.expectNeedle) < 0.02, 'needle on the same scale');
+    assert.equal(r.overflow, false, 'no horizontal page overflow');
+    assert.ok(r.axis.length >= 5);
+    assert.deepEqual(errors, []);
+});
+
+test('visibility display: rounds down below 5 SM (never crosses a category boundary), METAR repr kept (10SM, P6SM, 6SM)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        localStorage.setItem('efb_vis_unit', 'sm');
+        const out = { a: formatVisDisplay(4800 / 1609.34), b: formatVisDisplay(1500 / 1609.34), c: formatVisDisplay(1.75), d: formatVisDisplay(5.9), e: formatVisDisplay(10),
+            f: fmtVisSMRepr({ value: 10, repr: '10' }), g: fmtVisSMRepr({ value: 6, repr: 'P6SM' }), h: fmtVisSMRepr({ value: 6, repr: '6' }), i: formatVisDisplay(10, { value: 10, repr: '10' }) };
+        const mk = (value, repr) => ({ raw: 'TEST 031200Z 05008KT', station: 'TEST', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString() }, wind_direction: { value: 50 }, wind_speed: { value: 8 },
+            visibility: { value, repr }, temperature: { value: 20 }, dewpoint: { value: 10 }, altimeter: { value: 1013 }, clouds: [], wx_codes: [], units: { visibility: 'sm', altimeter: 'hPa', wind_speed: 'kt' } });
+        currentWind = { dir: 50, spd: 8, gust: 0 }; currentMetar = { temp: 20, alt: 1013, altUnit: 'hPa' };
+        document.getElementById('icao').value = 'TEST';
+        renderMetar(mk(10, '10')); out.m10 = document.getElementById('mVis').innerText;
+        renderMetar(mk(6, 'P6SM')); out.mP6 = document.getElementById('mVis').innerText;
+        renderMetar(mk(6, '6')); out.m6 = document.getElementById('mVis').innerText;
+        return out;
+    }, null, ['formatVisDisplay', 'renderMetar']);
+    assert.equal(r.a, '2.75 SM'); assert.equal(r.b, '0.75 SM'); assert.equal(r.c, '1.75 SM'); assert.equal(r.d, '6 SM'); assert.equal(r.e, 'P6SM');
+    assert.equal(r.f, '10SM'); assert.equal(r.g, 'P6SM'); assert.equal(r.h, '6SM'); assert.equal(r.i, '10 SM');
+    assert.match(r.m10, /^10SM/); assert.match(r.mP6, /^P6SM/); assert.match(r.m6, /^6SM/);
+    assert.deepEqual(errors, []);
+});
+
+test('cloud layer without a height (BKN///): "height unknown", never 0 ft; skipped for the flight-rule bar', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const clouds = [{ type: 'FEW', altitude: 20 }, { type: 'BKN', altitude: null }];
+        const m = { raw: 'TEST 031200Z 05008KT 9999 FEW020 BKN///', station: 'TEST', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString() }, wind_direction: { value: 50 }, wind_speed: { value: 8 },
+            visibility: { value: 9999, repr: '9999' }, temperature: { value: 20 }, dewpoint: { value: 10 }, altimeter: { value: 1013 }, clouds, wx_codes: [], units: { visibility: 'm', altimeter: 'hPa', wind_speed: 'kt' } };
+        currentWind = { dir: 50, spd: 8, gust: 0 }; currentMetar = { temp: 20, alt: 1013, altUnit: 'hPa' };
+        document.getElementById('icao').value = 'TEST';
+        renderSkyVisuals(m); renderFlightRuleBar(m);
+        return { decode: decodeCloudLayer(clouds), sky: document.getElementById('skyLayersContainer').innerText, ceil: document.getElementById('labelCeilVal').innerText };
+    }, null, ['decodeCloudLayer', 'renderFlightRuleBar']);
+    assert.ok(/height unknown/.test(r.decode) && !/ 0 ft/.test(r.decode), r.decode);
+    assert.ok(/height unknown/.test(r.sky) && !/\b0'/.test(r.sky), r.sky);
+    assert.ok(!/^0 ft/.test(r.ceil) && /height unknown/.test(r.ceil), r.ceil);
+    assert.deepEqual(errors, []);
+});
+
+test('crosswind calculator: a crosswind equal to the limit is within it (same > rule as the minimums check), typed and visual mode', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+        set('cw-rwy', '90'); set('cw-wdir', '180'); set('cw-wspd', '15'); set('cw-gust', ''); set('cw-limit', '15');
+        calcCrosswind(); out.typedEq = document.getElementById('cw-status').textContent;
+        set('cw-wspd', '16'); calcCrosswind(); out.typedOver = document.getElementById('cw-status').textContent;
+        _cw.rwyHdg = 90; _cw.wdir = 180; _cw.wspd = 15; _cw.gust = null; _cw.limit = 15;
+        cwUpdateStats(); const v = document.getElementById('cw-status-v'); out.visEq = v ? v.textContent : 'missing';
+        _cw.wspd = 16; cwUpdateStats(); out.visOver = v ? v.textContent : 'missing';
+        return out;
+    }, null, ['calcCrosswind', 'cwUpdateStats']);
+    assert.ok(/GO/.test(r.typedEq) && !/NO-GO/.test(r.typedEq), r.typedEq);
+    assert.ok(/NO-GO/.test(r.typedOver), r.typedOver);
+    assert.ok(/GO/.test(r.visEq) && !/NO-GO/.test(r.visEq), r.visEq);
+    assert.ok(/NO-GO/.test(r.visOver), r.visOver);
+    assert.deepEqual(errors, []);
+});
+
+test('meteogram: WMO shower codes get shower icons (not storm), thunderstorm 95-99, gust label only at 10 kt above steady', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = { icons: [61, 80, 81, 82, 85, 86, 95, 96, 99].map(meteoWxIcon) };
+        const N = 24, time = [], arr = v => Array.from({ length: N }, () => v);
+        const t0 = Math.floor(Date.now() / 3600000) * 3600000 - 6 * 3600000;
+        for (let i = 0; i < N; i++) time.push(new Date(t0 + i * 3600000).toISOString().slice(0, 16));
+        const h = { time, temperature_2m: arr(15), dewpoint_2m: arr(10), wind_speed_10m: arr(10), wind_gusts_10m: arr(16), wind_direction_10m: arr(270), weather_code: arr(3), utc_offset_seconds: 0 };
+        const canvas = document.createElement('canvas'); canvas.id = 'tmpMeteo'; canvas.style.cssText = 'width:360px;height:150px'; document.body.appendChild(canvas);
+        const texts = []; const orig = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { texts.push(String(t)); return orig.call(this, t, ...a); };
+        try { drawMeteogram(h, 'tmpMeteo'); out.gust6 = texts.filter(t => /^\d+G\d+$/.test(t)).length;
+              texts.length = 0; h.wind_gusts_10m = arr(20); drawMeteogram(h, 'tmpMeteo'); out.gust10 = texts.filter(t => /^\d+G\d+$/.test(t)).length; }
+        finally { CanvasRenderingContext2D.prototype.fillText = orig; canvas.remove(); }
+        return out;
+    }, null, ['drawMeteogram', 'meteoWxIcon']);
+    assert.deepEqual(r.icons.slice(1, 3).concat(r.icons[3]), ['🌦️', '🌦️', '🌦️'], 'rain showers 80-82');
+    assert.notEqual(r.icons[1], r.icons[6], 'showers are not the thunderstorm icon');
+    assert.deepEqual(r.icons.slice(4, 6), ['🌨️', '🌨️'], 'snow showers 85-86');
+    assert.deepEqual(r.icons.slice(6), ['⛈️', '⛈️', '⛈️'], 'thunderstorm 95-99');
+    assert.equal(r.gust6, 0, 'a 6 kt gust spread is not labelled');
+    assert.ok(r.gust10 > 0, 'a 10 kt spread is labelled');
+    assert.deepEqual(errors, []);
+});

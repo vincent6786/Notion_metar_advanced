@@ -411,7 +411,7 @@
                 const visCol  = visDiff <= 1 ? 'green' : visDiff <= 3 ? 'amber' : 'red';
                 if (visCol === 'green') score++;
                 const tafVStr   = tafV   >= 10 ? 'P6SM' : formatVisDisplay(tafVisSM);
-                const metarVStr = metarV >= 10 ? 'P6SM' : formatVisDisplay(metarVisSM);
+                const metarVStr = metarV >= 10 ? ((m.units?.visibility || 'sm') === 'sm' ? fmtVisSMRepr(m.visibility).replace(/SM$/, ' SM') : 'P6SM') : formatVisDisplay(metarVisSM);
                 rows.push(['Visibility', tafVStr, metarVStr, xBadge(visCol, `±${visDiff.toFixed(1)} SM`)]);
             }
 
@@ -748,11 +748,9 @@
         }
         function updateTafSkyGradient(startT, endT) {
             if (!stationSunTimes || !startT || !endT) return;
-            const dayStart = Date.UTC(startT.getUTCFullYear(), startT.getUTCMonth(), startT.getUTCDate());
             // Fractional UTC hours; derived from the exact instants when the raw hours are not stored
             const rise = stationSunTimes.rawRise != null ? stationSunTimes.rawRise : (stationSunTimes.sunrise - Date.UTC(stationSunTimes.sunrise.getUTCFullYear(), stationSunTimes.sunrise.getUTCMonth(), stationSunTimes.sunrise.getUTCDate())) / 3600000;
             const set  = stationSunTimes.rawSet  != null ? stationSunTimes.rawSet  : (stationSunTimes.sunset  - Date.UTC(stationSunTimes.sunset.getUTCFullYear(),  stationSunTimes.sunset.getUTCMonth(),  stationSunTimes.sunset.getUTCDate()))  / 3600000;
-            void dayStart;
             const cNight = "#0f172a", cDay = "#0ea5e9", cDawn = "#f97316";
             const stops = [], totalDur = endT - startT;
             for (let ms = startT.getTime(); ms <= endT.getTime(); ms += 30 * 60000) {
@@ -2717,7 +2715,7 @@
             if (visRaw != null) {
                 if (visUnit === 'm')        visLine = visRaw >= 9999 ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw}m`;
                 else if (visUnit === 'km')  visLine = visRaw >= 10   ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw}km`;
-                else                        visLine = visRaw >= 10    ? 'P6SM'           : `${visRaw} SM`;
+                else                        visLine = fmtVisSMRepr(m.visibility).replace(/SM$/, ' SM');
             }
 
             // Ceiling / sky
@@ -2878,7 +2876,7 @@
             if (visRaw != null) {
                 if      (visUnit === 'm')  visStr = visRaw >= 9999 ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw} m`;
                 else if (visUnit === 'km') visStr = visRaw >= 10   ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw} km`;
-                else                       visStr = visRaw >= 10   ? 'P6SM'            : `${visRaw} SM`;
+                else                       visStr = fmtVisSMRepr(m.visibility).replace(/SM$/, ' SM');
             }
 
             // Sky / Ceiling
@@ -5999,7 +5997,7 @@
                 </svg>` : '';
         
             // ── Visibility ──
-            const vis = formatVisDisplay(visToSM(m.visibility?.value, m.units?.visibility));
+            const vis = formatVisDisplay(visToSM(m.visibility?.value, m.units?.visibility), m.units?.visibility === 'sm' || !m.units?.visibility ? m.visibility : null);
         
             // ── Clouds ──
             const cloudStr = decodeCloudLayer(m.clouds);

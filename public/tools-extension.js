@@ -2404,7 +2404,7 @@ function cwDraw() {
         const xw   = _cw.wspd * Math.sin(aRad);
         const xwAbs = Math.abs(xw);
         const limit = _cw.limit;
-        const xwColor = (limit > 0 && xwAbs >= limit) ? '#ff453a' : '#ff9f0a';
+        const xwColor = (limit > 0 && xwAbs > limit) ? '#ff453a' : '#ff9f0a';
         const hwColor = hw < 0 ? '#ff453a' : '#ff9f0a';
 
         // Headwind / tailwind triangle at active (top) threshold
@@ -2503,7 +2503,7 @@ function cwUpdateStats() {
     }
     if (r1x) {
         r1x.textContent = `X-Wind: ${xw1a.toFixed(1)} kt (${xw1 >= 0 ? 'Right' : 'Left'})`;
-        r1x.style.color = (limit > 0 && xw1a >= limit) ? '#ff453a'
+        r1x.style.color = (limit > 0 && xw1a > limit) ? '#ff453a'
                         : (limit > 0 && xw1a >= limit * 0.85) ? '#ff9f0a' : '#30d158';
     }
 
@@ -2531,7 +2531,7 @@ function cwUpdateStats() {
         if (_cw.wspd > 0) {
             stEl.style.display = 'block';
             const gxw = _cw.gust ? Math.abs(_cw.gust * Math.sin(a1)) : 0, xwChk = Math.max(xw1a, gxw);
-            if (limit > 0 && xwChk >= limit) {
+            if (limit > 0 && xwChk > limit) {
                 stEl.textContent = `✗ NO-GO — Crosswind ${xwChk.toFixed(1)} kt${gxw > xw1a ? ' (gust)' : ''} exceeds ${limit} kt limit`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,69,58,0.15);border:1px solid rgba(255,69,58,0.5);color:#ff453a;margin-bottom:8px;';
             } else if (hw1 < 0) {
@@ -2562,7 +2562,7 @@ function cwUpdateStats() {
             const gxe = document.getElementById('cw-gxw-v'), gxl = document.getElementById('cw-gxw-lbl-v');
             if (ghe)  { ghe.textContent = Math.abs(ghw).toFixed(1); ghe.style.color = ghw < 0 ? '#ff453a' : '#e8a020'; }
             if (ghl) ghl.textContent = ghw >= 0 ? 'Gust Headwind' : 'Gust Tailwind ⚠️';
-            if (gxe)  { gxe.textContent = gxa.toFixed(1); gxe.style.color = (limit > 0 && gxa >= limit) ? '#ff453a' : 'var(--success)'; }
+            if (gxe)  { gxe.textContent = gxa.toFixed(1); gxe.style.color = (limit > 0 && gxa > limit) ? '#ff453a' : 'var(--success)'; }
             if (gxl) gxl.textContent = gxw >= 0 ? 'Gust XW (Right)' : 'Gust XW (Left)';
         }
     } else {
@@ -2706,7 +2706,7 @@ function calcCrosswind() {
     const xwEl = document.getElementById('cw-xw'), xwLbl = document.getElementById('cw-xw-lbl');
     if (hwEl)  { hwEl.textContent = Math.abs(headwind).toFixed(1); hwEl.style.color = headwind < 0 ? '#ff453a' : 'var(--accent)'; }
     if (hwLbl) hwLbl.textContent = headwind >= 0 ? 'Headwind' : 'Tailwind ⚠️';
-    if (xwEl)  { xwEl.textContent = xwAbs.toFixed(1); xwEl.style.color = limit>0 && xwAbs>=limit ? '#ff453a' : limit>0 && xwAbs>=limit*0.85 ? '#ff9f0a' : 'var(--success)'; }
+    if (xwEl)  { xwEl.textContent = xwAbs.toFixed(1); xwEl.style.color = limit>0 && xwAbs>limit ? '#ff453a' : limit>0 && xwAbs>=limit*0.85 ? '#ff9f0a' : 'var(--success)'; }
     if (xwLbl) xwLbl.textContent = crosswind >= 0 ? 'Crosswind (from right)' : 'Crosswind (from left)';
 
     const gustRow = document.getElementById('cw-gust-row');
@@ -2717,14 +2717,14 @@ function calcCrosswind() {
         const gxe = document.getElementById('cw-gxw'), gxl = document.getElementById('cw-gxw-lbl');
         if (ghe) { ghe.textContent = Math.abs(gustHW).toFixed(1); ghe.style.color = gustHW < 0 ? '#ff453a' : '#e8a020'; }
         if (ghl) ghl.textContent = gustHW >= 0 ? 'Gust Headwind' : 'Gust Tailwind ⚠️';
-        if (gxe) { gxe.textContent = gxa.toFixed(1); gxe.style.color = limit>0 && gxa>=limit ? '#ff453a' : '#e8a020'; }
+        if (gxe) { gxe.textContent = gxa.toFixed(1); gxe.style.color = limit>0 && gxa>limit ? '#ff453a' : '#e8a020'; }
         if (gxl) gxl.textContent = gustXW >= 0 ? 'Gust XW (from right)' : 'Gust XW (from left)';
     } else if (gustRow) { gustRow.style.display = 'none'; }
 
     const statusEl = document.getElementById('cw-status');
     if (statusEl) {
         const checkXW = gustHW !== null ? Math.abs(gustXW) : xwAbs;
-        if (limit > 0 && checkXW >= limit) {
+        if (limit > 0 && checkXW > limit) {
             statusEl.textContent = `✗ NO-GO — Crosswind ${checkXW.toFixed(1)} kt exceeds ${limit} kt limit`;
             statusEl.style.cssText = 'text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:0.5px;margin-bottom:12px;background:rgba(255,69,58,0.15);border:1px solid rgba(255,69,58,0.5);color:#ff453a;';
         } else if (headwind < 0) {
