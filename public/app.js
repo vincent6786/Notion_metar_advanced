@@ -5983,14 +5983,15 @@
         
             // ── Wind ──
             const isVrb      = m.wind_direction?.repr === 'VRB';
-            const windDirRaw = isVrb ? 0 : (m.wind_direction?.value ?? 0);
-            const windSpd    = m.wind_speed?.value ?? 0;
-            const windGust   = m.wind_gust?.value;
+            const dirUnknown = !isVrb && m.wind_direction?.value == null;   // not reported: not 000°
+            const windDirRaw = (isVrb || dirUnknown) ? 0 : m.wind_direction.value;
+            const windSpd    = windToKt(m.wind_speed?.value ?? 0, m.units?.wind_speed) ?? 0;   // knots (a m/s METAR was labelled kt before)
+            const windGust   = windToKt(m.wind_gust?.value ?? null, m.units?.wind_speed);
             const isCalm     = windSpd === 0;
-            const windDirStr = isCalm ? 'CALM' : isVrb ? 'VRB' : String(windDirRaw).padStart(3,'0') + '°';
+            const windDirStr = isCalm ? 'CALM' : isVrb ? 'VRB' : dirUnknown ? 'N/A' : String(windDirRaw).padStart(3,'0') + '°';
             const arrowRot   = (windDirRaw + 180) % 360;   // points toward source
         
-            const arrowSvg = (!isCalm && !isVrb) ? `
+            const arrowSvg = (!isCalm && !isVrb && !dirUnknown) ? `
                 <svg width="16" height="16" viewBox="0 0 20 20"
                      style="flex-shrink:0;transform:rotate(${arrowRot}deg);margin-right:4px;margin-top:2px;">
                     <polygon points="10,1 5,17 10,13 15,17" fill="#ff453a"/>
@@ -6040,7 +6041,7 @@
             const elev = cached.stationElevation;
             if (elev != null && temp != null && m.altimeter?.value != null) {
                 let qnhHpa = m.altimeter.value;
-                if (m.units?.altimeter === 'inHg') qnhHpa *= 33.8639;
+                if (m.units?.altimeter === 'inHg' || (!m.units?.altimeter && qnhHpa < 200)) qnhHpa *= 33.8639;   // no unit given: values under 200 are inHg
                 const pa     = pressureAltitudeFt(elev, qnhHpa);    // keep exact for ISA calc
                 const isaT   = 15 - (2 * pa / 1000);
                 const da     = Math.round(pa + 120 * (temp - isaT)); // round only final result
