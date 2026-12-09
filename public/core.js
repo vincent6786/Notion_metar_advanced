@@ -90,7 +90,7 @@
                 help: 'helpRouteBriefing',
                 bullets: [
                     'Tap <b>🧭 Route</b>, then pick <b>2 to 5 stops</b> by tapping pins on the map or the airport chips.',
-                    'Enter the <b>departure time (Z)</b> and the <b>total flight time</b>. The time is split between legs by distance. You can edit each leg.',
+                    'Enter the <b>departure time</b> (it follows your Times setting: UTC, airport or device time) and the <b>total flight time</b>. The time is split between legs by distance. You can edit each leg.',
                     'Each stop is checked at <b>its own ETA</b> against <b>your personal minimums</b> (Tools).',
                     '<b>GO</b> = every stop is within your minimums at its ETA. <b>MARGINAL</b> = a stop is only marginal (for example a TEMPO/PROB group) or has no data. <b>NO-GO</b> = a stop is below your minimums at its ETA. <b>Set minimums</b> = no minimums profile chosen yet.',
                     'Tap <b>Copy summary</b> to paste the briefing into a message.'
@@ -1693,7 +1693,7 @@
         // ================================================================
         // 6. GLOBAL STATE
         // ================================================================
-        let currentWind     = { dir: 0, spd: 0 };
+        let currentWind     = { dir: null, spd: 0, gust: 0, none: true };   // dir: degrees TRUE | 'VRB' | null (not reported); none: no wind group at all
         let currentMetar    = { temp: null, alt: null, altUnit: 'hPa' };   // null = not reported (no 15 °C / 1013 stand-ins)
         let stationData     = null;
         let stationSunTimes = null;
@@ -1908,7 +1908,7 @@
             if (peak > mins.maxPeak) violations.push(`Peak wind ${Math.round(peak)}kt > ${mins.maxPeak}kt`);
             if (gustFactor > mins.maxGust) violations.push(`Gust factor ${Math.round(gustFactor)}kt > ${mins.maxGust}kt`);
             if (rwyIdent && xwKnown && xw > mins.maxXW) violations.push(`Crosswind ${Math.round(xw)}kt > ${mins.maxXW}kt`);
-            return { violations, xw };
+            return { violations, xw, xwEvaluated: !!rwyIdent && xwKnown };   // xwEvaluated false: no runway, or VRB / unknown direction (xw is then 0, not a measurement)
         }
 
         // Fields one TAF period explicitly states (null = not stated). strictFrom: a complete FROM
@@ -3099,8 +3099,8 @@
                     } else if (!val) {
                         // Auto — recalculate best runway for wind
                         const mv      = getMagVar().value;
-                        const isVrb   = (currentWind.dir === 'VRB' && currentWind.spd > 0);
-                        const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
+                        const isVrb   = (typeof currentWind.dir !== 'number' && currentWind.spd > 0);
+                        const safeDir = (typeof currentWind.dir === 'number') ? currentWind.dir : 0;
                         const windMag = safeDir - mv;
                         let bestRwy = null, maxHW = -999;
                         (isVrb ? [] : (stationData.runways || [])).forEach(r => { // VRB: no bogus best runway
@@ -3267,13 +3267,13 @@
             navigator.geolocation.getCurrentPosition(async (pos) => {
                 const { latitude: lat, longitude: lon } = pos.coords;
                 try {
-                    // Search up to 150nm radius
+                    // Nearest stations (the API returns the closest few, whatever the distance)
                     const data = await secureFetch(
-                        `/api/weather?type=near&station=${lat},${lon}&distance=150`
+                        `/api/weather?type=near&station=${(+lat).toFixed(4)},${(+lon).toFixed(4)}`
                     );
 
                     if (!data || data.length === 0) {
-                        showToast('⚠️ No aviation weather stations found within 150nm');
+                        showToast('⚠️ No aviation weather stations found nearby');
                         return;
                     }
 
@@ -3291,7 +3291,7 @@
                     // If there are more results, log them quietly for debugging
                     if (data.length > 1) {
                         console.log(
-                            `[GPS Locate] Found ${data.length} stations within 150nm:`,
+                            `[GPS Locate] Found ${data.length} stations:`,
                             data.slice(0, 5).map(d =>
                                 `${d.station.icao} (${Math.round(d.nautical_miles)}nm)`
                             ).join(', ')
@@ -3494,7 +3494,7 @@
             updateHeaderCat('Loading', '');
 
             // Reset shared state so stale data from previous airport doesn't leak
-            currentWind  = { dir: 0, spd: 0 };
+            currentWind  = { dir: null, spd: 0, gust: 0, none: true };
             currentMetar = { temp: null, alt: null, altUnit: 'hPa' };
             lastMetarObj = null;
             
@@ -3583,13 +3583,17 @@
                         if (m._meta) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         
                         lastMetarObj = m;
-                        let dirVal = m.wind_direction?.value;
-                        if (m.wind_direction?.repr === 'VRB' || (dirVal === null && m.wind_speed?.value > 0)) dirVal = 'VRB';
+                        // Direction: degrees TRUE, 'VRB', or null when not reported (a missing group must not become calm 000 / 0 kt)
+                        const _wdv = m.wind_direction?.value, _wdr = String(m.wind_direction?.repr == null ? '' : m.wind_direction.repr).toUpperCase();
+                        const _wspdKt = windToKt(m.wind_speed?.value, m.units?.wind_speed);
+                        let dirVal = (typeof _wdv === 'number' && isFinite(_wdv)) ? _wdv : null;
+                        if (_wdr === 'VRB' || (dirVal === null && _wdr !== '///' && _wspdKt > 0 && m.wind_direction)) dirVal = 'VRB';
                         const windUnit = m.units?.wind_speed;
                         currentWind = {
-                            dir:  dirVal === null ? 0 : dirVal,
-                            spd:  windToKt(m.wind_speed?.value, windUnit) || 0,
-                            gust: windToKt(m.wind_gust?.value,  windUnit) || 0
+                            dir:  dirVal,
+                            spd:  _wspdKt || 0,
+                            gust: windToKt(m.wind_gust?.value,  windUnit) || 0,
+                            none: dirVal === null && _wspdKt == null
                         };
                         // 0 °C is a real temperature: only a missing value is unknown (was `|| 15`, which turned 0 °C into 15 °C)
                         const _num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
@@ -4630,10 +4634,13 @@
             const unit = units && units.visibility ? units.visibility : units;
             const periods = tafData.filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
                 .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), ty: String(p.type || 'FROM').toUpperCase() }))
-                .filter(x => isFinite(x.s) && isFinite(x.e) && !/^(TEMPO|INTER|PROB)/.test(x.ty))
+                .filter(x => isFinite(x.s) && isFinite(x.e))
                 .sort((a, b) => a.s - b.s);
+            if (!periods.length) return null;
+            const validStart = Math.min(...periods.map(x => x.s)), validEnd = Math.max(...periods.map(x => x.e));
             let st = { vis: null, ceil: null }, hit = null;
             periods.forEach(x => {
+                if (/^(TEMPO|INTER|PROB)/.test(x.ty)) return;
                 const p = x.p;
                 const vis = (p.visibility && p.visibility.value != null) ? visToSM(p.visibility.value, typeof unit === 'string' ? unit : undefined) : null;
                 const cl = Array.isArray(p.clouds) ? p.clouds : [];
@@ -4643,9 +4650,9 @@
                     ceil = lay ? lay.altitude * 100 : 9999;
                 } else if ((x.ty === 'FROM' || x.ty === '') && vis != null) ceil = 9999;
                 st = { vis: vis != null ? vis : st.vis, ceil: ceil != null ? ceil : st.ceil };
-                if (x.s <= t && t < x.e) hit = st;
+                if (x.s <= t) hit = st;      // a base state holds until the next base period starts (BECMG / FM alike)
             });
-            if (!hit) return null;
+            if (!hit || t < validStart || t >= validEnd) return null;
             return _catFrom(hit.ceil, hit.vis);
         }
 
@@ -4663,12 +4670,14 @@
                 .sort((a, b) => a.s - b.s);
             let cur = { wind: null, vis: null, ceil: null }, hit = null;
             const temps = [];
+            if (!periods.length) return null;
+            const validStart = Math.min(...periods.map(x => x.s)), validEnd = Math.max(...periods.map(x => x.e));
             periods.forEach(x => {
                 if (/^(TEMPO|INTER|PROB)/.test(x.ty)) { temps.push(x); return; }
                 cur = _tafMerge(cur, _tafOwn(x.p, x.ty === 'FROM' || x.ty === '', unit, wUnit));
-                if (x.s <= t && t < x.e) hit = cur;
+                if (x.s <= t) hit = cur;     // holds until the next base period starts (BECMG / FM alike)
             });
-            if (!hit) return null;
+            if (!hit || t < validStart || t >= validEnd) return null;
             const cat = _catFrom(hit.ceil, hit.vis);
             let temp = null;
             temps.forEach(x => {
@@ -4736,6 +4745,7 @@
             const prefKey = pref && pref.rwy ? String(pref.rwy).replace(/[LRC]$/, '').padStart(2, '0') : null;
             const prefG = prefKey ? groups.find(g => g.key === prefKey) || null : null;
             const isVrb = wind.dir === 'VRB';
+            if (wind.dir == null && spd >= RWY_CALM_KT) return { vrb: true };   // direction not reported: no wind-based choice
             if (wind.dir == null || spd < RWY_CALM_KT || (isVrb && Math.max(spd, gust) < RWY_VRB_KT)) return { calm: true, group: prefG, source: prefG ? 'pref' : null };
             if (isVrb || typeof wind.dir !== 'number' || !isFinite(wind.dir)) return { vrb: true };
             const dirMag = wind.dir - (+magVar || 0);
@@ -4842,13 +4852,14 @@
             let nowG = null, why = '';
             let needs7d = false;
             if (now && now.calm) { const c = _rwyCalmChoice(icao, now, groups); nowG = c.group; why = c.why; needs7d = !now.group; }
-            else if (now && now.vrb) why = 'variable wind · no wind-based choice';
+            else if (now && now.vrb) why = currentWind.dir === 'VRB' ? 'variable wind · no wind-based choice' : 'wind direction not reported · no wind-based choice';
             else if (now) {
                 nowG = now.group;
                 const tw = now.hw < -0.5 ? `tailwind ${r1(-now.hw)} kt` : `headwind ${r1(now.hw)} kt`;
                 why = `${tw} · crosswind ${r1(now.xw)} kt${now.source === 'pref' ? ' · preferred runway (AIP, set by admin)' : ''}`;
             }
 
+            if (nowG && now && !now.calm && !now.vrb && !getMagVar().known) why += ' · MAG VAR unknown — true wind used';
             // Next 24 h (TAF): one pick per hour from the top of the current hour
             const HOUR = 3600000, t0 = Math.floor(Date.now() / HOUR) * HOUR;
             const hasTaf = typeof tafDataCache !== 'undefined' && Array.isArray(tafDataCache) && tafDataCache.length;
@@ -6813,7 +6824,10 @@
             
             // ── WIND with trend ──
             const gustStr = currentWind.gust > 0 ? `G${currentWind.gust}` : '';
-            const windText = `${currentWind.dir.toString().padStart(3,'0')}° / ${currentWind.spd}${gustStr}kt`;
+            const windText = currentWind.none ? 'Wind not reported'
+                : currentWind.dir === 'VRB' ? `VRB / ${currentWind.spd}${gustStr} kt`
+                : typeof currentWind.dir !== 'number' ? `Direction not reported / ${currentWind.spd}${gustStr} kt`
+                : `${String(currentWind.dir).padStart(3,'0')}° / ${currentWind.spd}${gustStr}kt`;
             const windTrend = (metarTrend(icao, 'windSpd', currentWind.spd, _metarObsMs(d)) || {}).trend;
             document.getElementById('mWind').innerHTML = windText + getTrendBadge(windTrend);
             
@@ -6845,6 +6859,8 @@
             
             // ── ALTIMETER with trend ──
             const alt = d.altimeter?.value;
+            // A METAR without these must not keep the previous airport's numbers on screen
+            ['mAlt', 'mTempC', 'mTempF', 'mHumidity', 'mSpread'].forEach(id => { const e = document.getElementById(id); if (e) e.innerText = '--'; });
             if (alt) {
                 const altHpa = currentMetar.altUnit === 'inHg' ? Math.round(alt * 33.8639) : alt;
                 const altTrend = (metarTrend(icao, 'alt', altHpa, _metarObsMs(d)) || {}).trend;
@@ -7038,7 +7054,7 @@
             if (list2) list2.innerHTML = loadingHTML;
         
             try {
-                const url = `/api/weather?type=near&station=${lat},${lon}&distance=150`;
+                const url = `/api/weather?type=near&station=${(+lat).toFixed(4)},${(+lon).toFixed(4)}`;
                 console.log(`[Nearby] 📡 Fetching: ${url}`);
         
                 const data = await secureFetch(url);
@@ -7075,7 +7091,7 @@
                 if (list2) list2.innerHTML = '';
         
                 if (others.length === 0) {
-                    const emptyHTML = '<span style="color:#555;font-size:12px;">No stations found within 150nm.</span>';
+                    const emptyHTML = '<span style="color:#555;font-size:12px;">No stations found nearby.</span>';
                     list.innerHTML  = emptyHTML;
                     if (list2) list2.innerHTML = emptyHTML;
                     return;
@@ -7596,11 +7612,15 @@
             helper.innerText = "(Tap time to toggle UTC / Local)";
             const sData   = getSunTimes(d.latitude, d.longitude);
             const today   = new Date();
-            const riseDate = new Date(today); riseDate.setUTCHours(sData.rawRise);
-            const setDate  = new Date(today); setDate.setUTCHours(sData.rawSet);
-            stationSunTimes = { sunrise: riseDate, sunset: setDate };
+            // Exact instants (ms) of today's UTC-day sunrise / sunset: rawRise / rawSet are fractional UTC hours that can be
+            // negative or above 24 (Asia / Australia / US West), so setUTCHours() (drops minutes, wraps the day) is not used.
+            const dayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+            const riseDate = new Date(dayStart + Math.round(sData.rawRise * 3600000));
+            const setDate  = new Date(dayStart + Math.round(sData.rawSet * 3600000));
+            stationSunTimes = { sunrise: riseDate, sunset: setDate, rawRise: sData.rawRise, rawSet: sData.rawSet };
             if (tafDataCache && tafDataCache.length > 0) {
-                updateTafSkyGradient(new Date(tafDataCache[0].start_time.dt), new Date(tafDataCache[tafDataCache.length-1].end_time.dt));
+                const _ts = tafDataCache.map(f => new Date(f.start_time.dt).getTime()).filter(isFinite), _te = tafDataCache.map(f => new Date(f.end_time.dt).getTime()).filter(isFinite);
+                if (_ts.length && _te.length) updateTafSkyGradient(new Date(Math.min(..._ts)), new Date(Math.max(..._te)));
             }
         }
 
@@ -7629,11 +7649,11 @@
                         ${_iRow('DDD', 'True direction wind is coming FROM (°)')}
                         ${_iRow('SS', 'Speed in knots (kt)')}
                         ${_iRow('Gust', 'e.g. 28015G28KT = 150° at 15kt gusting 28kt')}
-                        ${_iRow('VRB', 'Variable — direction shifts >60° at ≤6kt')}
+                        ${_iRow('VRB', 'Variable direction — light wind (ICAO: ≤ 3 kt, or variation ≥ 180°; US: ≤ 6 kt)')}
                         ${_iRow('CALM', '00000KT — no significant wind')}
                         ${sep()}
                         ${div('Wind in a METAR is <b style="color:#fff;">True north</b>. On the ground, ATC uses <b style="color:#fff;">magnetic</b>. Apply mag variation to align with your runway heading.', 'font-size:11px;color:#888;line-height:1.7;')}
-                        ${_iNote('Rule of thumb: a 90° crosswind at half the stall speed is typically at your limit. Always check your POH for the certified crosswind component.')}
+                        ${_iNote('The POH demonstrated crosswind is not a limit; set your own personal maximum.')}
                     `); break;
 
                 case 'vis':
@@ -7681,8 +7701,8 @@
                         ${sep()}
                         ${div('<b style="color:#fff;">Why it matters:</b> Setting QNH makes your altimeter read altitude <b style="color:#fff;">above mean sea level (MSL)</b>. Terrain on your chart is also in MSL — so a correct altimeter setting keeps terrain clearance accurate.', 'font-size:11px;color:#888;line-height:1.7;')}
                         ${sep()}
-                        ${_iRow('QNH > 1013 hPa', 'High pressure → altimeter reads HIGH (denser air)', 'var(--success)')}
-                        ${_iRow('QNH < 1013 hPa', 'Low pressure → altimeter reads LOW (less dense)', 'var(--warn)')}
+                        ${_iRow('High → low QNH', 'Not reset: altimeter reads higher than true altitude (you are lower)', 'var(--warn)')}
+                        ${_iRow('Low → high QNH', 'Not reset: altimeter reads lower than true altitude (you are higher)', 'var(--success)')}
                         ${sep()}
                         ${div('📌 <b style="color:#fff;">"High to Low, Look Out Below"</b> — flying into lower QNH without resetting means you are <em>lower</em> than your altimeter shows.', 'font-size:11px;color:#888;line-height:1.7;')}
                         ${_iNote('Pressure altitude (PA) uses standard 1013.25 hPa and is used for density altitude and performance calculations — see the E6B tool.')}
@@ -7704,7 +7724,7 @@
                         ${_iRow('TS', 'Thunderstorm — e.g. +TSRA = heavy TS/rain', 'var(--danger)')}
                         ${_iRow('SH', 'Shower descriptor — e.g. SHRA = rain showers')}
                         ${_iRow('FG', 'Fog — vis < 1,000 m', 'var(--warn)')}
-                        ${_iRow('BR', 'Mist — vis 1,000–9,999 m, RH ≥ 95%')}
+                        ${_iRow('BR', 'Mist — visibility 1,000 m to 5,000 m (US: 5/8 SM to less than 7 SM)')}
                         ${_iRow('HZ', 'Haze — dry visibility reduction')}
                         ${_iRow('FZ', 'Freezing descriptor — e.g. FZRA = freezing rain', 'var(--warn)')}
                         ${_iRow('BLSN', 'Blowing snow')}

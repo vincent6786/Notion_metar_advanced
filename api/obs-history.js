@@ -202,7 +202,7 @@ async function officialWarnings(icao, res, q = {}) {
         if (!isFinite(lat) || !isFinite(lon) || lat < -15 || lat > 72 || lon < -180 || lon > 180) return res.status(400).json({ error: 'lat/lon required for US airports' });
         lat = lat.toFixed(3); lon = lon.toFixed(3);
     }
-    const ck = `efb:offwarn:${icao}`;
+    const ck = src === 'NWS' ? `efb:offwarn:${icao}:${Number(lat).toFixed(1)},${Number(lon).toFixed(1)}` : `efb:offwarn:${icao}`;
     try { const hit = await kv.get(ck); if (hit && typeof hit === 'object' && Array.isArray(hit.warnings)) { res.setHeader('Cache-Control', priv ? 'private, max-age=120' : 'public, s-maxage=120'); return res.status(200).json(hit); } }
     catch (e) { console.error('[OfficialWarn] Redis read failed:', e.message); }
     let body;

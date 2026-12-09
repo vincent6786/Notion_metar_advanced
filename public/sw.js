@@ -15,6 +15,11 @@ const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net
 const TILE_HOSTS    = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
 const TILE_MAX      = 3000;
 const TILE_TRIM     = 300;
+// Offline copies of /api/weather answers: capped so the cache cannot grow forever
+const API_MAX       = 300;
+const API_TRIM      = 50;
+// Lookups that are never kept offline (free-text search, GPS position)
+const API_NO_STORE_TYPES = ['search', 'near'];
 
 // Static assets to pre-cache on install
 const V = '?v=' + APP_VER;
@@ -134,6 +139,13 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    // ── Aircraft list: network-first. Admin adds/removes aircraft without an app
+    // release, so the versioned URL does not change and cache-first would hide it.
+    if (url.pathname === '/aircraft/list.js') {
+        event.respondWith(networkFirstStatic(request));
+        return;
+    }
+
     // ── Static assets: cache-first (versioned URLs make this safe) ──
     event.respondWith(cacheFirstStatic(request));
 });
@@ -177,12 +189,19 @@ async function networkFirstApi(request) {
             // Store a timestamped copy for offline use
             const toCache = response.clone();
             const body    = await toCache.json().catch(() => null);
-            if (body) {
+            const type    = new URL(request.url).searchParams.get('type') || '';
+            if (body && !API_NO_STORE_TYPES.includes(type)) {
                 const stamped = new Response(
                     JSON.stringify({ ...body, _cached_at: Date.now(), _offline: false }),
                     { headers: { 'Content-Type': 'application/json' } }
                 );
-                cache.put(request.url, stamped);
+                try {
+                    await cache.put(request.url, stamped);
+                    const keys = await cache.keys();
+                    if (keys.length > API_MAX) {
+                        await Promise.all(keys.slice(0, API_TRIM).map(k => cache.delete(k)));
+                    }
+                } catch (e) { /* quota / put failure is non-fatal */ }
             }
         }
         return response;
@@ -227,6 +246,21 @@ async function networkFirstNavigation(request) {
         const isShell = path === '/' || path === '/index.html';
         return (!isShell && await cache.match(path)) || (await cache.match('/index.html')) || (await cache.match('/')) ||
                new Response('Offline', { status: 503 });
+    }
+}
+
+// ── Strategy: Network-first for a static file (4 s timeout, cached fallback) ──
+async function networkFirstStatic(request) {
+    const cache = await caches.open(STATIC_CACHE);
+    try {
+        const response = await fetchWithTimeout(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin' }), 4000);
+        if (response.ok) {
+            try { await cache.put(request, response.clone()); } catch (e) { /* non-fatal */ }
+            return response;
+        }
+        return (await cache.match(request)) || response;
+    } catch (err) {
+        return (await cache.match(request)) || new Response('Offline', { status: 503 });
     }
 }
 

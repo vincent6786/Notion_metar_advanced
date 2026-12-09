@@ -5625,3 +5625,227 @@ test('display time zone (efb_time_zone): UTC / airport / device helpers, DST, ty
         server.close();
     }
 });
+
+// ── Weather-logic audit fixes (helpers + tests) ─────────────────────────────────────────────────────────────
+// Boots the app with the API refused, waits for `ready` (a function-name list), then runs fn in the page.
+async function inApp(fn, arg, ready = ['renderGoNoGo'], viewport = { width: 390, height: 844 }) {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(names => names.every(n => { try { return typeof (0, eval)(n) === 'function'; } catch (e) { return false; } }), ready, { timeout: 30000 });
+        const out = await page.evaluate(fn, arg);
+        return { out, errors, page };
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+test('TAF coverage: a BECMG / FM base state holds after its window until the next base period (tafCategoryAt, tafStateAt, mapCategoryAt, crosscheck); omitted elements inherit', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });
+        const per = (type, s, e, extra) => Object.assign({ type, start_time: T(t0 + s * h), end_time: T(t0 + e * h) }, extra);
+        const taf = [
+            per('FROM', -6, 2, { wind_direction: { value: 270 }, wind_speed: { value: 8 }, visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 50 }] }),
+            per('BECMG', 2, 4, { clouds: [{ type: 'OVC', altitude: 6 }], visibility: { value: 1 } }),
+            per('FROM', 12, 24, { wind_direction: { value: 270 }, wind_speed: { value: 8 }, visibility: { value: 10 }, clouds: [] }),
+        ];
+        const u = { visibility: 'sm' };
+        const out = {};
+        out.inWin = tafCategoryAt(taf, u, new Date(t0 + 3 * h));
+        out.afterWin = tafCategoryAt(taf, u, new Date(t0 + 8 * h));
+        out.stateAfter = (tafStateAt(taf, u, new Date(t0 + 8 * h)) || {}).cat || null;
+        out.beyond = tafCategoryAt(taf, u, new Date(t0 + 30 * h));
+        // crosscheck: now is after the BECMG window, the TAF has an IFR base state
+        const taf2 = [per('FROM', -8, -4, { wind_direction: { value: 270 }, wind_speed: { value: 8 }, visibility: { value: 10 }, clouds: [{ type: 'FEW', altitude: 50 }] }),
+            per('BECMG', -4, -2, { visibility: { value: 1 }, clouds: [{ type: 'OVC', altitude: 6 }] }),
+            per('BECMG', 0.5, 1.5, { wind_direction: { value: 270 }, wind_speed: { value: 8 } }),
+            per('FROM', 10, 20, { wind_direction: { value: 270 }, wind_speed: { value: 8 }, visibility: { value: 10 }, clouds: [] })];
+        tafDataCache = taf2; tafUnitsCache = { visibility: 'sm', wind_speed: 'kt' };
+        lastMetarObj = { wind_direction: { value: 270 }, wind_speed: { value: 8 }, visibility: { value: 1 }, clouds: [{ type: 'OVC', altitude: 6 }], wx_codes: [], flight_rules: 'IFR', units: { visibility: 'sm', wind_speed: 'kt' } };
+        localStorage.setItem('efb_crosscheck_open', 'true');
+        renderCrosscheck();
+        out.xcheck = document.getElementById('tafCrosscheck').innerText;
+        // a BECMG that omits visibility/ceiling: now inside it, base is IFR from the earlier BECMG
+        const taf3 = [taf2[0], taf2[1], per('BECMG', -1, 1, { wind_direction: { value: 270 }, wind_speed: { value: 8 } }), taf2[3]];
+        tafDataCache = taf3; renderCrosscheck();
+        out.xcheckInherit = document.getElementById('tafCrosscheck').innerText;
+        return out;
+    });
+    assert.equal(r.inWin, 'IFR', 'inside the BECMG window');
+    assert.equal(r.afterWin, 'IFR', 'after the BECMG window the new state still holds (was: no coverage)');
+    assert.equal(r.stateAfter, 'IFR');
+    assert.equal(r.beyond, null, 'after the TAF is over');
+    assert.ok(/Visibility/.test(r.xcheck) && !/No active TAF period/.test(r.xcheck), 'crosscheck finds the period after a BECMG window');
+    assert.ok(!/Visibility\s+P6SM/.test(r.xcheckInherit), 'omitted visibility is not compared as P6SM: ' + r.xcheckInherit);
+    assert.ok(!/Ceiling\s+SKC/.test(r.xcheckInherit), 'omitted ceiling is not compared as SKC: ' + r.xcheckInherit);
+    assert.deepEqual(errors, []);
+});
+
+test('briefing + print preview: TAF rows read the flat TAF fields (wind, gusts, weather); 10 km+ is CAVOK only when the METAR says CAVOK', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });
+        const mk = raw => ({ raw, flight_rules: 'VFR', wind_direction: { value: 90 }, wind_speed: { value: 5 }, visibility: { value: 9999 }, clouds: [], wx_codes: [], units: { visibility: 'm', wind_speed: 'kt' } });
+        tafDataCache = [{ type: 'FROM', start_time: T(t0 - h), end_time: T(t0 + 6 * h), flight_rules: 'MVFR', wind_direction: { value: 250 }, wind_speed: { value: 12 }, wind_gust: { value: 25 },
+            visibility: { value: 4000 }, clouds: [{ type: 'BKN', altitude: 20 }], wx_codes: [{ repr: '-RA' }] }];
+        tafUnitsCache = { visibility: 'm', wind_speed: 'kt' };
+        stationData = { name: 'Test', elevation_ft: 10 };
+        let shared = '';
+        navigator.share = async d => { shared = d.text; };
+        const out = {};
+        lastMetarObj = mk('RCTP 010000Z 09005KT 9999 FEW020 25/20 Q1012');
+        await shareBriefing(); out.share1 = shared;
+        showPrintPreview(); out.print1 = document.getElementById('printPreviewContent').innerText;
+        lastMetarObj = mk('RCTP 010000Z 09005KT CAVOK 25/20 Q1012');
+        await shareBriefing(); out.share2 = shared;
+        showPrintPreview(); out.print2 = document.getElementById('printPreviewContent').innerText;
+        return out;
+    });
+    assert.ok(/250°\/12G25 kt/.test(r.share1), 'TAF wind with gusts in the briefing: ' + r.share1);
+    assert.ok(/-RA/.test(r.share1), 'TAF weather in the briefing');
+    assert.ok(/250° \/ 12G25 kt/.test(r.print1) && /-RA/.test(r.print1), 'print sheet TAF row: ' + r.print1);
+    assert.ok(!/CAVOK/.test(r.share1) && !/CAVOK/.test(r.print1.split('TAF')[0]), '9999 without the CAVOK token is not CAVOK');
+    assert.ok(/10 km\+/.test(r.share1));
+    assert.ok(/CAVOK/.test(r.share2), 'CAVOK token present: said');
+    assert.deepEqual(errors, []);
+});
+
+test('route summary: departure carries the display zone suffix (not a hard-coded Z); help text follows the Times setting', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        multiAirports = ['KSFO', 'KOAK'];
+        routeEnter(); routeSetStops(['KSFO', 'KOAK']);
+        localStorage.setItem('efb_time_zone', 'airport'); stationTzName = 'Asia/Taipei'; meteoDataCache = {};
+        routeSetDeparture('09:00'); routeSetTotal(60);
+        const out = { local: routeSummaryText().split('\n')[0] };
+        localStorage.setItem('efb_time_zone', 'utc'); routeSetDeparture('0900Z');
+        out.utc = routeSummaryText().split('\n')[0];
+        out.help = JSON.stringify(GUIDES.route);
+        return out;
+    }, null, ['routeSetStops', 'routeSummaryText']);
+    assert.ok(/dep 09:00L ·/.test(r.local), r.local);
+    assert.ok(/dep 09:00Z ·/.test(r.utc), r.utc);
+    assert.ok(!/departure time \(Z\)/.test(r.help) && /Times setting/.test(r.help));
+    assert.deepEqual(errors, []);
+});
+
+// Boots the app with a faked API (station + METAR per ICAO, TAF optional) and hands the page to fn.
+async function withApi({ stations, metars, tafs = {} }, fn, viewport) {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, ...(viewport ? { viewport } : {}) });
+        await ctx.route('https://api.open-meteo.com/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const t = u.searchParams.get('type'), s = u.searchParams.get('station');
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return stations[s] ? route.fulfill({ json: stations[s] }) : route.fulfill({ status: 404, json: { error: 'Station not found' } });
+            if (u.pathname === '/api/weather' && t === 'metar') return metars[s] ? route.fulfill({ json: metars[s] }) : route.fulfill({ status: 404, json: { error: 'Station not found' } });
+            if (u.pathname === '/api/weather' && t === 'taf') return tafs[s] ? route.fulfill({ json: tafs[s] }) : route.fulfill({ status: 404, json: { error: 'none' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof loadData === 'function' && typeof renderMetar === 'function', null, { timeout: 30000 });
+        const load = code => page.evaluate(async c => {
+            document.getElementById('icao').value = c; loadData();
+            const t0 = performance.now();
+            while (performance.now() - t0 < 8000) {
+                if (document.querySelector('.load-err-banner') || (lastMetarObj && lastMetarObj.station === c && [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text)))) break;
+                await new Promise(r => setTimeout(r, 50));
+            }
+            await new Promise(r => setTimeout(r, 400));
+        }, code);
+        const result = await fn(page, load);
+        return { result, errors };
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+const _stn = (icao, extra) => Object.assign({ icao, name: icao, latitude: 25, longitude: 121, elevation_ft: 100, magnetic_variation: -4,
+    runways: [{ ident1: '05', ident2: '23', bearing1: 50, bearing2: 230, length_ft: 9000, width_ft: 150 }] }, extra);
+const _metar = (icao, o) => {
+    const raw = o.raw || `${icao} 031200Z 05008KT 9999 FEW020 24/20 Q1014`;
+    return Object.assign({ raw, sanitized: raw, station: icao, flight_rules: 'VFR', time: { dt: new Date(Date.now() - (o.ageMin || 20) * 60000).toISOString(), repr: '031200Z' },
+        wind_direction: { value: 50, repr: '050' }, wind_speed: { value: 8 }, wind_gust: null, visibility: { value: 9999, repr: '9999' },
+        temperature: { value: 24 }, dewpoint: { value: 20 }, altimeter: { value: 1014 }, wx_codes: [], remarks: '',
+        clouds: [{ type: 'FEW', altitude: 20 }],
+        units: { visibility: 'm', altitude: 'ft', altimeter: 'hPa', temperature: 'C', wind_speed: 'kt' } }, o.over || {});
+};
+
+test('METAR card: missing altimeter/temperature cleared, missing wind direction is not calm 000, VRB without degree sign; GO/NO-GO says crosswind not evaluated, MAG VAR unknown, METAR age, unknown visibility', { timeout: 90000 }, async () => {
+    const { result: r, errors } = await withApi({
+        stations: { RCTP: _stn('RCTP'), VVVV: _stn('VVVV'), WWWW: _stn('WWWW'), NOMV: _stn('NOMV', { magnetic_variation: null }) },
+        metars: {
+            RCTP: _metar('RCTP', {}),
+            VVVV: _metar('VVVV', { raw: 'VVVV 031200Z VRB05KT 9999 FEW020', over: { wind_direction: { value: null, repr: 'VRB' }, wind_speed: { value: 5 }, temperature: null, dewpoint: null, altimeter: null } }),
+            WWWW: _metar('WWWW', { raw: 'WWWW 031200Z 9999 FEW020', ageMin: 170, over: { wind_direction: null, wind_speed: null, visibility: null, temperature: null, dewpoint: null, altimeter: null } }),
+            NOMV: _metar('NOMV', { raw: 'NOMV 031200Z 05012KT 9999 FEW020 24/20 Q1014', over: { wind_speed: { value: 12 } } }),
+        },
+    }, async (page, load) => {
+        const read = () => page.evaluate(() => {
+            const t = id => (document.getElementById(id) || {}).innerText || '';
+            return { wind: t('mWind'), alt: t('mAlt'), tempC: t('mTempC'), tempF: t('mTempF'), rh: t('mHumidity'), spread: t('mSpread'),
+                     cw: JSON.stringify(currentWind), mins: t('minsStatusDetails'), gng: t('gngTool'), gngLab: t('gngCard') };
+        });
+        await page.evaluate(() => { activeMinsProfile = { name: 'DUAL', minCeil: 1500, minVis: 3, maxSteady: 25, maxPeak: 30, maxGust: 10, maxXW: 17 }; });
+        const out = {};
+        await load('RCTP'); out.full = await read();
+        await load('VVVV'); out.vrb = await read();
+        await load('WWWW'); out.none = await read();
+        await load('NOMV'); out.nomv = await read();
+        return out;
+    });
+    assert.ok(/Q1014/.test(r.full.alt) && /24/.test(r.full.tempC));
+    assert.ok(/050° \/ 8kt/.test(r.full.wind), r.full.wind);
+    assert.equal(r.vrb.alt, '--', 'stale altimeter cleared');
+    assert.equal(r.vrb.tempC, '--'); assert.equal(r.vrb.tempF, '--'); assert.equal(r.vrb.rh, '--'); assert.equal(r.vrb.spread, '--');
+    assert.ok(/^VRB \/ 5 ?kt/.test(r.vrb.wind) && !/°/.test(r.vrb.wind), 'VRB without degree sign: ' + r.vrb.wind);
+    assert.ok(/Crosswind: n\/a \(VRB\)/.test(r.vrb.mins) && !/ALL LIMITS MET/.test(r.vrb.mins), 'VRB crosswind not evaluated: ' + r.vrb.mins);
+    assert.ok(/Wind not reported/.test(r.none.wind) && !/000/.test(r.none.wind), r.none.wind);
+    assert.deepEqual(JSON.parse(r.none.cw).dir, null);
+    assert.ok(/METAR 2 h 50 min old/.test(r.none.gng), 'METAR age in the NOW row: ' + r.none.gng);
+    assert.ok(/visibility not reported/.test(r.none.gng) && /NOW: MARGINAL/.test(r.none.gng), 'unknown visibility is not 10 SM: ' + r.none.gng);
+    assert.ok(/MAG VAR unknown — true wind used/.test(r.nomv.mins) && /MAG VAR unknown — true wind used/.test(r.nomv.gng), 'MAG VAR note: ' + r.nomv.mins);
+    assert.deepEqual(errors, []);
+});
+
+test('runway list: LIMIT badge uses the personal-minimums crosswind limit and the gust, like GO/NO-GO', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        stationData = { icao: 'TEST', magnetic_variation: 0, runways: [{ ident1: '09', ident2: '27', length_ft: 8000 }] };
+        localStorage.removeItem('efb_min_xw');
+        activeMinsProfile = { name: 'DUAL', minCeil: 1500, minVis: 3, maxSteady: 25, maxPeak: 40, maxGust: 20, maxXW: 10 };
+        currentWind = { dir: 0, spd: 8, gust: 16 };     // north wind, runway 09/27: crosswind 8 steady, 16 gusting
+        renderRunwaysComplex();
+        const withProfile = document.getElementById('runwayListComplex').innerText;
+        activeMinsProfile = null; renderRunwaysComplex();
+        return { withProfile, noProfile: document.getElementById('runwayListComplex').innerText };
+    }, null, ['renderRunwaysComplex']);
+    assert.ok(/LIMIT \(10kt\)/.test(r.withProfile), 'gust crosswind 16 kt > 10 kt limit: ' + r.withProfile);
+    assert.ok(!/LIMIT/.test(r.noProfile));
+    assert.deepEqual(errors, []);
+});
+
+test('METAR help sheets: altimeter high-to-low, crosswind rule of thumb removed, BR definition, VRB wording', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const txt = c => { showMetarCardDetail(c); return document.getElementById('formula-modal-body').innerText; };
+        return { alt: txt('alt'), wind: txt('wind'), wx: txt('wx') };
+    }, null, ['showMetarCardDetail']);
+    assert.ok(!/altimeter reads HIGH|altimeter reads LOW/.test(r.alt), 'old QNH wording gone');
+    assert.ok(/reads higher than true altitude/.test(r.alt) && /Look Out Below/.test(r.alt));
+    assert.ok(!/half the stall speed/.test(r.wind) && /demonstrated crosswind is not a limit/.test(r.wind));
+    assert.ok(/1,000 m to 5,000 m/.test(r.wx) && !/RH ≥ 95/.test(r.wx));
+    assert.ok(!/>60°/.test(r.wind));
+    assert.deepEqual(errors, []);
+});

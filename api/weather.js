@@ -306,7 +306,12 @@ function isClientError(err) {
     return typeof s === 'number' && s >= 400 && s < 500 && ![401, 402, 403, 429].includes(s);
 }
 
+const ROTATION_DEADLINE_MS = 8000;   // overall budget across all key attempts of one request
+const ROTATION_MAX_TRIES   = 3;
+
 async function fetchWithRotation(url, station) {
+    const startedAt = Date.now();
+    let tries = 1;
     let keyIndex = await selectBestKey();
     if (keyIndex === -1) {
         await logApiEvent('exhausted', null, station, null, 'all keys at daily limit');
@@ -317,19 +322,21 @@ async function fetchWithRotation(url, station) {
     try {
         const data  = await fetchWithKey(keyIndex, url, station);
         const usage = (await incrementKeyUsage(keyIndex)) || await getKeyUsage(keyIndex);
-        return { ...data, _meta: { key_used: keyIndex+1, key_usage: usage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - usage } };
+        return data;
     } catch (err) {
         if (isClientError(err)) throw err;
         console.log(`[AVWX] Key #${keyIndex + 1} failed, trying fallback...`);
         for (let i = 0; i < API_KEYS.length; i++) {
             if (i === keyIndex) continue;
+            if (tries >= ROTATION_MAX_TRIES || Date.now() - startedAt >= ROTATION_DEADLINE_MS) break;
             const usage = await getKeyUsage(i);
             if (usage >= DAILY_LIMIT) continue;
+            tries++;
             try {
                 await logApiEvent('rotation', keyIndex, station, null, `fell back to key #${i + 1}`);
                 const data     = await fetchWithKey(i, url, station);
                 const newUsage = (await incrementKeyUsage(i)) || await getKeyUsage(i);
-                return { ...data, _meta: { key_used: i+1, key_usage: newUsage, key_limit: DAILY_LIMIT, key_remaining: DAILY_LIMIT - newUsage } };
+                return data;
             } catch (e) {
                 if (isClientError(e)) throw e;
                 console.error(`[AVWX] Key #${i + 1} also failed`);
@@ -964,7 +971,7 @@ export default async function handler(req, res) {
     let station = rawStation.trim();
     if (type === 'near') {
         // "lat,lon"
-        if (!/^-?\d{1,3}(\.\d{1,10})?,-?\d{1,3}(\.\d{1,10})?$/.test(station)) {
+        if (!/^-?\d{1,3}(\.\d{1,15})?,-?\d{1,3}(\.\d{1,15})?$/.test(station)) {
             return res.status(400).json({ error: 'Invalid station' });
         }
     } else if (type === 'metar_batch') {
@@ -1017,12 +1024,24 @@ export default async function handler(req, res) {
         usageCode = normaliseCode(accessCode);
     }
 
-    // Dashboard map layers from AWC (free, keyless): every user, shared 5-minute cache, no AVWX call
-    if (type === 'hazards' || type === 'metar_area') return handleAwcMap(res, type, station, usageCode);
-    // TAF track record (past TAFs vs METARs) from AWC: every user, shared cache, no AVWX call
-    if (type === 'taf_history') return handleTafHistory(res, station, usageCode);
-
     const clientIp = getClientIp(req);
+
+    // Dashboard map layers / TAF track record from AWC (free, keyless): every user, shared cache, no AVWX call.
+    // Same hourly per-user / per-IP limit as other weather requests.
+    if (type === 'hazards' || type === 'metar_area' || type === 'taf_history') {
+        const rlAwc = await checkRateLimit(accessCode, clientIp, user);
+        if (!rlAwc.allowed) {
+            await countUsage(usageCode, 'blocked');
+            console.warn(`[RateLimit] Blocked by ${rlAwc.by}: count ${rlAwc.count} > limit ${rlAwc.limit}`);
+            return res.status(429).json({
+                error: `Rate limit exceeded (${rlAwc.by}). Try again in an hour.`,
+                limit: rlAwc.limit,
+                by:    rlAwc.by,
+            });
+        }
+        if (type === 'taf_history') return handleTafHistory(res, station, usageCode);
+        return handleAwcMap(res, type, station, usageCode);
+    }
     const awcUser  = !!(user && user.data_source === 'awc');
     // Activity for the admin console: airports for METAR / TAF / NOTAM / station / dashboard batch lookups
     const icaoTypes = ['metar', 'taf', 'notam', 'station', 'metar_batch'];

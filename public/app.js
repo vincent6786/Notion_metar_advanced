@@ -12,7 +12,7 @@
             const sel = document.getElementById('rwySelect');
             sel.innerHTML = '';
             const mv      = getMagVar().value;
-            const isVrb   = (currentWind.dir === 'VRB');
+            const isVrb   = (typeof currentWind.dir !== 'number');     // VRB or not reported: no direction to pick a runway with
             const safeDir = isVrb ? 0 : currentWind.dir;
             const windMag = safeDir - mv;
             let bestRwy = null, maxHW = -999;
@@ -95,7 +95,7 @@
             ctx.fillText('W', cx - r + 14, cy);
 
             const mv      = getMagVar().value;
-            const safeDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
+            const safeDir = (typeof currentWind.dir === 'number') ? currentWind.dir : 0;
             const windMag = safeDir - mv;
 
             // Runway strip
@@ -133,11 +133,14 @@
     
                 hwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
+                    if (currentWind.none) {
+                        el.innerText = "N/A";
+                        el.style.color = textVrb;
+                    } else if (currentWind.spd === 0) {
                         el.innerText = "Calm";
                         el.style.color = textCalm;
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    } else if (typeof currentWind.dir !== 'number') {
+                        el.innerText = currentWind.dir === 'VRB' ? "VRB" : "N/A";
                         el.style.color = textVrb;
                     } else {
                         el.innerText = hw >= 0 ? `${hw}kt Head` : `${Math.abs(hw)}kt Tail`;
@@ -147,10 +150,12 @@
     
                 xwEls.forEach(el => {
                     if (!el) return;
-                    if (currentWind.spd === 0) {
+                    if (currentWind.none) {
+                        el.innerText = "N/A";
+                    } else if (currentWind.spd === 0) {
                         el.innerText = "Calm";
-                    } else if (currentWind.dir === 'VRB') {
-                        el.innerText = "VRB";
+                    } else if (typeof currentWind.dir !== 'number') {
+                        el.innerText = currentWind.dir === 'VRB' ? "VRB" : "N/A";
                     } else {
                         el.innerText = `${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`;
                     }
@@ -161,10 +166,12 @@
 
             // Wind status / arrow
             ctx.font = '800 16px "SF Mono",monospace'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 4;
-            if (currentWind.spd === 0) {
+            if (currentWind.none) {
+                ctx.fillStyle = textVrb; ctx.fillText("N/A", cx, cy);
+            } else if (currentWind.spd === 0) {
                 ctx.fillStyle = textCalm; ctx.fillText("CALM", cx, cy);
-            } else if (currentWind.dir === 'VRB') {
-                ctx.fillStyle = textVrb; ctx.fillText("VRB", cx, cy);
+            } else if (typeof currentWind.dir !== 'number') {
+                ctx.fillStyle = textVrb; ctx.fillText(currentWind.dir === 'VRB' ? "VRB" : "N/A", cx, cy);
                 ctx.beginPath(); ctx.arc(cx, cy, 25, 0, 2 * Math.PI);
                 ctx.strokeStyle = textVrb; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
             } else {
@@ -198,21 +205,22 @@
             const d = stationData; if (!d || !d.runways) return;
             const mvInfo         = getMagVar();
             const magVar         = mvInfo.value;
-            const isVrbWind      = (currentWind.dir === 'VRB' && currentWind.spd > 0);
-            const safeWindDir = (currentWind.dir === 'VRB') ? 0 : currentWind.dir;
+            const isVrbWind      = (typeof currentWind.dir !== 'number' && currentWind.spd > 0);   // VRB or direction not reported
+            const safeWindDir = (typeof currentWind.dir === 'number') ? currentWind.dir : 0;
             const windMagDir = safeWindDir - magVar;
-            const userLimitXW    = parseFloat(localStorage.getItem('efb_min_xw')) || 999;
+            const userLimitXW    = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : 999;   // the personal-minimums crosswind limit (as evaluateAgainstMins)
+            const peakForXW      = Math.max(currentWind.spd || 0, currentWind.gust || 0);
 
             if (!isVrbWind && !mvInfo.known && currentWind.spd > 0) {
                 const note = document.createElement('div');
                 note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
-                note.textContent = '⚠ MAG VAR N/A — using TRUE wind';
+                note.textContent = '⚠ MAG VAR unknown — true wind used';
                 container.appendChild(note);
             }
             if (isVrbWind) {
                 const note = document.createElement('div');
                 note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
-                note.textContent = 'VRB — Variable wind, components N/A';
+                note.textContent = currentWind.dir === 'VRB' ? 'VRB — Variable wind, components N/A' : 'Wind direction not reported — components N/A';
                 container.appendChild(note);
             }
 
@@ -223,7 +231,8 @@
                 const hw       = Math.round(Math.cos(diffRad) * currentWind.spd);
                 const xw       = Math.round(Math.sin(diffRad) * currentWind.spd);
                 const absXW    = Math.abs(xw);
-                const isExceeded = !isVrbWind && absXW > userLimitXW;
+                const absXWpk  = Math.abs(Math.sin(diffRad) * peakForXW);   // gusts included, like the GO/NO-GO check
+                const isExceeded = !isVrbWind && absXWpk > userLimitXW;
                 const rowOpacity = isExceeded ? '0.7' : '1';
                 const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
                 const color1 = isVrbWind ? 'inherit' : (hw >= 0 ? 'var(--success)' : 'var(--danger)');
@@ -264,8 +273,8 @@
         function wxSeverity(wxCodes) {
             if (!wxCodes || wxCodes.length === 0) return 0;
             const r = wxCodes.map(x => x.repr.toUpperCase()).join(' ');
-            if (r.includes('TS')) return 4;
-            if (/FZ|GR|GS/.test(r)) return 3;
+            if (r.includes('TS') || /(^|\s)[+-]?FC/.test(r)) return 4;      // thunderstorm, funnel cloud / tornado
+            if (/FZ|GR|GS|SS|DS|SQ/.test(r)) return 3;                      // freezing, hail, sand/dust storm, squall
             if (/SN|SG|PL|IC/.test(r)) return 2;
             if (/RA|DZ|SH|FG|BR|HZ|FU|VA|SA|DU/.test(r)) return 1;
             return 0;
@@ -302,10 +311,21 @@
 
             // Find active TAF period
             const now = new Date();
-            const activeIdx = tafDataCache.findIndex(f => {
+            let activeIdx = tafDataCache.findIndex(f => {
                 const s = new Date(f.start_time.dt), e = new Date(f.end_time.dt);
                 return now >= s && now < e;
             });
+            if (activeIdx === -1) {
+                // A BECMG / FM period's conditions hold after its window until the next base period starts (as the GO/NO-GO timeline does)
+                const ends = tafDataCache.map(f => new Date(f.end_time.dt).getTime()).filter(isFinite);
+                if (ends.length && now.getTime() < Math.max(...ends)) {
+                    tafDataCache.forEach((f, i) => {
+                        if (/^(TEMPO|INTER|PROB)/.test(String(f.type || '').toUpperCase())) return;
+                        const st = new Date(f.start_time.dt).getTime();
+                        if (isFinite(st) && st <= now.getTime() && (activeIdx === -1 || st >= new Date(tafDataCache[activeIdx].start_time.dt).getTime())) activeIdx = i;
+                    });
+                }
+            }
             if (activeIdx === -1) {
                 const msg = `<div style="color:var(--sub-text);font-size:11px;text-align:center;padding:12px;">⚠️ No active TAF period — TAF may be expired.</div>`;
                 panel.innerHTML = msg;
@@ -376,9 +396,15 @@
             }
 
             // Visibility
-            const tafVisSM   = taf.visibility ? visToSM(taf.visibility.value, tafUnitsCache?.visibility) : 10;
+            // A TAF period that omits an element keeps the previous base period's value (not P6SM / SKC)
+            let tafBase = null;
+            try { tafBase = tafStateAt(tafDataCache, tafUnitsCache, now); } catch (e) { /* no base state */ }
+            const tafIsFrom = /^(FROM|FM|)$/.test(String(taf.type || '').toUpperCase());
+            const tafVisSM   = (taf.visibility && taf.visibility.value != null) ? visToSM(taf.visibility.value, tafUnitsCache?.visibility) : (tafBase && tafBase.vis != null ? tafBase.vis : null);
             const metarVisSM = m.visibility   ? visToSM(m.visibility.value, m.units?.visibility)         : null;
-            if (metarVisSM != null) {
+            if (metarVisSM != null && tafVisSM == null) {
+                rows.push(['Visibility', 'No change', formatVisDisplay(metarVisSM), xBadge('green', 'N/A')]);
+            } else if (metarVisSM != null) {
                 total++;
                 const tafV   = Math.min(tafVisSM, 10), metarV = Math.min(metarVisSM, 10);
                 const visDiff = Math.abs(tafV - metarV);
@@ -390,8 +416,13 @@
             }
 
             // Ceiling
-            const tafCeil   = getCeilingFt(taf.clouds);
+            const tafCloudsStated = Array.isArray(taf.clouds) && taf.clouds.length > 0;
+            const tafCeilInherited = !tafCloudsStated && !tafIsFrom && tafBase;
+            const tafCeil   = tafCeilInherited ? (tafBase.ceil != null && tafBase.ceil < 9999 ? tafBase.ceil : null) : getCeilingFt(taf.clouds);
             const metarCeil = getCeilingFt(m.clouds);
+            if (!tafCloudsStated && !tafIsFrom && (!tafBase || tafBase.ceil == null)) {
+                rows.push(['Ceiling', 'No change', metarCeil ? `${metarCeil.toLocaleString()}'` : 'SKC', xBadge('green', 'N/A')]);
+            } else {
             total++;
             if (tafCeil == null && metarCeil == null) {
                 score++;
@@ -408,11 +439,21 @@
                 if (ceilCol === 'green') score++;
                 rows.push(['Ceiling', `${tafCeil.toLocaleString()}'`, `${metarCeil.toLocaleString()}'`, xBadge(ceilCol, `±${cDiff.toLocaleString()}'`)]);
             }
+            }
 
             // Weather phenomena
-            const tafSev    = wxSeverity(taf.wx_codes);
+            let tafWx = taf.wx_codes;
+            if (!(tafWx && tafWx.length) && !tafIsFrom) {      // BECMG / TEMPO without weather: weather of the base period before it
+                for (let bi = activeIdx - 1; bi >= 0; bi--) {
+                    const bp = tafDataCache[bi], bt = String(bp.type || '').toUpperCase();
+                    if (/^(TEMPO|INTER|PROB)/.test(bt)) continue;
+                    if (bp.wx_codes && bp.wx_codes.length) { tafWx = bp.wx_codes; break; }
+                    if (/^(FROM|FM|)$/.test(bt)) break;
+                }
+            }
+            const tafSev    = wxSeverity(tafWx);
             const metarSev  = wxSeverity(m.wx_codes);
-            const tafWxStr  = taf.wx_codes?.length  ? taf.wx_codes.map(x => x.repr).join(' ')  : 'NSW';
+            const tafWxStr  = tafWx?.length  ? tafWx.map(x => x.repr).join(' ')  : 'NSW';
             const metarWxStr = m.wx_codes?.length   ? m.wx_codes.map(x => x.repr).join(' ')   : 'None';
             total++;
             const sevDiff = Math.abs(tafSev - metarSev);
@@ -535,8 +576,11 @@
             bar.innerHTML = ''; axis.innerHTML = '';
             document.getElementById('tafDetail').classList.add('hidden');
             if (!d.forecast || d.forecast.length === 0) { try { renderGoNoGo(); } catch (e) {} return; }
-            const startT = new Date(d.forecast[0].start_time.dt);
-            const endT   = new Date(d.forecast[d.forecast.length - 1].end_time.dt);
+            // Whole validity: earliest start to latest end (the last group may be a TEMPO that ends early)
+            const _fs = d.forecast.map(f => new Date(f.start_time.dt).getTime()).filter(isFinite);
+            const _fe = d.forecast.map(f => new Date(f.end_time.dt).getTime()).filter(isFinite);
+            const startT = new Date(Math.min(..._fs));
+            const endT   = new Date(Math.max(..._fe));
             const totalDur = endT - startT;
             const now    = new Date();
 
@@ -549,38 +593,63 @@
                 needle.dataset.utc   = now.toISOString();
             }
 
+            // Time-linear bar (same scale as the NOW needle and the axis): a block's position and width follow its start and duration.
+            // BECMG / FM / initial periods are the base row; TEMPO / INTER / PROB sit in a thin band over the bottom of the base.
+            const _pct = ms => Math.max(0, Math.min(100, (ms - startT.getTime()) / totalDur * 100));
+            const _isTempType = t => /^(TEMPO|INTER|PROB)/.test(String(t || '').toUpperCase());
+            const hasTempo = d.forecast.some(f => _isTempType(f.type));
             d.forecast.forEach((f, index) => {
-                const block = document.createElement('div'); block.className = 'taf-block'; block.style.flex = "1";
+                const temp = _isTempType(f.type);
+                const block = document.createElement('div'); block.className = 'taf-block' + (temp ? ' taf-block-temp' : '');
+                const fStart = new Date(f.start_time.dt);
+                const fEnd   = new Date(f.end_time.dt);
+                const l = _pct(fStart.getTime()), r = _pct(fEnd.getTime());
+                block.style.position = 'absolute'; block.style.left = `${l}%`; block.style.width = `${Math.max(0, r - l)}%`;
+                block.style.top = temp ? 'auto' : '0'; block.style.bottom = '0'; block.style.height = temp ? '11px' : '100%';
+                block.style.boxSizing = 'border-box'; block.style.overflow = 'hidden';
                 let col = '#555';
                 if (f.flight_rules === 'VFR')  col = 'var(--success)';
                 if (f.flight_rules === 'MVFR') col = 'var(--mvfr)';
                 if (f.flight_rules === 'IFR')  col = 'var(--danger)';
                 if (f.flight_rules === 'LIFR') col = 'var(--lifr)';
                 block.style.backgroundColor = col;
+                const typeLbl = tafTypeLabel(f);
 
                 // Check if this period is currently active
-                const fStart = new Date(f.start_time.dt);
-                const fEnd   = new Date(f.end_time.dt);
                 const isActive = now >= fStart && now < fEnd;
-                if (isActive) {
+                if (temp) {
+                    block.style.backgroundImage = 'repeating-linear-gradient(45deg, rgba(0,0,0,0) 0 3px, rgba(0,0,0,0.28) 3px 6px)';
+                    block.style.borderTop = '1px solid rgba(255,255,255,0.7)';
+                    block.style.fontSize = '8px'; block.style.lineHeight = '1'; block.style.zIndex = '2';
+                    if (isActive) { block.style.outline = '1px solid #fff'; block.style.outlineOffset = '-1px'; }
+                    block.innerText = typeLbl;
+                } else if (isActive) {
                     block.style.outline = '2px solid #fff';
                     block.style.outlineOffset = '-2px';
                     block.style.zIndex = '1';
-                    block.style.position = 'relative';
                     block.style.flexDirection = 'column';
                     block.style.lineHeight = '1.1';
+                    if (hasTempo) { block.style.justifyContent = 'flex-start'; block.style.paddingTop = '2px'; }
                     block.innerHTML = `<span style="font-size:9px;font-weight:900;letter-spacing:0.3px;display:block;">${f.type}</span><span style="font-size:8px;opacity:0.85;">NOW</span>`;
                 } else {
+                    if (hasTempo) { block.style.alignItems = 'flex-start'; block.style.paddingTop = '5px'; }
                     block.innerText = f.type;
                 }
                 block.setAttribute('onclick', `showTafDetail(${index}, '${col}')`);
                 bar.appendChild(block);
-                if (index % 2 === 0) {
-                    const s   = new Date(f.start_time.dt);
-                    const lbl = document.createElement('div'); lbl.className = 'taf-axis-lbl'; lbl.style.flex = "2";
-                    lbl.innerText = fmtHH(s.getTime()) + (index === 0 ? tzSuffix().trim().toLowerCase().replace(/^z$/, 'z') : ''); axis.appendChild(lbl);
-                }
             });
+            // Axis on the same time scale: a label every 2 / 3 / 6 h from the start of the TAF
+            axis.style.position = 'relative'; axis.style.height = '14px';
+            const stepH = totalDur <= 13 * 3600000 ? 2 : totalDur <= 31 * 3600000 ? 3 : 6;
+            for (let tk = 0, i = 0; tk <= totalDur; tk += stepH * 3600000, i++) {
+                const lbl = document.createElement('div'); lbl.className = 'taf-axis-lbl';
+                const at = tk / totalDur * 100;
+                lbl.style.position = 'absolute'; lbl.style.left = `${at}%`; lbl.style.whiteSpace = 'nowrap'; lbl.style.fontSize = '10px'; lbl.style.color = 'var(--sub-text)';
+                lbl.style.transform = i === 0 ? 'none' : 'translateX(-50%)';
+                if (at > 94 && i > 0) lbl.style.transform = 'translateX(-100%)';
+                lbl.innerText = fmtHH(startT.getTime() + tk) + (i === 0 ? tzSuffix().trim().toLowerCase().replace(/^z$/, 'z') : '');
+                axis.appendChild(lbl);
+            }
 
             // Auto-expand the currently active forecast period
             const activeIdx = d.forecast.findIndex(f => {
@@ -599,6 +668,15 @@
             if (stationSunTimes) updateTafSkyGradient(startT, endT);
             renderCrosscheck();
             try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); }
+        }
+
+        // 'PROB30' / 'TEMPO' / 'PROB30 TEMPO' (the percentage a PROB group carries, from probability.value)
+        function tafTypeLabel(f) {
+            const ty = String(f.type || '');
+            const pr = f.probability && typeof f.probability === 'object' ? f.probability.value : f.probability;
+            if (pr == null || !isFinite(Number(pr))) return ty;
+            if (/^PROB$/i.test(ty)) return `PROB${pr}`;
+            return /PROB/i.test(ty) ? ty : `PROB${pr} ${ty}`;
         }
 
         function toggleTafNeedleTooltip() {
@@ -648,7 +726,7 @@
                 card.classList.remove('hidden');
                 const set = (id, val) => { const el = document.getElementById(id + suffix); if (el) el.innerText = val; };
                 set('tdTime',  timeStr);
-                set('tdType',  f.type);
+                set('tdType',  tafTypeLabel(f));
                 set('tdWind',  windStr);
                 set('tdVis',   visStr);
                 set('tdWx',    wxStr);
@@ -656,21 +734,35 @@
             });
         }
 
+        // Daylight at an instant: rise / set are the station's fractional UTC hours of one day; test every UTC day around t
+        // so zones where the sun rises or sets on the neighbouring UTC date (Taipei, Sydney, San Francisco) are not all night.
+        function _sunState(t, rise, set) {
+            const DAY = 86400000, d0 = Math.floor(t / DAY) * DAY;
+            let isDay = false, dawn = false;
+            for (let k = -2; k <= 1; k++) {
+                const r = d0 + k * DAY + rise * 3600000, s2 = d0 + k * DAY + set * 3600000;
+                if (r <= t && t < s2) isDay = true;
+                if (Math.abs(t - r) < 0.8 * 3600000 || Math.abs(t - s2) < 0.8 * 3600000) dawn = true;
+            }
+            return { isDay, dawn };
+        }
         function updateTafSkyGradient(startT, endT) {
             if (!stationSunTimes || !startT || !endT) return;
-            const getH = (d) => d.getUTCHours() + (d.getUTCMinutes() / 60);
-            const sr = getH(stationSunTimes.sunrise), ss = getH(stationSunTimes.sunset);
+            const dayStart = Date.UTC(startT.getUTCFullYear(), startT.getUTCMonth(), startT.getUTCDate());
+            // Fractional UTC hours; derived from the exact instants when the raw hours are not stored
+            const rise = stationSunTimes.rawRise != null ? stationSunTimes.rawRise : (stationSunTimes.sunrise - Date.UTC(stationSunTimes.sunrise.getUTCFullYear(), stationSunTimes.sunrise.getUTCMonth(), stationSunTimes.sunrise.getUTCDate())) / 3600000;
+            const set  = stationSunTimes.rawSet  != null ? stationSunTimes.rawSet  : (stationSunTimes.sunset  - Date.UTC(stationSunTimes.sunset.getUTCFullYear(),  stationSunTimes.sunset.getUTCMonth(),  stationSunTimes.sunset.getUTCDate()))  / 3600000;
+            void dayStart;
             const cNight = "#0f172a", cDay = "#0ea5e9", cDawn = "#f97316";
             const stops = [], totalDur = endT - startT;
-            let curr = new Date(startT);
-            while (curr <= endT) {
-                const hh = getH(curr), pct = ((curr - startT) / totalDur) * 100;
-                const isDay = (hh >= sr && hh < ss);
-                let color = isDay ? cDay : cNight;
-                if (Math.abs(hh - sr) < 0.8 || Math.abs(hh - ss) < 0.8) color = cDawn;
-                stops.push(`${color} ${pct.toFixed(1)}%`); curr.setMinutes(curr.getMinutes() + 30);
+            for (let ms = startT.getTime(); ms <= endT.getTime(); ms += 30 * 60000) {
+                const st = _sunState(ms, rise, set), pct = ((ms - startT) / totalDur) * 100;
+                const color = st.dawn ? cDawn : (st.isDay ? cDay : cNight);
+                stops.push(`${color} ${pct.toFixed(1)}%`);
             }
-            document.getElementById('tafSkyStrip').style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+            const strip = document.getElementById('tafSkyStrip');
+            strip.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+            strip.dataset.stops = stops.join(',');
         }
 
         // ================================================================
@@ -830,7 +922,7 @@
                 console.log(`[World Clock] Searching for: ${val}`);
                 
                 // Try AVWX search API
-                const res = await secureFetch(`/api/weather?type=search&station=${val}`);
+                const res = await secureFetch(`/api/weather?type=search&station=${encodeURIComponent(val)}`);
                 console.log('[World Clock] Search result:', res);
                 
                 // Handle various response shapes
@@ -1099,6 +1191,12 @@
             try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } try { renderTrendStrips(); } catch (e) {} }
         }
 
+        // 'MAG VAR unknown' line for the cards that use the wind against a runway (true wind is used as-is then)
+        function _magVarNote(rwyIdent) {
+            if (!rwyIdent || getMagVar().known || typeof currentWind.dir !== 'number' || !(currentWind.spd > 0)) return '';
+            return '<div style="color:var(--warn);font-size:11px;font-weight:700;margin-top:4px;">⚠ MAG VAR unknown — true wind used</div>';
+        }
+
         // Current METAR conditions in the shape evaluateAgainstMins expects.
         // Used by checkMinsImpl and by the Go/No-Go "NOW" row.
         function currentMetarCond() {
@@ -1108,11 +1206,16 @@
                 const c = getCeilingFt(lastMetarObj.clouds);   // same rule as the ceiling card (layers without a height skipped)
                 if (c != null) ceilFt = c;
             }
-            const visSM = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility) ?? 10;
+            // Missing visibility / a cloud layer without a height are unknown, not 10 SM / no ceiling (the NOW row says so)
+            const visRaw = visToSM(lastMetarObj?.visibility?.value, lastMetarObj?.units?.visibility);
+            const visKnown = visRaw != null;
+            const visSM = visKnown ? visRaw : 10;
+            const ceilUnknown = !!(lastMetarObj?.clouds || []).some(c => ['BKN', 'OVC', 'VV'].includes(c.type) && (c.altitude == null || !isFinite(c.altitude)))
+                && getCeilingFt(lastMetarObj.clouds) == null;
             const steady = currentWind.spd || 0;
             const gust = currentWind.gust || 0;
             return {
-                rwyIdent, ceilFt, visSM, steady, gust,
+                rwyIdent, ceilFt, visSM, visKnown, ceilUnknown, steady, gust,
                 gustFactor: gust > 0 ? (gust - steady) : 0,
                 peak: Math.max(steady, gust),
                 cond: { ceilFt, visSM, steady, gust, dirTrue: currentWind.dir }
@@ -1198,6 +1301,11 @@
             const violations = ev.violations;
             const actualXW = ev.xw;
 
+            // Notes that qualify the verdict: unknown elements and true-wind use
+            const xwNotes = (!cur.visKnown ? '<div style="color:var(--warn);margin-top:4px;">• Visibility not reported — not evaluated</div>' : '')
+                + (cur.ceilUnknown ? '<div style="color:var(--warn);margin-top:4px;">• Ceiling height not reported — not evaluated</div>' : '')
+                + _magVarNote(rwyIdent);
+
             // KMHR-specific note about AWOS
             const kmhrAwosNote = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') 
                 ? '<div style="margin-top:10px; padding:8px; background:rgba(10,132,255,0.08); border-radius:6px; font-size:11px; color:var(--accent);">💡 Live AWOS available - check for most current conditions</div>'
@@ -1223,7 +1331,7 @@
                 
                 detailsDiv.innerHTML = '<div style="color:var(--danger); font-weight:700; margin-bottom:6px;">❌ VIOLATIONS:</div>' +
                     violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') +
-                    kmhrAwosNote;
+                    xwNotes + kmhrAwosNote;
             } else {
                 compactStatus.innerText = `GO ✅ (${activeMinsProfile.name})`;
                 compactStatus.style.backgroundColor = 'var(--success)';
@@ -1232,14 +1340,14 @@
                 banner.className = 'hidden';
                 
                 detailsDiv.innerHTML = `
-                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ALL LIMITS MET</div>
+                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ${rwyIdent && !ev.xwEvaluated ? 'ALL EVALUATED LIMITS MET' : 'ALL LIMITS MET'}</div>
                     <div>• Ceiling: ${actualCeil}ft (min ${activeMinsProfile.minCeil}ft)</div>
                     <div>• Visibility: ${+(+actualVis).toFixed(2)}SM (min ${activeMinsProfile.minVis}SM)</div>
                     <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
                     <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
                     <div>• Gust Factor: ${Math.round(actualGustFactor)}kt (max ${activeMinsProfile.maxGust}kt)</div>
-                    ${rwyIdent ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : ''}
-                ` + kmhrAwosNote;
+                    ${rwyIdent ? (ev.xwEvaluated ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : `<div style="color:var(--warn);">• Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'wind direction not reported'}) — not evaluated</div>`) : ''}
+                ` + xwNotes + kmhrAwosNote;
             }
         }
 
@@ -1311,23 +1419,36 @@
             }
 
             // NOW (METAR) row
-            let nowEv = null;
+            let nowEv = null, nowMarginal = false;
+            const steadyOrGust = c => (c.steady || 0) > 0 || (c.gust || 0) > 0;
             if (lastMetarObj && lastMetarObj.raw) {
                 const cur = currentMetarCond();
                 nowEv = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent);
                 const bad = nowEv.violations.length > 0;
+                const unknowns = [];
+                if (!cur.visKnown) unknowns.push('visibility not reported');
+                if (cur.ceilUnknown) unknowns.push('ceiling height not reported');
+                const marginal = !bad && unknowns.length > 0;
+                nowMarginal = marginal;
                 const chip = bad
                     ? `<span style="display:inline-block;background:var(--danger);color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: NO-GO ⛔</span>`
+                    : marginal
+                    ? `<span style="display:inline-block;background:var(--warn, #ff9f0a);color:#000;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: MARGINAL ⚠️</span>`
                     : `<span style="display:inline-block;background:var(--success);color:#000;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: GO ✅</span>`;
-                const why = bad ? nowEv.violations.map(v => `<div style="color:var(--danger);font-size:12px;">• NOW: ${escHtml(v)}</div>`).join('') : '';
+                const why = (bad ? nowEv.violations.map(v => `<div style="color:var(--danger);font-size:12px;">• NOW: ${escHtml(v)}</div>`).join('') : '')
+                    + unknowns.map(u => `<div style="color:var(--warn, #ff9f0a);font-size:12px;">• NOW: ${escHtml(u)}</div>`).join('')
+                    + (cur.rwyIdent && !nowEv.xwEvaluated && steadyOrGust(cur) ? `<div style="color:var(--sub-text);font-size:11px;">Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'direction not reported'}) — not evaluated</div>` : '')
+                    + _magVarNote(cur.rwyIdent);
+                const ageMin = Math.floor((Date.now() - new Date(lastMetarObj.time?.dt).getTime()) / 60000);
+                const ageLbl = isFinite(ageMin) && ageMin > 60 ? ` · METAR ${Math.floor(ageMin / 60)} h ${ageMin % 60} min old` : ' (METAR)';
                 nowBlock = `<div style="margin-bottom:10px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;">
-                    <div style="font-size:10px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:4px;">NOW (METAR)</div>
+                    <div style="font-size:10px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:4px;">NOW${ageLbl}</div>
                     <div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;word-break:break-word;margin-bottom:6px;">${buildHighlightedMetarHtml(lastMetarObj.raw, nowEv.violations, cur)}</div>
                     ${chip}${why ? `<div style="margin-top:6px;">${why}</div>` : ''}</div>`;
             } else {
                 nowBlock = '<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): load an airport to check current conditions.</div>';
             }
-            const nowSt = nowEv ? (nowEv.violations.length ? 'NOGO' : 'GO') : null;
+            const nowSt = nowEv ? (nowEv.violations.length ? 'NOGO' : nowMarginal ? 'MARGINAL' : 'GO') : null;
             const noTafLab = { now: nowSt, text: nowEv ? 'no TAF' : 'no METAR/TAF' };
             if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
                 return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'), noTafLab);
@@ -2543,6 +2664,25 @@
         // ================================================================
         // SHARE BRIEFING — Web Share API with clipboard fallback
         // ================================================================
+        // TAF periods are flat (wind_direction / wind_speed / wind_gust / wx_codes): text helpers for the briefing and print sheet.
+        function _tafPeriodWind(f, sep) {
+            const wu = typeof tafUnitsCache !== 'undefined' && tafUnitsCache ? tafUnitsCache.wind_speed : undefined;
+            const spdV = f.wind_speed?.value;
+            if (spdV == null) return '—';
+            const spd = windToKt(spdV, wu), gst = windToKt(f.wind_gust?.value ?? null, wu);
+            const dv = f.wind_direction?.value;
+            const wd = (f.wind_direction?.repr === 'VRB') ? 'VRB' : (dv != null ? String(dv).padStart(3, '0') + '°' : 'VRB');
+            return `${wd}${sep}${spd}${gst ? 'G' + gst : ''} kt`;
+        }
+        function _tafPeriodVis(f) {
+            const v = f.visibility?.value;
+            if (v == null) return '—';
+            return formatVisDisplay(visToSM(v, typeof tafUnitsCache !== 'undefined' && tafUnitsCache ? tafUnitsCache.visibility : undefined));
+        }
+        function _tafPeriodWx(f) { return (f.wx_codes || []).map(w => w.repr || '').filter(Boolean).join(' '); }
+        // 'CAVOK' is only said when the METAR text has the token; a bare 10 km+ is not CAVOK.
+        function _metarHasCavok(m) { return /\bCAVOK\b/.test(String((m && (m.raw || m.sanitized)) || '')); }
+
         async function shareBriefing() {
             if (!lastMetarObj) { showToast('⚠️ Load an airport first'); return; }
 
@@ -2575,8 +2715,8 @@
             const visUnit = (m.units?.visibility || 'sm').toLowerCase();
             let visLine = '—';
             if (visRaw != null) {
-                if (visUnit === 'm')        visLine = visRaw >= 9999 ? '10km+ (CAVOK)' : `${visRaw}m`;
-                else if (visUnit === 'km')  visLine = visRaw >= 10   ? '10km+ (CAVOK)' : `${visRaw}km`;
+                if (visUnit === 'm')        visLine = visRaw >= 9999 ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw}m`;
+                else if (visUnit === 'km')  visLine = visRaw >= 10   ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw}km`;
                 else                        visLine = visRaw >= 10    ? 'P6SM'           : `${visRaw} SM`;
             }
 
@@ -2642,30 +2782,20 @@
                     return `${d.getUTCDate().toString().padStart(2,'0')}/${d.getUTCHours().toString().padStart(2,'0')}Z`;
                 };
 
-                const fmtTafWind = f => {
-                    const wd = f.wind?.direction?.repr === 'VRB' ? 'VRB' : (f.wind?.direction?.value != null ? String(f.wind.direction.value).padStart(3,'0') + '°' : '—');
-                    const ws = f.wind?.speed?.value != null ? `/${f.wind.speed.value}kt` : '';
-                    return `${wd}${ws}`;
-                };
-
-                const fmtTafVis = f => {
-                    const v = f.visibility?.value;
-                    if (v == null) return '—';
-                    const u = (f.visibility?.units || 'sm').toLowerCase();
-                    if (u === 'm') return v >= 9999 ? '10km+' : `${v}m`;
-                    return v >= 10 ? 'P6SM' : `${v}SM`;
-                };
+                const fmtTafWind = f => _tafPeriodWind(f, '/');
+                const fmtTafVis = f => _tafPeriodVis(f);
+                const fmtTafWx = f => { const w = _tafPeriodWx(f); return w ? ` · ${w}` : ''; };
 
                 const lines = ['\n📅 TAF'];
                 if (current) {
                     const cWind = fmtTafWind(current);
                     const cVis  = fmtTafVis(current);
-                    lines.push(`• Now (${fmtTafTime(current.start_time.dt)}): ${current.flight_rules} · ${cWind} · ${cVis}`);
+                    lines.push(`• Now (${fmtTafTime(current.start_time.dt)}): ${current.flight_rules} · ${cWind} · ${cVis}${fmtTafWx(current)}`);
                 }
                 if (worstPeriod && worstPeriod !== current) {
                     const wWind = fmtTafWind(worstPeriod);
                     const wVis  = fmtTafVis(worstPeriod);
-                    lines.push(`• Worst next 12h (${fmtTafTime(worstPeriod.start_time.dt)}): ${worstPeriod.flight_rules} · ${wWind} · ${wVis}`);
+                    lines.push(`• Worst next 12h (${fmtTafTime(worstPeriod.start_time.dt)}): ${worstPeriod.flight_rules} · ${wWind} · ${wVis}${fmtTafWx(worstPeriod)}`);
                 } else if (!worstPeriod) {
                     lines.push('• No significant changes forecast in next 12h');
                 }
@@ -2746,8 +2876,8 @@
             const visUnit = (m.units?.visibility || 'sm').toLowerCase();
             let visStr = '—';
             if (visRaw != null) {
-                if      (visUnit === 'm')  visStr = visRaw >= 9999 ? '10 km+ (CAVOK)' : `${visRaw} m`;
-                else if (visUnit === 'km') visStr = visRaw >= 10   ? '10 km+ (CAVOK)' : `${visRaw} km`;
+                if      (visUnit === 'm')  visStr = visRaw >= 9999 ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw} m`;
+                else if (visUnit === 'km') visStr = visRaw >= 10   ? (_metarHasCavok(m) ? '10 km+ (CAVOK)' : '10 km+') : `${visRaw} km`;
                 else                       visStr = visRaw >= 10   ? 'P6SM'            : `${visRaw} SM`;
             }
 
@@ -2777,18 +2907,8 @@
                 const rawTaf  = document.getElementById('rawTaf')?.innerText?.trim() || '';
                 const nowTs   = Date.now();
                 const fmtT    = dt => { const d = new Date(dt); return `${d.getUTCDate().toString().padStart(2,'0')}/${d.getUTCHours().toString().padStart(2,'0')}Z`; };
-                const fmtW    = f  => {
-                    const wd = f.wind?.direction?.repr === 'VRB' ? 'VRB' : (f.wind?.direction?.value != null ? String(f.wind.direction.value).padStart(3,'0') + '°' : '—');
-                    const ws = f.wind?.speed?.value != null ? `/${f.wind.speed.value} kt` : '';
-                    return `${wd}${ws}`;
-                };
-                const fmtV    = f  => {
-                    const v = f.visibility?.value;
-                    if (v == null) return '—';
-                    const u = (f.visibility?.units || 'sm').toLowerCase();
-                    if (u === 'm') return v >= 9999 ? '10km+' : `${v}m`;
-                    return v >= 10 ? 'P6SM' : `${v}SM`;
-                };
+                const fmtW    = f  => _tafPeriodWind(f, ' / ');
+                const fmtV    = f  => _tafPeriodVis(f);
                 const fmtCeil = f  => {
                     const cl = (f.clouds || []).find(c => ['BKN','OVC','VV'].includes(c.type));
                     return cl ? `${cl.type} ${cl.altitude * 100}ft` : '';
@@ -2796,7 +2916,7 @@
                 const cc  = { VFR: '#1a7a1a', MVFR: '#7a6000', IFR: '#9a1a1a', LIFR: '#5a1a7a' };
                 const rows = tafDataCache.map(f => {
                     const isNow  = nowTs >= new Date(f.start_time.dt).getTime() && nowTs < new Date(f.end_time.dt).getTime();
-                    const wxP    = (f.weather || []).map(w => w.repr || '').filter(Boolean).join(' ');
+                    const wxP    = _tafPeriodWx(f);
                     const ceil   = fmtCeil(f);
                     const type   = f.type || '';
                     const color  = cc[f.flight_rules] || '#333';
@@ -3383,7 +3503,7 @@
             try {
                 // If 3 letters, treat as IATA and resolve to ICAO via search
                 if (raw.length === 3) {
-                    const res = await secureFetch(`/api/weather?type=search&station=${raw}`);
+                    const res = await secureFetch(`/api/weather?type=search&station=${encodeURIComponent(raw)}`);
 
                     // Handle both array and object-with-numeric-keys responses
                     let station = null;
@@ -5459,7 +5579,7 @@
         function routeSummaryText() {
             const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
             const b = buildRouteBrief(_route.stops, routeEtaList(), mins);
-            const lines = [`METAR GO route briefing · dep ${_route.depart}Z · total ${_mapFmtHM(_route.total)}`];
+            const lines = [`METAR GO route briefing · dep ${fmtHM(routeDepartMs())} · total ${_mapFmtHM(_route.total)}`];
             b.rows.forEach((r, i) => {
                 const v = r.verdict === 'MINS' ? 'set minimums' : r.verdict === 'NODATA' ? 'NO DATA' : r.verdict === 'NOGO' ? 'NO-GO' : r.verdict;
                 lines.push(`${i + 1}. ${r.icao}  ETA ${r.eta}  ${r.cat || '--'} (${_routeBasisLabel(r)}${r.tempo ? ', ' + r.tempo.type + ' ' + r.tempo.cat : ''})  ${v}${r.reason ? ' — ' + r.reason : ''}`);

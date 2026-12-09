@@ -1,7 +1,8 @@
 // API handler tests: call each api/*.js handler with a mock req/res and an
 // in-memory Upstash stand-in. No real network or Redis is touched.
 // Run: npm test   (Node 22+)
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
+import dns from 'node:dns';
 import assert from 'node:assert/strict';
 import { startFakeRedis } from './fake-redis.mjs';
 
@@ -550,7 +551,7 @@ test('awos-live: reports availability from the probe and caches it', async () =>
         if (String(url).startsWith(redis.url)) return origFetch(url, opts);   // fake Redis
         probes++;
         if (String(url).startsWith('https://kmhr.awos.live/')) return new Response('<title>Airport Weather Advisor® AWOS Live™</title>', { status: 200 });
-        throw new TypeError('fetch failed');                                   // no such host
+        throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });   // no such host
     };
     try {
         let r = await call('awos-live', { query: { icao: 'KMHR' } });
@@ -562,6 +563,34 @@ test('awos-live: reports availability from the probe and caches it', async () =>
         r = await call('awos-live', { query: { icao: 'KMHR' } });
         assert.equal(r.body.available, true);
         assert.equal(probes, before, 'second KMHR lookup should come from cache');
+    } finally { globalThis.fetch = origFetch; }
+});
+
+test('awos-live: only 404 / ENOTFOUND are "no AWOS"; other failures are unknown and cached at most 10 minutes', async () => {
+    const origFetch = globalThis.fetch;
+    let probes = 0, mode = 'reset';
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        probes++;
+        if (mode === '403') return new Response('no', { status: 403 });
+        if (mode === '404') return new Response('no', { status: 404 });
+        throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+    };
+    try {
+        let r = await call('awos-live', { query: { icao: 'KUNK' } });
+        assert.equal(r.body.unknown, true); assert.equal(r.body.available, false);
+        assert.match(r.headers['cache-control'], /s-maxage=600$/);
+        const c = redis.store.get('efb:awoslive:KUNK');
+        assert.ok(c && c.exp - Date.now() <= 600e3, 'unknown cached <= 10 min');
+        const before = probes;
+        await call('awos-live', { query: { icao: 'KUNK' } });
+        assert.equal(probes, before, 'unknown answer served from cache');
+        mode = '403';
+        r = await call('awos-live', { query: { icao: 'KUN2' } });
+        assert.equal(r.body.unknown, true);
+        mode = '404';
+        r = await call('awos-live', { query: { icao: 'KUN3' } });
+        assert.equal(r.body.unknown, false); assert.equal(r.body.available, false);
     } finally { globalThis.fetch = origFetch; }
 });
 
@@ -685,6 +714,29 @@ test('obs-history: 403 without a valid access code when the gate is on', async (
     } finally { globalThis.fetch = origFetch; delete process.env.ACCESS_GATE_ENABLED; }
 });
 
+// ── atis ──────────────────────────────────────────────────────────────────
+test('atis: failures return 502 / 404 with no-store and no upstream details; success has no _diag', async () => {
+    const origFetch = globalThis.fetch;
+    let mode = 'ok';
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        if (mode === 'ok') return Response.json([{ airport: 'KATL', type: 'combined', code: 'A', datis: 'ATL ATIS INFO A 1853Z. WIND 270 AT 8.' }]);
+        if (mode === '404') return new Response('{"error":"no atis"}', { status: 404 });
+        throw new Error('secret-internal-host.example ECONNRESET');
+    };
+    try {
+        let r = await call('atis', { query: { station: 'KATL' }, headers: ip(90) });
+        assert.equal(r.code, 200); assert.ok(r.body.single || r.body.arrival, 'shaped D-ATIS'); assert.ok(!('_diag' in r.body));
+        mode = '404';
+        r = await call('atis', { query: { station: 'KXYZ' }, headers: ip(90) });
+        assert.equal(r.code, 404); assert.equal(r.body.error, 'D-ATIS unavailable'); assert.equal(r.headers['cache-control'], 'no-store');
+        mode = 'throw';
+        r = await call('atis', { query: { station: 'KXYZ' }, headers: ip(90) });
+        assert.equal(r.code, 502); assert.equal(r.headers['cache-control'], 'no-store');
+        assert.ok(!JSON.stringify(r.body).includes('secret-internal-host') && !('_diag' in r.body), 'no upstream details');
+    } finally { globalThis.fetch = origFetch; }
+});
+
 // ── check-frame ───────────────────────────────────────────────────────────
 test('check-frame: follows redirects safely and judges the final page', async () => {
     const routes = {
@@ -693,13 +745,27 @@ test('check-frame: follows redirects safely and judges the final page', async ()
         'https://ok.example/':      { status: 200, h: {} },
         'https://evil.example/':    { status: 302, h: { location: 'http://169.254.169.254/latest' } },
         'https://loop.example/':    { status: 302, h: { location: 'https://loop.example/' } },
+        'https://dnsprivate.example/': { status: 200, h: {} },
+        'https://hop.example/':     { status: 302, h: { location: 'https://dnsprivate.example/' } },
+        'https://xfo.example/':     { status: 200, h: { 'x-frame-options': 'ALLOW-FROM x, deny' } },
+        'https://cspself.example/': { status: 200, h: { 'content-security-policy': "frame-ancestors 'self' https://other.example" } },
+        'https://cspapp.example/':  { status: 200, h: { 'content-security-policy': "default-src 'none'; frame-ancestors https://metar-advanced.vercel.app" } },
+        'https://cspstar.example/': { status: 200, h: { 'content-security-policy': 'frame-ancestors *' } },
+        'https://nohead.example/':  { status: 200, h: {}, noHead: true },
     };
     const origFetch = globalThis.fetch;
-    globalThis.fetch = async u => {
+    const methods = [];
+    globalThis.fetch = async (u, o) => {
         const r = routes[u];
         if (!r) throw new Error('unexpected ' + u);
+        methods.push(`${o.method} ${u}`);
+        if (r.noHead && o.method === 'HEAD') return new Response(null, { status: 405 });
         return new Response(null, { status: r.status, headers: r.h });
     };
+    const lk = mock.method(dns.promises, 'lookup', async host => {
+        if (host === 'dnsprivate.example') return [{ address: '93.184.216.34', family: 4 }, { address: '::ffff:10.0.0.1', family: 6 }];
+        return [{ address: '93.184.216.34', family: 4 }];
+    });
     try {
         const ask = async url => (await call('check-frame', { query: { url } })).body;
         assert.deepEqual(await ask('https://beta.twatc.net/'), { embeddable: false, reason: 'x-frame-options', finalUrl: 'https://twatc.net/' });
@@ -708,7 +774,24 @@ test('check-frame: follows redirects safely and judges the final page', async ()
         assert.equal((await ask('https://loop.example/')).redirect, true);
         const priv = await call('check-frame', { query: { url: 'http://169.254.169.254/' } });
         assert.equal(priv.code, 400);
-    } finally { globalThis.fetch = origFetch; }
+        // DNS: any private address blocks, at the first hop and at redirects
+        assert.equal((await call('check-frame', { query: { url: 'https://dnsprivate.example/' } })).code, 400);
+        assert.equal((await ask('https://hop.example/')).reason, 'redirect-blocked');
+        // IP literals: IPv4-mapped / NAT64 / benchmark / CGNAT / ULA / link-local / 192.0.0.0/24
+        for (const h of ['[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[64:ff9b::7f00:1]', '198.18.0.1', '100.64.0.1', '[fd00::1]', '[fe80::1]', '[::1]', '0.1.2.3', '192.0.0.8'])
+            assert.equal((await call('check-frame', { query: { url: `http://${h}/` } })).code, 400, h);
+        // ports: only 80/443
+        assert.equal((await call('check-frame', { query: { url: 'https://ok.example:8443/' } })).code, 400);
+        assert.equal((await call('check-frame', { query: { url: 'https://ok.example:443/' } })).body.embeddable, true);
+        // headers
+        assert.equal((await ask('https://xfo.example/')).reason, 'x-frame-options', 'comma-separated X-Frame-Options');
+        assert.equal((await ask('https://cspself.example/')).reason, 'csp-frame-ancestors', "'self' + other origin is not us");
+        assert.equal((await ask('https://cspapp.example/')).embeddable, true, 'app origin listed');
+        assert.equal((await ask('https://cspstar.example/')).embeddable, true);
+        // HEAD refused (405) -> one GET retry
+        assert.equal((await ask('https://nohead.example/')).embeddable, true);
+        assert.deepEqual(methods.filter(m => m.endsWith('nohead.example/')), ['HEAD https://nohead.example/', 'GET https://nohead.example/']);
+    } finally { globalThis.fetch = origFetch; lk.mock.restore(); }
 });
 
 // ── per-user usage counters & hourly limits ───────────────────────────────
@@ -822,6 +905,76 @@ test('weather limits: a valid user is not blocked by the IP backstop', async () 
         for (let i = 0; i < 3; i++) assert.equal((await wx('USRD-01', `KD0${i}`, '198.51.100.77')).code, 200);
         assert.equal(rlKeys('efb:ratelimit:ip:198.51.100.77').length, 0);
     });
+});
+
+test('weather limits: hazards / metar_area / taf_history are rate limited like other weather requests', async () => {
+    await withWx(async () => {
+        addUser('USRH-01', { hourly_limit: 3 });
+        const q = (station, type) => call('weather', { query: { station, type }, headers: { 'x-access-code': 'USRH-01', 'x-forwarded-for': '198.51.100.61' } });
+        assert.notEqual((await q('ALL', 'hazards')).code, 429);
+        assert.notEqual((await q('36_-124', 'metar_area')).code, 429);
+        assert.notEqual((await q('KHAZ', 'taf_history')).code, 429);
+        for (const [st, ty] of [['ALL', 'hazards'], ['36_-124', 'metar_area'], ['KHAZ', 'taf_history']]) {
+            const r = await q(st, ty);
+            assert.equal(r.code, 429, ty);
+            assert.equal(r.body.by, 'user');
+        }
+    });
+});
+
+test('weather: near accepts up to 15 decimals, AVWX key fallback is capped at 3 attempts, _meta not sent to clients', async () => {
+    await withWx(async () => {
+        for (let i = 2; i <= 6; i++) process.env[`AVWX_KEY_${i}`] = 'dummy' + i;
+        const inner = globalThis.fetch;
+        let avwx = 0;
+        globalThis.fetch = async (url, opts) => {
+            if (String(url).startsWith('https://avwx.rest/')) { avwx++; return new Response('boom', { status: 500 }); }
+            return inner(url, opts);
+        };
+        try {
+            addUser('USRK-01');
+            const r = await call('weather', { query: { station: '25.123456789012345,121.123456789012345', type: 'near' }, headers: { 'x-access-code': 'USRK-01', 'x-forwarded-for': '198.51.100.62' } });
+            assert.equal(r.code, 503);
+            assert.ok(r.headers['retry-after']);
+            assert.ok(avwx <= 3, `${avwx} upstream attempts`);
+            const bad = await call('weather', { query: { station: '25.1234567890123456,121.1', type: 'near' }, headers: { 'x-access-code': 'USRK-01' } });
+            assert.equal(bad.code, 400);
+        } finally {
+            globalThis.fetch = inner;
+            for (let i = 2; i <= 6; i++) delete process.env[`AVWX_KEY_${i}`];
+        }
+        addUser('USRK-02');
+        const ok = await wx('USRK-02', 'KMET', '198.51.100.63');
+        assert.equal(ok.code, 200);
+        assert.equal(ok.body._meta, undefined);
+    });
+});
+
+test('api-stats: counts only AVWX_KEY_1..9 and never divides by zero', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    for (let i = 1; i <= 9; i++) delete process.env[`AVWX_KEY_${i}`];
+    process.env.AVWX_KEY_1 = 'a'; process.env.AVWX_KEY_12 = 'b';
+    try {
+        let r = await call('api-stats', { method: 'POST', headers: ip(95), body: { password: 'pw' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.keys.length, 1, 'AVWX_KEY_12 ignored');
+        delete process.env.AVWX_KEY_1;
+        r = await call('api-stats', { method: 'POST', headers: ip(95), body: { password: 'pw' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.aggregate.percentage, 0, 'no keys: 0, not NaN');
+    } finally { delete process.env.AVWX_KEY_1; delete process.env.AVWX_KEY_12; delete process.env.API_ADMIN_PASSWORD; }
+});
+
+test('access: update rejects an empty name', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const origFetch = globalThis.fetch;
+    try {
+        addUser('USRN-01');
+        const adm = (body, n) => call('access', { method: 'POST', headers: ip(n), body: { password: 'pw', ...body } });
+        assert.equal((await adm({ action: 'update', code: 'USRN-01', name: '   ' }, 40)).code, 400);
+        assert.equal((await adm({ action: 'update', code: 'USRN-01', name: '' }, 40)).code, 400);
+        assert.equal((await adm({ action: 'update', code: 'USRN-01', name: 'New Name' }, 40)).code, 200);
+    } finally { globalThis.fetch = origFetch; delete process.env.API_ADMIN_PASSWORD; }
 });
 
 test('access: hourly_limit validated on update, listed with usage fields', async () => {
@@ -1283,7 +1436,14 @@ test('mos: 404 for an airport with no MOS (cached), 502 when the source is down'
         assert.equal(r.body.nbm.rows.length, 1);
         assert.equal(r.body.stale, undefined, 'fresh result is not marked stale');
         // Source goes down after the 10-minute cache expires: serve the last good result, marked stale, not cached
-        assert.ok(redis.store.has('efb:mos2:last:KHLF'), 'last good result kept');
+        assert.equal(redis.store.has('efb:mos2:last:KHLF'), false, 'partial result (one model rejected) is not kept as last good');
+        const partialTtl = redis.store.get('efb:mos2:KHLF');
+        assert.ok(partialTtl.exp - Date.now() <= 60e3, 'partial result cached for 60 s only');
+        // a complete result then sets the 12 h last-good key
+        redis.store.delete('efb:mos2:KHLF');
+        globalThis.fetch = mosFetch({ LAV: () => new Response(JSON.stringify({ data: [lavRow(1)] }), { status: 200 }), NBS: () => new Response(JSON.stringify({ data: [nbsRow(3)] }), { status: 200 }) }, origFetch);
+        r = await call('mos', { query: { icao: 'KHLF' } });
+        assert.equal(r.code, 200);
         const lastTtl = redis.store.get('efb:mos2:last:KHLF');
         assert.ok(lastTtl.exp - Date.now() > 11 * 3600e3 && lastTtl.exp - Date.now() <= 12 * 3600e3, 'kept for 12 hours');
         redis.store.delete('efb:mos2:KHLF');
@@ -1782,6 +1942,12 @@ test('official warnings: unsupported country (incl. Korea), no key, HKO (no key,
         assert.deepEqual(r.body.warnings.map(w => [w.title, w.local]), [['High Wind Warning', 'Severe'], ['Wind Advisory', '']], 'severe first; test and ended dropped');
         assert.equal(r.body.warnings[1].text, 'Wind Advisory until 6 PM — West winds 25 to 35 mph.');
         assert.equal(r.body.warnings[1].issued, '2026-12-09T17:00:00.000Z');
+        assert.ok(redis.store.has('efb:offwarn:KDEN:39.9,-104.7'), 'NWS cache key includes the rounded position');
+        const nws = seen.filter(u => u.startsWith('https://api.weather.gov/')).length;
+        await call('obs-history', { query: { icao: 'KDEN', warnings: '1', lat: '39.9', lon: '-104.7' } });
+        assert.equal(seen.filter(u => u.startsWith('https://api.weather.gov/')).length, nws, 'same rounded position served from cache');
+        await call('obs-history', { query: { icao: 'KDEN', warnings: '1', lat: '41.5', lon: '-104.7' } });
+        assert.equal(seen.filter(u => u.startsWith('https://api.weather.gov/')).length, nws + 1, 'other position is a separate cache entry');
         r = await call('obs-history', { query: { icao: 'PANC', warnings: '1', lat: '91', lon: '0' } });
         assert.equal(r.code, 400, 'bad latitude');
         mode = 'reject';

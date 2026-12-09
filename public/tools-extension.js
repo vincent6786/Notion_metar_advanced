@@ -568,7 +568,8 @@ function convertUnit() {
     }
     
     // Format result
-    const unitLabel = unitConversions[category][toUnit].label.split(' ')[0];
+    const lab = unitConversions[category][toUnit].label, ab = /\(([^)]+)\)\s*$/.exec(lab);
+    const unitLabel = ab ? ab[1] : lab;
     const decimals = result < 10 ? 3 : result < 100 ? 2 : result < 1000 ? 1 : 0;
     resultEl.textContent = result.toFixed(decimals) + ' ' + unitLabel;
 }
@@ -626,7 +627,7 @@ function swapUnits() {
 
     // If there is a numeric result, move it into the input field
     const resultText = resultEl.textContent || '';
-    const numMatch   = resultText.match(/^[\d.]+/);
+    const numMatch   = resultText.match(/^-?[\d.]+(?:e-?\d+)?/i);
     if (numMatch && inputEl.value !== '') {
         inputEl.value = parseFloat(numMatch[0]);
     }
@@ -727,7 +728,7 @@ function calculateGreatCircle() {
     const initialBearing = (Math.atan2(y1,x1)*180/Math.PI+360)%360;
     const y2 = Math.sin(-dLon)*Math.cos(lat1);
     const x2 = Math.cos(lat2)*Math.sin(lat1) - Math.sin(lat2)*Math.cos(lat1)*Math.cos(-dLon);
-    const finalBearing = (Math.atan2(y2,x2)*180/Math.PI+360)%360;
+    const finalBearing = (Math.atan2(y2,x2)*180/Math.PI+180)%360;   // reverse azimuth (dest → origin) + 180 = arrival track
     const fmt = (n,d=0) => n.toLocaleString('en-US',{maximumFractionDigits:d});
     document.getElementById('gc-nm').textContent      = fmt(distNM,1);
     document.getElementById('gc-km').textContent      = fmt(distKm,1);
@@ -1615,10 +1616,11 @@ function calcE6B() {
     let tempC  = uTemp === 'f' ? (rawTemp - 32) * 5/9 : rawTemp;
     let dewC   = isNaN(rawDew) ? null : (uTemp === 'f' ? (rawDew - 32) * 5/9 : rawDew);
 
-    const pa      = alt + (1013.25 - qnhHpa) * 30;
+    // Pressure altitude from the altimeter setting (standard-atmosphere formula, as NWS uses), not the 30 ft/hPa rule
+    const pa      = alt + 145366.45 * (1 - Math.pow(qnhHpa / 1013.25, 0.190284));
     const isaTemp = 15 - (2 * (pa / 1000));
     const da      = pa + 120 * (tempC - isaTemp);
-    const tas     = ias * (1 + ((alt / 1000) * 0.02));
+    const tas     = ias * (1 + ((pa / 1000) * 0.02));   // rule of thumb: +2 % per 1,000 ft pressure altitude (approx.)
     let cloudBase = "--", freezingLvl = "--";
     if (dewC !== null) { cloudBase = `${Math.max(0, Math.round(((tempC - dewC) / 2.5) * 1000))} ft`; }
     if (tempC > 0) { freezingLvl = `${Math.round(alt + (tempC / 2) * 1000)} ft`; } else { freezingLvl = "Surface"; }
@@ -1739,12 +1741,17 @@ async function e6bFetchCustom() {
 
 function e6bWindFill() {
     const wind = (typeof currentWind !== 'undefined') ? currentWind : null;
-    if (!wind || (!wind.spd && wind.dir === 0)) return;
-    const mv      = parseMagVar(document.getElementById('wtMagVar').value);
-    const magDir  = (wind.dir === 'VRB') ? 0 : wind.dir;
-    // METAR wind is magnetic → convert to True for wind triangle
-    const trueDir = ((magDir + mv) % 360 + 360) % 360;
-    document.getElementById('wtWindDir').value = Math.round(trueDir);
+    if (!wind || wind.none || (!wind.spd && wind.dir === 0)) return;
+    // METAR wind direction is TRUE — the wind triangle works in true, so use it as is.
+    // VRB has no direction: leave the field for the pilot to fill.
+    if (typeof wind.dir !== 'number' || !isFinite(wind.dir)) {   // VRB or not reported (null must not become 0°)
+        document.getElementById('wtWindDir').value = '';
+        document.getElementById('wtWindSpd').value = wind.spd || 0;
+        if (typeof e6bShowStatus === 'function') e6bShowStatus(wind.dir === 'VRB' ? 'Wind is variable (VRB): enter a direction' : 'Wind direction not reported: enter a direction');
+        return;
+    }
+    const trueDir = ((Number(wind.dir) % 360) + 360) % 360;
+    document.getElementById('wtWindDir').value = Math.round(trueDir) || 360;
     document.getElementById('wtWindSpd').value = wind.spd || 0;
     calcWindTriangle();
 }
@@ -2129,8 +2136,7 @@ function calcFuel() {
     const usableHrs = Math.max(0, (qtyGal - resGal) / burnGph);
 
     const fmtTime = h => {
-        const hrs = Math.floor(h);
-        const min = Math.round((h - hrs) * 60);
+        const tot = Math.round(h * 60), hrs = Math.floor(tot / 60), min = tot % 60;   // 2.999 h → 3h 00m, not 2h 60m
         return `${hrs}h ${min.toString().padStart(2,'0')}m`;
     };
 
@@ -2163,110 +2169,6 @@ function openUNDE6B() {
                 style="width:100%; height:calc(100vh - 120px); border:1px solid #333; border-radius:8px; background:#fff;">
         </iframe>
     `;
-}
-
-// ============================================================================
-// WIND BARB GENERATOR
-// ============================================================================
-
-/**
- * Generate SVG wind barb based on direction and speed
- * @param {number} direction - Wind direction in degrees (0-360, wind FROM)
- * @param {number} speed - Wind speed in knots
- * @param {number} size - Size of the SVG (default 24)
- * @returns {string} SVG string for wind barb
- * 
- * Wind Barb Rules:
- * - Calm: Circle (speed < 3 kt)
- * - Half barb: 5 knots (short line perpendicular to shaft)
- * - Full barb: 10 knots (long line perpendicular to shaft)
- * - Pennant: 50 knots (triangular flag)
- * - Barbs drawn on "high pressure" side (clockwise from shaft in NH)
- * - Shaft points TOWARD wind source (wind FROM direction)
- */
-function generateWindBarb(direction, speed, size = 24) {
-    const center = size / 2;
-    const shaftLength = size * 0.6; // 60% of size
-    
-    // Calm wind (< 3 knots)
-    if (speed < 3) {
-        return `<svg viewBox="0 0 ${size} ${size}" width="20" height="20">
-            <circle cx="${center}" cy="${center}" r="${size * 0.25}" fill="none" stroke="currentColor" stroke-width="1.5"/>
-        </svg>`;
-    }
-    
-    // Calculate components
-    const pennants = Math.floor(speed / 50);
-    const remainder = speed % 50;
-    const fullBarbs = Math.floor(remainder / 10);
-    const halfBarb = (remainder % 10) >= 5 ? 1 : 0;
-    
-    // Convert direction to radians (wind FROM, so rotate by direction)
-    // Add 180° because shaft points toward source, not away
-    const angle = ((direction + 180) % 360) * Math.PI / 180;
-    
-    // Calculate shaft endpoint
-    const shaftEndX = center + Math.cos(angle) * shaftLength;
-    const shaftEndY = center + Math.sin(angle) * shaftLength;
-    
-    // Generate barbs/pennants
-    let barbs = '';
-    let currentDistance = shaftLength; // Start from end of shaft
-    const barbSpacing = size * 0.12; // Space between barbs
-    const barbLength = size * 0.25; // Length of full barb
-    const halfBarbLength = size * 0.15; // Length of half barb
-    const pennantWidth = size * 0.2; // Width of pennant
-    
-    // Barbs are perpendicular to shaft, on the "high pressure" side
-    // In northern hemisphere, this is 90° clockwise from shaft direction
-    const barbAngle = angle + Math.PI / 2;
-    const barbDX = Math.cos(barbAngle);
-    const barbDY = Math.sin(barbAngle);
-    
-    // Draw pennants first (furthest from center)
-    for (let i = 0; i < pennants; i++) {
-        const baseX = center + Math.cos(angle) * currentDistance;
-        const baseY = center + Math.sin(angle) * currentDistance;
-        
-        const tip1X = baseX + barbDX * barbLength;
-        const tip1Y = baseY + barbDY * barbLength;
-        
-        const base2X = center + Math.cos(angle) * (currentDistance - pennantWidth);
-        const base2Y = center + Math.sin(angle) * (currentDistance - pennantWidth);
-        
-        barbs += `<polygon points="${baseX},${baseY} ${tip1X},${tip1Y} ${base2X},${base2Y}" fill="currentColor"/>`;
-        
-        currentDistance -= barbSpacing * 1.5; // Extra space after pennant
-    }
-    
-    // Draw full barbs
-    for (let i = 0; i < fullBarbs; i++) {
-        const baseX = center + Math.cos(angle) * currentDistance;
-        const baseY = center + Math.sin(angle) * currentDistance;
-        
-        const tipX = baseX + barbDX * barbLength;
-        const tipY = baseY + barbDY * barbLength;
-        
-        barbs += `<line x1="${baseX}" y1="${baseY}" x2="${tipX}" y2="${tipY}" stroke="currentColor" stroke-width="2"/>`;
-        
-        currentDistance -= barbSpacing;
-    }
-    
-    // Draw half barb
-    if (halfBarb) {
-        const baseX = center + Math.cos(angle) * currentDistance;
-        const baseY = center + Math.sin(angle) * currentDistance;
-        
-        const tipX = baseX + barbDX * halfBarbLength;
-        const tipY = baseY + barbDY * halfBarbLength;
-        
-        barbs += `<line x1="${baseX}" y1="${baseY}" x2="${tipX}" y2="${tipY}" stroke="currentColor" stroke-width="2"/>`;
-    }
-    
-    return `<svg viewBox="0 0 ${size} ${size}" width="20" height="20">
-        <line x1="${center}" y1="${center}" x2="${shaftEndX}" y2="${shaftEndY}" stroke="currentColor" stroke-width="2"/>
-        ${barbs}
-    </svg>`;
 }
 
 // ============================================================================
@@ -2628,14 +2530,15 @@ function cwUpdateStats() {
     if (stEl) {
         if (_cw.wspd > 0) {
             stEl.style.display = 'block';
-            if (limit > 0 && xw1a >= limit) {
-                stEl.textContent = `✗ NO-GO — Crosswind ${xw1a.toFixed(1)} kt exceeds ${limit} kt limit`;
+            const gxw = _cw.gust ? Math.abs(_cw.gust * Math.sin(a1)) : 0, xwChk = Math.max(xw1a, gxw);
+            if (limit > 0 && xwChk >= limit) {
+                stEl.textContent = `✗ NO-GO — Crosswind ${xwChk.toFixed(1)} kt${gxw > xw1a ? ' (gust)' : ''} exceeds ${limit} kt limit`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,69,58,0.15);border:1px solid rgba(255,69,58,0.5);color:#ff453a;margin-bottom:8px;';
             } else if (hw1 < 0) {
                 stEl.textContent = `⚠ TAILWIND — ${Math.abs(hw1).toFixed(1)} kt on RWY ${String(rn1).padStart(2,'0')} — Check POH`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,159,10,0.15);border:1px solid rgba(255,159,10,0.5);color:#ff9f0a;margin-bottom:8px;';
             } else if (limit > 0) {
-                stEl.textContent = `✓ GO — Crosswind ${xw1a.toFixed(1)} kt within ${limit} kt limit`;
+                stEl.textContent = `✓ GO — Crosswind ${xwChk.toFixed(1)} kt${gxw > xw1a ? ' (gust)' : ''} within ${limit} kt limit`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(48,209,88,0.12);border:1px solid rgba(48,209,88,0.4);color:#30d158;margin-bottom:8px;';
             } else {
                 stEl.textContent = `Crosswind ${xw1a.toFixed(1)} kt · ${hw1 >= 0 ? 'Headwind' : 'Tailwind'} ${Math.abs(hw1).toFixed(1)} kt`;
@@ -2876,7 +2779,7 @@ const AM_DATA = [
         cls: 'A', color: '#ff453a',
         altitude: 'FL180 – FL600',
         chart: { color: 'Not depicted on VFR sectionals', stroke: 'none', shape: 'IFR en-route charts only (blue horizontal lines)' },
-        qualifications: ['Instrument Rating required', 'IFR flight plan filed & ATC clearance', 'Mode C transponder & encoder', 'RVSM equipment above FL290'],
+        qualifications: ['Instrument Rating required', 'IFR flight plan filed & ATC clearance', 'Mode C transponder & encoder', 'RVSM approval and equipment for FL290–FL410'],
         special: 'IFR ONLY — VFR flight is not permitted in Class A airspace.',
         rows: []
     },
@@ -2911,7 +2814,7 @@ const AM_DATA = [
         cls: 'E', color: '#bf5af2',
         altitude: 'Varies (700/1,200 ft AGL – FL180)',
         chart: { color: 'Magenta vignette / dashed magenta', stroke: 'vignette', shape: 'Dashed magenta circle = surface E. Faded magenta edge (vignette) = 700 ft AGL floor. No marking = 1,200 ft AGL floor' },
-        qualifications: ['Any certificated pilot — no special requirements for VFR', 'Student pilots may fly solo', 'No radio, transponder, or ATC clearance required for VFR', 'IFR requires ATC clearance'],
+        qualifications: ['Any certificated pilot — no special requirements for VFR', 'Student pilots may fly solo with the required instructor endorsements', 'No radio, transponder, or ATC clearance required for VFR', 'IFR requires ATC clearance'],
         rows: [
             { modes: ['day','night'], label: 'Below 10,000 ft MSL',    vis: '3 SM', cloud: '500 below · 1,000 above · 2,000 horiz' },
             { modes: ['day','night'], label: 'At/above 10,000 ft MSL', vis: '5 SM', cloud: '1,000 below · 1,000 above · 1 SM horiz' }
@@ -2921,7 +2824,7 @@ const AM_DATA = [
         cls: 'G', color: '#ffd60a',
         altitude: 'SFC – base of overlying Class E',
         chart: { color: 'No marking (white space on sectional)', stroke: 'none', shape: 'Depicted by absence of Class E markings. Fills all remaining uncontrolled airspace.' },
-        qualifications: ['All pilots — most permissive airspace', 'Student pilots may fly solo without endorsement', 'No radio, transponder, or ATC clearance required', 'No ATC separation provided'],
+        qualifications: ['All pilots — most permissive airspace', 'Student pilots may fly solo with the required instructor endorsements', 'No radio, transponder, or ATC clearance required', 'No ATC separation provided'],
         rows: [
             { modes: ['day'],         label: 'Day · Below 1,200 ft AGL',               vis: '1 SM',  cloud: 'Clear of clouds' },
             { modes: ['night'],       label: 'Night · Below 1,200 ft AGL ⚠️',           vis: '3 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
@@ -3786,7 +3689,7 @@ function r60_windRef() {
         _formula('CWC = Wind Speed × sin(Wind Angle)') +
         '<b>Quick sine table</b> (wind angle → factor):<br>' +
         '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px;text-align:center;font-size:11px;">' +
-        ['10°→0.2','20°→0.3','30°→0.5','40°→0.6','50°→0.7','60°→0.8','70°→0.9','80°→1.0','90°→1.0',''].map(s =>
+        ['10°→0.2','20°→0.3','30°→0.5','40°→0.6','50°→0.8','60°→0.9','70°→0.9','80°→1.0','90°→1.0',''].map(s =>
             s ? `<span style="background:#1a1a1a;border-radius:4px;padding:4px;">${s}</span>` : '<span></span>'
         ).join('') + '</div>'
     ) +
@@ -3802,8 +3705,8 @@ function r60_windRef() {
     ) +
     _card('Sine Shortcut',
         'For mental math: <b>sin(N°) ≈ (N÷10 + 2) / 10</b><br>' +
-        'Works for <b>20°–80°</b>. Examples: sin 30 = (3+2)/10 = 0.5 ✓, sin 60 = (6+2)/10 = 0.8 ✓<br>' +
-        '<span style="color:#888;font-size:11px;">⚠️ Below 20° use the quick table above — the formula over-estimates sin(10°) as 0.3 (actual ≈ 0.17).</span>'
+        'Close for <b>20°–40°</b>: sin 30 = (3+2)/10 = 0.5 ✓.<br>' +
+        '<span style="color:#888;font-size:11px;">⚠️ Above 40° it under-estimates the crosswind (sin 60 gives 0.8, actual 0.87; sin 50 gives 0.7, actual 0.77), and below 20° it over-estimates (sin 10 gives 0.3, actual 0.17). Use the quick table above.</span>'
     );
 }
 
@@ -3858,8 +3761,8 @@ function r60_windExample() {
         '<b>CWC:</b> 10 × sin(140°) = 10 × 0.64 ≈ <b>6 kt</b> from left<br>' +
         '<b>WCA:</b> 6 × 60 / 100 = <b>4° left</b><br>' +
         '<b>Heading:</b> 010° − 4° = <b style="color:#30d158;">006°M</b><br><br>' +
-        '<b>Tailwind component:</b> 10 × cos(40°) = 10 × 0.7 = 7 kt tailwind<br>' +
-        '<b>GS:</b> 100 + 7 = <b style="color:#30d158;">107 kt</b>'
+        '<b>Tailwind component:</b> 10 × cos(40°) = 10 × 0.77 ≈ 8 kt tailwind<br>' +
+        '<b>GS:</b> 100 + 8 = <b style="color:#30d158;">108 kt</b>'
     ) +
     _card('Mental Math — Tower Clearance',
         '<b>ATC:</b> "EVA 1, Runway 36, clear to land, wind 320 at 10"<br><br>' +
@@ -4329,7 +4232,7 @@ function r60CheckAns() {
         // Degree answers: handle 0/360 wraparound, fixed ±3° tolerance
         let diff = Math.abs(userAns - correct);
         diff = Math.min(diff, 360 - diff); // wraparound
-        isCorrect = diff <= 3;
+        isCorrect = diff <= (Math.abs(correct) < 15 ? Math.max(0.5, Math.abs(correct) * 0.15) : 3);   // small angles (WCA, TE): ±15 %, else ±3°
     } else if (unit === 'ft' && _160.topic === 'alt') {
         // Altitude calculations: ±100 ft (rounding in intermediate steps)
         isCorrect = Math.abs(userAns - correct) <= 100;
@@ -4679,7 +4582,7 @@ function r60_triExample() {
         '<b>WCA:</b> sin⁻¹(0.061) = <b>3.5° Right</b><br>' +
         '<b>TH:</b> 270° + 3.5° = <b style="color:#fff;">274°</b><br><br>' +
         '<b>WW from TH:</b> 060° − 274° = −214° → 146°<br>' +
-        '<b>CWC:</b> 22 × sin(146°) = <b>12.3 kt L</b><br>' +
+        '<b>CWC:</b> 22 × sin(146°) = <b>12.3 kt R</b><br>' +
         '<b>LWC:</b> 22 × cos(146°) = <b>−18.2 kt (TW)</b><br>' +
         '<b>GS:</b> 180 − (−18.2) = <b style="color:#30d158;">198 kt</b><br><br>' +
         '<b style="color:#bf5af2;">MH:</b> 274° − 11° = <b style="color:#bf5af2;">263°</b><br>' +

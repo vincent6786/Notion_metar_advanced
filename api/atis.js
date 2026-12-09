@@ -160,19 +160,22 @@ export default async function handler(req, res) {
     const diag = { tried: [] };
 
     const infoResult = await tryAtisInfo(station, diag);
-    if (infoResult) return res.status(200).json({ ...infoResult, _diag: diag });
+    if (infoResult) return res.status(200).json(infoResult);
 
     const clowdResult = await tryClowdIo(station, diag);
-    if (clowdResult) return res.status(200).json({ ...clowdResult, _diag: diag });
+    if (clowdResult) return res.status(200).json(clowdResult);
 
-    return res.status(200).json({
+    // 404 when every source answered but has no D-ATIS for this airport; 502 when any source failed.
+    const upstreamFailed = diag.tried.some(t =>
+        t.status === undefined || (t.status >= 400 && t.status !== 404) || t.detail === 'non-JSON response');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(upstreamFailed ? 502 : 404).json({
         error:   'D-ATIS unavailable',
         station,
-        detail:  diag.tried.map(t => `${t.source}: ${t.detail || 'no data'}`).join(' · '),
-        status:  diag.tried.find(t => typeof t.status === 'number')?.status || null,
+        detail:  upstreamFailed ? 'D-ATIS source unavailable' : 'No D-ATIS for this airport',
+        status:  null,
         source:  null,
         fetched: Date.now(),
-        _diag:   diag,
     });
 }
 
@@ -199,13 +202,12 @@ async function tryAtisInfo(station, diag) {
             },
             signal: ctrl.signal,
         });
-        clearTimeout(tid);
-        const ms = Date.now() - t0;
         if (!r.ok) {
-            diag.tried.push({ source: 'atis.info', status: r.status, detail: `HTTP ${r.status}`, ms });
+            diag.tried.push({ source: 'atis.info', status: r.status, detail: `HTTP ${r.status}`, ms: Date.now() - t0 });
             return null;
         }
-        const text = await r.text();
+        const text = await r.text();   // body is read while the timeout is still armed
+        const ms = Date.now() - t0;
         let data;
         try { data = JSON.parse(text); } catch(e) {
             console.warn(`[ATIS] ${station} atis.info non-JSON response. First 240:`, text.slice(0, 240).replace(/\s+/g, ' '));
@@ -228,11 +230,12 @@ async function tryAtisInfo(station, diag) {
         diag.tried.push({ source: 'atis.info', status: 200, detail: 'ok', ms });
         return shaped;
     } catch(err) {
-        clearTimeout(tid);
         const detail = err.name === 'AbortError' ? 'timeout' : (err.message || 'fetch error');
         console.warn(`[ATIS] ${station} atis.info failed:`, detail);
         diag.tried.push({ source: 'atis.info', detail, ms: Date.now() - t0 });
         return null;
+    } finally {
+        clearTimeout(tid);
     }
 }
 
@@ -251,13 +254,12 @@ async function tryClowdIo(station, diag) {
             },
             signal: ctrl.signal,
         });
-        clearTimeout(tid);
-        const ms = Date.now() - t0;
         if (!r.ok) {
-            diag.tried.push({ source: 'datis.clowd.io', status: r.status, detail: `HTTP ${r.status}`, ms });
+            diag.tried.push({ source: 'datis.clowd.io', status: r.status, detail: `HTTP ${r.status}`, ms: Date.now() - t0 });
             return null;
         }
-        const data = await r.json().catch(() => null);
+        const data = await r.json().catch(() => null);   // body is read while the timeout is still armed
+        const ms = Date.now() - t0;
         if (!data || (!Array.isArray(data) && data.error)) {
             diag.tried.push({ source: 'datis.clowd.io', status: 200, detail: (data && data.error) || 'no data', ms });
             return null;
@@ -271,10 +273,11 @@ async function tryClowdIo(station, diag) {
         diag.tried.push({ source: 'datis.clowd.io', status: 200, detail: 'ok', ms });
         return shaped;
     } catch(err) {
-        clearTimeout(tid);
         const detail = err.name === 'AbortError' ? 'timeout' : (err.message || 'fetch error');
         console.warn(`[ATIS] ${station} clowd.io failed:`, detail);
         diag.tried.push({ source: 'datis.clowd.io', detail, ms: Date.now() - t0 });
         return null;
+    } finally {
+        clearTimeout(tid);
     }
 }

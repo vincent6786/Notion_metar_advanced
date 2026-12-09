@@ -57,7 +57,7 @@ Settings, themes and launch screen
 Access, admin and reports
 
 - Access codes with per-user hourly limits, optional access gate
-- Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather and dashboard grouping, applied once on the user's next launch)
+- Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather, dashboard grouping, time zone and warning pop-ups, applied once on the user's next launch)
 - Announcements bar and a maintenance page
 - Report a problem from any airport card or Settings, and read the admin's replies under My reports
 
@@ -159,7 +159,7 @@ api/                  Vercel serverless functions (one file per endpoint)
 public/               The static app, served as-is
   index.html          App shell and markup
   app.js, core.js     Main application code
-  init.js             Startup and launch screen
+  init.js             Pre-selects the dashboard tab at startup (launch screen lives in app.js)
   tools-extension.js  Flight tools
   sw.js               Service worker
   manifest.json       PWA manifest

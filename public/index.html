@@ -1222,7 +1222,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🕐 Time Badge (top right)</div>
-                        <div class="help-a">The clock badge in the top bar always shows <b>Zulu (UTC)</b> time. Tap it to toggle to <b>local airport time</b> — the offset (e.g. UTC+8) is shown underneath. This requires an airport to be loaded and Open-Meteo data to be available. It is separate from the sunrise/sunset time toggle in the Info tab.</div>
+                        <div class="help-a">The clock badge in the top bar shows the zone chosen in <b>Settings → Times</b> (UTC, airport local or device). Tap it to flip between that zone and <b>UTC</b> — the offset (e.g. UTC+8) is shown underneath. This requires an airport to be loaded and Open-Meteo data to be available. It is separate from the sunrise/sunset time toggle in the Info tab.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Sky Cover Visualization</div>
@@ -1278,7 +1278,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌩️ SIGMET / AIRMET</div>
-                        <div class="help-a">SIGMET / AIRMET is no longer shown in-app. Use the link buttons: <b>AWC SIGMET / AIRMET</b> and <b>AWC Graphical Forecasts (G-AIRMET)</b> on aviationweather.gov, or <b>Local authority (non-US)</b>, which opens the national weather authority for the loaded airport's ICAO prefix.</div>
+                        <div class="help-a">SIGMET and G-AIRMET areas are drawn on the dashboard map (Layers) — tap an area for its validity, levels and the airports inside. For the full products use the link buttons: <b>AWC SIGMET / AIRMET</b> and <b>AWC Graphical Forecasts (G-AIRMET)</b> on aviationweather.gov, or <b>Local authority (non-US)</b>, which opens the national weather authority for the loaded airport's ICAO prefix.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">📋 Copy Button</div>
@@ -1306,7 +1306,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Frequencies</div>
-                        <div class="help-a">Loaded using a three-layer fallback: first from the built-in database (8,341 airports), then AVWX, then aviationweather.gov. Up to 9 frequencies displayed including ATIS, TWR, GND, APP, DEP, CTR, and UNICOM.</div>
+                        <div class="help-a">Loaded using a three-layer fallback: first from the built-in database (8,341 airports), then AVWX, then aviationweather.gov. Up to 12 frequencies displayed including ATIS, TWR, GND, APP, DEP, CTR, and UNICOM.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">ATIS / AWOS Phone</div>
@@ -1522,7 +1522,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Cloud Sync of Cities</div>
-                        <div class="help-a">When Cloud Backup is active, you'll be asked whether to sync your city list. Once enabled, your world clock restores on any device using your Backup Code.</div>
+                        <div class="help-a">When Cloud Backup is active, your city list syncs only if you said yes to the world-clock backup prompt. Once enabled, your world clock restores on any device using your Backup Code.</div>
                     </div>
                 </div>
                 
@@ -1530,7 +1530,7 @@
                     <div class="help-section-title">🗂 MULTI Tab (Dashboard)</div>
                     <div class="help-item">
                         <div class="help-q">Enabling the Dashboard</div>
-                        <div class="help-a">Go to <b>Settings → Multi-Airport Dashboard</b> and toggle it on. The MULTI tab appears in the navigation. Track up to 8 airports at once.</div>
+                        <div class="help-a">Go to <b>Settings → Multi-Airport Dashboard</b> and toggle it on. The DASHBOARD tab appears in the navigation. Track as many airports as you like; large lists load more slowly.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Adding Airports (ICAO or IATA)</div>
@@ -1614,7 +1614,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">↻ Force Refresh</div>
-                        <div class="help-a">Clears the 10-minute data cache and fetches the latest METAR and TAF data immediately from all sources.</div>
+                        <div class="help-a">Clears the local data cache and fetches the latest METAR and TAF data immediately from all sources.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Swipe Navigation</div>
@@ -1637,7 +1637,7 @@
                     <div class="help-section-title">📡 Data Sources &amp; Decoding Reference</div>
                     <div class="help-item">
                         <div class="help-q">AVWX API — Primary Weather Source</div>
-                        <div class="help-a">All METAR, TAF, and station data is fetched from <b><a href="https://avwx.rest" target="_blank" style="color:var(--accent);text-decoration:none;">avwx.rest</a></b>. Requests are load-balanced across multiple API keys and cached for 10 minutes to conserve quota. AVWX aggregates data from official national meteorological services worldwide.</div>
+                        <div class="help-a">All METAR, TAF, and station data is fetched from <b><a href="https://avwx.rest" target="_blank" style="color:var(--accent);text-decoration:none;">avwx.rest</a></b>. Some access codes use aviationweather.gov (AWC) instead. Requests are load-balanced across multiple API keys and cached on the server (METAR about 2 minutes, TAF about 5 minutes) to conserve quota. AVWX aggregates data from official national meteorological services worldwide.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">aviationweather.gov — Airport Data &amp; Link-outs</div>
@@ -2337,7 +2337,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <div>
                     <div style="font-weight:700;margin-bottom:4px;">Enable Dashboard Tab</div>
-                    <div style="font-size:12px;color:var(--sub-text);">Track up to 8 airports simultaneously</div>
+                    <div style="font-size:12px;color:var(--sub-text);">Track many airports at once</div>
                 </div>
                 <label class="toggle-switch">
                     <input type="checkbox" id="toggleMultiDashboard" onchange="toggleMultiDashboard()">
@@ -3082,7 +3082,7 @@
                         <div class="whatsnew-icon">📊</div>
                         <div class="whatsnew-item-text">
                             <div class="whatsnew-item-title">Try Dashboard Mode</div>
-                            <div class="whatsnew-item-desc">Track up to 8 airports at once with combined METAR + TAF view. Toggle it in Settings.</div>
+                            <div class="whatsnew-item-desc">Track many airports at once with combined METAR + TAF view. Toggle it in Settings.</div>
                         </div>
                         <div style="color:var(--sub-text);font-size:16px;margin-left:4px;">›</div>
                     </div>

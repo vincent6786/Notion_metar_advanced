@@ -83,25 +83,23 @@ const AIRPORT_DB = [
   { ic:"RCTP", ia:"TPE", name:"Taiwan Taoyuan Intl",            lat:25.0777,  lon:121.2322, co:"TW" },
   { ic:"RCSS", ia:"TSA", name:"Taipei Songshan",                lat:25.0694,  lon:121.5522, co:"TW" },
   { ic:"RCKH", ia:"KHH", name:"Kaohsiung Intl",                 lat:22.5771,  lon:120.3497, co:"TW" },
-  { ic:"RCFN", ia:"TNN", name:"Tainan Airport",                 lat:22.9503,  lon:120.2058, co:"TW" },
+  { ic:"RCNN", ia:"TNN", name:"Tainan Airport",                 lat:22.9503,  lon:120.2058, co:"TW" },
   { ic:"RCMQ", ia:"RMQ", name:"Taichung Intl",                  lat:24.2647,  lon:120.6217, co:"TW" },
   { ic:"RCYU", ia:"HUN", name:"Hualien Airport",                lat:24.0231,  lon:121.6178, co:"TW" },
   { ic:"RCQC", ia:"MZG", name:"Magong Airport (Penghu)",        lat:23.5687,  lon:119.6278, co:"TW" },
   { ic:"RCKU", ia:"CYI", name:"Chiayi Airport",                 lat:23.4618,  lon:120.3933, co:"TW" },
   { ic:"RCGI", ia:"GNI", name:"Green Island Airport",           lat:22.6739,  lon:121.4661, co:"TW" },
   { ic:"RCLY", ia:"KYD", name:"Orchid Island Airport",          lat:22.0347,  lon:121.5353, co:"TW" },
-  { ic:"RCLG", ia:"TTT", name:"Taitung Airport",                lat:22.7550,  lon:121.1019, co:"TW" },
+  { ic:"RCFN", ia:"TTT", name:"Taitung Airport (Fengnian)",     lat:22.7550,  lon:121.1019, co:"TW" },
   { ic:"RCPO", ia:"HSZ", name:"Hsinchu Air Base",               lat:24.8181,  lon:120.9392, co:"TW" },
   { ic:"RCMS", ia:"",    name:"Meihu Airport (Penghu)",         lat:23.5667,  lon:119.5667, co:"TW" },
-  { ic:"RCBS", ia:"",    name:"Pingtung North Airport",         lat:22.7001,  lon:120.4614, co:"TW" },
   { ic:"RCDC", ia:"",    name:"Pingtung South Airport",         lat:22.6724,  lon:120.4611, co:"TW" },
   { ic:"RCAY", ia:"",    name:"Gangshan Air Base",              lat:22.7858,  lon:120.2633, co:"TW" },
-  { ic:"RCNN", ia:"",    name:"Tainan Air Base (S)",            lat:22.9503,  lon:120.2058, co:"TW" },
   { ic:"RCWA", ia:"WOT", name:"Wangan Airport (Penghu)",        lat:23.3674,  lon:119.5028, co:"TW" },
-  { ic:"RCQN", ia:"",    name:"Qimei Airport (Penghu)",         lat:23.2131,  lon:119.4178, co:"TW" },
-  { ic:"RCLF", ia:"LZN", name:"Matsu Beigan Airport",           lat:26.2242,  lon:120.0029, co:"TW" },
-  { ic:"RCFG", ia:"MFK", name:"Matsu Nangan Airport",           lat:26.1598,  lon:119.9582, co:"TW" },
-  { ic:"RCKI", ia:"KHH", name:"Kinmen Airport",                 lat:24.4279,  lon:118.3592, co:"TW" },
+  { ic:"RCCM", ia:"CMJ", name:"Qimei Airport (Penghu)",         lat:23.2131,  lon:119.4178, co:"TW" },
+  { ic:"RCMT", ia:"MFK", name:"Matsu Beigan Airport",           lat:26.2242,  lon:120.0029, co:"TW" },
+  { ic:"RCFG", ia:"LZN", name:"Matsu Nangan Airport",           lat:26.1598,  lon:119.9582, co:"TW" },
+  { ic:"RCBS", ia:"KNH", name:"Kinmen Airport (Shang-Yi)",      lat:24.4279,  lon:118.3592, co:"TW" },
 
   // ==========================================================================
   // JAPAN
@@ -118,13 +116,14 @@ const AIRPORT_DB = [
   { ic:"RJNK", ia:"KMQ", name:"Komatsu Airport",                lat:36.3946,  lon:136.4069, co:"JP" },
   { ic:"RJFU", ia:"NGS", name:"Nagasaki Airport",               lat:32.9169,  lon:129.9136, co:"JP" },
   { ic:"RJOA", ia:"HIJ", name:"Hiroshima Airport",              lat:34.4361,  lon:132.9194, co:"JP" },
-  { ic:"RJOY", ia:"UKB", name:"Kobe Airport",                   lat:34.6328,  lon:135.2236, co:"JP" },
-  { ic:"RJFK", ia:"KMJ", name:"Kumamoto Airport",               lat:32.8372,  lon:130.8550, co:"JP" },
-  { ic:"RJDA", ia:"AXT", name:"Akita Airport",                  lat:39.6156,  lon:140.2186, co:"JP" },
+  { ic:"RJBE", ia:"UKB", name:"Kobe Airport",                   lat:34.6328,  lon:135.2236, co:"JP" },
+  { ic:"RJFT", ia:"KMJ", name:"Kumamoto Airport",               lat:32.8372,  lon:130.8550, co:"JP" },
+  { ic:"RJFK", ia:"KOJ", name:"Kagoshima Airport",              lat:31.8034,  lon:130.7194, co:"JP" },
+  { ic:"RJSK", ia:"AXT", name:"Akita Airport",                  lat:39.6156,  lon:140.2186, co:"JP" },
   { ic:"RJSI", ia:"HNA", name:"Hanamaki Airport",               lat:39.4286,  lon:141.1353, co:"JP" },
-  { ic:"ROTM", ia:"MMY", name:"Miyako Airport",                 lat:24.7828,  lon:125.2950, co:"JP" },
+  { ic:"ROMY", ia:"MMY", name:"Miyako Airport",                 lat:24.7828,  lon:125.2950, co:"JP" },
   { ic:"ROIG", ia:"ISG", name:"Ishigaki Airport",               lat:24.3445,  lon:124.1866, co:"JP" },
-  { ic:"ROMY", ia:"OKE", name:"Okierabu Airport",               lat:27.4255,  lon:128.7018, co:"JP" },
+  { ic:"RORE", ia:"OKE", name:"Okierabu Airport",               lat:27.4255,  lon:128.7018, co:"JP" },
 
   // ==========================================================================
   // SOUTH KOREA
@@ -232,7 +231,7 @@ const AIRPORT_DB = [
   { ic:"OEDF", ia:"DMM", name:"King Fahd Intl (Dammam)",        lat:26.4712,  lon:49.7979,  co:"SA" },
   { ic:"OBBI", ia:"BAH", name:"Bahrain Intl",                   lat:26.2708,  lon:50.6336,  co:"BH" },
   { ic:"OKBK", ia:"KWI", name:"Kuwait Intl",                    lat:29.2266,  lon:47.9689,  co:"KW" },
-  { ic:"OOMD", ia:"MCT", name:"Muscat Intl",                    lat:23.5933,  lon:58.2844,  co:"OM" },
+  { ic:"OOMS", ia:"MCT", name:"Muscat Intl",                    lat:23.5933,  lon:58.2844,  co:"OM" },
   { ic:"OTHH", ia:"DOH", name:"Hamad Intl (Doha)",              lat:25.2731,  lon:51.6081,  co:"QA" },
   { ic:"LLBG", ia:"TLV", name:"Ben Gurion Intl (Tel Aviv)",     lat:32.0114,  lon:34.8867,  co:"IL" },
   { ic:"OJAM", ia:"AMM", name:"Queen Alia Intl (Amman)",        lat:31.7226,  lon:35.9932,  co:"JO" },
@@ -426,7 +425,6 @@ const AIRPORT_DB = [
   { ic:"KFLL", ia:"FLL", name:"Fort Lauderdale-Hollywood Intl", lat:26.0726,  lon:-80.1527, co:"US" },
   { ic:"KCLT", ia:"CLT", name:"Charlotte Douglas Intl",         lat:35.2140,  lon:-80.9431, co:"US" },
   { ic:"KRDU", ia:"RDU", name:"Raleigh-Durham Intl",            lat:35.8776,  lon:-78.7875, co:"US" },
-  { ic:"KMSP2",ia:"MSP", name:"Minneapolis-St. Paul Intl",      lat:44.8848,  lon:-93.2223, co:"US" },
   { ic:"KMDW", ia:"MDW", name:"Chicago Midway Intl",            lat:41.7868,  lon:-87.7522, co:"US" },
   { ic:"KSLC", ia:"SLC", name:"Salt Lake City Intl",            lat:40.7884,  lon:-111.9778,co:"US" },
   { ic:"KSAN", ia:"SAN", name:"San Diego Intl",                 lat:32.7338,  lon:-117.1933,co:"US" },
@@ -499,7 +497,7 @@ const AIRPORT_DB = [
   { ic:"SKBO", ia:"BOG", name:"El Dorado Intl (Bogota)",        lat:4.7016,   lon:-74.1469, co:"CO" },
   { ic:"SEQM", ia:"UIO", name:"Mariscal Sucre Intl (Quito)",    lat:-0.1292,  lon:-78.3575, co:"EC" },
   { ic:"SVMI", ia:"CCS", name:"Simon Bolivar Intl (Caracas)",   lat:10.6012,  lon:-66.9913, co:"VE" },
-  { ic:"SUAA", ia:"MVD", name:"Carrasco Intl (Montevideo)",     lat:-34.8384, lon:-56.0308, co:"UY" },
+  { ic:"SUMU", ia:"MVD", name:"Carrasco Intl (Montevideo)",     lat:-34.8384, lon:-56.0308, co:"UY" },
   { ic:"SLLP", ia:"LPB", name:"El Alto Intl (La Paz)",          lat:-16.5133, lon:-68.1922, co:"BO" },
 
   // ==========================================================================
@@ -571,6 +569,7 @@ function lookupAirport(query) {
     }
 
     // ── Prefix fallback (handles partial input or typos gracefully) ─────────
+    if (q.length < 3) return null;   // one or two letters would land on an arbitrary airport
     const partial = AIRPORT_DB.find(a => a.ic.startsWith(q) || (a.ia && a.ia.startsWith(q)));
     if (partial) return _toResult(partial);
 

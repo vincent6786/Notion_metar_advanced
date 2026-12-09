@@ -126,7 +126,7 @@ export default async function handler(req, res) {
     try {
         const today    = getTodayKey();
         const keyCount = Object.keys(process.env)
-            .filter(k => /^AVWX_KEY_\d+$/.test(k) && process.env[k])
+            .filter(k => /^AVWX_KEY_[1-9]$/.test(k) && process.env[k])
             .length;
 
         const usages = await Promise.all(
@@ -140,7 +140,7 @@ export default async function handler(req, res) {
             usage:      u,
             limit:      DAILY_LIMIT,
             remaining:  DAILY_LIMIT - u,
-            percentage: Math.round((u / DAILY_LIMIT) * 100)
+            percentage: DAILY_LIMIT > 0 ? Math.round((u / DAILY_LIMIT) * 100) : 0
         }));
 
         const totalLimit = DAILY_LIMIT * keyCount;
@@ -163,7 +163,7 @@ export default async function handler(req, res) {
                 total_usage:     totalUsage,
                 total_limit:     totalLimit,
                 total_remaining: totalLimit - totalUsage,
-                percentage:      Math.round((totalUsage / totalLimit) * 100)
+                percentage:      totalLimit > 0 ? Math.round((totalUsage / totalLimit) * 100) : 0
             }
         });
     } catch (error) {

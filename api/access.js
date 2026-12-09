@@ -221,7 +221,7 @@ async function checkValidateRateLimit(ip) {
 
 // ── Per-user settings preset (set by the admin, applied once by the app on next launch) ──
 // Stored in its own key efb:users:<C>:preset = {v, at, settings}; the user object is not touched.
-const ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const ID_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;   // same max length as AC_SLUG (aircraft ids)
 const PRESET_RULES = {
     efb_theme: ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'christmas'],
     efb_launch_mode: ['one', 'rotate', 'favs', 'all'],
@@ -867,7 +867,11 @@ export default async function handler(req, res) {
         if (ds === false) return res.status(400).json({ error: "data_source must be 'avwx' or 'awc'" });
         const updates = {};
         if (ds !== undefined) updates.data_source = ds;
-        if (name !== undefined) updates.name = (name || '').toString().slice(0, 40);
+        if (name !== undefined) {
+            const nm = (name || '').toString().slice(0, 40);
+            if (!nm.trim()) return res.status(400).json({ error: 'Name required' });
+            updates.name = nm;
+        }
         if (body.hidden_tools !== undefined) {
             const t = body.hidden_tools;
             if (!Array.isArray(t) || t.length > 40 || !t.every(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x))) return res.status(400).json({ error: 'hidden_tools must be a list of tool ids' });

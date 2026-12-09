@@ -197,6 +197,9 @@ export async function buildMosBackup(icao) {
     };
 }
 
+const PARTIAL_TTL = 60;                 // one model rejected, the other fine: retry soon, never keep as "last good"
+const _partial = new WeakSet();         // results built from only one of the two models
+
 export async function buildMos(icao) {
     const [lav, nbs] = await Promise.allSettled([fetchModel(icao, 'LAV'), fetchModel(icao, 'NBS')]);
     if (lav.status === 'rejected' && nbs.status === 'rejected') throw lav.reason;
@@ -208,13 +211,15 @@ export async function buildMos(icao) {
         return null;
     }
     const run = rows => { const r0 = rows && rows[0]; return r0 ? iso(r0.runtime_utc || r0.runtime) : null; };
-    return {
+    const result = {
         icao,
         lamp: lamp.length ? { run: run(lav.value), rows: lamp } : null,
         nbm: nbm.length ? { run: run(nbs.value), rows: nbm } : null,
         source: 'NWS model guidance via Iowa Environmental Mesonet (Iowa State University)',
         fetched: new Date().toISOString(),
     };
+    if (lav.status === 'rejected' || nbs.status === 'rejected') _partial.add(result);
+    return result;
 }
 
 export default async function handler(req, res) {
@@ -265,8 +270,9 @@ export default async function handler(req, res) {
             return res.status(502).json({ error: 'MOS source unavailable' });
         }
         try {
-            await kv.set(cacheKey, out || { none: true }, { ex: out ? TTL : NONE_TTL });
-            if (out) await kv.set(lastKey, out, { ex: STALE_TTL });
+            const partial = !!out && _partial.has(out);
+            await kv.set(cacheKey, out || { none: true }, { ex: out ? (partial ? PARTIAL_TTL : TTL) : NONE_TTL });
+            if (out && !partial) await kv.set(lastKey, out, { ex: STALE_TTL });
         }
         catch (e) { console.error('[MOS] Redis write failed:', e.message); }
     }
