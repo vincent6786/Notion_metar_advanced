@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.41.0',  // ← set once in index.html
-            title: 'METAR GO — v5.41.0'
+            version: window.APP_VERSION || '5.41.1',  // ← set once in index.html
+            title: 'METAR GO — v5.41.1'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -742,7 +742,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_route_last, efb_coords_v1, efb_launch_next, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -752,7 +752,8 @@
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
-            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str'
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str',
+            efb_preset_applied: 'str'   // so an admin preset applied on one device is not re-applied (over the user's later changes) on another
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -839,8 +840,14 @@
             return Promise.resolve(p).catch(() => {});
         }
 
+        // World-clock cities never sync on a device where the user said "No Thanks" to the world-clock backup prompt
+        // (the toast promises "saved locally only"). Not asked yet: they sync like before, so a restore brings them back.
+        function syncKeyAllowed(key) {
+            return key !== 'efb_cities_v47' || localStorage.getItem('efb_worldclock_backup_asked') !== 'declined';
+        }
+
         function syncEnqueue(key, value) {
-            if (!syncActive()) return;
+            if (!syncActive() || !syncKeyAllowed(key)) return;
             const pending = syncGetPending();
             pending[key] = value;
             syncSetPending(pending);
@@ -907,7 +914,7 @@
             let changed = false;
             for (const [key, raw] of Object.entries(settings || {})) {
                 const fmt = syncKeyFormat(key);
-                if (!fmt || raw == null || Object.prototype.hasOwnProperty.call(pending, key)) continue;
+                if (!fmt || raw == null || !syncKeyAllowed(key) || Object.prototype.hasOwnProperty.call(pending, key)) continue;
                 let value = fmt === 'str' ? String(raw) : raw;
                 if (key === 'efb_mins_custom' && value && typeof value === 'object') value = JSON.stringify(value);
                 const local = syncReadLocal(key, fmt);
@@ -927,6 +934,16 @@
             return true;
         }
         function syncDoReload() { _syncNeedsReload = false; setTimeout(() => location.reload(), 1200); }
+        // A reload deferred by an open form or pop-up is retried every 30 s, not only on the next app switch.
+        let _syncRetryTimer = null;
+        function syncDeferReload() {
+            _syncNeedsReload = true;
+            if (_syncRetryTimer) return;
+            _syncRetryTimer = setInterval(() => {
+                if (!_syncNeedsReload) { clearInterval(_syncRetryTimer); _syncRetryTimer = null; return; }
+                if (syncCanReload()) { clearInterval(_syncRetryTimer); _syncRetryTimer = null; syncDoReload(); }
+            }, 30000);
+        }
 
         /** Flush local edits, then pull from the cloud only if another device changed something. */
         async function syncPull() {
@@ -949,7 +966,7 @@
                 setLastSyncLabel(data.lastUpdated || remoteTs);
                 if (changed) {
                     showToast('⟳ Settings updated from another device');
-                    if (syncCanReload()) syncDoReload(); else _syncNeedsReload = true;
+                    if (syncCanReload()) syncDoReload(); else syncDeferReload();
                 }
                 return changed;
             } catch (e) { console.warn('Sync pull failed:', e); return false; }
@@ -2494,11 +2511,6 @@
                 }
                 
 
-            const savedXW   = await Storage.get('efb_min_xw');
-            const savedCeil = await Storage.get('efb_min_ceil');
-            if (savedXW)   document.getElementById('minXW').value   = savedXW;
-            if (savedCeil) document.getElementById('minCeil').value = savedCeil;
-
             setInterval(updateClock, 1000);
             setTimeout(() => { checkWhatsNew(); renderHelpWhatsNew(); }, 500);
 
@@ -2834,7 +2846,7 @@
         // ── Admin settings preset (5.23.0) ─────────────────────────────────
         // The admin console can set a user's visual settings (theme, startup aircraft, runway
         // scene, live weather, dashboard grouping). It arrives with get_config as {v, settings};
-        // applied once per version on each device (efb_preset_applied, device-local), through the
+        // applied once per version (efb_preset_applied, synced so a second device does not re-apply it), through the
         // normal setters so the values sync like the user's own. The user can change them after.
         const PRESET_KEYS = ['efb_theme', 'efb_launch_mode', 'efb_launch_aircraft', 'efb_launch_picks', 'efb_ac_favs', 'efb_ac_group',
             'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone', 'efb_warn_popup'];
@@ -2856,7 +2868,7 @@
                     done.push(k);
                 } catch (e) { console.warn('[preset]', k, e); }
             }
-            try { localStorage.setItem('efb_preset_applied', String(preset.v)); } catch (e) {}
+            try { syncPref('efb_preset_applied', String(preset.v)); } catch (e) { try { localStorage.setItem('efb_preset_applied', String(preset.v)); } catch (e2) {} }
             const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} };
             ['runwayApply', 'wxApply', 'renderLaunchAircraftPicker', 'renderRunwayPicker', 'renderWxPicker', 'prepareNextLaunchAircraft'].forEach(call);
             if (done.includes('efb_time_zone')) call('tzRefresh');
@@ -7519,7 +7531,8 @@
             const ready = () => {
                 const vis = id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none'; };
                 const setup = [...document.querySelectorAll('.setup-overlay')].some(e => getComputedStyle(e).display !== 'none');   // first-run storage choice, access code, etc.
-                return !vis('launchScreen') && !vis('accessGate') && !setup && !document.querySelector('.modal-overlay.active');
+                return !vis('launchScreen') && !vis('accessGate') && !setup && !vis('welcomeOverlay') &&
+                    !document.querySelector('.modal-overlay.active, .whatsnew-overlay.active, .whatsnew-overlay.show');   // What's New / onboarding cards too
             };
             const show = () => {
                 if (!_owLast || _owLast.icao !== d.icao || localStorage.getItem('efb_warn_popup') === 'off') return;   // another airport opened, or turned off meanwhile

@@ -6,10 +6,50 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.41.1",
+ "title": "Health Check Fixes",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "18b2496",
+ "summary": "v5.41.1: a full health check — weather decoding, TAF timing, wind and visibility honesty, airport and abbreviation data, help text, offline cache and server hardening",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌬️",
+   "title": "Honest wind",
+   "desc": "Variable (VRB) or unreported wind now reads VRB or 'not reported' instead of 000°, and crosswind is marked 'not evaluated' rather than counted as met. If the airport's magnetic variation is unknown, a note says true wind was used."
+  },
+  {
+   "icon": "📊",
+   "title": "TAF timeline to scale",
+   "desc": "The TAF bar is drawn to time, with TEMPO and PROB groups in their own band. After a BECMG change the forecast keeps the new conditions until the next period, and periods that leave out visibility or cloud carry the previous values."
+  },
+  {
+   "icon": "👁️",
+   "title": "Visibility and cloud",
+   "desc": "10SM is no longer shown as P6SM, visibility below 5 SM rounds down to the quarter mile, CAVOK is shown only when the METAR says so, and a cloud layer without a height says 'height unknown'."
+  },
+  {
+   "icon": "🧮",
+   "title": "Tools and data",
+   "desc": "Pressure and density altitude use the standard-atmosphere formula; a crosswind exactly at your limit reads GO; corrected airport codes (Taiwan, Japan and others) and abbreviation entries; help text updated to match the app."
+  }
+ ],
+ "notes": [
+  "core.js/app.js weather logic: tafCategoryAt/tafStateAt hold the last base state; currentWind.dir number|'VRB'|null; evaluateAgainstMins xwEvaluated; MAG VAR note; formatVisDisplay quarter-mile floor + fmtVisSMRepr; tafTypeLabel; meteoWxIcon; pressureAltitudeFt; time-linear TAF bar; exact sunrise/sunset epochs in the sky strip; briefing/print use flat TAF fields; route summary follows the Times setting.",
+  "UI: admin preset version synced (efb_preset_applied) so a second device does not re-apply it; world-clock cities not synced on a device that declined the backup prompt; warning pop-up waits for What's New / onboarding / welcome; deferred sync reload retried every 30 s; hidden tools kept offline (efb_hidden_tools_last); dead minXW/minCeil reads removed; pure 90° crosswind no longer reads TAILWIND 0.0.",
+  "sw.js: /aircraft/list.js network-first (admin aircraft changes show without a release); /api/weather offline copies capped at 300 (search/near not stored).",
+  "API: rate limit on hazards/metar_area/taf_history; AVWX rotation 3 tries / 8 s; NWS warning cache keyed by rounded position; MOS partial results cached 60 s only; check-frame DNS + private-range + port checks on every hop; ATIS 502 vs 404; AWOS unknown vs none; _meta no longer sent; api-stats key count and divide-by-zero; access update needs a name; preset ids up to 60 chars.",
+  "Data: airport-db codes (RCNN TNN, RCFN TTT, RCCM CMJ, RCMT MFK, RCFG LZN, RCBS KNH, RJBE, RJFT, RJSK, ROMY, RORE, OOMS, SUMU), RJFK added, duplicates removed; metar-db merged rows split, meanings fixed, NSC/NCD/NOSIG/PROB30/FZRA/FZDZ/FZFG/MIFG/BCFG/VCTS/TSRA/SHRA added.",
+  "Tests: api 63, smoke 87 (14 new)."
+ ],
+ "stats": null
+},
+{
  "v": "5.41.0",
  "title": "Map Wraps Around",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "18b2496",
  "prev": "20bb036",
  "summary": "v5.41.0: the dashboard map scrolls east or west round the world like an ordinary map; airports either side of the Pacific are shown across it",
  "commits": 1,

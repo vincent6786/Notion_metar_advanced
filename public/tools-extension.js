@@ -2542,7 +2542,7 @@ function cwUpdateStats() {
             if (limit > 0 && xwChk > limit) {
                 stEl.textContent = `✗ NO-GO — Crosswind ${xwChk.toFixed(1)} kt${gxw > xw1a ? ' (gust)' : ''} exceeds ${limit} kt limit`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,69,58,0.15);border:1px solid rgba(255,69,58,0.5);color:#ff453a;margin-bottom:8px;';
-            } else if (hw1 < 0) {
+            } else if (hw1 < -0.05) {   // below 0.05 kt it would print as 0.0 (a pure 90° crosswind)
                 stEl.textContent = `⚠ TAILWIND — ${Math.abs(hw1).toFixed(1)} kt on RWY ${String(rn1).padStart(2,'0')} — Check POH`;
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,159,10,0.15);border:1px solid rgba(255,159,10,0.5);color:#ff9f0a;margin-bottom:8px;';
             } else if (limit > 0) {
@@ -2735,7 +2735,7 @@ function calcCrosswind() {
         if (limit > 0 && checkXW > limit) {
             statusEl.textContent = `✗ NO-GO — Crosswind ${checkXW.toFixed(1)} kt exceeds ${limit} kt limit`;
             statusEl.style.cssText = 'text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:0.5px;margin-bottom:12px;background:rgba(255,69,58,0.15);border:1px solid rgba(255,69,58,0.5);color:#ff453a;';
-        } else if (headwind < 0) {
+        } else if (headwind < -0.05) {   // below 0.05 kt it would print as 0.0 (a pure 90° crosswind)
             statusEl.textContent = `⚠️ TAILWIND — ${Math.abs(headwind).toFixed(1)} kt — Check POH limits`;
             statusEl.style.cssText = 'text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:0.5px;margin-bottom:12px;background:rgba(255,159,10,0.15);border:1px solid rgba(255,159,10,0.5);color:#ff9f0a;';
         } else if (limit > 0) {
@@ -4626,7 +4626,14 @@ async function fetchToolVisibility() {
             body: JSON.stringify({ action: 'get_config', code: localStorage.getItem('efb_access_code') || undefined })   // code: this user's own hidden tools too
         });
         const data = await res.json();
-        window._hiddenTools = data.hidden_tools || [];
+        // Offline / server error: keep the last list the admin set, so hidden tools stay hidden.
+        if (res.ok && Array.isArray(data.hidden_tools)) {
+            window._hiddenTools = data.hidden_tools;
+            try { localStorage.setItem('efb_hidden_tools_last', JSON.stringify(data.hidden_tools)); } catch (e) {}
+        } else {
+            try { window._hiddenTools = JSON.parse(localStorage.getItem('efb_hidden_tools_last') || '[]') || []; } catch (e) { window._hiddenTools = []; }
+            if (!res.ok) { applyToolVisibility(); return; }
+        }
         applyToolVisibility();
         if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);
         if (data.pref_runways && typeof applyPrefRunways === 'function') applyPrefRunways(data.pref_runways);   // admin → Runways (5.32.0)
