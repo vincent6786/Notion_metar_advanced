@@ -663,8 +663,8 @@ test('30-hour trend window: nearest-hour index, storm/freezing/DA helpers, strip
             h.freezing_level_height[5] = 0;
             out.frz = [freezingLevelFt(h, 0), freezingLevelFt(h, 5), freezingLevelFt({}, 0)];
             out.da = [densityAltitudeFt(30, 1013.25, 0), densityAltitudeFt(15, 1013.25, 0), densityAltitudeFt(20, 1003.25, 1000)];
-            // E6B convention: PA = alt + (1013.25 - QNH)*30 ; DA = PA + 120*(T - (15 - 2*PA/1000))
-            const pa = 1000 + 10 * 30; out.daExpected = pa + 120 * (20 - (15 - 2 * pa / 1000));
+            // E6B convention: PA = alt + 145366.45*(1 - (QNH/1013.25)^0.190284) ; DA = PA + 120*(T - (15 - 2*PA/1000))
+            const pa = 1000 + 145366.45 * (1 - Math.pow(1003.25 / 1013.25, 0.190284)); out.daExpected = pa + 120 * (20 - (15 - 2 * pa / 1000));
 
             meteoDataCache = h;
             obsHistory = [{ ms: base0 + 3 * 3600000 + 600000, t: new Date(base0 + 3 * 3600000 + 600000).toISOString(), cat: 'IFR', temp: 24, dewp: 23, wdir: 90, wspd: 5, wgst: null, visSM: 2, ceilFt: 700 }];
