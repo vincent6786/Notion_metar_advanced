@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.36.0',  // ← set once in index.html
-            title: 'METAR GO — v5.36.0'
+            version: window.APP_VERSION || '5.37.0',  // ← set once in index.html
+            title: 'METAR GO — v5.37.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -1783,7 +1783,7 @@
         /** Redraw what shows clock times after the zone changes (each call guarded: not every view exists). */
         function tzRefresh() {
             const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) { console.warn('[tz]', f, e); } };
-            ['updateClock', 'renderTimeZonePicker', 'updateSunDisplay', 'renderLikelyRunway', 'renderGoNoGo', 'renderMos', '_routeRenderPanel', '_mapUpdateBar'].forEach(call);
+            ['updateClock', 'renderTimeZonePicker', 'updateSunDisplay', 'renderLikelyRunway', 'renderGoNoGo', 'renderMos', '_routeRenderPanel', '_mapUpdateBar', 'renderOfficialWarnings'].forEach(call);
             try { if (window._lastTafObj && typeof renderTaf === 'function') renderTaf(window._lastTafObj); } catch (e) { console.warn('[tz] taf', e); }
             try { if (typeof meteoDataCache !== 'undefined' && meteoDataCache) { drawMeteogram(meteoDataCache); drawMeteogram2(meteoDataCache); } } catch (e) { console.warn('[tz] trend', e); }
             try { if (typeof lastMetarObj !== 'undefined' && lastMetarObj && typeof renderMetar === 'function') renderMetar(lastMetarObj); } catch (e) { console.warn('[tz] metar', e); }
@@ -7437,6 +7437,45 @@
             }
             box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some sites need a free sign-up'}.</div>`;
         }
+        // ── Official warnings (5.37.0) ── Hong Kong Observatory, Taiwan CWA, Korea KMA airport warnings, via
+        // /api/obs-history?warnings=1 (keys stay on the server; 5 min cache there and in secureFetch).
+        const OW_NAMES = { HKO: 'Hong Kong Observatory', CWA: 'Taiwan Central Weather Administration', KMA: 'Korea Meteorological Administration' };
+        let _owLast = null, _owToken = 0;
+        function owSupported(icao) { return /^(VH|RC|RK)/.test(String(icao || '').toUpperCase()); }
+        async function loadOfficialWarnings(icao) {
+            const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn');
+            if (!wrap || !box) return;
+            icao = String(icao || '').toUpperCase();
+            const tok = ++_owToken;
+            if (!owSupported(icao)) { wrap.hidden = true; _owLast = null; return; }
+            wrap.hidden = false;
+            if (!_owLast || _owLast.icao !== icao) box.innerHTML = '<div class="ow-none">Checking official warnings…</div>';
+            let d;
+            try { d = await secureFetch('/api/obs-history?warnings=1&icao=' + encodeURIComponent(icao)); }
+            catch (e) { d = { icao, error: 'unavailable' }; }
+            if (tok !== _owToken) return;   // another airport was opened meanwhile
+            _owLast = Object.assign({ icao, at: Date.now() }, d);
+            renderOfficialWarnings();
+        }
+        function renderOfficialWarnings() {
+            const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn'), d = _owLast;
+            if (!wrap || !box || !d) return;
+            const src = OW_NAMES[d.source] || 'official source';
+            if (d.supported === false) { wrap.hidden = true; return; }
+            if (d.error) { box.innerHTML = `<div class="ow-none">Official warnings unavailable right now. Check the official weather link below.</div>`; return; }
+            if (d.configured === false) { box.innerHTML = `<div class="ow-none">Official warnings from the ${escHtml(src)} are not switched on yet.</div>`; return; }
+            const t = v => { const ms = Date.parse(v); return isFinite(ms) ? fmtHM(ms) : ''; };
+            const list = Array.isArray(d.warnings) ? d.warnings : [];
+            const upd = t(d.fetched);
+            const foot = `<div class="pub-note">${escHtml(src)}${d.area ? ' · ' + escHtml(d.area) : ''}${upd ? ' · checked ' + escHtml(upd) : ''}. Warning text as published by the source.</div>`;
+            if (!list.length) { box.innerHTML = `<div class="ow-none">✅ No warnings in force for this area.</div>` + foot; return; }
+            box.innerHTML = list.map(w => {
+                const when = [w.issued ? 'from ' + t(w.issued) : '', w.expires ? 'until ' + t(w.expires) : ''].filter(Boolean).join(' · ');
+                const sub = [w.local, when].filter(Boolean).join(' · ');
+                const body = w.text ? `<div class="ow-text">${escHtml(w.text)}</div>` : '';
+                return `<details class="ow-row"${body ? '' : ' open'}><summary><span class="pub-ico" aria-hidden="true">⚠️</span><span class="pub-txt"><span class="pub-title">${escHtml(w.title || 'Warning')}</span>${sub ? `<span class="pub-sub">${escHtml(sub)}</span>` : ''}</span></summary>${body}</details>`;
+            }).join('') + foot;
+        }
         function renderMagVar(d) {
             const el = document.getElementById('infoMagVar');
             if (!el) return;
@@ -7454,6 +7493,7 @@
             document.getElementById('infoElev').innerText   = `${d.elevation_ft} ft`;
             document.getElementById('infoCoords').innerText = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
             try { renderMagVar(d); renderAirportPubs(d); } catch (e) { console.warn('[info] publications', e); }
+            try { if (!_owLast || _owLast.icao !== String(d.icao || '').toUpperCase() || Date.now() - (_owLast.at || 0) > 300000) loadOfficialWarnings(d.icao); } catch (e) { console.warn('[info] warnings', e); }
             const n = _getAtmoNumbers(d);
             const paEl = document.getElementById('calcPA'), daEl0 = document.getElementById('calcDA'), isaEl = document.getElementById('calcISA');
             const na = (el, why) => { el.innerText = '—'; el.style.color = '#888'; el.title = why; };

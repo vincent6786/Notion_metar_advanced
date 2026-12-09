@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.36.0">
+    <link rel="stylesheet" href="/styles.css?v=5.37.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.36.0';</script>
+    <script>window.APP_VERSION = '5.37.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.36.0"></script>
+<script src="/init.js?v=5.37.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.36.0"></script>
+            <script src="/aircraft/list.js?v=5.37.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -180,7 +180,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.36.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.37.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -1813,6 +1813,10 @@
             <div class="info-card"><div class="ic-lbl">Elevation</div><div class="ic-val" id="infoElev">--</div></div>
             <div class="info-card"><div class="ic-lbl">Coordinates</div><div class="ic-val" style="font-size:13px;" id="infoCoords">--</div></div>
             <div class="info-card" title="Magnetic variation from the airport data: magnetic = true − east / + west"><div class="ic-lbl">Mag Variation</div><div class="ic-val" style="font-size:13px;" id="infoMagVar">--</div></div>
+        </div>
+        <div id="offWarnWrap" hidden>
+            <div class="section-title">OFFICIAL WARNINGS</div>
+            <div id="offWarn" class="pub-list"></div>
         </div>
         <div class="section-title">PUBLICATIONS, CHARTS &amp; WEATHER</div>
         <div id="infoPubs" class="pub-list"><div class="pub-empty">Select Airport</div></div>
@@ -4532,14 +4536,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.36.0"></script>
-<script src="/core.js?v=5.36.0"></script>
-<script src="/app.js?v=5.36.0"></script>
+<script src="/releases.js?v=5.37.0"></script>
+<script src="/core.js?v=5.37.0"></script>
+<script src="/app.js?v=5.37.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.36.0"></script>
-<script src="/airportfrequencies.js?v=5.36.0"></script>
-<script src="/metar-db.js?v=5.36.0"></script>
-<script src="/tools-extension.js?v=5.36.0"></script>
+<script src="/airport-db.js?v=5.37.0"></script>
+<script src="/airportfrequencies.js?v=5.37.0"></script>
+<script src="/metar-db.js?v=5.37.0"></script>
+<script src="/tools-extension.js?v=5.37.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

@@ -2723,6 +2723,62 @@ test('INFO: mag variation card and Publications & Charts (FAA links for the cycl
     }
 });
 
+test('INFO: official warnings card (HKO with text, none in force, not switched on, unavailable, hidden elsewhere; times follow the setting)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const calls = [];
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/obs-history' && u.searchParams.get('warnings') === '1') {
+                const icao = u.searchParams.get('icao'); calls.push(icao);
+                if (icao === 'VHHH') return route.fulfill({ json: { icao, source: 'HKO', supported: true, configured: true, fetched: '2026-12-09T06:00:00Z',
+                    warnings: [{ title: 'Thunderstorm Warning', code: 'WTS', issued: '2026-12-08T20:00:00Z', expires: '2026-12-09T08:15:00Z', text: 'Squally <img src=x onerror=alert(1)> thunderstorms.' }] } });
+                if (icao === 'RCTP') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: false } });
+                if (icao === 'RCSS') return route.fulfill({ json: { icao, source: 'CWA', supported: true, configured: true, area: '臺北市', fetched: '2026-12-09T06:00:00Z', warnings: [] } });
+                return route.fulfill({ status: 502, json: { icao, source: 'KMA', error: 'Official source unavailable' } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof loadOfficialWarnings === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(async () => {
+            const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn');
+            const snap = () => ({ hidden: wrap.hidden, text: box.innerText.replace(/\s+/g, ' ').trim(), imgs: box.querySelectorAll('img').length });
+            const out = {};
+            localStorage.setItem('efb_time_zone', 'utc');
+            await loadOfficialWarnings('VHHH'); out.hk = snap(); out.hkTitle = box.querySelector('.pub-title').textContent;
+            box.querySelector('details').open = true; out.hkBody = box.querySelector('.ow-text').textContent;
+            stationTzName = 'Asia/Hong_Kong'; meteoDataCache = {}; localStorage.setItem('efb_time_zone', 'airport'); renderOfficialWarnings(); out.hkLocal = box.querySelector('.pub-sub').textContent;
+            localStorage.setItem('efb_time_zone', 'utc');
+            await loadOfficialWarnings('RCTP'); out.tw = snap();
+            await loadOfficialWarnings('RCSS'); out.tpe = snap();
+            await loadOfficialWarnings('RKSI'); out.kr = snap();
+            await loadOfficialWarnings('KSFO'); out.us = snap();
+            return out;
+        });
+        assert.equal(r.hk.hidden, false);
+        assert.equal(r.hkTitle, 'Thunderstorm Warning');
+        assert.match(r.hk.text, /from 20:00Z · until 08:15Z/);
+        assert.equal(r.hk.imgs, 0, 'warning text is escaped');
+        assert.match(r.hkBody, /Squally <img src=x onerror=alert\(1\)> thunderstorms\./);
+        assert.match(r.hk.text, /Hong Kong Observatory · checked 06:00Z/);
+        assert.equal(r.hkLocal, 'from 04:00L · until 16:15L', 'times follow Settings → Times');
+        assert.match(r.tw.text, /Taiwan Central Weather Administration are not switched on yet/);
+        assert.match(r.tpe.text, /No warnings in force for this area\..*臺北市/);
+        assert.match(r.kr.text, /unavailable right now/);
+        assert.equal(r.us.hidden, true);
+        assert.deepEqual(calls, ['VHHH', 'RCTP', 'RCSS', 'RKSI'], 'no request for an unsupported country');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS: pill only for US airports; pane shows LAMP strip + NBM and one decoded card for the selected time (tap / ‹ ›), fits 390 px; non-US makes no request; 404 hides the card', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

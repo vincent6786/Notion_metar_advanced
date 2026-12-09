@@ -4062,6 +4062,12 @@
         .pub-sub { font-size: 11px; color: var(--sub-text, #8e8e93); margin-top: 2px; overflow-wrap: anywhere; }
         .pub-go { color: var(--accent, #0a84ff); font-weight: 800; flex-shrink: 0; }
         .pub-note, .pub-empty { font-size: 11px; color: #777; padding: 2px 4px; }
+        /* INFO → Official warnings (5.37.0) */
+        .ow-row { padding: 10px 14px; background: rgba(255,159,10,0.10); border: 1px solid rgba(255,159,10,0.45); border-radius: 12px; color: var(--text, #fff); }
+        .ow-row summary { list-style: none; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
+        .ow-row summary::-webkit-details-marker { display: none; }
+        .ow-row .ow-text { font-size: 12px; line-height: 1.5; color: var(--sub-text, #8e8e93); margin-top: 8px; overflow-wrap: anywhere; }
+        .ow-none { padding: 10px 14px; border: 1px solid var(--border, #2c2c2e); border-radius: 12px; font-size: 12px; color: var(--sub-text, #8e8e93); }
         .aloft-full-btn { background: rgba(10,132,255,0.14); border: 1px solid rgba(10,132,255,0.35); color: var(--accent, #0a84ff); font-size: 10px; font-weight: 800;
             letter-spacing: .4px; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
         .wa-models { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }

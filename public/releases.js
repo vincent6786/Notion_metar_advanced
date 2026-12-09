@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.37.0",
+ "title": "Official Warnings",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "66013b2",
+ "summary": "v5.37.0: official warnings on the airport page: Hong Kong Observatory now, Taiwan CWA and Korea KMA airport warnings once their keys are set",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⚠️",
+   "title": "Official warnings",
+   "desc": "Info → Official warnings shows the warnings in force from the national weather service: Hong Kong Observatory now (with the full text), Taiwan's county weather warnings and Korea's airport warnings once they are switched on."
+  }
+ ],
+ "notes": [
+  "api/obs-history.js ?icao=XXXX&warnings=1 (no new function file: the project is at its serverless-function count): VH → HKO open data warnsum + warningInfo (no key; cancelled dropped; first 3 lines of text); RC → CWA W-C0033-001 for the airport's county (CWA_API_KEY; zoneless times read as UTC+8; phenomena translated, original kept); RK → KMA API Hub AmmService/getWarning (KMA_API_KEY; needs the API application on the hub; this airport only, expired dropped, KST → UTC). Not configured → configured:false, no upstream call. Redis efb:offwarn:ICAO 5 min. Key errors → 502 'Key rejected', key never echoed.",
+  "core.js: loadOfficialWarnings / renderOfficialWarnings; card #offWarnWrap above Publications, only for VH / RC / RK; refetch after 5 min; times via fmtHM (Settings → Times); all text escaped.",
+  "HKO checked live (Thunderstorm Warning in force during the test). CWA and KMA built from their published API specs and not yet tested live (need the keys).",
+  "tests: API (unsupported, no key, HKO + cache, CWA county URL + times, unmapped airport, KMA filter + KST, key rejected); smoke card (HKO with escaped text, airport-local times, not switched on, none in force, unavailable, hidden for the US, no request for unsupported)."
+ ],
+ "stats": null
+},
+{
  "v": "5.36.0",
  "title": "Your Time Zone",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "66013b2",
  "prev": "b07b6ec",
  "summary": "v5.36.0: choose UTC, airport local or phone time for every time on screen; each time shows its zone",
  "commits": 1,
@@ -3364,6 +3387,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.37": {
+  "title": "Official Warnings",
+  "highlights": [
+   "⚠️ Official warnings for Hong Kong, Taiwan and Korea airports"
+  ]
+ },
  "5.36": {
   "title": "Your Time Zone",
   "highlights": [
