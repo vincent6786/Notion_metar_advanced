@@ -36,6 +36,7 @@ const LATEST = RELEASES[0].v;
 // Aircraft list as the app sees it (public/aircraft/list.js): counts below follow it, so adding or removing an aircraft needs no test edit.
 const AIRCRAFT = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'aircraft', 'list.js'), 'utf8'))(w); return w.LAUNCH_AIRCRAFT.filter(a => a && a.id && a.src); })();
 const SPECIAL_N = AIRCRAFT.filter(a => a.special).length;
+const AIRLINES = [...new Set(AIRCRAFT.filter(a => !a.special).map(a => a.airline))];   // picker groups in list.js order
 const _cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
 const popupVersionsSince = seen => { const sel = RELEASES.filter(r => !r.status && _cmpV(r.v, seen) > 0 && _cmpV(r.v, LATEST) <= 0);
     return sel[0] && sel[0].major ? [sel[0].v] : [...new Set(sel.map(r => r.v))].slice(0, 5); };   // a major release stands alone
@@ -3799,8 +3800,8 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         // One mode: radio cards grouped by airline, chips for each airline
         await page.click('#launchAircraftList .la-mode[data-mode="one"]');
         assert.equal(await page.textContent('#launchAircraftCur'), 'EVA Air 787-9');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>', 'Special'], 'grouped by airline, names escaped, Special last');
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Test <Air>', 'Special']);
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), [...AIRLINES, 'Test <Air>', 'Special'], 'grouped by airline, names escaped, Special last');
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', ...AIRLINES, 'Test <Air>', 'Special']);
         assert.equal(await page.locator('#launchAircraftList .la-card').count(), AIRCRAFT.length + 2, 'every aircraft in list.js + the 2 test aircraft');
         assert.equal(await page.textContent('#launchAircraftList .la-card[data-id="eva-a321-pinky"] .la-liv'), 'Pinky Jet');
         await page.click('#launchAircraftList .la-more');   // open the group list
@@ -3964,7 +3965,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         }
         await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="picks"]');
         assert.equal(await page.locator('#runwayBody .la-card.sel').count(), AIRCRAFT.length, 'all ticked to start');
-        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', 'EVA Air', 'China Airlines', 'STARLUX', 'Special']);
+        assert.deepEqual(await page.$$eval('#runwayBody .la-chip', els => els.map(e => e.dataset.f)), ['favs', 'all', ...AIRLINES, 'Special']);
         await page.evaluate(() => { localStorage.setItem('efb_runway_picks', JSON.stringify(['eva-787-star', 'eva-a321-pinky', 'jxa-a350-gold'])); renderRunwayPicker(); });
         await page.click('#runwayBody .la-more');   // open the group list
         await page.click('#runwayBody .la-chip[data-f="STARLUX"]');
@@ -4290,7 +4291,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.deepEqual(await page.evaluate(() => ['F-16V', 'C-130H', 'KC-135R'].map(t => _acFamily({ type: t }))), ['F-16', 'C-130', 'KC-135'], 'military types');
         await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
         // Special aircraft: own group after the airlines (by airline), ✨ on the card, found by "special"
-        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), ['EVA Air', 'China Airlines', 'STARLUX', 'Test Air', 'Special']);
+        assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), [...AIRLINES, 'Test Air', 'Special']);
         assert.match(await page.textContent('#launchAircraftList .la-card[data-id="tst-f16"] .la-air'), /^✨ Republic of China Air Force$/);
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="Special"]').count(), 1);
         await page.fill('#launchAircraftList .la-search', 'special');
@@ -4306,7 +4307,8 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'maker');
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)),
             ['Aero Spacelines', 'Airbus', 'Antonov', 'Boeing', 'Diamond', 'Junkers', 'Lockheed', 'Other']);
-        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus") + .la-list .la-card').count(), 23, '16 airline Airbus + 7 Belugas');
+        const AIRBUS_N = AIRCRAFT.filter(a => a.maker ? a.maker === 'Airbus' : /^A\d{3}/.test(a.type)).length;   // airline Airbus types + the Belugas
+        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus") + .la-list .la-card').count(), AIRBUS_N);
         // The group chips sit behind one button (5.24.0): closed at first, opens a wrapped list, choosing closes it
         assert.equal(await page.isVisible('#launchAircraftList .la-chip[data-f="Lockheed"]'), false, 'group list closed');
         assert.match(await page.textContent('#launchAircraftList .la-more'), /^Makers8▾$/);
@@ -4325,13 +4327,13 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         await page.click('#launchAircraftList .la-by-seg button[data-by="type"]');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_ac_group')), 'type');
         const groups = await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent));
-        assert.deepEqual(groups, ['Airbus A300', 'Airbus A321', 'Airbus A330', 'Airbus A350', 'Antonov An-124', 'Antonov An-225', 'Boeing 707', 'Boeing 737', 'Boeing 747', 'Boeing 767', 'Boeing 777', 'Boeing 787', 'Boeing B-29',
+        assert.deepEqual(groups, ['Airbus A300', 'Airbus A320', 'Airbus A321', 'Airbus A330', 'Airbus A350', 'Airbus A380', 'Antonov An-124', 'Antonov An-225', 'Boeing 707', 'Boeing 737', 'Boeing 747', 'Boeing 767', 'Boeing 777', 'Boeing 787', 'Boeing B-29',
             'De Havilland Dash 8', 'Diamond DA40', 'E190', 'F-16', 'Junkers Ju 52', 'Lockheed C-5', 'Lockheed L-1011', 'Super Guppy'], 'special aircraft sit with their type');
         assert.deepEqual((await page.$$eval('#launchAircraftList .la-grp:has-text("Boeing 747") + .la-list .la-card', els => els.map(e => e.dataset.id))).sort(), ['boeing-dreamlifter', 'usaf-e4b', 'usaf-vc25b'], 'family from list.js or the type');
-        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), 6, 'all A350s from every airline');
+        assert.equal(await page.locator('#launchAircraftList .la-grp:has-text("Airbus A350") + .la-list .la-card').count(), AIRCRAFT.filter(a => /^A350/.test(a.type)).length, 'all A350s from every airline');
         await page.click('#launchAircraftList .la-more');   // open the group list
         await page.click('#launchAircraftList .la-chip[data-f="Boeing 777"]');
-        assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), ['cal-777', 'cal-777-boeing', 'cal-777f', 'eva-777', 'eva-777-besties', 'eva-777-lolly', 'eva-777f']);
+        assert.deepEqual((await page.$$eval('#launchAircraftList .la-card', els => els.map(e => e.dataset.id))).sort(), AIRCRAFT.filter(a => /^777/.test(a.type)).map(a => a.id).sort());   // every 777 in list.js
         // Search by name: filters as you type, keeps focus, survives a re-render, combines with the chip
         await page.click('#launchAircraftList .la-chip[data-f="all"]');
         await page.click('#launchAircraftList .la-search');
@@ -4384,8 +4386,8 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         }
         // Search by name in the runway picker (matches airline, type, livery, family; spaces/dashes ignored)
         await page.click('#runwayBody .la-chip[data-f="all"]');
-        await page.fill('#runwayBody .la-search', 'pikachu');
-        assert.deepEqual(await page.$$eval('#runwayBody .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['cal-a350-pikachu']);
+        await page.fill('#runwayBody .la-search', 'carbon fiber');   // one aircraft ('pikachu' now matches CAL and ANA)
+        assert.deepEqual(await page.$$eval('#runwayBody .la-cell:not([hidden]) .la-card', els => els.map(e => e.dataset.id)), ['cal-a350-carbon']);
         assert.equal(await page.locator('#runwayBody .la-grp:not([hidden])').count(), 1, 'empty groups hidden');
         await page.fill('#runwayBody .la-search', 'zzz');
         assert.match(await page.textContent('#runwayBody .la-nomatch'), /No aircraft match “zzz”/);

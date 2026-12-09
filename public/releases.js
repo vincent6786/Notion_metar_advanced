@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.32.1",
+ "title": "ANA Fleet",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "6118604",
+ "summary": "v5.32.1: 17 ANA aircraft, including the A380 Flying Honu trio, the Pokémon and Chiikawa jets and ANA Cargo, for the startup screen and runway scene",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "✈️",
+   "title": "ANA joins the fleet",
+   "desc": "17 ANA aircraft are now in Settings → Visuals → Startup Aircraft and the runway scene: the 787, 777, 767, 737 and A320neo, all three A380 Flying Honu, the Pikachu, green Pokémon, Chiikawa and Furusato jets, Star Alliance and ANA Cargo."
+  }
+ ],
+ "notes": [
+  "public/aircraft/ana/: 17 PNGs uploaded on GitHub (commit c1a5a9e on main, merged into the dev branch); launch (640×213, WebP q82, 14–24 KB) and thumb (320×107, q80, 6–9 KB) made with the admin page's fit (transparent edges trimmed, 98 % × 96 %, centred). All noses already pointed right.",
+  "list.js: 17 ana-* entries, airline 'ANA' (liveries listed like EVA's, not as Special; the default shuffle airline is still EVA Air). Freighters: 767-300F and 777F with livery 'Cargo' / 'Cargo Blue Jay'."
+ ],
+ "stats": null
+},
+{
  "v": "5.32.0",
  "title": "Likely Runway",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "6118604",
  "prev": "66838cc",
  "summary": "v5.32.0: the METAR wind card suggests the likely runway now and over the next 24 h, with a flag when a runway change is likely",
  "commits": 1,
