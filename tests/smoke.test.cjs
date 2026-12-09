@@ -219,12 +219,15 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
             renderGoNoGo();
             const txt = document.getElementById('gngTool').innerText;
             gngDepTime = null;
-            return { vis, ceil, txt };
+            // Near midnight "4 h ago" is still later today, so the window stays today (no weekday).
+            const earlierToday = past.getDate() === new Date(t0).getDate();
+            return { vis, ceil, txt, earlierToday };
         });
         assert.deepEqual(fx.vis, ['Visibility 1.86SM < 3SM']);
         assert.deepEqual(fx.ceil, [1200, null]);
         assert.doesNotMatch(fx.txt, /outside the TAF validity/, 'an earlier time is tomorrow, not the past');
-        assert.match(fx.txt, /(GO ✅|NO-GO ⛔ at) [A-Z][a-z]{2} \d{2}:00/, 'tomorrow window is labelled with the weekday');
+        if (fx.earlierToday) assert.match(fx.txt, /(GO ✅|NO-GO ⛔ at) [A-Z][a-z]{2} \d{2}:00/, 'tomorrow window is labelled with the weekday');
+        else assert.match(fx.txt, /(GO ✅|NO-GO ⛔ at) \d{2}:00/, 'a later-today window has no weekday');
         await page.evaluate(() => document.getElementById('gngCard').firstElementChild.click());
         await page.waitForTimeout(300);
         assert.ok(await page.locator('#tab-tools').isVisible(), 'tapping the label opens the Tools tab');
