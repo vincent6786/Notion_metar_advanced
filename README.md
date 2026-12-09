@@ -28,7 +28,7 @@ Dashboard and map
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider), and every METAR station in view as a dot in its flight-category colour
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
-- Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub
+- Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
 - CLOCK tab with UTC and local time
 
 Tools
@@ -112,7 +112,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `MAINTENANCE_MODE` | Set to `true` to turn maintenance mode on |
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |
 | `CARTO_TILE_KEY` | CARTO map tile key |
-| `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off |
+| `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off. The admin console warns 14 days before it expires |
 | `AIRCRAFT_GITHUB_BRANCH` / `AIRCRAFT_GITHUB_REPO` | Optional: branch (default `main`) and repository for those commits |
 | `VERCEL_ENV` | Set by Vercel itself (production, preview, development) |
 

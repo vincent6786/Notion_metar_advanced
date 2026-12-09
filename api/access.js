@@ -212,7 +212,15 @@ async function gh(conf, method, path, body) {
     const text = await r.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
-    return { status: r.status, ok: r.ok, data };
+    return { status: r.status, ok: r.ok, data, expires: r.headers.get('github-authentication-token-expiration') };
+}
+
+// GitHub sends the token's expiry on each call, e.g. "2027-03-09 12:00:00 UTC" (or with a -0800 offset). ISO string or null.
+function parseGhExpiry(s) {
+    if (!s) return null;
+    const t = String(s).trim().replace(/ UTC$/, 'Z').replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T').replace(/ ?([+-]\d{2})(\d{2})$/, '$1:$2');
+    const d = new Date(t);
+    return isNaN(d) ? null : d.toISOString();
 }
 
 class GhError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -469,9 +477,35 @@ export default async function handler(req, res) {
     }
 
     // ── AIRCRAFT FILES ON GITHUB (5.30.0) — add / delete commits; status = whether uploads are set up ──
+    // Also checks the token itself: whether GitHub still accepts it and when it expires (5.31.0, for the renewal reminder).
     if (action === 'aircraft_status') {
         const conf = ghConf();
-        return res.json({ configured: !!conf, branch: conf ? conf.branch : null });
+        let manual = null;
+        try { manual = await kv.get('efb:config:aircraft_token_expires'); } catch (e) { manual = null; }
+        const out = { configured: !!conf, branch: conf ? conf.branch : null, token_ok: null, token_error: null,
+                      token_expires: null, token_expires_manual: typeof manual === 'string' ? manual : null };
+        if (conf) {
+            try {
+                const r = await gh(conf, 'GET', '');
+                out.token_ok = r.ok;
+                if (r.status === 401) out.token_error = 'GitHub rejected the token: it has expired or was revoked';
+                else if (!r.ok) out.token_error = `GitHub answered ${r.status}: check the token's repository access`;
+                out.token_expires = parseGhExpiry(r.expires);
+            } catch (e) {
+                out.token_error = 'GitHub did not answer';
+            }
+        }
+        return res.json(out);
+    }
+    // The date the admin typed in, for when GitHub doesn't report an expiry. '' or null clears it.
+    if (action === 'set_token_expiry') {
+        const date = req.body?.date;
+        if (date === '' || date == null) { await kv.del('efb:config:aircraft_token_expires'); return res.json({ success: true, date: null }); }
+        if (typeof date !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T00:00:00Z'))) {
+            return res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+        }
+        await kv.set('efb:config:aircraft_token_expires', date);
+        return res.json({ success: true, date });
     }
     if (action === 'aircraft_add' || action === 'aircraft_delete') {
         const conf = ghConf();

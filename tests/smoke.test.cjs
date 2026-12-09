@@ -4857,6 +4857,78 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
     }
 });
 
+test('admin: GitHub token renewal reminder (14-day banner with snooze, red at 3 days / rejected, typed-in date)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        const day = 86400000;
+        let status = { configured: true, branch: 'main', token_ok: true, token_error: null, token_expires: new Date(Date.now() + 10 * day + 3600000).toISOString(), token_expires_manual: null };
+        const saved = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [] } });
+            if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'aircraft_status') return route.fulfill({ json: status });
+            if (body.action === 'set_token_expiry') { saved.push(body.date); status = { ...status, token_expires_manual: body.date }; return route.fulfill({ json: { success: true, date: body.date } }); }
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.waitForSelector('#tokenBanner', { state: 'visible' });
+        assert.match(await page.textContent('#tokenBanner'), /expires in 1[01] days/);
+        assert.match(await page.getAttribute('#tokenBanner', 'class'), /tok-warn/);
+        assert.match(await page.textContent('#tokenBanner'), /AIRCRAFT_GITHUB_TOKEN/, 'renewal steps shown');
+        await page.click('.tok-snooze');
+        assert.equal(await page.isVisible('#tokenBanner'), false, 'snoozed');
+        await page.evaluate(() => tokCheck());
+        await page.waitForTimeout(200);
+        assert.equal(await page.isVisible('#tokenBanner'), false, 'stays snoozed for a day');
+        // 2 days left: red and not snoozable
+        status = { ...status, token_expires: new Date(Date.now() + 2 * day + 3600000).toISOString() };
+        await page.evaluate(() => tokCheck());
+        await page.waitForSelector('#tokenBanner.tok-urgent', { state: 'visible' });
+        assert.match(await page.textContent('#tokenBanner'), /expires in [23] days.*Renew it now/s);
+        assert.equal(await page.locator('#tokenBanner .tok-snooze').count(), 0);
+        // rejected token
+        status = { ...status, token_ok: false, token_error: 'GitHub rejected the token: it has expired or was revoked', token_expires: null };
+        await page.evaluate(() => tokCheck());
+        await page.waitForFunction(() => /not working/.test(document.getElementById('tokenBanner').textContent));
+        // 40 days left: no banner; the Aircraft tab shows the date
+        status = { ...status, token_ok: true, token_error: null, token_expires: new Date(Date.now() + 40 * day + 3600000).toISOString() };
+        await page.click('#tabBtnAircraft');
+        await page.waitForFunction(() => /date reported by GitHub/.test(document.getElementById('acTokenState').textContent));
+        assert.equal(await page.isVisible('#tokenBanner'), false);
+        assert.match(await page.textContent('#acTokenState'), /in 4[01] days/);
+        assert.equal(await page.locator('#tokManual').count(), 0, 'no typed-in date when GitHub reports one');
+        // GitHub reports nothing: type the date in
+        status = { ...status, token_expires: null };
+        await page.evaluate(() => loadAircraftTab());
+        await page.waitForSelector('#tokManual');
+        const in2 = new Date(Date.now() + 2 * day).toISOString().slice(0, 10);
+        await page.fill('#tokManual', in2);
+        await page.click('.tok-manual button');
+        await page.waitForFunction(() => /date you entered/.test(document.getElementById('acTokenState').textContent));
+        assert.deepEqual(saved, [in2]);
+        await page.waitForSelector('#tokenBanner.tok-urgent', { state: 'visible' }); // the amber snooze doesn't hide red
+        assert.match(await page.textContent('#tokenBanner'), /expires (in 2 days|tomorrow)/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) and delete send the right request; not-set-up note', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

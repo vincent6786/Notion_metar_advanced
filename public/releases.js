@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.31.0",
+ "title": "Token Renewal Reminder",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "7c7e61c",
+ "summary": "v5.31.0: the admin console reminds the admin before the GitHub token for aircraft uploads expires, with the renewal steps",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔑",
+   "title": "Aircraft uploads keep working",
+   "desc": "The admin console now warns two weeks before the key it uses to save new aircraft runs out, so new aircraft keep arriving without a gap."
+  }
+ ],
+ "notes": [
+  "api/access.js: aircraft_status also calls GET /repos/{repo} with the token and returns token_ok, token_error (401 = expired or revoked) and token_expires from GitHub's GitHub-Authentication-Token-Expiration header (\"YYYY-MM-DD HH:MM:SS UTC\" or with a ±hhmm offset; unreadable = null). New admin action set_token_expiry (YYYY-MM-DD, '' clears) stores a typed-in date in efb:config:aircraft_token_expires for when GitHub reports none. The token is never returned.",
+  "admin.html: banner above the tabs after login: amber from 14 days before (Remind me tomorrow = 24 h snooze in localStorage efb_admin_tok_snooze), red from 3 days, once expired or when GitHub rejects the token (no snooze), with the three renewal steps (regenerate on GitHub, paste into AIRCRAFT_GITHUB_TOKEN in Vercel, redeploy). ✈️ Aircraft shows the expiry date and its source, and a date field when GitHub reports none.",
+  "public/aircraft/ana/: folder for the upcoming ANA aircraft (README with naming and upload steps).",
+  "tests: API (header formats, typed-in date, validation, rejected token, admin only); smoke (amber + snooze, red, rejected, 40 days = no banner, typed-in date). The GO/NO-GO smoke check no longer fails between 00:00 and 04:00 local time."
+ ],
+ "stats": null
+},
+{
  "v": "5.30.0",
  "title": "Aircraft Uploads from the Admin Console",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "7c7e61c",
  "prev": "c35e15b",
  "summary": "v5.30.0: the admin console adds aircraft from a PNG upload and deletes aircraft, saved to GitHub in one commit each and live after the Vercel deploy",
  "commits": 1,
@@ -3194,6 +3217,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.31": {
+  "title": "Token Renewal Reminder",
+  "highlights": [
+   "🔑 Admin is reminded before the aircraft-upload token expires"
+  ]
+ },
  "5.30": {
   "title": "Aircraft Uploads from the Admin Console",
   "highlights": [

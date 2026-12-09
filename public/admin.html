@@ -490,6 +490,14 @@
   .ac-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
   .ac-hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
   #acPreview { width: 100%; max-width: 640px; height: auto; background: linear-gradient(#1c2a3a, #0b0f14); border-radius: 8px; display: block; }
+  .tok-banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.45; }
+  .tok-warn { background: rgba(255,159,10,0.12); border: 1px solid var(--warn); }
+  .tok-urgent { background: rgba(255,69,58,0.12); border: 1px solid var(--danger); }
+  .tok-steps { margin: 6px 0 0 18px; padding: 0; }
+  .tok-steps li { margin: 3px 0; }
+  .tok-snooze { margin-top: 8px; background: none; border: 1px solid var(--border2); color: var(--sub); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .tok-manual { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .tok-manual input { width: auto; margin: 0; }
   .ac-del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--danger); background: rgba(0,0,0,0.75); color: var(--danger); font-size: 13px; line-height: 22px; cursor: pointer; padding: 0; }
   .ac-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .ac-bar input { flex: 1 1 180px; min-width: 0; }
@@ -621,6 +629,9 @@
   <!-- MAIN PANEL (hidden until login) -->
   <div id="mainPanel" style="display:none;">
 
+    <!-- GitHub token renewal reminder (5.31.0) -->
+    <div id="tokenBanner" class="tok-banner" hidden></div>
+
     <!-- Tab bar -->
     <div class="tab-bar">
       <button class="tab-btn active" id="tabBtnUsers" onclick="switchTab('users')">👥 Access Codes</button>
@@ -740,6 +751,7 @@
       <div class="ac-files" id="acFiles">
         <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Add or delete aircraft</div>
         <div id="acFilesState" class="u-note">Checking whether uploads are set up…</div>
+        <div id="acTokenState" class="u-note" hidden></div>
         <div id="acAddForm" hidden>
           <div class="ac-form">
             <label class="ac-f ac-wide">PNG (transparent background, side view, nose pointing right, 1024 px wide or more)
@@ -885,6 +897,7 @@ async function doLogin() {
     updateApiUsageBanner(statsData);
     loadUsers();
     loadReports(true);   // fills the red count on the Reports tab
+    tokCheck();          // GitHub token renewal reminder
   } catch(e) {
     msg.style.color = 'var(--warn)'; msg.textContent = '⚠️ Network error';
     btn.disabled = false; btn.textContent = 'Unlock →';
@@ -1571,6 +1584,7 @@ async function acLoadFilesState() {
       ? `New aircraft and deletions are saved to GitHub (branch <b>${esc(d.branch)}</b>) and go live when Vercel finishes deploying, usually 1–2 minutes.`
       : 'Uploads are not set up yet. Create a fine-grained GitHub token (this repository only, <b>Contents: Read and write</b>), add it in Vercel → Settings → Environment Variables as <code>AIRCRAFT_GITHUB_TOKEN</code>, then redeploy. Until then, add aircraft as described in <code>public/aircraft/README.md</code>.';
     form.hidden = !d.configured;
+    renderTokenState(d);
   } catch (e) {
     el.textContent = '⚠️ Could not check the upload set-up: ' + (e.message || e);
     form.hidden = true;
@@ -1825,6 +1839,76 @@ async function adminCall(body) {
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+// ── GitHub token renewal reminder (5.31.0) ─────────────────────────────────
+// The aircraft-upload token (AIRCRAFT_GITHUB_TOKEN) expires, e.g. every 90 days. GitHub reports the date on each
+// call; if it doesn't, the admin can type it in. Banner at 14 days (can be snoozed for a day), red at 3 days,
+// when expired or when GitHub rejects the token (can't be snoozed).
+const TOK_WARN_DAYS = 14, TOK_URGENT_DAYS = 3, TOK_SNOOZE_KEY = 'efb_admin_tok_snooze';
+const TOK_STEPS = `<ol class="tok-steps">
+  <li>GitHub → your picture → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> → open the token → <b>Regenerate token</b> (or make a new one: this repository only, <b>Contents: Read and write</b>). Copy it.</li>
+  <li>Vercel → this project → <b>Settings → Environment Variables</b> → <code>AIRCRAFT_GITHUB_TOKEN</code> → <b>Edit</b>, paste, <b>Save</b>.</li>
+  <li>Vercel → <b>Deployments</b> → the latest → <b>Redeploy</b>. Reopen this console: the new date shows under ✈️ Aircraft.</li></ol>`;
+
+async function tokCheck() {
+  try { renderTokenState(await adminCall({ action: 'aircraft_status' })); } catch (e) { /* the Aircraft tab shows errors */ }
+}
+
+function tokExpiry(d) {
+  const iso = d.token_expires || (d.token_expires_manual ? d.token_expires_manual + 'T00:00:00Z' : null);
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (isNaN(date)) return null;
+  // Calendar days in local time (Dec 18 seen on Dec 9 = 9 days); -1 once the moment has passed.
+  const midnight = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = date <= Date.now() ? -1 : Math.round((midnight(date) - midnight(new Date())) / 86400000);
+  return { date, days, fromGitHub: !!d.token_expires,
+           text: date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) };
+}
+
+function renderTokenState(d) {
+  const banner = document.getElementById('tokenBanner'), st = document.getElementById('acTokenState');
+  if (!d || !d.configured) { banner.hidden = true; st.hidden = true; return; }
+  const t = tokExpiry(d);
+  const when = t ? (t.days === 0 ? 'today' : t.days === 1 ? 'tomorrow' : `in ${t.days} days`) : '';
+  let level = null, msg = '';
+  if (d.token_ok === false) { level = 'urgent'; msg = `🔑 Aircraft uploads are not working: ${esc(d.token_error || 'GitHub rejected the token')}. Renew the GitHub token:`; }
+  else if (t && t.days < 0) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expired on ${t.text}. Renew it:`; }
+  else if (t && t.days <= TOK_URGENT_DAYS) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it now:`; }
+  else if (t && t.days <= TOK_WARN_DAYS) { level = 'warn'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it soon:`; }
+  let snoozed = false;
+  try { snoozed = level === 'warn' && Date.now() < (+localStorage.getItem(TOK_SNOOZE_KEY) || 0); } catch (e) { snoozed = false; }
+  banner.className = 'tok-banner ' + (level === 'urgent' ? 'tok-urgent' : 'tok-warn');
+  banner.innerHTML = level ? msg + TOK_STEPS + (level === 'warn' ? '<button class="tok-snooze" onclick="tokSnooze()">Remind me tomorrow</button>' : '') : '';
+  banner.hidden = !level || snoozed;
+
+  // Line under ✈️ Aircraft → Add or delete aircraft
+  let line;
+  if (d.token_ok === false) line = `⛔ ${esc(d.token_error || 'GitHub rejected the token')}.`;
+  else if (d.token_error) line = `⚠️ Could not check the token: ${esc(d.token_error)}.`;
+  else if (t) line = `🔑 Token ${t.days < 0 ? 'expired' : 'expires'} on <b>${t.text}</b>${t.days >= 0 ? ` (${when})` : ''} · ${t.fromGitHub ? 'date reported by GitHub' : 'date you entered'}. Reminder from ${TOK_WARN_DAYS} days before.`;
+  else line = '🔑 GitHub did not report when the token expires. Enter the date to get a reminder.';
+  if (!d.token_expires) {
+    line += `<div class="tok-manual">Token expiry date <input type="date" id="tokManual" value="${esc(d.token_expires_manual || '')}">
+      <button class="btn btn-sm" onclick="tokSaveManual()">Save</button><span id="tokManualMsg"></span></div>`;
+  }
+  st.innerHTML = line;
+  st.hidden = false;
+}
+
+function tokSnooze() {
+  try { localStorage.setItem(TOK_SNOOZE_KEY, String(Date.now() + 86400000)); } catch (e) { /* private mode */ }
+  document.getElementById('tokenBanner').hidden = true;
+}
+
+async function tokSaveManual() {
+  const msg = document.getElementById('tokManualMsg');
+  try {
+    await adminCall({ action: 'set_token_expiry', date: document.getElementById('tokManual').value || null });
+    msg.textContent = ' ✅ Saved';
+    tokCheck();
+  } catch (e) { msg.textContent = ' ❌ ' + (e.message || e); }
 }
 
 // ── Last seen helpers ─────────────────────────────────────────────────────

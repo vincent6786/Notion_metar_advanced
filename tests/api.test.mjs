@@ -1430,15 +1430,20 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
 // ── aircraft files on GitHub (admin → Aircraft → Add / Delete, 5.30.0) — against an in-memory fake GitHub ──
 function fakeGitHub(files) {
     const st = { head: 'c0', files: new Map(Object.entries(files).map(([p, t]) => [p, Buffer.from(t).toString('base64')])), blobs: new Map(), trees: new Map(),
-                 commits: [], n: 0, raceOnce: false, calls: [], auth: [] };
+                 commits: [], n: 0, raceOnce: false, calls: [], auth: [], expires: null, reject: false };
     const json = (code, o) => new Response(JSON.stringify(o), { status: code, headers: { 'Content-Type': 'application/json' } });
     st.fetch = async (url, opts = {}) => {
         const u = new URL(String(url));
-        const m = u.pathname.match(/^\/repos\/vincent6786\/Notion_metar_advanced(\/.*)$/);
+        const m = u.pathname.match(/^\/repos\/vincent6786\/Notion_metar_advanced(\/.*)?$/);
         if (u.hostname !== 'api.github.com' || !m) return json(404, { message: 'Not Found' });
         st.auth.push(opts.headers && opts.headers.Authorization);
-        const p = m[1], method = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null;
+        const p = m[1] || '', method = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null;
         st.calls.push(`${method} ${p}`);
+        if (st.reject) return json(401, { message: 'Bad credentials' });
+        if (method === 'GET' && p === '') {
+            return new Response(JSON.stringify({ full_name: 'vincent6786/Notion_metar_advanced' }), { status: 200, headers: {
+                'Content-Type': 'application/json', ...(st.expires ? { 'GitHub-Authentication-Token-Expiration': st.expires } : {}) } });
+        }
         if (method === 'GET' && p === '/git/ref/heads/main') return json(200, { object: { sha: st.head } });
         if (method === 'GET' && p.startsWith('/git/commits/')) return json(200, { tree: { sha: 't-' + p.split('/').pop() } });
         if (method === 'GET' && p.startsWith('/contents/')) {
@@ -1478,13 +1483,36 @@ test('admin aircraft on GitHub: add / delete as one commit on main, admin only, 
                   png: png.toString('base64'), launch: webp.toString('base64'), thumb: webp.toString('base64') };
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url, opts) => String(url).startsWith(redis.url) ? origFetch(url, opts) : gh.fetch(url, opts);
+    let r0;
     try {
         // not set up yet
         delete process.env.AIRCRAFT_GITHUB_TOKEN;
-        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, { configured: false, branch: null });
+        const NOT_SET = { configured: false, branch: null, token_ok: null, token_error: null, token_expires: null, token_expires_manual: null };
+        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, NOT_SET);
         assert.equal((await admin(add)).code, 503);
         process.env.AIRCRAFT_GITHUB_TOKEN = 'ghp_test_token_value';
-        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, { configured: true, branch: 'main' });
+        assert.deepEqual((await admin({ action: 'aircraft_status' })).body, { ...NOT_SET, configured: true, branch: 'main', token_ok: true });
+        // token expiry reminder (5.31.0): date from GitHub's header, typed-in fallback, rejected token
+        gh.expires = '2027-03-09 12:00:00 UTC';
+        assert.equal((await admin({ action: 'aircraft_status' })).body.token_expires, '2027-03-09T12:00:00.000Z');
+        gh.expires = '2027-03-09 04:00:00 -0800';
+        assert.equal((await admin({ action: 'aircraft_status' })).body.token_expires, '2027-03-09T12:00:00.000Z');
+        gh.expires = 'garbage';
+        assert.equal((await admin({ action: 'aircraft_status' })).body.token_expires, null);
+        gh.expires = null;
+        assert.equal((await admin({ action: 'set_token_expiry', date: '2027-03-09' }, 'wrong')).code, 401);
+        for (const bad of ['2027-3-9', 'tomorrow', 20270309, '2027-02-30x']) assert.equal((await admin({ action: 'set_token_expiry', date: bad })).code, 400, String(bad));
+        assert.equal((await admin({ action: 'set_token_expiry', date: '2027-03-09' })).code, 200);
+        assert.equal((await admin({ action: 'aircraft_status' })).body.token_expires_manual, '2027-03-09');
+        assert.equal((await admin({ action: 'set_token_expiry', date: '' })).code, 200);
+        assert.equal((await admin({ action: 'aircraft_status' })).body.token_expires_manual, null);
+        gh.reject = true;
+        r0 = (await admin({ action: 'aircraft_status' })).body;
+        assert.equal(r0.token_ok, false);
+        assert.match(r0.token_error, /expired or was revoked/);
+        assert.ok(!JSON.stringify(r0).includes('ghp_test_token_value'), 'token never echoed');
+        gh.reject = false;
+        gh.calls.length = 0;
         assert.equal((await admin(add, 'wrong')).code, 401, 'admin password needed');
         assert.equal(gh.calls.length, 0, 'nothing sent to GitHub without the password');
         // validation before any GitHub call

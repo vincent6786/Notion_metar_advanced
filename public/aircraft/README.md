@@ -59,6 +59,8 @@ To delete, tick *Show 🗑 delete buttons* and tap 🗑 on the aircraft: its lin
 
 **Set-up (once):** create a fine-grained GitHub token for this repository only with **Contents: Read and write**, add it in Vercel → Settings → Environment Variables as `AIRCRAFT_GITHUB_TOKEN`, and redeploy. Optional: `AIRCRAFT_GITHUB_BRANCH` (default `main`) and `AIRCRAFT_GITHUB_REPO` (default `vincent6786/Notion_metar_advanced`). The server only writes inside `public/aircraft/`, and only with the admin password.
 
+**Renewal reminder (5.31.0):** the token expires (for example every 90 days). The admin console reads the expiry date GitHub reports and shows a banner from 14 days before ("Remind me tomorrow" snoozes it for a day), in red from 3 days before, once expired, or when GitHub rejects the token. If GitHub reports no date, type it in under ✈️ Aircraft → *Token expiry date*. To renew: regenerate the token on GitHub, paste the new value into `AIRCRAFT_GITHUB_TOKEN` in Vercel, and redeploy.
+
 Commits made this way land on `main` directly, so the next release from the dev branch merges `main` first.
 
 ## Add an aircraft by hand
