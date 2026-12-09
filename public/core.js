@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.38.0',  // ← set once in index.html
-            title: 'METAR GO — v5.38.0'
+            version: window.APP_VERSION || '5.39.0',  // ← set once in index.html
+            title: 'METAR GO — v5.39.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -752,7 +752,7 @@
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
-            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str'
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -2826,7 +2826,7 @@
         // applied once per version on each device (efb_preset_applied, device-local), through the
         // normal setters so the values sync like the user's own. The user can change them after.
         const PRESET_KEYS = ['efb_theme', 'efb_launch_mode', 'efb_launch_aircraft', 'efb_launch_picks', 'efb_ac_favs', 'efb_ac_group',
-            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone'];
+            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone', 'efb_warn_popup'];
         function applyAdminPreset(preset) {
             if (!preset || !preset.v || !preset.settings || typeof preset.settings !== 'object') return false;
             if (localStorage.getItem('efb_preset_applied') === String(preset.v)) return false;
@@ -2849,6 +2849,7 @@
             const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} };
             ['runwayApply', 'wxApply', 'renderLaunchAircraftPicker', 'renderRunwayPicker', 'renderWxPicker', 'prepareNextLaunchAircraft'].forEach(call);
             if (done.includes('efb_time_zone')) call('tzRefresh');
+            if (done.includes('efb_warn_popup')) call('renderWarnPopPicker');
             if (typeof renderMultiDashboard === 'function' && (done.includes('efb_dash_group_mode') || done.includes('efb_dash_card_style'))) { try { renderMultiDashboard(); } catch (e) {} }
             if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in Settings.', 6000);
             return done.length > 0;
@@ -6725,6 +6726,8 @@
          function setWxPref(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_wx_fx', v); wxApply(); }
          document.getElementById('wxFold')?.addEventListener('toggle', renderWxPicker);
          document.getElementById('tzFold')?.addEventListener('toggle', renderTimeZonePicker);
+         document.getElementById('warnPopFold')?.addEventListener('toggle', renderWarnPopPicker);
+         try { renderWarnPopPicker(); } catch (e) {}
          try { renderTimeZonePicker(); } catch (e) {}
          document.addEventListener('visibilitychange', wxApply);
          window.addEventListener('resize', () => { if (_wxCv) { delete _wxCv.dataset.key; wxApply(); } });
@@ -7471,6 +7474,7 @@
         function _owId(icao, w) { return `${icao}|${w.title || ''}|${w.issued || ''}`; }
         function owMaybePopup(d) {
             if (!d || !d.icao || d.error || d.configured === false || !Array.isArray(d.warnings) || !d.warnings.length) return;
+            if (localStorage.getItem('efb_warn_popup') === 'off') return;   // Settings → Warning pop-ups
             const seen = _owSeenGet();
             const fresh = d.warnings.filter(w => !seen[_owId(d.icao, w)]);
             if (!fresh.length) return;
@@ -7481,7 +7485,7 @@
                 return !vis('launchScreen') && !vis('accessGate') && !setup && !document.querySelector('.modal-overlay.active');
             };
             const show = () => {
-                if (!_owLast || _owLast.icao !== d.icao) return;   // another airport was opened meanwhile
+                if (!_owLast || _owLast.icao !== d.icao || localStorage.getItem('efb_warn_popup') === 'off') return;   // another airport opened, or turned off meanwhile
                 if (!ready()) { if (++tries < 300) setTimeout(show, 1000); return; }   // up to 5 min (first-run set-up can take a while)
                 const m = _owSeenGet(), now = Date.now();
                 fresh.forEach(w => { const end = Date.parse(w.expires); m[_owId(d.icao, w)] = isFinite(end) && end > now ? end : now + 2 * 86400000; });
@@ -7512,6 +7516,15 @@
             el.classList.add('active');
             setTimeout(() => { const b = el.querySelector('.ow-pop-btn.primary'); if (b) b.focus(); }, 50);
         }
+        function renderWarnPopPicker() {
+            const box = document.getElementById('warnPopBody'), cur = document.getElementById('warnPopCur');
+            const on = localStorage.getItem('efb_warn_popup') !== 'off';
+            if (cur) cur.textContent = on ? 'On' : 'Off';
+            const fold = document.getElementById('warnPopFold');
+            if (!box || (fold && !fold.open)) return;
+            box.innerHTML = `<div class="la-modes rw-seg" role="radiogroup">${[['on', 'On', 'once per warning'], ['off', 'Off', 'Info page only']].map(([v, t, sub]) => `<button type="button" class="la-mode${(on ? 'on' : 'off') === v ? ' on' : ''}" role="radio" aria-checked="${(on ? 'on' : 'off') === v}" data-v="${v}" onclick="setWarnPopPref(this.dataset.v)"><b>${t}</b><small>${sub}</small></button>`).join('')}</div>`;
+        }
+        function setWarnPopPref(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_warn_popup', v); renderWarnPopPicker(); }
         function owClosePopup() { const el = document.getElementById('owModal'); if (el) el.classList.remove('active'); }
         function owViewDetails() {
             owClosePopup();

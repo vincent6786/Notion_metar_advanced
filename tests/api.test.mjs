@@ -1532,9 +1532,9 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
         assert.equal(r.code, 400, 'nothing valid → 400');
         r = await adm({ action: 'preset_set', code: 'PRST-01', settings: {
             efb_theme: 'christmas', efb_runway: 'busy', efb_runway_tower: 'on', efb_wx_fx: 'maybe', efb_launch_mode: 'favs',
-            efb_ac_favs: ['eva-777-lolly', 'BAD ID', '<script>', 'eva-777-lolly', 'cal-a350-pikachu'], efb_launch_aircraft: '../x', __proto__x: 1, efb_access_code: 'HACK', efb_time_zone: 'airport' } }, 63);
+            efb_ac_favs: ['eva-777-lolly', 'BAD ID', '<script>', 'eva-777-lolly', 'cal-a350-pikachu'], efb_launch_aircraft: '../x', __proto__x: 1, efb_access_code: 'HACK', efb_time_zone: 'airport', efb_warn_popup: 'off' } }, 63);
         assert.equal(r.code, 200);
-        assert.deepEqual(r.body.preset.settings, { efb_theme: 'christmas', efb_launch_mode: 'favs', efb_ac_favs: ['eva-777-lolly', 'cal-a350-pikachu'], efb_runway: 'busy', efb_runway_tower: 'on', efb_time_zone: 'airport' });
+        assert.deepEqual(r.body.preset.settings, { efb_theme: 'christmas', efb_launch_mode: 'favs', efb_ac_favs: ['eva-777-lolly', 'cal-a350-pikachu'], efb_runway: 'busy', efb_runway_tower: 'on', efb_time_zone: 'airport', efb_warn_popup: 'off' });
         assert.ok(r.body.preset.v > 0);
         const bad = await adm({ action: 'preset_set', code: 'PRST-01', settings: { efb_time_zone: 'mars' } }, 630);
         assert.ok(bad.code !== 200 || !('efb_time_zone' in (bad.body.preset?.settings || {})), 'unknown time zone value rejected');

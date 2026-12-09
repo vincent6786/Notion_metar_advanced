@@ -2837,6 +2837,22 @@ test('warning pop-up: shown once per warning per device, waits for the launch sc
         const st = await page.evaluate(() => ({ modal: !!document.querySelector('#owModal.active'), info: document.getElementById('tab-info').classList.contains('active'), det: !!document.querySelector('#offWarn details.ow-row[open]'),
             seen: Object.keys(JSON.parse(localStorage.getItem('efb_warn_seen') || '{}')).length }));
         assert.deepEqual(st, { modal: false, info: true, det: true, seen: 2 });
+        // Settings → Warning pop-ups → Off: a new warning shows on the Info page but no pop-up
+        await page.evaluate(() => { const f = document.getElementById('warnPopFold'); f.open = true; f.dispatchEvent(new Event('toggle')); });
+        await page.waitForSelector('#warnPopBody button[data-v="off"]', { state: 'attached', timeout: 3000 });
+        assert.equal(await page.evaluate(() => document.getElementById('warnPopCur').textContent), 'On', 'default On');
+        await page.evaluate(() => document.querySelector('#warnPopBody button[data-v="off"]').click());
+        const offSt = await page.evaluate(() => ({ v: localStorage.getItem('efb_warn_popup'), cur: document.getElementById('warnPopCur').textContent, pressed: document.querySelector('#warnPopBody button.on')?.dataset.v }));
+        assert.deepEqual(offSt, { v: 'off', cur: 'Off', pressed: 'off' });
+        issued = '2026-12-09T07:00:00Z';
+        await load(); await page.waitForTimeout(1500);
+        assert.equal(await open(), false, 'no pop-up when switched off');
+        assert.match(await page.evaluate(() => document.getElementById('offWarn').innerText), /Thunderstorm Warning/, 'Info card still lists it');
+        assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('efb_warn_seen') || '{}')).length), 2, 'not marked seen while off');
+        // Back On: the warning not yet shown pops up
+        await page.evaluate(() => setWarnPopPref('on'));
+        await load();
+        await page.waitForSelector('#owModal.active', { timeout: 5000 });
     } finally {
         await browser.close();
         server.close();
@@ -5443,6 +5459,56 @@ test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) 
         await page.waitForFunction(() => !document.querySelector('#acGrid .ac-card[data-id="eva-a321"]'));
         assert.deepEqual(calls.filter(c => c.action === 'aircraft_delete').map(c => c.id), ['eva-a321']);
         assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('time zones: GO/NO-GO day marker in half-hour zones (Asia/Kolkata, St Johns); route planner "Z" input converted to airport local', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderGoNoGo === 'function' && typeof routeSetDeparture === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });
+            const wx = { wind_direction: { value: 140 }, wind_speed: { value: 7 }, visibility: { value: 10 }, clouds: [] };
+            tafDataCache = [Object.assign({ type: 'FROM', start_time: T(t0 - h), end_time: T(t0 + 30 * h) }, wx)];
+            tafUnitsCache = { visibility: 'sm' };
+            activeMinsProfile = { name: 'DUAL', minCeil: 1500, minVis: 3, maxSteady: 25, maxPeak: 30, maxGust: 10, maxXW: 17 };
+            localStorage.setItem('efb_time_zone', 'airport'); meteoDataCache = {};
+            setTab('tools');
+            const out = {};
+            for (const z of ['Asia/Kolkata', 'America/St_Johns', 'Asia/Taipei']) {
+                stationTzName = z; renderGoNoGo();
+                const bars = [...document.querySelectorAll('#gngTool [onclick^="gngSelect("]')].filter(e => !/now/.test(e.getAttribute('onclick')));
+                const ms = bars.map(b => +/gngSelect\((\d+)\)/.exec(b.getAttribute('onclick'))[1]);
+                const dayOf = m => new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(m));
+                const expected = ms.map((m, i) => i > 0 && dayOf(m) !== dayOf(ms[i - 1]) ? i : -1).filter(i => i >= 0);
+                const got = bars.map((b, i) => /border-left: 2px solid/.test(b.getAttribute('style') || '') || /border-left:2px solid/.test(b.getAttribute('style') || '') ? i : -1).filter(i => i >= 0);
+                out[z] = { n: bars.length, expected, got };
+            }
+            stationTzName = 'Asia/Taipei';
+            routeSetDeparture('0330Z'); out.routeZ = _route.depart;
+            routeSetDeparture('1130'); out.routeL = _route.depart;
+            localStorage.setItem('efb_time_zone', 'utc');
+            routeSetDeparture('0330Z'); out.routeUtc = _route.depart;
+            localStorage.removeItem('efb_time_zone');
+            return out;
+        });
+        for (const z of ['Asia/Kolkata', 'America/St_Johns', 'Asia/Taipei']) {
+            assert.ok(r[z].n >= 30, `${z}: full strip`);
+            assert.ok(r[z].expected.length >= 1, `${z}: a 30 h TAF crosses local midnight`);
+            assert.deepEqual(r[z].got, r[z].expected, `${z}: day marker on the first slot of each new local day`);
+        }
+        assert.equal(r.routeZ, '11:30', '03:30Z is 11:30 Taipei');
+        assert.equal(r.routeL, '11:30');
+        assert.equal(r.routeUtc, '03:30');
     } finally {
         await browser.close();
         server.close();

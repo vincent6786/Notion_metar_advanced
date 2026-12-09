@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.39.0",
+ "title": "Warning Pop-up Switch",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "d4c9caf",
+ "summary": "v5.39.0: Settings switch for the warning pop-ups, and the GO/NO-GO day marker now shows in half-hour time zones",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⚠️",
+   "title": "Warning pop-ups on or off",
+   "desc": "Settings → Warning pop-ups lets you turn off the one-time warning pop-up. Warnings still show on the Info page."
+  },
+  {
+   "icon": "🚦",
+   "title": "GO/NO-GO day marker",
+   "desc": "In time zones with a half hour (India, Newfoundland and others), the GO/NO-GO strip now marks where the next day starts."
+  }
+ ],
+ "notes": [
+  "core.js: efb_warn_popup 'on' (default) / 'off'; owMaybePopup returns early when off (checked again before a delayed pop-up shows); warnings seen while off are not marked seen, so turning it back on shows them once. Settings fold #warnPopFold (renderWarnPopPicker / setWarnPopPref); synced across devices (SYNC_KEYS) and an admin preset (PRESET_KEYS, access.js PRESET_RULES, admin.html 'Times & warnings').",
+  "app.js renderGoNoGo: day marker on the first slot whose local date differs from the previous slot (was: slot starting at exactly 00:00 local, which never happens in +05:30 / -03:30 zones because slots start on UTC hours).",
+  "Verified: route planner converts an explicit '0330Z' to airport local (11:30 Taipei); Taiwan CWA county map checked against Wikipedia (all 19 codes agree).",
+  "tests: smoke (switch off: no pop-up, Info card still lists it, not marked seen; back on: pops up; day marker in Asia/Kolkata, America/St_Johns, Asia/Taipei; route Z input); API preset accepts efb_warn_popup."
+ ],
+ "stats": null
+},
+{
  "v": "5.38.0",
  "title": "US & Taiwan Warnings",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "d4c9caf",
  "prev": "3a2bc50",
  "summary": "v5.38.0: official warnings for US airports (National Weather Service), the full text of Taiwan's warnings, and a one-time pop-up when an airport has a warning in force",
  "commits": 1,
@@ -3421,6 +3449,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.39": {
+  "title": "Warning Pop-up Switch",
+  "highlights": [
+   "⚠️ Turn warning pop-ups on or off in Settings",
+   "🚦 GO/NO-GO day marker in half-hour time zones"
+  ]
+ },
  "5.38": {
   "title": "US & Taiwan Warnings",
   "highlights": [

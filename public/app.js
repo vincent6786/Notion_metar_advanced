@@ -1409,7 +1409,10 @@
                 const tp = tzParts(ms), h = tp.h;
                 const inW = s.end.getTime() > wS && s.start.getTime() < wE;
                 const sel = gngSelected === ms;
-                const midnight = h === 0 && tp.mi === 0 && i > 0;
+                // Day marker on the first slot of a new local day (slots start on UTC hours, so in a
+                // half-hour zone such as +05:30 no slot starts at exactly 00:00 local)
+                const pp = i > 0 ? tzParts(slots[i - 1].start.getTime()) : null;
+                const midnight = !!pp && (pp.d !== tp.d || pp.mo !== tp.mo);
                 const lbl = midnight ? dayFmt(s.start) : (i % step === 0 ? gngPad(h) : '');
                 hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? '#fff' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
                 bars += `<div onclick="gngSelect(${ms})" title="${fmtHM(ms)} ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;

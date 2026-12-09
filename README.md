@@ -29,7 +29,7 @@ Dashboard and map
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
-- Official warnings on the airport page: Hong Kong Observatory (no key), Taiwan CWA county warnings with full text (CWA_API_KEY) and US National Weather Service alerts at the airport (no key)
+- Official warnings on the airport page: Hong Kong Observatory (no key), Taiwan CWA county warnings with full text (CWA_API_KEY) and US National Weather Service alerts at the airport (no key); a one-time pop-up for each new warning (Settings → Warning pop-ups turns it off)
 - Settings → Times: every time on screen in UTC (Z), airport local (L, from the airport's time zone) or phone time; typed GO/NO-GO and route times follow it; shared briefings stay UTC
 - Airport Info → Publications, Charts & Weather: FAA Chart Supplement / d-TPP / 5010 for US airports, the official AIP portal elsewhere, and the national weather service (aviationweather.gov for the US, checked landing pages for 11 other EVA Air countries)
 - Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag
