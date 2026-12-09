@@ -598,6 +598,15 @@
             const _pct = ms => Math.max(0, Math.min(100, (ms - startT.getTime()) / totalDur * 100));
             const _isTempType = t => /^(TEMPO|INTER|PROB)/.test(String(t || '').toUpperCase());
             const hasTempo = d.forecast.some(f => _isTempType(f.type));
+            // A narrow block gets a short label (or none) so text is never cut at both ends ("ECM" for BECMG).
+            const barPx = bar.clientWidth || (bar.parentElement && bar.parentElement.clientWidth) || 360;
+            const _short = t => ({ FROM: 'FM', BECMG: 'BC', TEMPO: 'TE', INTER: 'IN' }[t] || String(t).replace(/^PROB(\d+).*/, 'P$1'));
+            const _fitLbl = (t, pct, pxPerChar) => {
+                const px = barPx * pct / 100, full = String(t || '');
+                if (px >= full.length * pxPerChar + 6) return full;
+                const sh = _short(full);
+                return px >= sh.length * pxPerChar + 4 ? sh : '';
+            };
             d.forecast.forEach((f, index) => {
                 const temp = _isTempType(f.type);
                 const block = document.createElement('div'); block.className = 'taf-block' + (temp ? ' taf-block-temp' : '');
@@ -614,6 +623,8 @@
                 if (f.flight_rules === 'LIFR') col = 'var(--lifr)';
                 block.style.backgroundColor = col;
                 const typeLbl = tafTypeLabel(f);
+                const wPct = Math.max(0, r - l);
+                block.title = typeLbl;   // full name on hover / for screen readers
 
                 // Check if this period is currently active
                 const isActive = now >= fStart && now < fEnd;
@@ -622,7 +633,7 @@
                     block.style.borderTop = '1px solid rgba(255,255,255,0.7)';
                     block.style.fontSize = '8px'; block.style.lineHeight = '1'; block.style.zIndex = '2';
                     if (isActive) { block.style.outline = '1px solid #fff'; block.style.outlineOffset = '-1px'; }
-                    block.innerText = typeLbl;
+                    block.innerText = _fitLbl(typeLbl, wPct, 5.5);
                 } else if (isActive) {
                     block.style.outline = '2px solid #fff';
                     block.style.outlineOffset = '-2px';
@@ -630,10 +641,11 @@
                     block.style.flexDirection = 'column';
                     block.style.lineHeight = '1.1';
                     if (hasTempo) { block.style.justifyContent = 'flex-start'; block.style.paddingTop = '2px'; }
-                    block.innerHTML = `<span style="font-size:9px;font-weight:900;letter-spacing:0.3px;display:block;">${f.type}</span><span style="font-size:8px;opacity:0.85;">NOW</span>`;
+                    const aLbl = _fitLbl(f.type, wPct, 7);
+                    block.innerHTML = aLbl ? `<span style="font-size:9px;font-weight:900;letter-spacing:0.3px;display:block;">${aLbl}</span><span style="font-size:8px;opacity:0.85;">NOW</span>` : '';
                 } else {
                     if (hasTempo) { block.style.alignItems = 'flex-start'; block.style.paddingTop = '5px'; }
-                    block.innerText = f.type;
+                    block.innerText = _fitLbl(f.type, wPct, 7.5);
                 }
                 block.setAttribute('onclick', `showTafDetail(${index}, '${col}')`);
                 bar.appendChild(block);
