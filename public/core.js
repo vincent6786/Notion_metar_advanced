@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.31.0',  // ← set once in index.html
-            title: 'METAR GO — v5.31.0'
+            version: window.APP_VERSION || '5.32.0',  // ← set once in index.html
+            title: 'METAR GO — v5.32.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -742,7 +742,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_dash_group_collapsed, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str',
@@ -2436,6 +2436,8 @@
                           : /type=taf(&|$)/.test(endpoint)     ? 30 * 60000
                           : /type=metar(&|$)/.test(endpoint)   ? 10 * 60000
                           : /type=(near|search)(&|$)/.test(endpoint) ? 86400000
+                          : /span=7d(&|$)/.test(endpoint)       ? 6 * 3600000   // likely runway: 7 days of winds
+                          : /^\/api\/atis\?/.test(endpoint)       ? 10 * 60000
                           : 300000;
             // Station data saved before v5.9.5 has no magnetic variation: fetch it once more.
             const stale = /type=station(&|$)/.test(endpoint) && cachedObj && cachedObj.data && typeof cachedObj.data === 'object' && !('magnetic_variation' in cachedObj.data);
@@ -4580,6 +4582,225 @@
                 }
             });
             return { cat, vis: hit.vis, ceil: hit.ceil, wind: hit.wind, temp };
+        }
+
+        // ── Likely runway (5.32.0) — situational awareness on the METAR runway wind card ───────────────
+        // Now: D-ATIS runways for US airports when available; else from the METAR wind: the direction with the
+        // most headwind, except that the admin's preferred (AIP) runway is kept while its tailwind is ≤ 5 kt and
+        // its crosswind ≤ 15 kt (gusts included). Calm / light variable wind: the preferred runway, else the one
+        // most used in the last 7 days of METAR winds, else none. Next 24 h: the same rule on each TAF hour.
+        // Parallel runways count as one direction (27L/27R → 27).
+        const RWY_CALM_KT = 3, RWY_VRB_KT = 6, RWY_PREF_TAIL = 5, RWY_PREF_XW = 15, RWY_CHANGE_MIN_H = 2;
+        let _prefRunwaysAdmin = (() => { try { const m = JSON.parse(localStorage.getItem('efb_pref_runways_admin') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } })();
+        const _rwy7d = {};      // icao → { counts: {key: n}, total, top, pct } | 'loading' | 'none'
+        const _rwyAtis = {};    // icao → { letter, arr: [], dep: [] } | 'loading' | 'none'
+
+        function applyPrefRunways(map) {
+            if (!map || typeof map !== 'object' || Array.isArray(map)) return;
+            _prefRunwaysAdmin = map;
+            try { localStorage.setItem('efb_pref_runways_admin', JSON.stringify(map)); } catch (e) { /* storage full / private */ }
+            try { renderLikelyRunway(); } catch (e) {}
+        }
+
+        function _rwyPref(icao) {
+            const p = _prefRunwaysAdmin && _prefRunwaysAdmin[String(icao || '').toUpperCase()];
+            return p && typeof p.rwy === 'string' ? p : null;
+        }
+
+        // Runway directions at the station: [{ key: '27', idents: ['27L', '27R'], hdg: magnetic }]
+        function rwyGroups(sd) {
+            const s = sd || (typeof stationData !== 'undefined' ? stationData : null);
+            if (!s || !Array.isArray(s.runways)) return [];
+            const g = new Map();
+            s.runways.forEach(r => [r && r.ident1, r && r.ident2].forEach(id => {
+                const m = /^(\d{1,2})([LRC]?)$/.exec(String(id == null ? '' : id).trim().toUpperCase());
+                if (!m || +m[1] < 1 || +m[1] > 36) return;
+                const key = m[1].padStart(2, '0');
+                if (!g.has(key)) g.set(key, { key, idents: [], hdg: runwayHeadingFor(id).magnetic });
+                const it = g.get(key);
+                if (!it.idents.includes(key + m[2])) it.idents.push(key + m[2]);
+            }));
+            return [...g.values()].map(x => Object.assign(x, { idents: x.idents.sort() }));
+        }
+
+        function _rwyComp(hdg, dirMag, spd) {
+            const d = (dirMag - hdg) * Math.PI / 180;
+            return { hw: Math.cos(d) * spd, xw: Math.abs(Math.sin(d) * spd) };
+        }
+
+        /**
+         * wind {dir: degrees true | 'VRB' | null, spd, gust} (kt); groups from rwyGroups; pref {rwy}|null; magVar (deg, E+)
+         * → { group, hw, xw, source: 'wind'|'pref' } | { calm: true, group|null, source: 'pref'|null } | { vrb: true } | null
+         */
+        function rwyPick(wind, groups, pref, magVar) {
+            if (!wind || !Array.isArray(groups) || !groups.length) return null;
+            const spd = +wind.spd || 0, gust = +wind.gust || 0;
+            const prefKey = pref && pref.rwy ? String(pref.rwy).replace(/[LRC]$/, '').padStart(2, '0') : null;
+            const prefG = prefKey ? groups.find(g => g.key === prefKey) || null : null;
+            const isVrb = wind.dir === 'VRB';
+            if (wind.dir == null || spd < RWY_CALM_KT || (isVrb && Math.max(spd, gust) < RWY_VRB_KT)) return { calm: true, group: prefG, source: prefG ? 'pref' : null };
+            if (isVrb || typeof wind.dir !== 'number' || !isFinite(wind.dir)) return { vrb: true };
+            const dirMag = wind.dir - (+magVar || 0);
+            const scored = groups.map(g => Object.assign({ group: g }, _rwyComp(g.hdg, dirMag, spd)));
+            if (prefG) {
+                const pk = _rwyComp(prefG.hdg, dirMag, Math.max(spd, gust));
+                if (pk.hw >= -RWY_PREF_TAIL && pk.xw <= RWY_PREF_XW) return Object.assign(scored.find(x => x.group === prefG), { source: 'pref' });
+            }
+            return Object.assign(scored.reduce((a, b) => b.hw > a.hw ? b : a), { source: 'wind' });
+        }
+
+        // Most-used direction over [epoch ms, dir, spd] rows (wind-based pick, calm hours left out).
+        function rwyMostUsed(winds, groups, magVar) {
+            const counts = {};
+            let total = 0;
+            (Array.isArray(winds) ? winds : []).forEach(w => {
+                const p = rwyPick({ dir: w[1], spd: w[2], gust: 0 }, groups, null, magVar);
+                if (!p || !p.group) return;
+                counts[p.group.key] = (counts[p.group.key] || 0) + 1;
+                total++;
+            });
+            if (total < 12) return null;
+            const top = Object.keys(counts).reduce((a, b) => counts[b] > counts[a] ? b : a);
+            return { counts, total, top, pct: Math.round(counts[top] / total * 100) };
+        }
+
+        // Runways a D-ATIS text names for landing / departure. Sentences about closures, taxiways or NOTAMs are skipped.
+        function atisRunways(text) {
+            const arr = [], dep = [];
+            const add = (list, id) => { if (!list.includes(id)) list.push(id); };
+            String(text || '').toUpperCase().replace(/\s+/g, ' ').split(/\.\s+|\.$/).forEach(sent => {
+                if (/\b(CLSD|CLOSED|NOTAMS?|TWY|TWYS|TAXIWAY|WIP|CONST|BRAKING|RCR)\b/.test(sent)) return;
+                const isDep = /\b(DEPG|DEPTG|DEPARTING|DEPARTURES?|DEP|DEPS|TKOF|TAKEOFF)\b/.test(sent);
+                const isArr = /\b(LDG|LNDG|LANDING|ARR|ARRIVALS?|ARRG|APCH|APCHS|APPROACH|APPROACHES|IN USE|EXPECT)\b/.test(sent);
+                if (!isDep && !isArr) return;
+                for (const m of sent.matchAll(/\bR(?:WY|Y|WYS)\.? ?((?:(?:[12]\d|3[0-6]|0?[1-9])[LRC]?(?:\s*(?:,|AND|&|\/|OR)\s*(?:RWY\s*)?)?)+)/g)) {
+                    (m[1].match(/(?:[12]\d|3[0-6]|0?[1-9])[LRC]?/g) || []).forEach(raw => {
+                        const id = raw.replace(/^(\d)(?!\d)/, '0$1');
+                        if (isDep && !isArr) add(dep, id); else if (isArr && !isDep) add(arr, id); else { add(arr, id); add(dep, id); }
+                    });
+                }
+            });
+            return { arr, dep };
+        }
+
+        function _rwyIsUS(icao) { return /^(K[A-Z0-9]{3}|P[AHG][A-Z0-9]{2})$/.test(String(icao || '').toUpperCase()); }
+
+        async function _rwyLoadAtis(icao) {
+            if (_rwyAtis[icao]) return;
+            _rwyAtis[icao] = 'loading';
+            try {
+                const d = await secureFetch('/api/atis?station=' + encodeURIComponent(icao));
+                const items = [d && d.single, d && d.arrival, d && d.departure].filter(x => x && x.text);
+                const out = { letter: null, arr: [], dep: [] };
+                items.forEach(it => {
+                    const r = atisRunways(it.text);
+                    if (!out.letter && it.letter) out.letter = it.letter;
+                    r.arr.forEach(x => { if (!out.arr.includes(x)) out.arr.push(x); });
+                    r.dep.forEach(x => { if (!out.dep.includes(x)) out.dep.push(x); });
+                });
+                _rwyAtis[icao] = (out.arr.length || out.dep.length) ? out : 'none';
+            } catch (e) { _rwyAtis[icao] = 'none'; }
+            renderLikelyRunway();
+        }
+
+        async function _rwyLoad7d(icao) {
+            if (_rwy7d[icao]) return;
+            _rwy7d[icao] = 'loading';
+            try {
+                const d = await secureFetch('/api/obs-history?span=7d&icao=' + encodeURIComponent(icao));
+                const groups = rwyGroups();
+                const mu = d && Array.isArray(d.winds) ? rwyMostUsed(d.winds, groups, getMagVar().value) : null;
+                _rwy7d[icao] = mu || 'none';
+            } catch (e) { _rwy7d[icao] = 'none'; }
+            renderLikelyRunway();
+        }
+
+        // Calm result → the direction to show (preferred, else 7-day most used), with the reason.
+        function _rwyCalmChoice(icao, p, groups) {
+            if (p.group) return { group: p.group, why: 'calm wind · preferred runway (AIP, set by admin)' };
+            const mu = _rwy7d[icao];
+            if (mu && typeof mu === 'object') {
+                const g = groups.find(x => x.key === mu.top);
+                if (g) return { group: g, why: `calm wind · most used in the last 7 days (${mu.pct}% of windy hours)` };
+            }
+            return { group: null, why: mu === 'loading' ? 'calm wind · checking the last 7 days…' : 'calm wind · no clear preference' };
+        }
+
+        function _rwyLabel(g) { return g ? 'RWY ' + g.idents.join('/') : '—'; }
+
+        function renderLikelyRunway() {
+            const esc = v => escHtml(String(v == null ? '' : v));
+            const els = ['likelyRwy', 'likelyRwy2'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!els.length) return;
+            const sd = typeof stationData !== 'undefined' ? stationData : null;
+            const icao = sd && sd.icao ? String(sd.icao).toUpperCase() : '';
+            const groups = rwyGroups(sd);
+            if (!icao || !groups.length || typeof currentWind === 'undefined' || !currentWind) { els.forEach(el => { el.hidden = true; el.innerHTML = ''; }); return; }
+            const mv = getMagVar().value, pref = _rwyPref(icao);
+            const r1 = n => Math.round(n);
+
+            // Now (METAR)
+            const now = rwyPick({ dir: currentWind.dir, spd: currentWind.spd, gust: currentWind.gust }, groups, pref, mv);
+            let nowG = null, why = '';
+            let needs7d = false;
+            if (now && now.calm) { const c = _rwyCalmChoice(icao, now, groups); nowG = c.group; why = c.why; needs7d = !now.group; }
+            else if (now && now.vrb) why = 'variable wind · no wind-based choice';
+            else if (now) {
+                nowG = now.group;
+                const tw = now.hw < -0.5 ? `tailwind ${r1(-now.hw)} kt` : `headwind ${r1(now.hw)} kt`;
+                why = `${tw} · crosswind ${r1(now.xw)} kt${now.source === 'pref' ? ' · preferred runway (AIP, set by admin)' : ''}`;
+            }
+
+            // Next 24 h (TAF): one pick per hour from the top of the current hour
+            const HOUR = 3600000, t0 = Math.floor(Date.now() / HOUR) * HOUR;
+            const hasTaf = typeof tafDataCache !== 'undefined' && Array.isArray(tafDataCache) && tafDataCache.length;
+            const hours = [];
+            if (hasTaf) {
+                for (let i = 0; i < 24; i++) {
+                    const t = t0 + i * HOUR;
+                    const st = tafStateAt(tafDataCache, typeof tafUnitsCache !== 'undefined' ? tafUnitsCache : null, new Date(t));
+                    if (!st || !st.wind) { hours.push({ t, key: null, nodata: true }); continue; }
+                    const w = { dir: typeof st.wind.dir === 'number' ? st.wind.dir : (st.wind.spd > 0 ? 'VRB' : null), spd: st.wind.spd, gust: st.wind.gust };
+                    const p = rwyPick(w, groups, pref, mv);
+                    let g = null, calm = false;
+                    if (p && p.calm) { calm = true; if (!p.group) needs7d = true; g = _rwyCalmChoice(icao, p, groups).group; }
+                    else if (p && p.group) g = p.group;
+                    hours.push({ t, key: g ? g.key : null, group: g, calm, wind: w });
+                }
+            }
+            if (needs7d && !_rwy7d[icao]) _rwyLoad7d(icao);
+            if (_rwyIsUS(icao) && !_rwyAtis[icao]) _rwyLoadAtis(icao);
+
+            // Change flag: the first hour where a different direction holds ≥ 2 h and the current one has > 5 kt tailwind.
+            let change = null;
+            const base = nowG ? nowG.key : (hours[0] && hours[0].key);
+            const baseG = groups.find(g => g.key === base);
+            for (let i = 1; base && baseG && i < hours.length && !change; i++) {
+                const h = hours[i];
+                if (!h.key || h.key === base || h.calm) continue;
+                let hold = true;
+                for (let j = 1; j < RWY_CHANGE_MIN_H; j++) { if (!hours[i + j] || hours[i + j].key !== h.key) hold = false; }
+                if (!hold || typeof h.wind.dir !== 'number') continue;
+                const c = _rwyComp(baseG.hdg, h.wind.dir - mv, h.wind.spd);
+                if (c.hw < -RWY_PREF_TAIL) change = h;
+            }
+
+            const fmtH = t => String(new Date(t).getHours()).padStart(2, '0');
+            const keys = [...new Set(hours.map(h => h.key).filter(Boolean))];
+            const colorOf = k => k === base ? 'lr-c0' : 'lr-c' + (1 + (keys.filter(x => x !== base).indexOf(k) % 3));
+            const atis = _rwyAtis[icao] && typeof _rwyAtis[icao] === 'object' ? _rwyAtis[icao] : null;
+            const atisHtml = atis ? `<div class="lr-atis">📻 In use (ATIS${atis.letter ? ' ' + esc(atis.letter) : ''}): ${atis.arr.length ? 'LDG ' + atis.arr.map(esc).join(' ') : ''}${atis.arr.length && atis.dep.length ? ' · ' : ''}${atis.dep.length ? 'DEP ' + atis.dep.map(esc).join(' ') : ''}</div>` : '';
+            const strip = hours.length ? `<div class="lr-strip" role="img" aria-label="Likely runway, next 24 hours">${hours.map((h, i) => {
+                const lbl = h.key && (i === 0 || h.key !== hours[i - 1].key) ? h.key : '';
+                const tip = h.nodata ? 'no TAF' : (h.group ? _rwyLabel(h.group) : (h.calm ? 'calm, no preference' : 'variable')) + (h.wind ? ` · ${h.wind.dir === 'VRB' ? 'VRB' : h.wind.dir != null ? String(h.wind.dir).padStart(3, '0') + '°' : ''} ${r1(h.wind.spd)}${h.wind.gust ? 'G' + r1(h.wind.gust) : ''} kt` : '');
+                return `<div class="lr-h ${h.key ? colorOf(h.key) : 'lr-none'}${h.calm ? ' lr-calm' : ''}" title="${fmtH(h.t)}:00 ${esc(tip)}"><b>${lbl}</b><i>${i % 3 === 0 ? fmtH(h.t) : ''}</i></div>`;
+            }).join('')}</div>` : '';
+            const chg = change ? `<div class="lr-chg">⚠️ Runway change likely around ${fmtH(change.t)}:00 → ${esc(_rwyLabel(change.group))} (TAF ${String(change.wind.dir).padStart(3, '0')}° ${r1(change.wind.spd)} kt)</div>`
+                      : (hours.length ? '<div class="lr-ok">No runway change expected in the TAF (next 24 h)</div>' : '');
+            const html = `<div class="lr-head"><span class="lr-lbl">Likely runway</span> <b class="lr-rwy">${esc(_rwyLabel(nowG))}</b></div>
+                <div class="lr-why">${esc(why)}</div>${atisHtml}${strip}${chg}
+                <div class="lr-note">Situational awareness only — ATC / ATIS assigns the runway.</div>`;
+            els.forEach(el => { el.innerHTML = html; el.hidden = false; });
         }
 
         // Wind-only evaluation of hour i against personal minimums.

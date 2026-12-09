@@ -6,10 +6,34 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.32.0",
+ "title": "Likely Runway",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "66838cc",
+ "summary": "v5.32.0: the METAR wind card suggests the likely runway now and over the next 24 h, with a flag when a runway change is likely",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛬",
+   "title": "Likely runway",
+   "desc": "Under the wind rose you now see which runway is likely in use, why, and a 24-hour strip from the TAF that warns when a runway change is likely. In calm wind it uses the airport's preferred runway or the one used most in the last week. For situational awareness only: ATC assigns the runway."
+  }
+ ],
+ "notes": [
+  "core.js: rwyGroups (parallels as one direction), rwyPick (most headwind; the admin's preferred runway kept while tailwind ≤ 5 kt and crosswind ≤ 15 kt, gusts included; calm < 3 kt or VRB < 6 kt), rwyMostUsed (7 days, calm hours left out, ≥ 12 windy hours), atisRunways (LDG / DEP runways from D-ATIS text; sentences with CLSD, TWY, NOTAM, WIP … skipped), renderLikelyRunway on #likelyRwy (METAR tab) and #likelyRwy2 (Weather → METAR). Strip: tafStateAt per hour, 24 h from the current hour; change flag = first hour where another direction holds ≥ 2 h and the current one would have > 5 kt tailwind.",
+  "D-ATIS (US airports only, /api/atis) is fetched once per airport, cached 10 min; 7-day winds only when calm wind needs them and no preferred runway is set (cached 6 h). Rendered from renderRunwaysComplex and after the TAF loads.",
+  "api/obs-history.js: ?span=7d → { winds: [[ms, dir, kt]] } from AWC hours=168 (about 360 rows), Redis efb:wind7d:ICAO 6 h. api/access.js: get_config returns pref_runways; admin action set_pref_runways ({ICAO: {rwy, note}}, max 500, runway 01–36 + L/R/C, note ≤ 80). admin.html: 🛬 Runways tab. Device-local copy efb_pref_runways_admin.",
+  "Wind thresholds (5 kt tailwind / 15 kt crosswind for keeping a preferred runway) follow common noise-abatement runway-selection practice; not verified against each airport's AIP.",
+  "tests: API (span=7d mapping + cache, set_pref_runways validation); smoke (wind pick, preferred runway rules, calm → preferred / 7-day, ATIS parsing, 24 h strip + change flag, Weather tab copy, one ATIS / 7-day fetch; admin Runways add / validate / remove)."
+ ],
+ "stats": null
+},
+{
  "v": "5.31.0",
  "title": "Token Renewal Reminder",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "66838cc",
  "prev": "7c7e61c",
  "summary": "v5.31.0: the admin console reminds the admin before the GitHub token for aircraft uploads expires, with the renewal steps",
  "commits": 1,
@@ -3217,6 +3241,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.32": {
+  "title": "Likely Runway",
+  "highlights": [
+   "🛬 Likely runway now and over the next 24 h on the METAR wind card"
+  ]
+ },
  "5.31": {
   "title": "Token Renewal Reminder",
   "highlights": [

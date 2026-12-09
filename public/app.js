@@ -192,6 +192,7 @@
         }
     
         function renderRunwaysComplex() {
+            try { renderLikelyRunway(); } catch (e) {}   // Likely runway on the METAR wind card (5.32.0)
             const container = document.getElementById('runwayListComplex');
             container.innerHTML = '';
             const d = stationData; if (!d || !d.runways) return;
@@ -527,6 +528,7 @@
             tafDataCache = d.forecast;
             tafUnitsCache = d.units || {};
             try { renderTrendStrips(); } catch (e) {}
+            try { renderLikelyRunway(); } catch (e) {}   // next-24 h runway strip (5.32.0)
             const bar  = document.getElementById('tafBar');
             const axis = document.getElementById('tafAxis');
             bar.innerHTML = ''; axis.innerHTML = '';

@@ -525,6 +525,51 @@ test('obs-history: maps, sorts oldest first, and serves the second call from cac
     } finally { globalThis.fetch = origFetch; }
 });
 
+test('obs-history ?span=7d: 7 days of winds only, cached 6 h, for the likely runway (5.32.0)', async () => {
+    const origFetch = globalThis.fetch;
+    let upstream = 0;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        upstream++;
+        assert.match(String(url), /^https:\/\/aviationweather\.gov\/api\/data\/metar\?ids=WNDA&format=json&hours=168$/);
+        return new Response(JSON.stringify(obsUpstream.concat([{ icaoId: 'WNDA', obsTime: 1799990000, wdir: 'VRB', wspd: 2 }])), { status: 200 });
+    };
+    try {
+        let r = await call('obs-history', { query: { icao: 'wnda', span: '7d' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.span, '7d');
+        assert.deepEqual(r.body.winds, [[1799990000000, 'VRB', 2], [1800000000000, 180, 8], [1800003600000, 170, 3]]);
+        assert.equal(r.headers['cache-control'], 'public, s-maxage=3600');
+        assert.ok(redis.store.has('efb:wind7d:WNDA'));
+        r = await call('obs-history', { query: { icao: 'WNDA', span: '7d' } });
+        assert.equal(r.body.winds.length, 3);
+        assert.equal(upstream, 1, 'second lookup from cache');
+        assert.ok(!redis.store.has('efb:obs:WNDA'), 'the 7 h cache is separate');
+    } finally { globalThis.fetch = origFetch; }
+});
+
+test('admin: preferred runways (5.32.0): admin only, validated, returned to everyone by get_config', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(93), body: { ...body, password: pw } });
+    const cfg = () => call('access', { method: 'POST', headers: ip(94), body: { action: 'get_config' } });
+    try {
+        assert.deepEqual((await cfg()).body.pref_runways, {}, 'none by default');
+        assert.equal((await admin({ action: 'set_pref_runways', pref_runways: { RCTP: { rwy: '05R' } } }, 'wrong')).code, 401);
+        for (const bad of [null, [], 'RCTP', { rctp: { rwy: '05' } }, { RCTP: { rwy: '37' } }, { RCTP: { rwy: '5' } }, { RCTP: { rwy: '05X' } }, { RCTP: {} }, { 'RC TP': { rwy: '05' } }]) {
+            assert.equal((await admin({ action: 'set_pref_runways', pref_runways: bad })).code, 400, JSON.stringify(bad));
+        }
+        let r = await admin({ action: 'set_pref_runways', pref_runways: { RCTP: { rwy: '05r', note: '  AIP AD 2.20\n<b>' + 'x'.repeat(100) }, KSFO: { rwy: '28L', note: '' } } });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.pref_runways.KSFO, { rwy: '28L' });
+        assert.equal(r.body.pref_runways.RCTP.rwy, '05R');
+        assert.equal(r.body.pref_runways.RCTP.note.length, 80);
+        assert.ok(!/\n/.test(r.body.pref_runways.RCTP.note));
+        assert.deepEqual(Object.keys((await cfg()).body.pref_runways).sort(), ['KSFO', 'RCTP']);
+        await admin({ action: 'set_pref_runways', pref_runways: {} });
+        assert.deepEqual((await cfg()).body.pref_runways, {});
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 test('obs-history: 502 when upstream fails', async () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url, opts) => {

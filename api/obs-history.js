@@ -9,6 +9,7 @@ const kv = new Redis({
 });
 
 const TTL = 600;
+const WIND7_TTL = 6 * 3600;   // ?span=7d: 7 days of winds only, for the most-used runway (5.32.0)
 
 async function hasValidAccess(code) {
     if (!code) return false;
@@ -54,11 +55,11 @@ function mapObs(o) {
     };
 }
 
-async function fetchUpstream(icao) {
+async function fetchUpstream(icao, hours = 7) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const timer = setTimeout(() => ctrl.abort(), hours > 7 ? 12000 : 8000);
     try {
-        const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json&hours=7`, { signal: ctrl.signal });
+        const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json&hours=${hours}`, { signal: ctrl.signal });
         if (!r.ok) throw new Error(`upstream ${r.status}`);
         const text = await r.text();
         const arr = text.trim() ? JSON.parse(text) : [];
@@ -77,6 +78,25 @@ export default async function handler(req, res) {
     if (process.env.ACCESS_GATE_ENABLED === 'true' && !(await hasValidAccess(req.headers['x-access-code']))) {
         res.setHeader('Cache-Control', 'private, no-store');
         return res.status(403).json({ error: 'Invalid or missing access code' });
+    }
+
+    // 7 days of winds as [epoch ms, dir ('VRB' | degrees true | null), speed kt] — about 360 rows, cached 6 h.
+    if (req.query.span === '7d') {
+        const key7 = `efb:wind7d:${icao}`;
+        let winds = null;
+        try { const hit = await kv.get(key7); if (Array.isArray(hit)) winds = hit; } catch (e) { console.error('[ObsHistory] Redis read failed:', e.message); }
+        if (winds === null) {
+            try {
+                winds = (await fetchUpstream(icao, 168)).map(o => [Date.parse(o.t), o.wdir, o.wspd]);
+            } catch (e) {
+                console.error('[ObsHistory] upstream 7d failed:', e.message);
+                res.setHeader('Cache-Control', 'no-store');
+                return res.status(502).json({ error: 'Observation source unavailable' });
+            }
+            try { await kv.set(key7, winds, { ex: WIND7_TTL }); } catch (e) { console.error('[ObsHistory] Redis write failed:', e.message); }
+        }
+        res.setHeader('Cache-Control', process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=3600' : 'public, s-maxage=3600');
+        return res.status(200).json({ icao, span: '7d', winds });
     }
 
     const cacheKey = `efb:obs:${icao}`;

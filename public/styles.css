@@ -4819,3 +4819,24 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 .mk-tr { font-weight: 900; letter-spacing: 0; }
 .mk-tr-better { color: var(--success, #32d74b); }
 .mk-tr-worse { color: var(--danger, #ff453a); }
+
+/* Likely runway on the METAR wind card (5.32.0) */
+.lr-card { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--border, #38383a); border-radius: 12px; background: var(--card-bg, #1c1c1e); font-size: 12px; }
+.lr-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lr-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--sub-text, #8e8e93); }
+.lr-rwy { font-size: 16px; }
+.lr-why { color: var(--sub-text, #8e8e93); margin-top: 2px; }
+.lr-atis { margin-top: 6px; font-weight: 600; }
+.lr-strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin-top: 8px; }
+.lr-h { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.lr-h b { display: block; width: 100%; height: 18px; line-height: 18px; text-align: center; border-radius: 3px; font-size: 9px; font-weight: 800; color: #fff; overflow: visible; white-space: nowrap; }
+.lr-h i { font-style: normal; font-size: 9px; color: var(--sub-text, #8e8e93); height: 12px; line-height: 12px; }
+.lr-c0 b { background: #0a84ff; }
+.lr-c1 b { background: #bf5af2; }
+.lr-c2 b { background: #ff9f0a; }
+.lr-c3 b { background: #64d2ff; color: #000; }
+.lr-none b { background: var(--border, #38383a); }
+.lr-calm b { opacity: 0.55; }
+.lr-chg { margin-top: 6px; color: var(--warn, #ff9f0a); font-weight: 700; }
+.lr-ok { margin-top: 6px; color: var(--sub-text, #8e8e93); }
+.lr-note { margin-top: 6px; font-size: 10px; color: var(--sub-text, #8e8e93); }

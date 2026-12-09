@@ -29,6 +29,7 @@ Dashboard and map
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
+- Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag
 - CLOCK tab with UTC and local time
 
 Tools
@@ -80,11 +81,11 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
-| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart |
+| `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway |
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side) |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub) |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways) |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |

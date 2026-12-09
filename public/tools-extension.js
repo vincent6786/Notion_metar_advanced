@@ -4718,6 +4718,7 @@ async function fetchToolVisibility() {
         window._hiddenTools = data.hidden_tools || [];
         applyToolVisibility();
         if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);
+        if (data.pref_runways && typeof applyPrefRunways === 'function') applyPrefRunways(data.pref_runways);   // admin → Runways (5.32.0)
         if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);
         if (typeof setReportReplies === 'function') setReportReplies(data.report_replies);
         if (typeof applyAdminPreset === 'function') applyAdminPreset(data.preset);   // settings the admin set for this user (once per version)

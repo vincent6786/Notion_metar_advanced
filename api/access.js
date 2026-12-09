@@ -380,7 +380,7 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann, hiddenAc] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft')]);
+        const [hidden, ann, hiddenAc, prefRwy] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways')]);
         let tools = Array.isArray(hidden) ? hidden : [];
         let replies = 0, preset = null;
         const c = sanitizeCode(code);
@@ -396,7 +396,8 @@ export default async function handler(req, res) {
         }
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
-        return res.json({ hidden_tools: tools, hidden_aircraft, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
+        const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
+        return res.json({ hidden_tools: tools, hidden_aircraft, pref_runways, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -474,6 +475,26 @@ export default async function handler(req, res) {
         const ids = [...new Set(list)];
         await kv.set('efb:config:hidden_aircraft', ids);
         return res.json({ success: true, hidden_aircraft: ids });
+    }
+
+    // ── SET_PREF_RUNWAYS — preferred / calm-wind runway per airport from the AIP (5.32.0) ──
+    // { ICAO: { rwy: '23L', note: 'AIP AD 2.20' } }; replaces the previous map. The app's "Likely runway" keeps this
+    // runway while the tailwind is 5 kt or less and uses it in calm wind.
+    if (action === 'set_pref_runways') {
+        const map = body.pref_runways;
+        if (!map || typeof map !== 'object' || Array.isArray(map)) return res.status(400).json({ error: 'pref_runways must be an object' });
+        const out = {};
+        const entries = Object.entries(map);
+        if (entries.length > 500) return res.status(400).json({ error: 'At most 500 airports' });
+        for (const [icao, v] of entries) {
+            if (!/^[A-Z0-9]{4}$/.test(icao)) return res.status(400).json({ error: `Invalid ICAO: ${String(icao).slice(0, 8)}` });
+            const rwy = v && typeof v.rwy === 'string' ? v.rwy.trim().toUpperCase() : '';
+            if (!/^(0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy)) return res.status(400).json({ error: `Invalid runway for ${icao} (e.g. 05, 23L)` });
+            const note = v.note == null ? '' : String(v.note).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80);
+            out[icao] = note ? { rwy, note } : { rwy };
+        }
+        await kv.set('efb:config:pref_runways', out);
+        return res.json({ success: true, pref_runways: out });
     }
 
     // ── AIRCRAFT FILES ON GITHUB (5.30.0) — add / delete commits; status = whether uploads are set up ──

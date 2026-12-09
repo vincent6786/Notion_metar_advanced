@@ -298,6 +298,101 @@ test('no background polling: periodic timers make zero weather calls', { timeout
     }
 });
 
+test('likely runway: wind pick, preferred ≤ 5 kt tailwind, calm → preferred / 7-day most used, D-ATIS parse, 24 h strip + change flag', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        const calls = { atis: 0, w7: 0 };
+        // 7 days: mostly south-west wind (RWY 23 into wind) with some calm hours
+        const winds = Array.from({ length: 160 }, (_, i) => [Date.now() - i * 3600000, i % 5 === 0 ? 40 : (i % 7 === 0 ? 'VRB' : 230), i % 7 === 0 ? 2 : 12]);
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/obs-history' && u.searchParams.get('span') === '7d') { calls.w7++; return route.fulfill({ json: { icao: u.searchParams.get('icao'), span: '7d', winds } }); }
+            if (u.pathname === '/api/atis') { calls.atis++; return route.fulfill({ json: { single: { letter: 'K', text: 'SFO ATIS INFO K 1756Z. 28012KT 10SM FEW008 15/12 A3001 (THREE ZERO ZERO ONE). SIMUL CHARTED VIS APCHS IN PROG RWY 28L AND RWY 28R. DEPG RWYS 1L, 1R. RWY 10L 28R CLSD BTN 0700Z AND 1300Z. TWY C CLSD.' } } }); }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await page.addInitScript(() => { localStorage.setItem('efb_access_code', 'TEST-01'); });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof renderLikelyRunway === 'function');
+        const r = await page.evaluate(async () => {
+            const sd = { icao: 'RCTP', magnetic_variation: 0, runways: [{ ident1: '05L', ident2: '23R', true_heading1: 50, true_heading2: 230, length_ft: 12008 }, { ident1: '05R', ident2: '23L', true_heading1: 50, true_heading2: 230, length_ft: 13123 }] };
+            stationData = sd;
+            const g = rwyGroups(sd);
+            const pick = (dir, spd, gust, pref) => { const p = rwyPick({ dir, spd, gust: gust || 0 }, g, pref || null, 0); return p && p.group ? p.group.key + ':' + p.source : (p && p.calm ? 'calm' : p && p.vrb ? 'vrb' : String(p)); };
+            const out = {
+                groups: g.map(x => x.key + '=' + x.idents.join('/')),
+                into: pick(230, 15), into2: pick(60, 12),
+                prefKept: pick(230, 4, 0, { rwy: '05' }),                 // 4 kt tailwind on 05: keep preferred
+                prefDropped: pick(230, 8, 0, { rwy: '05' }),              // 8 kt tailwind: into wind
+                prefGust: pick(230, 4, 9, { rwy: '05' }),                 // gust 9 kt counts → into wind
+                calm: pick(230, 2), calmPref: pick(null, 0, 0, { rwy: '23L' }), vrbLight: pick('VRB', 4), vrbStrong: pick('VRB', 10),
+                atis1: atisRunways('SIMUL CHARTED VIS APCHS IN PROG RWY 28L AND RWY 28R. DEPG RWYS 1L, 1R. RWY 10L 28R CLSD BTN 0700Z AND 1300Z.'),
+                atis2: atisRunways('JFK ATIS INFO B. ILS RWY 22L APCH IN USE. DEPARTING RWY 22R. NOTAMS... RWY 4L CLSD.'),
+                atis3: atisRunways('LANDING AND DEPARTING RWY 9. TWY B CLSD.'),
+                mu: rwyMostUsed([[0, 230, 12], [0, 230, 10], [0, 40, 8], [0, 'VRB', 2]].concat(Array.from({ length: 12 }, () => [0, 220, 9])), g, 0),
+            };
+            // Render: wind now 230/12 → 23; TAF turns to 050/14 from +5 h for 6 h
+            const H = 3600000, t0 = Math.floor(Date.now() / H) * H;
+            currentWind = { dir: 230, spd: 12, gust: 0 };
+            tafUnitsCache = { wind_speed: 'kt', visibility: 'sm' };
+            const P = (s, e, dir, spd, type) => ({ type: type || 'FROM', start_time: { dt: new Date(s).toISOString() }, end_time: { dt: new Date(e).toISOString() }, wind_direction: { value: dir }, wind_speed: { value: spd }, visibility: { value: 10 }, clouds: [] });
+            tafDataCache = [P(t0 - H, t0 + 5 * H, 230, 12), P(t0 + 5 * H, t0 + 11 * H, 50, 14), P(t0 + 11 * H, t0 + 30 * H, 0, 0)];
+            renderLikelyRunway();
+            out.html1 = document.getElementById('likelyRwy').innerText;
+            out.cells = document.querySelectorAll('#likelyRwy .lr-h').length;
+            out.labels = [...document.querySelectorAll('#likelyRwy .lr-h b')].map(b => b.textContent).filter(Boolean);
+            // calm now, no preference → 7-day most used (fetched once)
+            currentWind = { dir: 0, spd: 0, gust: 0 };
+            renderLikelyRunway();
+            await new Promise(res => setTimeout(res, 400));
+            out.html2 = document.getElementById('likelyRwy').innerText;
+            // admin preferred runway arrives with get_config
+            applyPrefRunways({ RCTP: { rwy: '05R', note: 'AIP AD 2.20' } });
+            out.html3 = document.getElementById('likelyRwy').innerText;
+            // US airport: D-ATIS shown first
+            stationData = { icao: 'KSFO', magnetic_variation: 13, runways: [{ ident1: '10L', ident2: '28R', true_heading1: 118, true_heading2: 298 }, { ident1: '01L', ident2: '19R', true_heading1: 28, true_heading2: 208 }] };
+            currentWind = { dir: 290, spd: 14, gust: 0 };
+            tafDataCache = null;
+            renderLikelyRunway();
+            await new Promise(res => setTimeout(res, 400));
+            out.html4 = document.getElementById('likelyRwy').innerText;
+            out.same2 = document.getElementById('likelyRwy2').innerHTML === document.getElementById('likelyRwy').innerHTML;
+            return out;
+        });
+        assert.deepEqual(r.groups, ['05=05L/05R', '23=23L/23R']);
+        assert.equal(r.into, '23:wind'); assert.equal(r.into2, '05:wind');
+        assert.equal(r.prefKept, '05:pref'); assert.equal(r.prefDropped, '23:wind'); assert.equal(r.prefGust, '23:wind');
+        assert.equal(r.calm, 'calm'); assert.equal(r.calmPref, '23:pref'); assert.equal(r.vrbLight, 'calm'); assert.equal(r.vrbStrong, 'vrb');
+        assert.deepEqual(r.atis1, { arr: ['28L', '28R'], dep: ['01L', '01R'] }, 'closure sentence ignored');
+        assert.deepEqual(r.atis2, { arr: ['22L'], dep: ['22R'] });
+        assert.deepEqual(r.atis3, { arr: ['09'], dep: ['09'] });
+        assert.equal(r.mu.top, '23'); assert.equal(r.mu.total, 15);
+        assert.match(r.html1, /Likely runway\s+RWY 23L\/23R/i);
+        assert.match(r.html1, /headwind 12 kt · crosswind 0 kt/);
+        assert.equal(r.cells, 24);
+        assert.deepEqual(r.labels.slice(0, 2), ['23', '05']);
+        assert.match(r.html1, /Runway change likely around \d\d:00 → RWY 05L\/05R \(TAF 050° 14 kt\)/);
+        assert.match(r.html1, /Situational awareness only/);
+        assert.match(r.html2, /RWY 23L\/23R/); assert.match(r.html2, /most used in the last 7 days \(\d+% of windy hours\)/);
+        assert.match(r.html3, /RWY 05L\/05R/); assert.match(r.html3, /preferred runway \(AIP, set by admin\)/);
+        assert.match(r.html4, /In use \(ATIS K\): LDG 28L 28R · DEP 01L 01R/);
+        assert.match(r.html4, /RWY 28R/);
+        assert.equal(r.same2, true, 'Weather tab copy matches');
+        assert.equal(calls.w7, 1, '7-day winds fetched once');
+        assert.equal(calls.atis, 1, 'D-ATIS only for the US airport, once');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('dashboard refetches a TAF whose cache entry is older than 30 minutes', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -4850,6 +4945,57 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
         });
         assert.deepEqual(r.a, ['Wind ↘|Worse than 1 h ago', 'Vis ↗|Better than 1 h ago', 'Ceil ↗|Better than 1 h ago', 'T/Td', 'Alt ↗|Better than 1 h ago']);
         assert.deepEqual(r.b, ['Wind', 'Vis', 'Ceil', 'T/Td', 'Alt']);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('admin → Runways: add (normalised), list, remove preferred runways', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        let map = { KSFO: { rwy: '28L' } };
+        const sent = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_aircraft: [], pref_runways: map } });
+            if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'aircraft_status') return route.fulfill({ json: { configured: false, branch: null } });
+            if (body.action === 'set_pref_runways') { sent.push(body.pref_runways); map = body.pref_runways; return route.fulfill({ json: { success: true, pref_runways: map } }); }
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('dialog', d => d.accept());
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.click('#tabBtnRunways');
+        await page.waitForFunction(() => /KSFO/.test(document.getElementById('rwList').textContent));
+        await page.fill('#rwIcao', 'rctp');
+        await page.fill('#rwRwy', '5r');
+        await page.fill('#rwNote', 'AIP AD 2.20');
+        await page.click('.rw-add button');
+        await page.waitForFunction(() => /RCTP/.test(document.getElementById('rwList').textContent));
+        assert.deepEqual(sent[0], { KSFO: { rwy: '28L' }, RCTP: { rwy: '05R', note: 'AIP AD 2.20' } });
+        assert.equal(await page.inputValue('#rwIcao'), '', 'form cleared');
+        await page.fill('#rwIcao', 'RCSS'); await page.fill('#rwRwy', '41');
+        await page.click('.rw-add button');
+        assert.match(await page.textContent('#rwMsg'), /Runway: 01–36/);
+        assert.equal(sent.length, 1, 'invalid runway not sent');
+        await page.click('.rw-row:has-text("KSFO") button');
+        await page.waitForFunction(() => !/KSFO/.test(document.getElementById('rwList').textContent));
+        assert.deepEqual(sent[1], { RCTP: { rwy: '05R', note: 'AIP AD 2.20' } });
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

@@ -490,6 +490,13 @@
   .ac-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
   .ac-hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
   #acPreview { width: 100%; max-width: 640px; height: auto; background: linear-gradient(#1c2a3a, #0b0f14); border-radius: 8px; display: block; }
+  .rw-add { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 8px; align-items: center; }
+  .rw-add input { margin: 0; }
+  @media (max-width: 560px) { .rw-add { grid-template-columns: 1fr 1fr; } .rw-add input#rwNote { grid-column: 1 / -1; } .rw-add button { grid-column: 1 / -1; } }
+  .rw-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border2); border-radius: 10px; margin-top: 8px; background: var(--card2); }
+  .rw-row b { min-width: 48px; }
+  .rw-row .rw-n { flex: 1; color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rw-row button { background: none; border: 1px solid var(--danger); color: var(--danger); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
   .tok-banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.45; }
   .tok-warn { background: rgba(255,159,10,0.12); border: 1px solid var(--warn); }
   .tok-urgent { background: rgba(255,69,58,0.12); border: 1px solid var(--danger); }
@@ -638,6 +645,7 @@
       <button class="tab-btn" id="tabBtnStats" onclick="switchTab('stats')">📊 API Stats</button>
       <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
       <button class="tab-btn" id="tabBtnAircraft" onclick="switchTab('aircraft')">✈️ Aircraft</button>
+      <button class="tab-btn" id="tabBtnRunways" onclick="switchTab('runways')">🛬 Runways</button>
       <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
       <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
       <button class="tab-btn" id="tabBtnReports" onclick="switchTab('reports')">📮 Reports<span class="tab-badge" id="reportsBadge" hidden>0</span></button>
@@ -785,6 +793,20 @@
       <div id="eventsContent"><div class="empty">Loading...</div></div>
     </div>
 
+    <!-- ── RUNWAYS TAB (5.32.0) — preferred / calm-wind runway per airport, from the AIP ── -->
+    <div id="tabRunways" style="display:none;">
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Preferred runways (AIP)</div>
+      <div class="u-note" style="margin-bottom:12px;">For every user's <b>Likely runway</b> line on the METAR wind card. The app keeps this runway while its tailwind is 5 kt or less (crosswind 15 kt or less, gusts included) and shows it in calm wind. Airports not listed use the wind, and in calm wind the runway most used in the last 7 days. Take the runway from the AIP (preferential / calm-wind runway, noise abatement) and note the section.</div>
+      <div class="rw-add">
+        <input type="text" id="rwIcao" maxlength="4" placeholder="ICAO (RCTP)" autocomplete="off" style="text-transform:uppercase;">
+        <input type="text" id="rwRwy" maxlength="3" placeholder="RWY (05R)" autocomplete="off" style="text-transform:uppercase;">
+        <input type="text" id="rwNote" maxlength="80" placeholder="Source (e.g. AIP AD 2.20)">
+        <button class="btn btn-primary" onclick="rwAdd()">Add</button>
+      </div>
+      <div class="msg" id="rwMsg"></div>
+      <div id="rwList"><div class="empty">Loading…</div></div>
+    </div>
+
     <!-- ── REPORTS TAB — what users send from Settings → Report a problem ── -->
     <div id="tabReports" style="display:none;">
       <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
@@ -926,6 +948,8 @@ function switchTab(tab) {
   document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
   document.getElementById('tabAircraft').style.display = tab === 'aircraft' ? 'block' : 'none';
   document.getElementById('tabBtnAircraft').classList.toggle('active', tab === 'aircraft');
+  document.getElementById('tabRunways').style.display = tab === 'runways' ? 'block' : 'none';
+  document.getElementById('tabBtnRunways').classList.toggle('active', tab === 'runways');
   document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
   document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
   document.getElementById('tabReports').style.display = tab === 'reports' ? 'block' : 'none';
@@ -938,6 +962,7 @@ function switchTab(tab) {
   if (tab === 'stats') loadFreshStats();
   if (tab === 'tools') loadToolsConfig();
   if (tab === 'aircraft') loadAircraftTab();
+  if (tab === 'runways') rwLoad();
   if (tab === 'events') loadEvents();
   if (tab === 'control') loadControl();
   if (tab === 'reports') loadReports();
@@ -1839,6 +1864,49 @@ async function adminCall(body) {
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+// ── Preferred runways (5.32.0): efb:config:pref_runways via set_pref_runways ─────
+let _rwMap = {};
+async function rwLoad() {
+  const el = document.getElementById('rwList');
+  try {
+    const cfg = await fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) }).then(r => r.json());
+    _rwMap = cfg && cfg.pref_runways && typeof cfg.pref_runways === 'object' ? cfg.pref_runways : {};
+    rwRender();
+  } catch (e) { el.innerHTML = '<div class="empty">⚠️ Could not load</div>'; }
+}
+function rwRender() {
+  const keys = Object.keys(_rwMap).sort();
+  document.getElementById('rwList').innerHTML = keys.length ? keys.map(k => `<div class="rw-row"><b>${esc(k)}</b><span>RWY ${esc(_rwMap[k].rwy)}</span><span class="rw-n">${esc(_rwMap[k].note || '')}</span><button onclick="rwRemove('${esc(k)}')">Remove</button></div>`).join('')
+    : '<div class="empty">No airports yet — every airport uses the wind and the 7-day history.</div>';
+}
+async function rwSave(next, okMsg) {
+  const msg = document.getElementById('rwMsg');
+  try {
+    const d = await adminCall({ action: 'set_pref_runways', pref_runways: next });
+    _rwMap = d.pref_runways || next;
+    rwRender();
+    msg.style.color = 'var(--success)'; msg.textContent = okMsg;
+    return true;
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = '❌ ' + (e.message || e); return false; }
+}
+async function rwAdd() {
+  const icao = document.getElementById('rwIcao').value.trim().toUpperCase();
+  const rwy = document.getElementById('rwRwy').value.trim().toUpperCase().replace(/^RWY\s*/, '').replace(/^(\d)(?!\d)/, '0$1');
+  const note = document.getElementById('rwNote').value.trim();
+  const msg = document.getElementById('rwMsg');
+  if (!/^[A-Z0-9]{4}$/.test(icao)) { msg.style.color = 'var(--danger)'; msg.textContent = '❌ ICAO: 4 letters'; return; }
+  if (!/^(0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy)) { msg.style.color = 'var(--danger)'; msg.textContent = '❌ Runway: 01–36, optional L / R / C'; return; }
+  const next = Object.assign({}, _rwMap, { [icao]: note ? { rwy, note } : { rwy } });
+  if (await rwSave(next, `✅ ${icao} RWY ${rwy} saved — users get it on their next app start`)) {
+    ['rwIcao', 'rwRwy', 'rwNote'].forEach(id => { document.getElementById(id).value = ''; });
+  }
+}
+async function rwRemove(icao) {
+  if (!confirm(`Remove the preferred runway for ${icao}?`)) return;
+  const next = Object.assign({}, _rwMap); delete next[icao];
+  await rwSave(next, `✅ ${icao} removed`);
 }
 
 // ── GitHub token renewal reminder (5.31.0) ─────────────────────────────────
