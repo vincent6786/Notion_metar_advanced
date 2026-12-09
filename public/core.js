@@ -6408,6 +6408,7 @@
                 if (_rwDeck.length > 1 && _rwDeck[_rwDeck.length - 1] === _rwLastId) _rwDeck.unshift(_rwDeck.pop());
             }
             const id = _rwDeck.pop();
+            _rwLastId = id;   // so the next reshuffle never starts with this one (also set by runwayMovement)
             return pool.find(a => a.id === id) || pool[0];
          }
          const _rwSplash = () => { const el = document.getElementById('launchScreen'); return !!el && el.style.display !== 'none'; };   // hidden, not removed, after launch

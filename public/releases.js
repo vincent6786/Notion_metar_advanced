@@ -29,6 +29,7 @@ window.RELEASES = [
   "core.js: efb_warn_popup 'on' (default) / 'off'; owMaybePopup returns early when off (checked again before a delayed pop-up shows); warnings seen while off are not marked seen, so turning it back on shows them once. Settings fold #warnPopFold (renderWarnPopPicker / setWarnPopPref); synced across devices (SYNC_KEYS) and an admin preset (PRESET_KEYS, access.js PRESET_RULES, admin.html 'Times & warnings').",
   "app.js renderGoNoGo: day marker on the first slot whose local date differs from the previous slot (was: slot starting at exactly 00:00 local, which never happens in +05:30 / -03:30 zones because slots start on UTC hours).",
   "Verified: route planner converts an explicit '0330Z' to airport local (11:30 Taipei); Taiwan CWA county map checked against Wikipedia (all 19 codes agree).",
+  "core.js _rwNextAircraft: records the drawn id so a reshuffled deck never starts with the aircraft just shown, even when drawn outside runwayMovement (fixes a 1-in-n flaky Rush test on WebKit CI).",
   "tests: smoke (switch off: no pop-up, Info card still lists it, not marked seen; back on: pops up; day marker in Asia/Kolkata, America/St_Johns, Asia/Taipei; route Z input); API preset accepts efb_warn_popup."
  ],
  "stats": null
