@@ -25,7 +25,7 @@ Dashboard and map
 - Dashboard of airport cards with forecast on every card, opens on launch
 - Group the dashboard by country, continent or your own groups, and arrange airports and groups in your own order (drag or arrows)
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
-- Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider; tap an area for valid time, levels, movement, size and the dashboard airports inside, with overlapping areas listed together), and every METAR station in view as a dot in its flight-category colour
+- Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider; tap an area for valid time, levels, movement, size and the dashboard airports inside, with overlapping areas listed together), and every METAR station in view as a dot in its flight-category colour. The map scrolls round the world either way, with pins, areas and the route following
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires

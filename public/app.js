@@ -4204,9 +4204,9 @@
             const el = document.getElementById('multiMap');
             if (!el || typeof L === 'undefined') return;
 
-            // Init once. maxBounds + minZoom keep the view locked to a single world
-            // copy so zooming/pinching out can't reveal empty gray void beyond the
-            // map (the container background is dark, so any polar strip blends in).
+            // Init once. Wraps east–west like an ordinary map (5.41.0): worldCopyJump keeps the centre in
+            // −180…180 and _mapWrapAll moves pins / areas / dots / route into the world copy in view.
+            // maxBounds limits latitude only, so pinching out can't reveal grey void above the poles.
             if (!_multiMapInstance) {
                 _multiMapInstance = L.map(el, {
                     center: [20, 0],
@@ -4214,9 +4214,11 @@
                     minZoom: 2,
                     zoomControl: false,   // re-added bottom-right so the forecast overlay never covers it
                     attributionControl: true,
-                    maxBounds: [[-85, -180], [85, 180]],
+                    maxBounds: [[-85, -1080], [85, 1080]],
                     maxBoundsViscosity: 1.0,
+                    worldCopyJump: true,
                 });
+                _multiMapInstance.on('moveend', () => _mapLayersSafe(_mapWrapAll));
                 addBaseTiles(_multiMapInstance);
                 try { _mapLayersInit(); } catch (e) { console.warn('[map layers]', e); _mapHazLayer = _mapStnLayer = null; }
                 if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomright' }).addTo(_multiMapInstance);
@@ -4262,6 +4264,7 @@
                 const parts  = _mapMarkerParts(icao);
                 const marker = L.marker([info.lat, info.lon], { icon: L.divIcon(parts.icon) });
                 marker._mapIcao = icao;
+                marker._ll0 = [info.lat, info.lon];
                 marker.bindPopup(parts.popup, { closeButton: true, maxWidth: 280 });
                 // Route mode: tapping a pin appends it to the route instead of opening the popup
                 marker.on('click', () => { if (_routeMode) { routeAddStop(icao); marker.closePopup(); } });
@@ -4275,6 +4278,7 @@
                 _multiMapCentered = true;
             }
             _multiMapApplyPending();
+            _mapWrapPins();
             // Airports with no known coordinates: look them up in the background (once at a time)
             if (missingCoords.length && !_coordsResolving) resolveMissingCoords(missingCoords);
             // Leaflet needs a size recalc after the parent becomes visible
@@ -4289,6 +4293,39 @@
         // Decide where the map opens: prefer the user's home airport (a familiar,
         // useful starting point at a readable zoom), otherwise a single tracked
         // airport, otherwise fit all pins — never the zoomed-all-the-way-out globe.
+        // ── East–west wrap ──
+        /** Longitude moved by whole turns to the world copy nearest the map centre. */
+        function _mapWrapLon(lon) {
+            if (!_multiMapInstance || !isFinite(lon)) return lon;
+            let c = NaN; try { c = Number(_multiMapInstance.getCenter().lng); } catch (e) { /* not ready */ }
+            return isFinite(c) ? lon + 360 * Math.round((c - lon) / 360) : lon;
+        }
+        /** Whole-turn shift (0, ±360…) that brings a shape centred at lon into the copy in view. */
+        function _mapWrapOff(lon) { return isFinite(lon) ? _mapWrapLon(lon) - lon : 0; }
+        /** Points [[lat, lon]…] with longitudes made continuous across 180° (cut at the widest empty gap),
+         *  so a set of airports either side of the Pacific is fitted across it, not around the world. */
+        function _mapUnwrapPts(pts) {
+            if (pts.length < 2) return pts;
+            const norm = l => ((l + 180) % 360 + 360) % 360 - 180;
+            const lons = pts.map(p => norm(p[1])).sort((a, b) => a - b);
+            let gap = lons[0] + 360 - lons[lons.length - 1], cut = 180;   // gap across 180°
+            for (let i = 1; i < lons.length; i++) if (lons[i] - lons[i - 1] > gap) { gap = lons[i] - lons[i - 1]; cut = lons[i]; }
+            // longitudes at or east of the cut stay; the rest move east by 360 (no change when the cut is at 180°)
+            return pts.map(p => { const l = norm(p[1]); return [p[0], cut === 180 || l >= cut ? l : l + 360]; });
+        }
+        function _mapWrapPins() {
+            for (const mk of _multiMapMarkers) {
+                if (!mk._ll0 || !mk.setLatLng) continue;
+                const lon = _mapWrapLon(mk._ll0[1]);
+                if (!mk.getLatLng || mk.getLatLng().lng !== lon) mk.setLatLng([mk._ll0[0], lon]);
+            }
+            const me = _multiMapMeMarker;
+            if (me && me._ll0 && me.setLatLng) me.setLatLng([me._ll0[0], _mapWrapLon(me._ll0[1])]);
+        }
+        function _mapWrapAll() {
+            _mapWrapPins();
+            if (_routeLayer && _routeLayer._wrapMid != null && _mapWrapOff(_routeLayer._wrapMid) !== 0) _routeDraw(false);
+        }
         function _centerMultiMap(bounds) {
             if (!_multiMapInstance) return;
             bounds = bounds || [];
@@ -4304,7 +4341,8 @@
             if (bounds.length === 1) {
                 _multiMapMove(() => _multiMapInstance.setView(bounds[0], 7));
             } else if (bounds.length > 1) {
-                _multiMapMove(() => _multiMapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 7 }));
+                _multiMapMove(() => _multiMapInstance.fitBounds(_mapUnwrapPts(bounds), { padding: [40, 40], maxZoom: 7 }));
+                _mapWrapPins();
             } else {
                 _multiMapMove(() => _multiMapInstance.setView([20, 0], 2));
             }
@@ -4372,6 +4410,7 @@
                     radius: 7, color: '#fff', weight: 2,
                     fillColor: '#0a84ff', fillOpacity: 0.9,
                 }).addTo(_multiMapInstance);
+                _multiMapMeMarker._ll0 = [latitude, longitude];
             }, (err) => {
                 const msg = err.code === 1
                     ? '🔒 Location permission denied — enable in browser settings'
@@ -4731,7 +4770,7 @@
         function _mapHazVisible() {
             if (!_mapHaz.items || !_multiMapInstance) return [];
             const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now(), vb = _multiMapInstance.getBounds();
-            return _mapHaz.items.filter(it => _mapHazAt(it, t) && it._b && vb.intersects(it._b));
+            return _mapHaz.items.filter(it => _mapHazAt(it, t) && it._b && vb.intersects(_mapHazBounds(it)));
         }
         // A ring that crosses the 180° line: move its west longitudes east so it doesn't stretch across the world.
         function _mapRing(ring) {
@@ -4875,6 +4914,15 @@
             L.popup({ maxWidth: 320, minWidth: 240, maxHeight: Math.max(220, Math.round(innerHeight * 0.55)), className: 'map-haz-popup', autoPanPadding: [12, 60] })
                 .setLatLng(latlng).setContent(html).openOn(_multiMapInstance);
         }
+        // Shift (0 / ±360) that puts an area in the world copy in view, and its bounds there
+        function _mapHazOff(it) { return it._b ? _mapWrapOff(it._b.getCenter().lng) : 0; }
+        function _mapHazBounds(it) {
+            const off = _mapHazOff(it);
+            if (!off) return it._b;
+            const sw = it._b.getSouthWest(), ne = it._b.getNorthEast();
+            return L.latLngBounds([sw.lat, sw.lng + off], [ne.lat, ne.lng + off]);
+        }
+        const _mapShiftLL = (a, off) => typeof a[0] === 'number' ? [a[0], a[1] + off] : a.map(x => _mapShiftLL(x, off));
         function _mapHazDraw() {
             if (!_mapHazLayer) return;
             _mapHazLayer.clearLayers();
@@ -4885,7 +4933,8 @@
                 if (!it._ll) { try { it._ll = _mapHazLatLngs(it.g); it._b = L.latLngBounds(_mapPts(it._ll)); } catch (e) { it.g = null; continue; } }
                 if (!_mapHazAt(it, t)) continue;
                 const c = MAP_HAZ_COLOR[it.h] || '#ffd60a', g = it.k === 'gairmet';
-                const poly = L.polygon(it._ll, { pane: 'mapHaz', color: c, weight: g ? 1.5 : 2, dashArray: g ? '6 5' : null, fillColor: c, fillOpacity: g ? 0.06 : 0.13 });
+                const off = _mapHazOff(it);
+                const poly = L.polygon(off ? _mapShiftLL(it._ll, off) : it._ll, { pane: 'mapHaz', color: c, weight: g ? 1.5 : 2, dashArray: g ? '6 5' : null, fillColor: c, fillOpacity: g ? 0.06 : 0.13 });
                 poly.on('click', e => { _mapLayersSafe(() => _mapHazOpen(e.latlng, it)); });
                 poly._mapHaz = it;
                 _mapHazLayer.addLayer(poly);
@@ -4895,10 +4944,14 @@
         function _mapTilesInView() {
             const m = _multiMapInstance, b = m.getBounds().pad(0.05), T = MAP_AREA_TILE;
             const s = Math.max(-88, Math.floor(b.getSouth() / T) * T), n = Math.min(84, Math.floor(b.getNorth() / T) * T);
-            const w = Math.max(-180, Math.floor(b.getWest() / T) * T), e = Math.min(176, Math.floor(b.getEast() / T) * T);
-            const c = m.getCenter(), out = [];
-            for (let la = s; la <= n; la += T) for (let lo = w; lo <= e; lo += T) out.push({ id: `${la}_${lo}`, d: Math.hypot(la + T / 2 - c.lat, lo + T / 2 - c.lng) });
-            return out.sort((x, y) => x.d - y.d).map(x => x.id);
+            // Longitudes may run past ±180 (the map wraps): tile ids use −180…176, one per tile
+            const w = Math.floor(b.getWest() / T) * T, e = Math.min(Math.floor(b.getEast() / T) * T, w + 360 - T);
+            const c = m.getCenter(), seen = new Map(), norm = l => ((l + 180) % 360 + 360) % 360 - 180;
+            for (let la = s; la <= n; la += T) for (let lo = w; lo <= e; lo += T) {
+                const id = `${la}_${norm(lo)}`, d = Math.hypot(la + T / 2 - c.lat, lo + T / 2 - c.lng);
+                if (!seen.has(id) || seen.get(id) > d) seen.set(id, d);
+            }
+            return [...seen.entries()].sort((x, y) => x[1] - y[1]).map(x => x[0]);
         }
         function _mapStnUpdate() {
             if (!_mapStnLayer) return;
@@ -4946,7 +4999,7 @@
                 const e = _mapTiles[t]; if (!e) { waiting++; continue; }
                 for (const x of e.list) {
                     if (mine.has(x[0])) continue;   // dashboard airports already have a pin
-                    const mk = L.circleMarker([x[1], x[2]], { renderer: _mapStnRenderer, radius: z >= 9 ? 6 : 5, weight: 1, color: 'rgba(0,0,0,0.75)', fillColor: _mapCatColor(x[3]), fillOpacity: 0.92 });
+                    const mk = L.circleMarker([x[1], _mapWrapLon(x[2])], { renderer: _mapStnRenderer, radius: z >= 9 ? 6 : 5, weight: 1, color: 'rgba(0,0,0,0.75)', fillColor: _mapCatColor(x[3]), fillOpacity: 0.92 });
                     mk.bindPopup(() => _mapStnPopup(x), { maxWidth: 280, className: 'map-stn-popup' });
                     mk._mapStn = x[0];
                     _mapStnLayer.addLayer(mk); n++;
@@ -5525,14 +5578,27 @@
             if (stops.length < 2) return;
             _routeLayer = L.layerGroup().addTo(_multiMapInstance);
             const all = [];
+            // Legs drawn continuous across 180° from the first stop, then moved to the world copy in view
+            let lonPrev = null;
+            const legs = [];
             for (let i = 0; i + 1 < stops.length; i++) {
                 const a = getAirportCoords(stops[i]), b = getAirportCoords(stops[i + 1]);
-                if (!a || !b) continue;
-                const pts = _gcPoints(a, b, 32);
+                if (!a || !b) { lonPrev = null; continue; }
+                let pts = _gcPoints(a, b, 32);
+                if (lonPrev != null) { const k = 360 * Math.round((lonPrev - pts[0][1]) / 360); if (k) pts = pts.map(p => [p[0], p[1] + k]); }
+                lonPrev = pts[pts.length - 1][1];
+                legs.push({ a, b, i, pts });
+            }
+            const lonsAll = legs.flatMap(l => l.pts.map(p => p[1]));
+            const mid = lonsAll.length ? (Math.min(...lonsAll) + Math.max(...lonsAll)) / 2 : 0;
+            const off = fit ? 0 : _mapWrapOff(mid);
+            _routeLayer._wrapMid = mid + off;
+            for (const { a, b, i, pts: p0 } of legs) {
+                const pts = off ? p0.map(p => [p[0], p[1] + off]) : p0;
                 all.push(...pts);
                 L.polyline(pts, { color: '#ffd60a', weight: 3, opacity: 0.9, interactive: false }).addTo(_routeLayer);
-                const mid = pts[16];
-                L.marker(mid, {
+                const midPt = pts[Math.floor(pts.length / 2)];
+                L.marker(midPt, {
                     interactive: false, keyboard: false,
                     icon: L.divIcon({ className: 'route-leg-wrap', iconSize: [0, 0],
                         html: `<span class="route-leg-label">${Math.round(_gcDistNm(a, b))} nm · ${_mapFmtHM(_route.legs[i] || 0)}</span>` }),

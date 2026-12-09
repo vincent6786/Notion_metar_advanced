@@ -4872,6 +4872,17 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
                 stn: _mapStnPopup(['KOAK', 37.7, -122.2, 'IFR', Math.floor(now / 1000) - 600, 'KOAK <b>x</b>', 'Oakland <i>']),
                 haz: _mapHazPopup({ k: 'sigmet', h: 'TURB', fir: 'RCAA <TAIPEI>', id: 'A1', from: iso(now), to: iso(now + 3600e3), top: 38000, dir: 'E', spd: '10', raw: '<script>' }),
                 gpop: _mapHazPopup({ k: 'gairmet', p: 'SIERRA', h: 'IFR', valid: iso(now), due: 'CIG BLW 010' }),
+                // East–west wrap (5.41.0)
+                wrap2: (() => {
+                    const save = _multiMapInstance, m = {}; _multiMapInstance = m;   // the map isn't open in this test
+                    const out = { pac: _mapUnwrapPts([[25, 121], [21, -158], [37, -122]]).map(p => p[1]), atl: _mapUnwrapPts([[51, 0], [40, -74]]).map(p => p[1]),
+                        edge: _mapUnwrapPts([[0, -179], [0, 179]]).map(p => p[1]).sort((a, b) => a - b), one: _mapUnwrapPts([[1, 2]]) };
+                    m.getCenter = () => ({ lat: 20, lng: 179 }); out.east = [_mapWrapLon(-122), _mapWrapLon(121), _mapWrapLon(-158)];
+                    m.getCenter = () => ({ lat: 20, lng: -157 }); out.west = [_mapWrapLon(121), _mapWrapLon(-158)];
+                    m.getCenter = () => ({ lat: 20, lng: NaN }); out.nan = _mapWrapLon(121);
+                    _multiMapInstance = save;
+                    return out;
+                })(),
                 // Tap details (5.40.0): every area at the point, levels, airports inside, G-AIRMET fields
                 tap: (() => {
                     const sq = (x, y, d) => ({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
@@ -4900,6 +4911,13 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.match(r.stn, /mapStnAdd\('KOAK'\)/, 'add-to-dashboard button');
         assert.match(r.haz, /SIGMET · Turbulence/); assert.match(r.haz, /&lt;Taipei&gt; <span class="mh-dim">RCAA/, 'FIR name escaped'); assert.match(r.haz, /up to FL380/); assert.match(r.haz, /Moving E at 10 kt/); assert.match(r.haz, /&lt;script&gt;/);
         assert.match(r.gpop, /G-AIRMET SIERRA · IFR conditions/); assert.match(r.gpop, /CIG BLW 010/);
+        assert.deepEqual(r.wrap2.pac, [121, 202, 238], 'Taipei / Honolulu / San Francisco fitted across the Pacific');
+        assert.deepEqual(r.wrap2.atl, [0, -74], 'London / New York unchanged');
+        assert.deepEqual(r.wrap2.edge, [179, 181]);
+        assert.deepEqual(r.wrap2.one, [[1, 2]]);
+        assert.deepEqual(r.wrap2.east, [238, 121, 202], 'pins move to the world copy nearest the centre');
+        assert.deepEqual(r.wrap2.west, [-239, -158]);
+        assert.equal(r.wrap2.nan, 121, 'no centre yet: unchanged');
         const T = r.tap;
         assert.deepEqual(T.hits, ['TS', 'ICE'], 'both areas at the point, SIGMET first; the one not yet valid left out');
         assert.match(T.both, /2 areas here/); assert.equal((T.both.match(/<details class="mh-item"/g) || []).length, 2);

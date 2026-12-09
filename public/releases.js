@@ -6,10 +6,39 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.41.0",
+ "title": "Map Wraps Around",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "20bb036",
+ "summary": "v5.41.0: the dashboard map scrolls east or west round the world like an ordinary map; airports either side of the Pacific are shown across it",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌏",
+   "title": "Map wraps around",
+   "desc": "Swipe the dashboard map either way and it keeps going round the world, for example from Taiwan east across the Pacific to the US. Your airports, SIGMET / AIRMET areas, weather stations, your location and the route line follow along."
+  },
+  {
+   "icon": "🧭",
+   "title": "Pacific dashboards",
+   "desc": "A dashboard with airports on both sides of the Pacific (say Taipei and San Francisco) now opens across the Pacific instead of zoomed out over the whole world."
+  }
+ ],
+ "notes": [
+  "app.js map: maxBounds latitude only (±85, longitude ±1080) + worldCopyJump; on moveend _mapWrapAll moves each pin (marker._ll0) and the location dot to the world copy nearest the centre (_mapWrapLon), and redraws the route when its middle is in another copy.",
+  "SIGMET / G-AIRMET polygons drawn shifted by _mapHazOff (whole turns, from the area's centre); in-view filter uses the shifted bounds; tap hit test already tried lon ±360.",
+  "Station tiles: view longitudes past ±180 mapped to tile ids −180…176 (deduped, nearest first); dots drawn in the copy in view.",
+  "_mapUnwrapPts cuts at the widest empty longitude gap, so fitBounds for RCTP + PHNL + KSFO spans 121°…238° (centre ~179°) rather than −122°…121°. Route legs made continuous across 180°.",
+  "Checked with real Leaflet in a 390 px browser: Pacific fit; 6 swipes east from Taipei and 14 west all the way round with pins following; Fiji tiles either side of 180°; no page errors. tests: smoke (unwrap, copy choice, no centre)."
+ ],
+ "stats": null
+},
+{
  "v": "5.40.0",
  "title": "SIGMET & AIRMET Details",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "20bb036",
  "prev": "78935c2",
  "summary": "v5.40.0: tap a SIGMET or G-AIRMET area on the dashboard map for its full details; overlapping areas are all listed",
  "commits": 1,
@@ -3473,6 +3502,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.41": {
+  "title": "Map Wraps Around",
+  "highlights": [
+   "🌏 Swipe the map either way round the world",
+   "🧭 Pacific dashboards open across the Pacific"
+  ]
+ },
  "5.40": {
   "title": "SIGMET & AIRMET Details",
   "highlights": [
