@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.39.0',  // ← set once in index.html
-            title: 'METAR GO — v5.39.0'
+            version: window.APP_VERSION || '5.40.0',  // ← set once in index.html
+            title: 'METAR GO — v5.40.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -77,7 +77,7 @@
                     '<b>Grey pin</b> = no data for that time.',
                     '<b>Ring and T</b> = a TEMPO or PROB group could make it worse for a while.',
                     'Tap a pin for details. Tap <b>⏱ Forecast</b> again to close and return to NOW. Advisory only.',
-                    '<b>◫ Layers</b>: <b>SIGMET / AIRMET</b> areas (solid = SIGMET worldwide, dashed = US G-AIRMET; they follow the Forecast slider) and <b>all weather stations</b> as small dots in their METAR colour (zoom in to see them). Tap an area or a dot for details.'
+                    '<b>◫ Layers</b>: <b>SIGMET / AIRMET</b> areas (solid = SIGMET worldwide, dashed = US G-AIRMET; they follow the Forecast slider) and <b>all weather stations</b> as small dots in their METAR colour (zoom in to see them). Tap a dot for its METAR. Tap an area for its details: valid time and time left, levels, movement and trend, FIR, size, which of your airports are inside, and the original text; where areas overlap, all of them are listed.'
                 ],
                 more: [
                     'The slider adds no extra data cost: it re-uses the TAFs already on your device. At most one small model request is made for airports without a TAF, and METARs are never re-fetched.',

@@ -4872,6 +4872,22 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
                 stn: _mapStnPopup(['KOAK', 37.7, -122.2, 'IFR', Math.floor(now / 1000) - 600, 'KOAK <b>x</b>', 'Oakland <i>']),
                 haz: _mapHazPopup({ k: 'sigmet', h: 'TURB', fir: 'RCAA <TAIPEI>', id: 'A1', from: iso(now), to: iso(now + 3600e3), top: 38000, dir: 'E', spd: '10', raw: '<script>' }),
                 gpop: _mapHazPopup({ k: 'gairmet', p: 'SIERRA', h: 'IFR', valid: iso(now), due: 'CIG BLW 010' }),
+                // Tap details (5.40.0): every area at the point, levels, airports inside, G-AIRMET fields
+                tap: (() => {
+                    const sq = (x, y, d) => ({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+                    const mk = o => { o._ll = _mapHazLatLngs(o.g); o._b = { getSouthWest: () => ({ lat: o.g.coordinates[0][0][1], lng: o.g.coordinates[0][0][0] }), getNorthEast: () => ({ lat: o.g.coordinates[0][2][1], lng: o.g.coordinates[0][2][0] }), getCenter: () => ({ lat: o.g.coordinates[0][0][1] + 0.5, lng: o.g.coordinates[0][0][0] + 0.5 }) }; return o; };
+                    const a = mk({ k: 'sigmet', h: 'TS', q: 'EMBD', obs: 'FCST', fir: 'RCAA TAIPEI', icao: 'RCTP', id: 'A1', from: iso(now - 3600e3), to: iso(now + 5400e3), base: 0, top: 45000, dir: '-', spd: '0', chng: 'INTSF', raw: 'RCAA SIGMET A1 <x>', g: sq(120, 24, 2) });
+                    const b = mk({ k: 'gairmet', p: 'ZULU', h: 'ICE', sev: 'MOD', valid: iso(now + 1800e3), iss: iso(now - 3600e3), fc: 3, base: 'FZL', top: '180', fzl: ['SFC', '080'], due: 'CIG BLW 010 VIS BLW 3SM BR', g: sq(121, 24.5, 2) });
+                    const c = mk({ k: 'sigmet', h: 'TURB', from: iso(now + 7200e3), to: iso(now + 9000e3), g: sq(121, 24.5, 2) });   // not yet valid: left out
+                    const w = mk({ k: 'sigmet', h: 'VA', from: iso(now - 60e3), to: iso(now + 3600e3), g: { type: 'Polygon', coordinates: [[[179, 10], [-179, 10], [-179, 12], [179, 12], [179, 10]]] } });
+                    const saveItems = _mapHaz.items, saveAps = multiAirports;
+                    _mapHaz.items = [b, a, c, w]; multiAirports = ['RCTP', 'RCSS', 'KSFO'];
+                    try {
+                        const both = _mapHazPopupAt(25.0, 121.3), one = _mapHazPopupAt(24.2, 120.2), none = _mapHazPopupAt(10, 10);
+                        return { hits: _mapHazHits(25.0, 121.3).map(x => x.h), both, one, none, wrapIn: _mapHazContains(w, 11, -179.5) && _mapHazContains(w, 11, 179.5), wrapOut: _mapHazContains(w, 11, 170),
+                            gcard: _mapHazCard(b), brief: _mapHazBrief(a) };
+                    } finally { _mapHaz.items = saveItems; multiAirports = saveAps; }
+                })(),
             };
         });
         assert.equal(r.sigNow, true); assert.equal(r.sigLater, false, 'SIGMET hidden after it expires (slider)');
@@ -4882,8 +4898,24 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.deepEqual(r.fl, ['FL450', 'FL180', '']);
         assert.match(r.stn, /<b>KOAK<\/b>/); assert.match(r.stn, /10 min ago/); assert.match(r.stn, /KOAK &lt;b&gt;x&lt;\/b&gt;/); assert.match(r.stn, /Oakland &lt;i&gt;/);
         assert.match(r.stn, /mapStnAdd\('KOAK'\)/, 'add-to-dashboard button');
-        assert.match(r.haz, /SIGMET · Turbulence/); assert.match(r.haz, /RCAA &lt;TAIPEI&gt;/); assert.match(r.haz, /top FL380/); assert.match(r.haz, /moving E 10 kt/); assert.match(r.haz, /&lt;script&gt;/);
+        assert.match(r.haz, /SIGMET · Turbulence/); assert.match(r.haz, /&lt;Taipei&gt; <span class="mh-dim">RCAA/, 'FIR name escaped'); assert.match(r.haz, /up to FL380/); assert.match(r.haz, /Moving E at 10 kt/); assert.match(r.haz, /&lt;script&gt;/);
         assert.match(r.gpop, /G-AIRMET SIERRA · IFR conditions/); assert.match(r.gpop, /CIG BLW 010/);
+        const T = r.tap;
+        assert.deepEqual(T.hits, ['TS', 'ICE'], 'both areas at the point, SIGMET first; the one not yet valid left out');
+        assert.match(T.both, /2 areas here/); assert.equal((T.both.match(/<details class="mh-item"/g) || []).length, 2);
+        assert.match(T.both, /SIGMET · Thunderstorms/); assert.match(T.both, /Embedded/); assert.match(T.both, /Forecast/);
+        assert.match(T.both, /SFC – FL450/, 'base 0 = surface'); assert.match(T.both, /Stationary/); assert.match(T.both, /Intensifying/);
+        assert.match(T.both, /Taipei <span class="mh-dim">RCAA<\/span>/); assert.match(T.both, /by<\/span> RCTP/);
+        assert.match(T.both, /in force · ends in 1 h 30 min/); assert.match(T.both, /\(2 h 30 min\)/);
+        assert.match(T.both, /Your airports<\/span><span class="mh-rv"><b>RCTP<\/b> <b>RCSS<\/b>/, 'dashboard airports inside the SIGMET');
+        assert.match(T.both, /RCAA SIGMET A1 &lt;x&gt;/, 'raw text escaped');
+        assert.match(T.one, /SIGMET · Thunderstorms/); assert.doesNotMatch(T.one, /areas here/); assert.doesNotMatch(T.one, /Icing/);
+        assert.equal(T.none, '');
+        assert.equal(T.wrapIn, true, 'area across 180° found from both sides'); assert.equal(T.wrapOut, false);
+        assert.match(T.gcard, /G-AIRMET ZULU · Icing/); assert.match(T.gcard, /Moderate/); assert.match(T.gcard, /\+3 h forecast/);
+        assert.match(T.gcard, /freezing level – FL180/); assert.match(T.gcard, /SFC – FL080/, 'freezing level range');
+        assert.match(T.gcard, /ceiling below 1,000 ft visibility below 3 SM mist/); assert.match(T.gcard, /Icing and freezing level/);
+        assert.match(T.brief, /until .* · SFC – FL450 · A1/);
         // Layers button: in the map toolbar, panel opens with both switches, choices saved
         await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
         assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');

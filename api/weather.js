@@ -752,7 +752,7 @@ function simplifyHazards(sig, gai, now) {
     for (const f of (sig && sig.features) || []) {
         const p = f.properties || {}, g = _mapGeom(f.geometry);
         if (!g || Date.parse(p.validTimeTo) < now) continue;
-        out.push({ k: 'sigmet', h: p.hazard || '', q: p.qualifier || '', obs: p.sigmetType || '', fir: p.firName || p.firId || p.icaoId || '',
+        out.push({ k: 'sigmet', h: p.hazard || '', q: p.qualifier || '', obs: p.sigmetType || '', fir: p.firName || p.firId || p.icaoId || '', icao: p.icaoId || '',
             id: p.seriesId || '', from: p.validTimeFrom || null, to: p.validTimeTo || null, top: p.top ?? null, base: p.base ?? null,
             dir: p.dir || '', spd: p.spd || '', chng: p.chng || '', raw: String(p.rawSigmet || '').slice(0, 1500), g });
     }
@@ -760,7 +760,8 @@ function simplifyHazards(sig, gai, now) {
         const p = f.properties || {}, g = _mapGeom(f.geometry);
         if (!g || /FZLVL/.test(p.hazard || '')) continue;
         out.push({ k: 'gairmet', p: p.product || '', h: p.hazard || '', sev: p.severity || '', top: p.top ?? null, base: p.base ?? null,
-            fzl: p.fzlbase != null ? [p.fzlbase, p.fzltop] : null, valid: p.validTime || null, due: p.dueTo || '', g });
+            fzl: p.fzlbase != null ? [p.fzlbase, p.fzltop] : null, valid: p.validTime || null, due: p.dueTo || '',
+            iss: p.issueTime || null, fc: p.forecast ?? null, tag: p.tag || '', g });
     }
     return out;
 }

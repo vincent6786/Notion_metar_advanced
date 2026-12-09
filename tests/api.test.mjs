@@ -424,12 +424,12 @@ test('weather: map layers — hazards and station tiles from AWC, cached and sha
         assert.ok(u.startsWith('https://aviationweather.gov/api/data/'), u);
         assert.match(opts.headers['User-Agent'], /METAR-GO/);
         if (u.includes('/sigmet?')) return Response.json({ type: 'FeatureCollection', features: [
-            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(120, 20) }, properties: { hazard: 'TS', sigmetType: 'OBS', firName: 'RCAA TAIPEI', seriesId: 'A1', validTimeFrom: iso(now - 3600e3), validTimeTo: iso(now + 3600e3), top: 45000, rawSigmet: 'RCAA SIGMET A1 VALID …' } },
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(120, 20) }, properties: { hazard: 'TS', sigmetType: 'OBS', firName: 'RCAA TAIPEI', icaoId: 'RCTP', seriesId: 'A1', validTimeFrom: iso(now - 3600e3), validTimeTo: iso(now + 3600e3), top: 45000, rawSigmet: 'RCAA SIGMET A1 VALID …' } },
             { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(0, 0) }, properties: { hazard: 'TURB', validTimeFrom: iso(now - 7200e3), validTimeTo: iso(now - 60e3) } },   // expired
             { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 1] }, properties: { hazard: 'VA', validTimeTo: iso(now + 3600e3) } },                                       // not an area
         ] });
         if (u.includes('/gairmet?')) return Response.json({ type: 'FeatureCollection', features: [
-            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(-100, 40) }, properties: { product: 'SIERRA', hazard: 'IFR', validTime: iso(now), dueTo: 'CIG BLW 010' } },
+            { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(-100, 40) }, properties: { product: 'SIERRA', hazard: 'IFR', validTime: iso(now), dueTo: 'CIG BLW 010', issueTime: iso(now - 3600e3), forecast: 3, tag: '2E' } },
             { type: 'Feature', geometry: { type: 'Polygon', coordinates: sq(-100, 40) }, properties: { product: 'ZULU', hazard: 'FZLVL', validTime: iso(now) } },
         ] });
         if (u.includes('/metar?bbox=36,-124,40,-120')) return Response.json([
@@ -446,6 +446,8 @@ test('weather: map layers — hazards and station tiles from AWC, cached and sha
         assert.deepEqual(r.body.items.map(i => `${i.k}:${i.h}`), ['sigmet:TS', 'gairmet:IFR'], 'expired, non-area and freezing-level items dropped');
         assert.deepEqual(r.body.items[0].g.coordinates[0][1], [121.23, 20], 'coordinates rounded');
         assert.equal(r.body.items[0].fir, 'RCAA TAIPEI');
+        assert.equal(r.body.items[0].icao, 'RCTP');
+        assert.deepEqual([r.body.items[1].iss, r.body.items[1].fc, r.body.items[1].tag], [iso(now - 3600e3), 3, '2E'], 'G-AIRMET issue time, forecast hour, tag');
         const n1 = calls.length;
         r = await call('weather', { query: { station: 'ALL', type: 'hazards' }, headers: { ...ip(71), 'x-access-code': 'MAPS-02' } });
         assert.equal(r.body.items.length, 2);

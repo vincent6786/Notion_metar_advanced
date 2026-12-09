@@ -4742,20 +4742,138 @@
         function _mapPts(a) { return typeof a[0] === 'number' ? [a] : a.flatMap(_mapPts); }   // nested rings -> [[lat, lon], …]
         function _mapHazLatLngs(g) { return g.type === 'Polygon' ? g.coordinates.map(_mapRing) : g.coordinates.map(poly => poly.map(_mapRing)); }
         function _mapFl(v) { if (v == null || v === '') return ''; const n = Number(v); if (!isFinite(n)) return String(v); return n >= 1000 ? 'FL' + String(Math.round(n / 100)).padStart(3, '0') : 'FL' + String(n).padStart(3, '0'); }
-        function _mapHazPopup(it) {
-            const name = MAP_HAZ_NAME[it.h] || it.h || 'Hazard';
-            if (it.k === 'gairmet') {
-                const lv = [it.base && it.base !== 'SFC' && it.base !== 'FZL' ? _mapFl(it.base) : it.base, it.top ? _mapFl(it.top) : ''].filter(Boolean).join(' – ');
-                return `<div class="map-haz-pop"><div class="mh-t">G-AIRMET ${escHtml(it.p)} · ${escHtml(name)}</div>`
-                    + `<div class="mh-l">Valid around ${it.valid ? _mapZ(Date.parse(it.valid)) : '—'}${it.sev ? ' · ' + escHtml(it.sev) : ''}${lv ? ' · ' + escHtml(lv) : ''}</div>`
-                    + (it.due ? `<div class="mh-l">${escHtml(it.due)}</div>` : '') + `<div class="mh-src">US graphical AIRMET · advisory only</div></div>`;
+        // ── Hazard details (5.40.0): a tap lists every area at that point (overlaps too) with time, levels, area, airports ──
+        const MAP_HAZ_QUAL = { SEV: 'Severe', MOD: 'Moderate', EMBD: 'Embedded', FRQ: 'Frequent', OCNL: 'Occasional', ISOL: 'Isolated', SQL: 'Squall line', OBSC: 'Obscured', HVY: 'Heavy', 'OCNL SEV': 'Occasional severe' };
+        const MAP_HAZ_CHNG = { INTSF: 'Intensifying', WKN: 'Weakening', NC: 'No change' };
+        const MAP_GAIRMET_PROD = { SIERRA: 'IFR and mountain obscuration', TANGO: 'Turbulence, strong surface wind, low-level wind shear', ZULU: 'Icing and freezing level' };
+        const MAP_DUE_WORDS = [[/\bCIG BLW (\d{3})\b/g, (m, h) => `ceiling below ${(+h * 100).toLocaleString('en-US')} ft`], [/\bVIS BLW (\d+)SM\b/g, 'visibility below $1 SM'],
+            [/\bMTNS OBSC BY CLDS\b/g, 'mountains obscured by cloud'], [/\bMTN WAVE\b/g, 'mountain wave'], [/\bPCPN\b/g, 'precipitation'], [/\bBR\b/g, 'mist'], [/\bFG\b/g, 'fog'],
+            [/\bHZ\b/g, 'haze'], [/\bFU\b/g, 'smoke'], [/\bBLSN\b/g, 'blowing snow'], [/\bWND\b/g, 'wind'], [/\bICE\b/g, 'icing']];
+        function _mapDueText(due) {
+            let t = String(due || '');
+            for (const [re, to] of MAP_DUE_WORDS) t = t.replace(re, to);
+            return t === due ? '' : t.replace(/\s+/g, ' ').trim();
+        }
+        // SIGMET levels are in feet (0 = surface); G-AIRMET levels in hundreds of feet ('SFC', 'FZL' words).
+        function _mapLv(v, hundreds) {
+            if (v == null || v === '') return '';
+            if (v === 'SFC' || v === 0 || v === '0') return 'SFC';
+            if (v === 'FZL') return 'freezing level';
+            const n = Number(v); if (!isFinite(n)) return String(v);
+            return _mapFl(hundreds ? n * 100 : n);
+        }
+        function _mapDur(ms) {
+            const m = Math.round(Math.abs(ms) / 60000), h = Math.floor(m / 60);
+            return h ? `${h} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`;
+        }
+        // Point in one ring of [lat, lon]; lon tried as is and ±360 (rings moved across 180°)
+        function _mapInRing(lat, lon, ring) {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [yi, xi] = ring[i], [yj, xj] = ring[j];
+                if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
             }
-            const lv = [it.base ? _mapFl(it.base) : '', it.top ? 'top ' + _mapFl(it.top) : ''].filter(Boolean).join(' · ');
-            const mv = it.dir ? `moving ${escHtml(it.dir)}${it.spd ? ' ' + escHtml(it.spd) + ' kt' : ''}` : '';
-            return `<div class="map-haz-pop"><div class="mh-t">SIGMET · ${escHtml(name)}${it.q ? ' ' + escHtml(it.q) : ''}${it.obs ? ' <span class="mh-k">' + escHtml(it.obs) + '</span>' : ''}</div>`
-                + `<div class="mh-l">${escHtml(it.fir || '')}${it.id ? ' · ' + escHtml(it.id) : ''}</div>`
-                + `<div class="mh-l">Valid ${it.from ? _mapZ(Date.parse(it.from)) : '—'} – ${it.to ? _mapZ(Date.parse(it.to)) : '—'}${lv ? ' · ' + lv : ''}${mv ? ' · ' + mv : ''}</div>`
-                + (it.raw ? `<pre class="mh-raw">${escHtml(it.raw)}</pre>` : '') + '</div>';
+            return inside;
+        }
+        function _mapHazContains(it, lat, lon) {
+            if (!it._ll || !it.g) return false;
+            const polys = it.g.type === 'Polygon' ? [it._ll] : it._ll;
+            return [lon, lon + 360, lon - 360].some(x => polys.some(rings => rings.length && _mapInRing(lat, x, rings[0]) && !rings.slice(1).some(h => _mapInRing(lat, x, h))));
+        }
+        function _mapHazHits(lat, lon) {
+            const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now();
+            const rank = it => (it.k === 'sigmet' ? 0 : 10) + (/SEV/.test(it.q || it.sev || '') ? 0 : 1);
+            return (_mapHaz.items || []).filter(it => it.g && _mapHazAt(it, t) && _mapHazContains(it, lat, lon)).sort((a, b) => rank(a) - rank(b));
+        }
+        function _mapHazArea(it) {
+            if (!it._b) return '';
+            const sw = it._b.getSouthWest(), ne = it._b.getNorthEast(), midLat = (sw.lat + ne.lat) / 2;
+            const ew = Math.round((ne.lng - sw.lng) * 60 * Math.cos(midLat * Math.PI / 180) / 10) * 10, ns = Math.round((ne.lat - sw.lat) * 60 / 10) * 10;
+            const c = it._b.getCenter(), lon = ((c.lng + 540) % 360) - 180;
+            const pos = `${Math.abs(c.lat).toFixed(1)}°${c.lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+            return `about ${Math.max(10, ew)} × ${Math.max(10, ns)} NM, centred ${pos}`;
+        }
+        function _mapHazAirports(it) {
+            const list = typeof multiAirports !== 'undefined' && Array.isArray(multiAirports) ? multiAirports : [];
+            return list.filter(icao => { const c = getAirportCoords(icao); return c && _mapHazContains(it, c.lat, c.lon); });
+        }
+        // Status against now: in force (ends in …) / starts in … / ended
+        function _mapHazStatus(from, to) {
+            const now = Date.now();
+            if (isFinite(from) && now < from) return `starts in ${_mapDur(from - now)}`;
+            if (isFinite(to) && now > to) return 'ended';
+            return isFinite(to) ? `in force · ends in ${_mapDur(to - now)}` : 'in force';
+        }
+        function _mapHazTitle(it) {
+            const name = MAP_HAZ_NAME[it.h] || it.h || 'Hazard', c = MAP_HAZ_COLOR[it.h] || '#ffd60a', k = t => ` <span class="mh-k">${escHtml(t)}</span>`;
+            if (it.k === 'gairmet') return `<i class="mh-sw dash" style="border-color:${c};background:${c}33"></i>G-AIRMET ${escHtml(it.p)} · ${escHtml(name)}${it.sev ? k(MAP_HAZ_QUAL[it.sev] || it.sev) : ''}`;
+            return `<i class="mh-sw" style="border-color:${c};background:${c}33"></i>SIGMET · ${escHtml(name)}${it.q ? k(MAP_HAZ_QUAL[it.q] || it.q) : ''}${it.obs ? k(it.obs === 'OBS' ? 'Observed' : it.obs === 'FCST' ? 'Forecast' : it.obs) : ''}`;
+        }
+        /** One line for a folded row: "until 10:33Z · up to FL180 · PAPA 7". */
+        function _mapHazBrief(it) {
+            if (it.k === 'gairmet') {
+                const v = Date.parse(it.valid), lv = [_mapLv(it.base, true), _mapLv(it.top, true)].filter(Boolean).join(' – ');
+                return [isFinite(v) ? 'at ' + _mapZ(v) : '', lv, it.due ? _mapDueText(it.due) || it.due : ''].filter(Boolean).join(' · ');
+            }
+            const to = Date.parse(it.to), base = _mapLv(it.base), top = _mapLv(it.top);
+            return [isFinite(to) ? 'until ' + _mapZ(to) : '', base && top ? `${base} – ${top}` : top ? 'up to ' + top : '', it.id || ''].filter(Boolean).join(' · ');
+        }
+        function _mapHazCard(it) {
+            const row = (k, v) => v ? `<div class="mh-r"><span class="mh-rk">${k}</span><span class="mh-rv">${v}</span></div>` : '';
+            const area = _mapHazArea(it), aps = _mapHazAirports(it);
+            const apRow = row('Your airports', aps.length ? aps.map(a => `<b>${escHtml(a)}</b>`).join(' ') : '<span class="mh-dim">none inside</span>');
+            if (it.k === 'gairmet') {
+                const v = Date.parse(it.valid), iss = Date.parse(it.iss);
+                const lv = [_mapLv(it.base, true), _mapLv(it.top, true)].filter(Boolean);
+                const fzl = Array.isArray(it.fzl) && it.fzl[0] != null ? [_mapLv(it.fzl[0], true), _mapLv(it.fzl[1], true)].filter(Boolean).join(' – ') : '';
+                const due = it.due ? escHtml(it.due) + (_mapDueText(it.due) ? `<div class="mh-dim">${escHtml(_mapDueText(it.due))}</div>` : '') : '';
+                return `<div class="mh-card"><div class="mh-t">${_mapHazTitle(it)}</div>`
+                    + row('Valid at', isFinite(v) ? `${_mapZ(v)}${it.fc != null && it.fc !== '' ? ` <span class="mh-dim">(+${escHtml(String(it.fc))} h forecast)</span>` : ''}<div class="mh-dim">${escHtml(_mapHazStatus(v - 90 * 60e3, v + 90 * 60e3).replace('in force', 'current'))} · a 3-hourly snapshot</div>` : '—')
+                    + row('Issued', isFinite(iss) ? _mapZ(iss) : '')
+                    + row('Levels', lv.length === 2 ? escHtml(lv.join(' – ')) : lv.length ? escHtml(lv[0]) : '')
+                    + row('Freezing lvl', escHtml(fzl))
+                    + row('Due to', due)
+                    + row('Area', escHtml(area)) + apRow
+                    + `<div class="mh-src">${escHtml(it.p || 'G-AIRMET')}: ${escHtml(MAP_GAIRMET_PROD[it.p] || 'US graphical AIRMET')} · US only · advisory</div></div>`;
+            }
+            const f = Date.parse(it.from), to = Date.parse(it.to);
+            const base = _mapLv(it.base), top = _mapLv(it.top);
+            const lv = base && top ? `${base} – ${top}` : top ? `${/TS|CONV|TC/.test(it.h) ? 'tops' : 'up to'} ${top}` : base ? `from ${base}` : '';
+            const still = it.dir === '-' || (it.spd !== '' && it.spd != null && Number(it.spd) === 0);
+            const mv = still ? 'Stationary' : it.dir ? `Moving ${escHtml(it.dir)}${it.spd ? ' at ' + escHtml(String(it.spd)) + ' kt' : ''}` : '';
+            const firM = /^([A-Z0-9]{4})\s+(.+)$/.exec(it.fir || '');
+            const fir = firM ? `${escHtml(firM[2].replace(/\b\w+/g, w => w[0] + w.slice(1).toLowerCase()))} <span class="mh-dim">${escHtml(firM[1])}</span>` : escHtml(it.fir || '');
+            return `<div class="mh-card"><div class="mh-t">${_mapHazTitle(it)}</div>`
+                + row('Valid', `${isFinite(f) ? _mapZ(f) : '—'} – ${isFinite(to) ? _mapZ(to) : '—'}${isFinite(f) && isFinite(to) ? ` <span class="mh-dim">(${_mapDur(to - f)})</span>` : ''}<div class="mh-dim">${escHtml(_mapHazStatus(f, to))}</div>`)
+                + row('Levels', escHtml(lv))
+                + row('Movement', mv)
+                + row('Trend', escHtml(MAP_HAZ_CHNG[it.chng] || it.chng || ''))
+                + row('FIR', fir + (it.id ? ` · <span class="mh-dim">series</span> ${escHtml(it.id)}` : '') + (it.icao && firM && it.icao !== firM[1] ? ` · <span class="mh-dim">by</span> ${escHtml(it.icao)}` : ''))
+                + row('Area', escHtml(area)) + apRow
+                + (it.raw ? `<details class="mh-rawd"><summary>Original text</summary><pre class="mh-raw">${escHtml(it.raw)}</pre></details>` : '')
+                + '</div>';
+        }
+        /** One area (tests, single hit) or every area at the tapped point. */
+        function _mapHazPopup(it) { return `<div class="map-haz-pop">${_mapHazCard(it)}</div>`; }
+        function _mapHazPopupAt(lat, lon, tapped) {
+            let hits = _mapHazHits(lat, lon);
+            if (tapped && !hits.includes(tapped)) hits.unshift(tapped);
+            if (!hits.length) return '';
+            const total = hits.length, more = total > 12 ? total - 12 : 0;
+            hits = hits.slice(0, 12);
+            const at = _mapStep > 0 ? ` at ${_mapZ(mapStepMs(_mapStep))}` : '';
+            if (hits.length === 1) return `<div class="map-haz-pop">${_mapHazCard(hits[0])}<div class="mh-src">aviationweather.gov · advisory only</div></div>`;
+            return `<div class="map-haz-pop"><div class="mh-head">${total} areas here${at} · tap one for details</div>`
+                + hits.map((h, i) => `<details class="mh-item"${i === 0 ? ' open' : ''}><summary>${_mapHazTitle(h)}<div class="mh-sub">${escHtml(_mapHazBrief(h))}</div></summary>${_mapHazCard(h)}</details>`).join('')
+                + (more ? `<div class="mh-dim">${more} more — zoom in to separate them</div>` : '')
+                + `<div class="mh-src">aviationweather.gov · advisory only</div></div>`;
+        }
+        function _mapHazOpen(latlng, tapped) {
+            if (!_multiMapInstance || typeof _routeMode !== 'undefined' && _routeMode) return;
+            const html = _mapHazPopupAt(latlng.lat, latlng.lng, tapped);
+            if (!html) return;
+            L.popup({ maxWidth: 320, minWidth: 240, maxHeight: Math.max(220, Math.round(innerHeight * 0.55)), className: 'map-haz-popup', autoPanPadding: [12, 60] })
+                .setLatLng(latlng).setContent(html).openOn(_multiMapInstance);
         }
         function _mapHazDraw() {
             if (!_mapHazLayer) return;
@@ -4768,7 +4886,7 @@
                 if (!_mapHazAt(it, t)) continue;
                 const c = MAP_HAZ_COLOR[it.h] || '#ffd60a', g = it.k === 'gairmet';
                 const poly = L.polygon(it._ll, { pane: 'mapHaz', color: c, weight: g ? 1.5 : 2, dashArray: g ? '6 5' : null, fillColor: c, fillOpacity: g ? 0.06 : 0.13 });
-                poly.bindPopup(_mapHazPopup(it), { maxWidth: 300, className: 'map-haz-popup' });
+                poly.on('click', e => { _mapLayersSafe(() => _mapHazOpen(e.latlng, it)); });
                 poly._mapHaz = it;
                 _mapHazLayer.addLayer(poly);
             }

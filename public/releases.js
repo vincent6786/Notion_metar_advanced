@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.40.0",
+ "title": "SIGMET & AIRMET Details",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "78935c2",
+ "summary": "v5.40.0: tap a SIGMET or G-AIRMET area on the dashboard map for its full details; overlapping areas are all listed",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🗺️",
+   "title": "SIGMET / AIRMET details",
+   "desc": "Tap an area on the dashboard map to see its valid time and how long is left, levels, movement and trend, FIR, size, which of your airports are inside, and the original text. Where several areas overlap, all of them are listed; tap one to open it."
+  }
+ ],
+ "notes": [
+  "app.js: polygons open _mapHazOpen(latlng) instead of a fixed popup; _mapHazHits = every area valid at the slider time containing the point (ray casting on the drawn rings, holes, ±360° for rings across 180°), SIGMET and severe first, up to 12 as folded rows (title + 'until 10:33Z · SFC – FL180 · A1').",
+  "Card: SIGMET valid from–to (+ duration, in force / starts in / ended), levels (feet; 0 = SFC; 'tops' for TS/TC), movement (STNR / dir+speed), trend (INTSF / WKN / NC), FIR name + id, issuing office, approx size and centre, dashboard airports inside, original text folded. G-AIRMET: snapshot time (+N h forecast), issued, levels (hundreds of feet, SFC / FZL), freezing level, 'due to' in words, product meaning (SIERRA / TANGO / ZULU). Times follow the Times setting.",
+  "api/weather.js type=hazards: adds icao (issuing office), and for G-AIRMETs iss (issueTime), fc (forecast hour), tag. Field names checked against live aviationweather.gov data (2026-12-09).",
+  "tests: API (new fields); smoke (overlap list and order, not-yet-valid area left out, 180° wrap, airports inside, G-AIRMET card, escaping). Checked with real Leaflet and live AWC data in a 390 px browser (9 overlapping US areas; one Brazil SIGMET)."
+ ],
+ "stats": null
+},
+{
  "v": "5.39.0",
  "title": "Warning Pop-up Switch",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "78935c2",
  "prev": "d4c9caf",
  "summary": "v5.39.0: Settings switch for the warning pop-ups, and the GO/NO-GO day marker now shows in half-hour time zones",
  "commits": 1,
@@ -3450,6 +3473,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.40": {
+  "title": "SIGMET & AIRMET Details",
+  "highlights": [
+   "🗺️ Tap a SIGMET / AIRMET area for time, levels, area and your airports inside"
+  ]
+ },
  "5.39": {
   "title": "Warning Pop-up Switch",
   "highlights": [
