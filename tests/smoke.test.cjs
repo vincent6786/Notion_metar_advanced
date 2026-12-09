@@ -433,7 +433,7 @@ test('likely runway: wind pick, preferred ≤ 5 kt tailwind, calm → preferred 
         assert.match(r.html1, /headwind 12 kt · crosswind 0 kt/);
         assert.equal(r.cells, 24);
         assert.deepEqual(r.labels.slice(0, 2), ['23', '05']);
-        assert.match(r.html1, /Runway change likely around \d\d:00 → RWY 05L\/05R \(TAF 050° 14 kt\)/);
+        assert.match(r.html1, /Runway change likely around \d\d:00Z → RWY 05L\/05R \(TAF 050° 14 kt\)/);
         assert.match(r.html1, /Situational awareness only/);
         assert.match(r.html2, /RWY 23L\/23R/); assert.match(r.html2, /most used in the last 7 days \(\d+% of windy hours\)/);
         assert.match(r.html3, /RWY 05L\/05R/); assert.match(r.html3, /preferred runway \(AIP, set by admin\)/);
@@ -698,7 +698,7 @@ test('30-hour trend window: nearest-hour index, storm/freezing/DA helpers, strip
         assert.ok(Math.abs(r.da[2] - r.daExpected) < 1e-6, 'matches the E6B convention');
         assert.deepEqual(r.rows, Array(8).fill(30), 'OBS + 7 rows, 30 cells each');
         assert.match(r.margin, /\/58\)/);
-        assert.match(r.detail, /OBS \d\d:\d\dz IFR/);
+        assert.match(r.detail, /OBS \d\d:\d\dZ IFR/);
         assert.match(r.detail, /freezing level 9,843 ft AMSL/);
         assert.match(r.detail, /inHg/);
         assert.match(r.detail, /DA [\d,-]+ ft/);

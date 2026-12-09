@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.36.0",
+ "title": "Your Time Zone",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "b07b6ec",
+ "summary": "v5.36.0: choose UTC, airport local or phone time for every time on screen; each time shows its zone",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🕑",
+   "title": "Times in the zone you want",
+   "desc": "Settings → Times: UTC (Z), the airport's local time (L) or your phone's time. METAR and TAF times, the 24H trend, likely runway, MOS, winds aloft, GO/NO-GO, the route planner and sunrise/sunset all follow it. Times you type are read in it too."
+  },
+  {
+   "icon": "🧭",
+   "title": "Clear labels",
+   "desc": "Every time now carries its zone letter. GO/NO-GO and the likely-runway strip used your phone's time without saying so; they now follow the setting (UTC unless you change it). Shared and printed briefings stay in UTC."
+  }
+ ],
+ "notes": [
+  "core.js: efb_time_zone 'utc' (default) | 'airport' | 'device'; helpers tzEffective, tzParts, tzOffsetMin, fmtHM, fmtHH, fmtDay, fmtDMHM, tzMsFromMinutes (typed time → ms, DST-corrected), tzRefresh. Airport local uses Open-Meteo's IANA timezone (stationTzName, Intl.DateTimeFormat); offset fallback; UTC marked Z until loaded. Phone mode suffix = Intl short zone name.",
+  "Settings → Times fold (#tzFold); header clock follows the setting, tap flips to UTC (or to airport local when the setting is UTC). Synced key (SYNC_KEYS) and admin preset (PRESET_KEYS, api/access.js PRESET_RULES, admin.html 🕑 Times).",
+  "Converted: METAR obs time, map OBS line, TAF issued / axis / period detail / crosscheck, TAF track, 24H trend labels, winds-aloft grid + modal, MOS/LAMP (one label in the chosen zone), likely runway strip (was phone-local), GO/NO-GO (was phone-local; typed times now read in the chosen zone), route planner (was UTC), dashboard TAF issued, sunrise/sunset. Unchanged: shared/printed briefing (UTC), world clock, relative ages, last-refreshed stamps.",
+  "tests: smoke 'display time zone' (UTC / Taipei / New York DST / fallback / typed time / route / GO-NO-GO next hour / phone mode); API preset accepts efb_time_zone and rejects unknown values; existing likely-runway and trend assertions now expect the Z suffix."
+ ],
+ "stats": null
+},
+{
  "v": "5.35.0",
  "title": "Official Weather Links",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "b07b6ec",
  "prev": "672d2a6",
  "summary": "v5.35.0: each airport page links to the country's official weather service next to its AIP",
  "commits": 1,
@@ -3336,6 +3364,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.36": {
+  "title": "Your Time Zone",
+  "highlights": [
+   "🕑 Times in UTC, airport local or phone time"
+  ]
+ },
  "5.35": {
   "title": "Official Weather Links",
   "highlights": [

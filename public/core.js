@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.35.0',  // ← set once in index.html
-            title: 'METAR GO — v5.35.0'
+            version: window.APP_VERSION || '5.36.0',  // ← set once in index.html
+            title: 'METAR GO — v5.36.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -4223,7 +4223,7 @@
             let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE · ${escHtml(d.icao || '')}</span><span class="mos-head-r"><span class="mos-badge">MODEL · NOT A TAF</span><button type="button" class="guide-q" onclick="openGuide('mos')" aria-label="How to read MOS guidance" title="How to read MOS guidance">?</button></span></div>`;
             // Age of the newest model run: LAMP runs every hour (amber after 3 h); NBM-only airports use the NBM run.
             const ageRun = d.lamp && d.lamp.run ? ['LAMP', d.lamp.run, 180, 360] : d.nbm && d.nbm.run ? ['NBM', d.nbm.run, 600, 960] : null;
-            if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${fmtHM(Date.parse(ageRun[1]))} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
+            if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${fmtHH(Date.parse(ageRun[1]))}00${tzSuffix()} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
             // Source (IEM) down: the server sent the last good run it kept (up to 12 h old). Say so plainly.
             if (d.stale) html += `<div class="mos-stale" role="status">⚠️ The MOS source is down right now. This is the last run we saved — check its age above. Hours already past are hidden.</div>`;
             // IEM down: LAMP came straight from NOAA's bulletin (next 25 h; NBM days not available from there).
@@ -5374,7 +5374,8 @@
             const ms = Date.UTC(+/^(\d{4})/.exec(localIso)[1], +/-(\d{2})-/.exec(localIso)[1] - 1, +/-(\d{2})T/.exec(localIso)[1], +m[1], +m[2]) - Math.round(stationOffsetSec) * 1000;
             if (!isFinite(ms)) return `+${i}h`;
             const eff = tzEffective(), p = tzParts(ms, eff);
-            return p.mi ? fmtHM(ms) : `${_p2(p.h)}${eff.suffix.toLowerCase() === 'z' ? 'z' : eff.suffix}`;
+            const lc = x => x.replace(/Z$/, 'z');
+            return p.mi ? lc(fmtHM(ms)) : `${_p2(p.h)}${lc(eff.suffix)}`;
         }
 
         let _windsAloftHour = 0; // currently displayed hour index
