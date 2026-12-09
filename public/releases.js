@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.35.0",
+ "title": "Official Weather Links",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "672d2a6",
+ "summary": "v5.35.0: each airport page links to the country's official weather service next to its AIP",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌦️",
+   "title": "Official weather, one tap away",
+   "desc": "Info → Publications, Charts & Weather now links to the national weather service for Taiwan, Japan, Hong Kong, Macau, Thailand, Singapore, the Philippines, Germany, France, Canada, Australia and the US (straight to the airport's METAR and TAF)."
+  }
+ ],
+ "notes": [
+  "core.js: WX_SERVICES by ICAO prefix (RC, RJ, RO, VH, VM, VT, WS, RP, ED, LF, C, Y) + wxServiceFor(icao); US/Pacific ICAO (Kxxx, Pxxx) → aviationweather.gov/data/metar/?ids=ICAO. Row after the AIP row (before the AIP web search); FAA rows + AWC row for the US.",
+  "Landing pages only, each loaded in a Dec 2026 check. Left out because the site blocked or timed out on the check: Korea, Malaysia, Indonesia, UK, China, Vietnam, India, Netherlands, Italy, Turkey. Countries from Wikipedia's List of EVA Air destinations (24 countries, 73 airports; Prague and Palau not served).",
+  "index.html: section renamed PUBLICATIONS, CHARTS & WEATHER; footnote 'some sites need a free sign-up'.",
+  "tests: smoke checks the weather link host for 18 airports (none for the left-out countries), sign-in label for AEROWEB, row order."
+ ],
+ "stats": null
+},
+{
  "v": "5.34.0",
  "title": "Rush Hour",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "672d2a6",
  "prev": "0e61a0a",
  "summary": "v5.34.0: runway scene Rush level with a landing or takeoff about every 30 seconds; every aircraft appears once before any repeats",
  "commits": 1,
@@ -3313,6 +3336,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.35": {
+  "title": "Official Weather Links",
+  "highlights": [
+   "🌦️ Official weather service link on each airport page"
+  ]
+ },
  "5.34": {
   "title": "Rush Hour",
   "highlights": [

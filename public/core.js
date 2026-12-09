@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.34.0',  // ← set once in index.html
-            title: 'METAR GO — v5.34.0'
+            version: window.APP_VERSION || '5.35.0',  // ← set once in index.html
+            title: 'METAR GO — v5.35.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -7282,6 +7282,27 @@
             C:  { name: 'NAV CANADA publications', url: 'https://www.navcanada.ca/en/aeronautical-information/aip-canada.aspx', how: 'Aerodrome data is in the CFS / CAP' },
             Y:  { name: 'Airservices Australia AIP', url: 'https://www.airservicesaustralia.com/aip/aip.asp', how: 'Accept the terms → ERSA (aerodromes) / DAP (charts)' }
         };
+        // Official national weather services by ICAO prefix (same keys as AIP_PORTALS). Landing pages that loaded in our Dec 2026 check;
+        // left out because the site blocked or timed out on the check: Korea, Malaysia, Indonesia, UK, China, Vietnam, India, Netherlands, Italy, Turkey.
+        const WX_SERVICES = {
+            RC: { name: 'ANWS aviation weather (CAA Taiwan)', url: 'https://aoaws.anws.gov.tw/', what: 'Aviation weather, observations, lightning' },
+            RJ: { name: 'JMA aviation weather', url: 'https://www.data.jma.go.jp/airinfo/index.html', what: 'TAF, SIGMET, charts (in Japanese)' },
+            RO: { name: 'JMA aviation weather', url: 'https://www.data.jma.go.jp/airinfo/index.html', what: 'TAF, SIGMET, charts (in Japanese)' },
+            VH: { name: 'Hong Kong Observatory', url: 'https://www.hko.gov.hk/en/', what: 'Warnings, radar, satellite' },
+            VM: { name: 'Macao SMG', url: 'https://www.smg.gov.mo/en', what: 'Warnings, radar, forecasts' },
+            VT: { name: 'Thai Meteorological Department', url: 'https://www.tmd.go.th/en', what: 'Forecasts, warnings, radar' },
+            WS: { name: 'Meteorological Service Singapore', url: 'https://www.weather.gov.sg/home/', what: 'Forecasts, rain radar; aviation pages need a sign-in' },
+            RP: { name: 'PAGASA', url: 'https://www.pagasa.dost.gov.ph/', what: 'Forecasts, tropical cyclone bulletins, radar' },
+            ED: { name: 'DWD aviation (Deutscher Wetterdienst)', url: 'https://www.dwd.de/EN/specialusers/aviation/aviation_node.html', what: 'Aviation weather services' },
+            LF: { name: 'Météo-France AEROWEB', url: 'https://aviation.meteo.fr/', what: 'METAR, TAF, charts', login: true },
+            C:  { name: 'Environment Canada weather', url: 'https://weather.gc.ca/', what: 'Forecasts, radar, warnings' },
+            Y:  { name: 'Bureau of Meteorology aviation', url: 'https://www.bom.gov.au/aviation/', what: 'TAF, area forecasts, radar' }
+        };
+        function wxServiceFor(icao) {
+            icao = String(icao || '').toUpperCase();
+            if (/^(K[A-Z0-9]{3}|P[A-Z]{3})$/.test(icao)) return { name: 'Aviation Weather Center (NOAA)', url: `https://aviationweather.gov/data/metar/?ids=${encodeURIComponent(icao)}`, what: `METAR & TAF for ${icao}` };
+            return WX_SERVICES[icao.slice(0, 2)] || (icao.length === 4 ? WX_SERVICES[icao[0]] : null) || null;
+        }
         function aipPortalFor(icao) { icao = String(icao || '').toUpperCase(); return AIP_PORTALS[icao.slice(0, 2)] || (icao.length === 4 ? AIP_PORTALS[icao[0]] : null) || null; }
         function _usFaaId(d) {
             const icao = String(d.icao || '').toUpperCase();
@@ -7305,14 +7326,18 @@
                 rows.push(row('📘', 'Chart Supplement (A/FD)', `FAA · edition ${cs.id} · from ${_fmtCycleDate(cs.eff)} · ${faa} pages`, `${B}/dafd/search/results/?cycle=${cs.id}&ident=${encodeURIComponent(faa)}`));
                 rows.push(row('🗺️', 'Charts: airport diagram & procedures', `FAA d-TPP · cycle ${tpp.id} · from ${_fmtCycleDate(tpp.eff)}`, `${B}/dtpp/search/results/?cycle=${tpp.id}&ident=${encodeURIComponent(faa)}`));
                 rows.push(row('🏛️', 'FAA airport data (Form 5010)', 'Runways, lighting, services, remarks', `https://nfdc.faa.gov/nfdcApps/services/ajv5/airportDisplay.jsp?airportId=${encodeURIComponent(faa)}`));
+                const w = wxServiceFor(icao);
+                if (w) rows.push(row('🌦️', `Official weather: ${w.name}`, w.what, w.url));
             } else {
                 const p = aipPortalFor(icao);
                 const country = _countryName(d.country);
                 if (p) rows.push(row('📘', `Official AIP: ${p.name}`, `${p.login ? 'Sign-in required · ' : ''}${p.how} → ${icao}`, p.url));
+                const w = wxServiceFor(icao);
+                if (w) rows.push(row('🌦️', `Official weather: ${w.name}`, `${w.login ? 'Sign-in required · ' : ''}${w.what}`, w.url));
                 rows.push(row('🔎', `Find the official AIP${country ? ' for ' + country : ''}`, `Web search: ${country || icao} eAIP AD 2 ${icao}`,
                     `https://www.google.com/search?q=${encodeURIComponent(`${country} eAIP AD 2 ${icao}`.trim())}`));
             }
-            box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some AIPs need a free sign-up'}.</div>`;
+            box.innerHTML = rows.join('') + `<div class="pub-note">Official sources open in a new tab. Check the effective date before use${faa ? '' : '; some sites need a free sign-up'}.</div>`;
         }
         function renderMagVar(d) {
             const el = document.getElementById('infoMagVar');
