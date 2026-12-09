@@ -2486,6 +2486,7 @@ const PS_SELECTS = {
   efb_wx_fx:           { label: 'Live weather effects', opts: [['on', 'On'], ['off', 'Off']] },
   efb_dash_group_mode: { label: 'Dashboard grouping', opts: [['none', 'None'], ['country', 'By country'], ['continent', 'By continent'], ['custom', 'Custom']] },
   efb_dash_card_style: { label: 'Card style', opts: [['raw', 'Raw'], ['detailed', 'Detailed']] },
+  efb_time_zone:       { label: 'Times shown in', opts: [['utc', 'UTC (Z)'], ['airport', 'Airport local (L)'], ['device', 'Phone time']] },
 };
 const PS_LISTS = {
   efb_launch_aircraft: { label: 'Startup aircraft', single: true },
@@ -2633,6 +2634,7 @@ function renderPresetForm() {
     sec('🛬 Runway scene', pair(psFieldHtml('efb_runway'), psFieldHtml('efb_runway_ops')) +
         pair(psFieldHtml('efb_runway_mode'), psFieldHtml('efb_runway_tower')) + psListHtml('efb_runway_picks')) +
     sec('🌧 Live weather', psFieldHtml('efb_wx_fx')) +
+    sec('🕑 Times', psFieldHtml('efb_time_zone')) +
     sec('📋 Dashboard', pair(psFieldHtml('efb_dash_group_mode'), psFieldHtml('efb_dash_card_style')));
   for (const k in PS_LISTS) psRefreshList(k);
 }

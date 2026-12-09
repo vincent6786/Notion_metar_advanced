@@ -752,7 +752,7 @@
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
             efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
-            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str'
+            efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str'
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';
         const SYNC_PULLED_KEY  = 'efb_sync_pulled_at';
@@ -1706,6 +1706,101 @@
         let cityList        = [];
         let stationOffsetSec = 0;
         let showLocalSun     = false;
+        // ── Display time zone (5.36.0) ──────────────────────────────────────
+        // efb_time_zone: 'utc' (default) | 'airport' | 'device'. Every clock time on screen goes through
+        // these helpers so it carries its zone: 14:30Z (UTC), 22:30L (airport local), 22:30 GMT+8 (phone).
+        // Airport local uses the IANA zone Open-Meteo returns (stationTzName, so DST is right across the
+        // day); until it loads, the offset if known, else UTC marked Z. Shared / printed briefings stay UTC.
+        let stationTzName = '';
+        const _tzFmtCache = {};
+        function tzMode() { const v = localStorage.getItem('efb_time_zone'); return v === 'airport' || v === 'device' ? v : 'utc'; }
+        function _tzFmt(zone) {
+            const k = zone || '_device';
+            if (!_tzFmtCache[k]) _tzFmtCache[k] = new Intl.DateTimeFormat('en-US', { timeZone: zone || undefined, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
+            return _tzFmtCache[k];
+        }
+        /** Zone in effect now: { mode, suffix, label } — airport mode falls back to UTC until the airport zone is known. */
+        function tzEffective() {
+            const m = tzMode();
+            if (m === 'airport') {
+                if (stationTzName) { try { _tzFmt(stationTzName); return { mode: 'airport', suffix: 'L', iana: stationTzName, label: 'Airport local' }; } catch (e) { /* unknown zone name */ } }
+                if (typeof meteoDataCache !== 'undefined' && meteoDataCache) return { mode: 'airport', suffix: 'L', iana: '', label: 'Airport local' };
+                return { mode: 'utc', suffix: 'Z', label: 'UTC (airport time zone not loaded yet)', pending: true };
+            }
+            if (m === 'device') {
+                let ab = '';
+                try { ab = (new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName') || {}).value || ''; } catch (e) {}
+                return { mode: 'device', suffix: ab ? ' ' + ab : 'LT', label: 'Phone time' };
+            }
+            return { mode: 'utc', suffix: 'Z', label: 'UTC' };
+        }
+        /** Calendar parts of ms in the zone in effect: { y, mo (1-12), d, h, mi, wd (0=Sun) }. */
+        function tzParts(ms, eff) {
+            eff = eff || tzEffective();
+            const dt = new Date(ms);
+            if (eff.mode === 'utc' || (eff.mode === 'airport' && !eff.iana)) {
+                const x = eff.mode === 'utc' ? dt : new Date(ms + (stationOffsetSec || 0) * 1000);
+                return { y: x.getUTCFullYear(), mo: x.getUTCMonth() + 1, d: x.getUTCDate(), h: x.getUTCHours(), mi: x.getUTCMinutes(), wd: x.getUTCDay() };
+            }
+            if (eff.mode === 'device') return { y: dt.getFullYear(), mo: dt.getMonth() + 1, d: dt.getDate(), h: dt.getHours(), mi: dt.getMinutes(), wd: dt.getDay() };
+            const o = {}; _tzFmt(eff.iana).formatToParts(dt).forEach(p => { o[p.type] = p.value; });
+            return { y: +o.year, mo: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute, wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(o.weekday) };
+        }
+        /** Offset of the zone in effect from UTC at ms, in minutes (e.g. +480 for Taipei). */
+        function tzOffsetMin(ms, eff) {
+            const p = tzParts(ms, eff);
+            return Math.round((Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - Math.floor(ms / 60000) * 60000) / 60000);
+        }
+        const _p2 = n => String(n).padStart(2, '0');
+        /** "14:30Z" / "22:30L" / "22:30 GMT+8". opts: { suffix:false } drops the zone, { sep:'' } gives 1430Z. */
+        function fmtHM(ms, opts) {
+            opts = opts || {}; const eff = opts.eff || tzEffective(), p = tzParts(ms, eff);
+            return `${_p2(p.h)}${opts.sep == null ? ':' : opts.sep}${_p2(p.mi)}${opts.suffix === false ? '' : eff.suffix}`;
+        }
+        /** Hour only, "14" (axis ticks; show tzSuffix() once in the axis label). */
+        function fmtHH(ms, eff) { return _p2(tzParts(ms, eff).h); }
+        function tzSuffix() { return tzEffective().suffix; }
+        /** Day name in the zone in effect ("Fri"). */
+        function fmtDay(ms, eff) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][tzParts(ms, eff).wd]; }
+        /** "DD/MM HH:MM" + suffix (TAF issue time style). */
+        function fmtDMHM(ms, eff) { eff = eff || tzEffective(); const p = tzParts(ms, eff); return `${_p2(p.d)}/${_p2(p.mo)} ${_p2(p.h)}:${_p2(p.mi)}${eff.suffix}`; }
+        /** Typed time of day (minutes after midnight, in the zone in effect) → epoch ms of its next occurrence at or after refMs
+         *  (or today's, when sameDay is true). Handles DST by correcting with the zone offset at the result. */
+        function tzMsFromMinutes(mins, refMs, sameDay) {
+            refMs = refMs == null ? Date.now() : refMs;
+            const eff = tzEffective(), p = tzParts(refMs, eff);
+            let guess = Date.UTC(p.y, p.mo - 1, p.d, 0, 0) + mins * 60000;
+            for (let i = 0; i < 2; i++) guess = Date.UTC(p.y, p.mo - 1, p.d, 0, 0) + mins * 60000 - tzOffsetMin(guess, eff) * 60000;
+            if (!sameDay && guess < refMs - 60000) { const g2 = guess + 86400000; return g2 - (tzOffsetMin(g2, eff) - tzOffsetMin(guess, eff)) * 60000; }
+            return guess;
+        }
+        function setTimeZonePref(v) {
+            if (!['utc', 'airport', 'device'].includes(v)) return;
+            syncPref('efb_time_zone', v);
+            if (typeof showLocalTime !== 'undefined') showLocalTime = false; showLocalSun = false;
+            tzRefresh();
+        }
+        /** Redraw what shows clock times after the zone changes (each call guarded: not every view exists). */
+        function tzRefresh() {
+            const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) { console.warn('[tz]', f, e); } };
+            ['updateClock', 'renderTimeZonePicker', 'updateSunDisplay', 'renderLikelyRunway', 'renderGoNoGo', 'renderMos', '_routeRenderPanel', '_mapUpdateBar'].forEach(call);
+            try { if (window._lastTafObj && typeof renderTaf === 'function') renderTaf(window._lastTafObj); } catch (e) { console.warn('[tz] taf', e); }
+            try { if (typeof meteoDataCache !== 'undefined' && meteoDataCache) { drawMeteogram(meteoDataCache); drawMeteogram2(meteoDataCache); } } catch (e) { console.warn('[tz] trend', e); }
+            try { if (typeof lastMetarObj !== 'undefined' && lastMetarObj && typeof renderMetar === 'function') renderMetar(lastMetarObj); } catch (e) { console.warn('[tz] metar', e); }
+        }
+        function renderTimeZonePicker() {
+            const box = document.getElementById('tzBody'), cur = document.getElementById('tzCur');
+            const m = tzMode(), eff = tzEffective();
+            const names = { utc: 'UTC (Zulu)', airport: 'Airport local', device: 'Phone time' };
+            if (cur) cur.textContent = names[m];
+            const fold = document.getElementById('tzFold');
+            if (!box || (fold && !fold.open)) return;
+            const now = Date.now(), ex = e => fmtHM(now, { eff: e });
+            const opts = [['utc', 'UTC', ex({ mode: 'utc', suffix: 'Z' })], ['airport', 'Airport', m === 'airport' && eff.mode === 'airport' ? ex(eff) : 'local · L'], ['device', 'Phone', ex({ mode: 'device', suffix: '' })]];
+            let html = `<div class="la-modes rw-seg" role="radiogroup">${opts.map(([v, t, sub]) => `<button type="button" class="la-mode${m === v ? ' on' : ''}" role="radio" aria-checked="${m === v}" data-v="${v}" onclick="setTimeZonePref(this.dataset.v)"><b>${t}</b><small>${sub}</small></button>`).join('')}</div>`;
+            if (eff.pending) html += `<div class="rw-blocked">Airport local starts once an airport's weather loads (it brings the airport's time zone). Until then times show in UTC, marked Z.</div>`;
+            box.innerHTML = html;
+        }
 
         const CLOUD_ICON_PATH = "M25 15C25 10.58 21.42 7 17 7C16.5 7 16 7.05 15.54 7.15C14.73 4.19 12.06 2 9 2C5.13 2 2 5.13 2 9C2 9.17 2 9.35 2.03 9.5C0.84 10.19 0 11.5 0 13C0 15.21 1.79 17 4 17H25C27.76 17 30 14.76 30 12C30 9.24 27.76 7 25 7V15Z";
 
@@ -2731,7 +2826,7 @@
         // applied once per version on each device (efb_preset_applied, device-local), through the
         // normal setters so the values sync like the user's own. The user can change them after.
         const PRESET_KEYS = ['efb_theme', 'efb_launch_mode', 'efb_launch_aircraft', 'efb_launch_picks', 'efb_ac_favs', 'efb_ac_group',
-            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style'];
+            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone'];
         function applyAdminPreset(preset) {
             if (!preset || !preset.v || !preset.settings || typeof preset.settings !== 'object') return false;
             if (localStorage.getItem('efb_preset_applied') === String(preset.v)) return false;
@@ -2753,6 +2848,7 @@
             try { localStorage.setItem('efb_preset_applied', String(preset.v)); } catch (e) {}
             const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} };
             ['runwayApply', 'wxApply', 'renderLaunchAircraftPicker', 'renderRunwayPicker', 'renderWxPicker', 'prepareNextLaunchAircraft'].forEach(call);
+            if (done.includes('efb_time_zone')) call('tzRefresh');
             if (typeof renderMultiDashboard === 'function' && (done.includes('efb_dash_group_mode') || done.includes('efb_dash_card_style'))) { try { renderMultiDashboard(); } catch (e) {} }
             if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in Settings.', 6000);
             return done.length > 0;
@@ -3977,19 +4073,18 @@
         }
         // Hour labels: Zulu, plus airport-local once the 24H trend has given us the offset.
         function _mosHour(iso) {
-            const ms = Date.parse(iso), z = new Date(ms).getUTCHours();
-            const loc = mosLocalKnown ? new Date(ms + (stationOffsetSec || 0) * 1000).getUTCHours() : null;
-            return { z: String(z).padStart(2, '0') + 'Z', l: loc == null ? '' : String(loc).padStart(2, '0') };
+            const ms = Date.parse(iso);
+            return { z: fmtHH(ms) + tzSuffix(), l: '' };   // one label, in the zone the user chose
         }
         // "Today" / "Tomorrow" / weekday by the airport's local date. Until the airport's
         // UTC offset is known (it comes with the 24H trend) say "Fri UTC": a UTC "tomorrow"
         // would be wrong for US evenings.
         function _mosDay(ms) {
-            if (!mosLocalKnown) return MOS_DOW[new Date(ms).getUTCDay()] + ' UTC';
-            const off = (stationOffsetSec || 0) * 1000;
-            const day = x => Math.floor((x + off) / 86400000);
+            const eff = tzEffective();
+            if (eff.mode === 'utc') return fmtDay(ms, eff) + ' UTC';
+            const day = x => { const p = tzParts(x, eff); return Math.floor(Date.UTC(p.y, p.mo - 1, p.d) / 86400000); };
             const diff = day(ms) - day(Date.now());
-            return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : MOS_DOW[new Date(ms + off).getUTCDay()];
+            return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : fmtDay(ms, eff);
         }
         // NBM sky cover % → nearest okta (12.5 % each) → TAF/METAR words (NWSI 10-813 B-11:
         // SKC 0, FEW 1–2, SCT 3–4, BKN 5–7, OVC 8 oktas). The %→okta rounding is ours.
@@ -4128,7 +4223,7 @@
             let html = `<div class="mos-head"><span class="mos-title">MOS GUIDANCE · ${escHtml(d.icao || '')}</span><span class="mos-head-r"><span class="mos-badge">MODEL · NOT A TAF</span><button type="button" class="guide-q" onclick="openGuide('mos')" aria-label="How to read MOS guidance" title="How to read MOS guidance">?</button></span></div>`;
             // Age of the newest model run: LAMP runs every hour (amber after 3 h); NBM-only airports use the NBM run.
             const ageRun = d.lamp && d.lamp.run ? ['LAMP', d.lamp.run, 180, 360] : d.nbm && d.nbm.run ? ['NBM', d.nbm.run, 600, 960] : null;
-            if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${_mosHour(ageRun[1]).z.replace('Z', '00Z')} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
+            if (ageRun) html += `<div class="data-age mos-age" data-age-ts="${Date.parse(ageRun[1]) || ''}" data-age-prefix="${ageRun[0]} run ${fmtHM(Date.parse(ageRun[1]))} · " data-age-warn="${ageRun[2]}" data-age-bad="${ageRun[3]}"></div>`;
             // Source (IEM) down: the server sent the last good run it kept (up to 12 h old). Say so plainly.
             if (d.stale) html += `<div class="mos-stale" role="status">⚠️ The MOS source is down right now. This is the last run we saved — check its age above. Hours already past are hidden.</div>`;
             // IEM down: LAMP came straight from NOAA's bulletin (next 25 h; NBM days not available from there).
@@ -4177,8 +4272,8 @@
             if (R.ni.length) {
                 const rows = R.ni.map(i => R.nbmAll[i]);
                 const n = rows.length;
-                const ticks = rows.map(r => `<div class="mos-tick">${String(new Date(Date.parse(r.t)).getUTCHours()).padStart(2, '0')}</div>`).join('');
-                html += `<div class="mos-lbl mos-nbm-lbl">NEXT DAYS · NBM (National Blend of Models), ${n > 1 ? Math.round((Date.parse(rows[1].t) - Date.parse(rows[0].t)) / 3600000) + '-hourly' : ''}, UTC</div>
+                const ticks = rows.map(r => `<div class="mos-tick">${fmtHH(Date.parse(r.t))}</div>`).join('');
+                html += `<div class="mos-lbl mos-nbm-lbl">NEXT DAYS · NBM (National Blend of Models), ${n > 1 ? Math.round((Date.parse(rows[1].t) - Date.parse(rows[0].t)) / 3600000) + '-hourly' : ''}, ${escHtml(tzSuffix().trim())}</div>
                     ${_mosDayRow(rows, n)}
                     <div class="mos-grid mos-grid-n" style="grid-template-columns:repeat(${n},1fr)">${rows.map((r, k) => `<div class="mos-cell mos-bg-${r.cat || 'NA'}" data-k="n" data-i="${R.ni[k]}"></div>`).join('')}</div>
                     <div class="mos-grid" style="grid-template-columns:repeat(${n},1fr)">${ticks}</div>`;
@@ -4229,6 +4324,8 @@
         }
         function _meteoApply(data, icao, ts) {
             stationOffsetSec = data.utc_offset_seconds || 0;
+            stationTzName = typeof data.timezone === 'string' && /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+)*$/.test(data.timezone) && data.timezone !== 'GMT' ? data.timezone : '';
+            if (tzMode() === 'airport') setTimeout(tzRefresh, 0);
             updateSunDisplay();
             if (mosData) { mosLocalKnown = true; renderMos(); }   // local-time labels on the MOS card
             if (!data.hourly) return false;
@@ -4785,17 +4882,17 @@
                 if (c.hw < -RWY_PREF_TAIL) change = h;
             }
 
-            const fmtH = t => String(new Date(t).getHours()).padStart(2, '0');
+            const fmtH = t => fmtHH(t);
             const keys = [...new Set(hours.map(h => h.key).filter(Boolean))];
             const colorOf = k => k === base ? 'lr-c0' : 'lr-c' + (1 + (keys.filter(x => x !== base).indexOf(k) % 3));
             const atis = _rwyAtis[icao] && typeof _rwyAtis[icao] === 'object' ? _rwyAtis[icao] : null;
             const atisHtml = atis ? `<div class="lr-atis">📻 In use (ATIS${atis.letter ? ' ' + esc(atis.letter) : ''}): ${atis.arr.length ? 'LDG ' + atis.arr.map(esc).join(' ') : ''}${atis.arr.length && atis.dep.length ? ' · ' : ''}${atis.dep.length ? 'DEP ' + atis.dep.map(esc).join(' ') : ''}</div>` : '';
-            const strip = hours.length ? `<div class="lr-strip" role="img" aria-label="Likely runway, next 24 hours">${hours.map((h, i) => {
+            const strip = hours.length ? `<div class="lr-strip" role="img" aria-label="Likely runway, next 24 hours (hours ${tzSuffix().trim()})">${hours.map((h, i) => {
                 const lbl = h.key && (i === 0 || h.key !== hours[i - 1].key) ? h.key : '';
                 const tip = h.nodata ? 'no TAF' : (h.group ? _rwyLabel(h.group) : (h.calm ? 'calm, no preference' : 'variable')) + (h.wind ? ` · ${h.wind.dir === 'VRB' ? 'VRB' : h.wind.dir != null ? String(h.wind.dir).padStart(3, '0') + '°' : ''} ${r1(h.wind.spd)}${h.wind.gust ? 'G' + r1(h.wind.gust) : ''} kt` : '');
-                return `<div class="lr-h ${h.key ? colorOf(h.key) : 'lr-none'}${h.calm ? ' lr-calm' : ''}" title="${fmtH(h.t)}:00 ${esc(tip)}"><b>${lbl}</b><i>${i % 3 === 0 ? fmtH(h.t) : ''}</i></div>`;
+                return `<div class="lr-h ${h.key ? colorOf(h.key) : 'lr-none'}${h.calm ? ' lr-calm' : ''}" title="${fmtHM(h.t)} ${esc(tip)}"><b>${lbl}</b><i>${i % 3 === 0 ? fmtH(h.t) : ''}</i></div>`;
             }).join('')}</div>` : '';
-            const chg = change ? `<div class="lr-chg">⚠️ Runway change likely around ${fmtH(change.t)}:00 → ${esc(_rwyLabel(change.group))} (TAF ${String(change.wind.dir).padStart(3, '0')}° ${r1(change.wind.spd)} kt)</div>`
+            const chg = change ? `<div class="lr-chg">⚠️ Runway change likely around ${fmtHM(change.t)} → ${esc(_rwyLabel(change.group))} (TAF ${String(change.wind.dir).padStart(3, '0')}° ${r1(change.wind.spd)} kt)</div>`
                       : (hours.length ? '<div class="lr-ok">No runway change expected in the TAF (next 24 h)</div>' : '');
             const html = `<div class="lr-head"><span class="lr-lbl">Likely runway</span> <b class="lr-rwy">${esc(_rwyLabel(nowG))}</b></div>
                 <div class="lr-why">${esc(why)}</div>${atisHtml}${strip}${chg}
@@ -4992,8 +5089,7 @@
                 const o = obsForHour(h, i);
                 let obsPart = null;
                 if (o) {
-                    const oz = new Date(o.ms), p2 = n => String(n).padStart(2, '0');
-                    obsPart = `OBS ${p2(oz.getUTCHours())}:${p2(oz.getUTCMinutes())}z ${o.cat || '–'}` +
+                    obsPart = `OBS ${fmtHM(o.ms)} ${o.cat || '–'}` +
                         ` ${o.temp != null ? tempNum(o.temp) : '–'}/${o.dewp != null ? tempNum(o.dewp) : '–'}°${getTempUnit() === 'f' ? 'F' : 'C'}` +
                         ` wind ${o.wdir != null && o.wdir !== 'VRB' ? String(Math.round(o.wdir)).padStart(3, '0') + '°' : 'VRB'} ${o.wspd != null ? windSpeedNum(o.wspd) : '–'}${o.wgst ? 'G' + windSpeedNum(o.wgst) : ''} ${windUnitLabel()}` +
                         ` vis ${o.visSM != null ? o.visSM : '–'} SM` +
@@ -5275,9 +5371,10 @@
         function _meteoZLabel(localIso, i) {
             const m = /T(\d{2}):(\d{2})/.exec(localIso || '');
             if (!m) return `+${i}h`;
-            const mins = ((parseInt(m[1], 10) * 60 + parseInt(m[2], 10) - Math.round(stationOffsetSec / 60)) % 1440 + 1440) % 1440;
-            const hh = String(Math.floor(mins / 60)).padStart(2, '0');
-            return mins % 60 ? `${hh}:${String(mins % 60).padStart(2, '0')}z` : `${hh}z`;
+            const ms = Date.UTC(+/^(\d{4})/.exec(localIso)[1], +/-(\d{2})-/.exec(localIso)[1] - 1, +/-(\d{2})T/.exec(localIso)[1], +m[1], +m[2]) - Math.round(stationOffsetSec) * 1000;
+            if (!isFinite(ms)) return `+${i}h`;
+            const eff = tzEffective(), p = tzParts(ms, eff);
+            return p.mi ? fmtHM(ms) : `${_p2(p.h)}${eff.suffix.toLowerCase() === 'z' ? 'z' : eff.suffix}`;
         }
 
         let _windsAloftHour = 0; // currently displayed hour index
@@ -5320,23 +5417,21 @@
             let dateTxt = '';
             const tStr = (h.time && h.time[hour]) || '';
             const tm = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(tStr);
-            if (tm) {
-                lclTxt = `${tm[4]}:${tm[5]}`;
-                const nowStr = (h.time && h.time[nowIndex]) || '';
-                if (tStr.slice(0, 10) !== nowStr.slice(0, 10)) {
-                    const dd = new Date(Date.UTC(+tm[1], +tm[2] - 1, +tm[3]));
-                    dateTxt = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dd.getUTCDay()] + ' ' + dd.getUTCDate() + ' ' +
-                        ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getUTCMonth()];
+            if (tm) lclTxt = `${tm[4]}:${tm[5]}`;
+            const zms = meteoUtcMs(h, hour);
+            if (isFinite(zms)) {
+                const zp = tzParts(zms), np = tzParts(Date.now());
+                if (zp.y !== np.y || zp.mo !== np.mo || zp.d !== np.d) {
+                    dateTxt = fmtDay(zms) + ' ' + zp.d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][zp.mo - 1];
                 }
             }
-            const zms = meteoUtcMs(h, hour);
-            const zTxt = isFinite(zms) ? `${p2(new Date(zms).getUTCHours())}:${p2(new Date(zms).getUTCMinutes())}Z` : '--:--Z';
+            const zTxt = isFinite(zms) ? fmtHM(zms) : '--:--' + tzSuffix();
             const rel = hour - nowIndex;
             const relTxt = rel === 0 ? 'NOW' : (rel > 0 ? `+${rel} h` : `−${-rel} h`);
             const hourLabel = document.getElementById('windsAloftHourLabel');
             const nowBadge  = document.getElementById('windsAloftNowBadge');
             const slider    = document.getElementById('windsAloftSlider');
-            if (hourLabel) hourLabel.innerHTML = `<span>${escHtml(lclTxt)} LCL</span><span style="font-size:12px;font-weight:700;color:#aaa;"> · ${escHtml(zTxt)} · ${escHtml(relTxt)}</span>`;
+            if (hourLabel) hourLabel.innerHTML = `<span>${escHtml(zTxt)}</span><span style="font-size:12px;font-weight:700;color:#aaa;">${tzMode() === 'utc' ? ' · ' + escHtml(lclTxt) + ' LCL' : ''} · ${escHtml(relTxt)}</span>`;
             if (nowBadge)  nowBadge.textContent  = dateTxt;
             if (slider)    { slider.max = Math.max(0, meteoLen(h) - 1); slider.value = hour; }
 
@@ -5693,8 +5788,8 @@
             let nUnc = 0, nIce = 0;
             let html = '<table class="wa-table"><thead><tr><th class="wa-alt">ALT</th>';
             cols.forEach((i, c) => {
-                const t = h.time[i] * 1000, z = new Date(t), l = new Date(t + off);
-                html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${p2(z.getUTCHours())}Z</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i - i0) + 'h'} · ${p2(l.getUTCHours())}L</div></th>`;
+                const t = h.time[i] * 1000;
+                html += `<th data-wa-col="${c}" onclick="windsGridHour(${h.time[i]})"><div class="wa-z">${fmtHH(t)}${escHtml(tzSuffix())}</div><div class="wa-l">${c === 0 ? 'NOW' : '+' + (i - i0) + 'h'}</div></th>`;
             });
             html += '</tr></thead><tbody>';
             // freezing level (0 °C) for each time
@@ -5728,9 +5823,9 @@
                 html += '</tr>';
             });
             html += '</tbody></table>';
-            const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true · times Z (L = local)`;
+            const unitTxt = `${escHtml(windUnitLabel())} · ${getTempUnit() === 'f' ? '°F' : '°C'} · direction true · times ${escHtml(tzSuffix().trim())}`;
             const ageMin = Math.round((Date.now() - cur.at) / 60000);
-            const fetchedZ = (() => { const t = new Date(cur.at); return p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + 'Z'; })();
+            const fetchedZ = fmtHM(cur.at);
             const nModels = 1 + others.length, info = _waModelInfo(_waModel);
             const models = `<div class="wa-models" role="group" aria-label="Forecast model">` + WA_MODELS.map(m =>
                 `<button type="button" class="wa-model-btn${m.id === _waModel ? ' active' : ''}" aria-pressed="${m.id === _waModel}" onclick="setWindsModel('${m.id}')" title="${escHtml(m.name)}">${m.label}</button>`).join('') + '</div>';
@@ -6628,6 +6723,8 @@
          }
          function setWxPref(v) { if (v !== 'on' && v !== 'off') return; syncPref('efb_wx_fx', v); wxApply(); }
          document.getElementById('wxFold')?.addEventListener('toggle', renderWxPicker);
+         document.getElementById('tzFold')?.addEventListener('toggle', renderTimeZonePicker);
+         try { renderTimeZonePicker(); } catch (e) {}
          document.addEventListener('visibilitychange', wxApply);
          window.addEventListener('resize', () => { if (_wxCv) { delete _wxCv.dataset.key; wxApply(); } });
          try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', wxApply); } catch (e) {}
@@ -6784,7 +6881,7 @@
                 }
             }
             const ageEl = document.getElementById('mAge');
-            const obsTime = `${metarTime.getUTCHours().toString().padStart(2,'0')}${metarTime.getUTCMinutes().toString().padStart(2,'0')}Z`;
+            const obsTime = fmtHM(metarTime.getTime(), { sep: '' });
             ageEl.innerText    = `${obsTime} · ${minAgo}m ago`;
             ageEl.style.color      = minAgo > 60 ? 'var(--danger)' : minAgo > 45 ? 'var(--warn)' : 'var(--sub-text)';
             ageEl.style.fontWeight = minAgo > 60 ? '700' : '400';

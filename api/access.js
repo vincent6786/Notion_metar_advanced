@@ -237,6 +237,7 @@ const PRESET_RULES = {
     efb_wx_fx: ['on', 'off'],
     efb_dash_group_mode: ['none', 'country', 'continent', 'custom'],
     efb_dash_card_style: ['raw', 'detailed'],
+    efb_time_zone: ['utc', 'airport', 'device'],
 };
 function cleanPreset(input) {
     const out = {};

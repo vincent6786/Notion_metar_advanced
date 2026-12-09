@@ -5328,3 +5328,64 @@ test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) 
         server.close();
     }
 });
+
+test('display time zone (efb_time_zone): UTC / airport / device helpers, DST, typed times for GO/NO-GO and the route planner', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof tzMsFromMinutes === 'function' && typeof routeDepartMs === 'function');
+        const r = await page.evaluate(() => {
+            const out = {}, DEC = Date.UTC(2026, 11, 9, 14, 30), JUL = Date.UTC(2026, 6, 1, 14, 30);
+            const pad = n => String(n).padStart(2, '0');
+            localStorage.setItem('efb_time_zone', 'utc');
+            out.utc = fmtHM(DEC);
+            out.utcSep = fmtHM(DEC, { sep: '' });
+            localStorage.setItem('efb_time_zone', 'airport');
+            stationTzName = 'Asia/Taipei'; meteoDataCache = {};
+            out.taipei = fmtHM(DEC);
+            out.taipeiMs = tzMsFromMinutes(9 * 60, Date.UTC(2026, 11, 9, 0, 0), true);
+            out.taipeiDay = fmtDay(Date.UTC(2026, 11, 9, 20, 0));   // 04:00 next day in Taipei (Thu 10 Dec)
+            _route.depart = '09:00';
+            const rd = routeDepartMs(), rp = tzParts(rd);
+            out.routeOk = rp.h === 9 && rp.mi === 0 && rd >= Date.now() - 3 * 3600e3 - 60000 && rd < Date.now() + 22 * 3600e3;
+            out.routeLabel = fmtHM(rd);
+            const np = tzParts(Date.now());
+            out.gngNext = gngNextHour() === pad((np.h + 1) % 24) + ':00';
+            stationTzName = 'America/New_York';
+            out.ny = fmtHM(JUL);
+            stationTzName = ''; meteoDataCache = null;
+            out.fallback = fmtHM(DEC);
+            out.fallbackPending = !!tzEffective().pending;
+            localStorage.setItem('efb_time_zone', 'device');
+            const dp = new Date(DEC);
+            out.device = fmtHM(DEC, { suffix: false }) === pad(dp.getHours()) + ':' + pad(dp.getMinutes());
+            out.deviceSuffixed = fmtHM(DEC) !== fmtHM(DEC, { suffix: false });
+            localStorage.removeItem('efb_time_zone');
+            return out;
+        });
+        assert.equal(r.utc, '14:30Z');
+        assert.equal(r.utcSep, '1430Z');
+        assert.equal(r.taipei, '22:30L');
+        assert.equal(r.taipeiMs, Date.UTC(2026, 11, 9, 1, 0));
+        assert.equal(r.taipeiDay, 'Thu');
+        assert.equal(r.routeOk, true, 'route depart 09:00 is read as airport local');
+        assert.equal(r.routeLabel, '09:00L');
+        assert.equal(r.gngNext, true, 'GO/NO-GO default is the next whole hour in the zone in effect');
+        assert.equal(r.ny, '10:30L', 'DST: New York in July is UTC-4');
+        assert.equal(r.fallback, '14:30Z', 'airport mode before the zone is known falls back to UTC');
+        assert.equal(r.fallbackPending, true);
+        assert.equal(r.device, true);
+        assert.equal(r.deviceSuffixed, true);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

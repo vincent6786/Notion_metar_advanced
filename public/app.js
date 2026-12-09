@@ -318,7 +318,7 @@
 
             // Period label
             const ps = new Date(taf.start_time.dt), pe = new Date(taf.end_time.dt);
-            const periodStr = `${ps.getUTCHours().toString().padStart(2,'0')}z – ${pe.getUTCHours().toString().padStart(2,'0')}z`;
+            const periodStr = `${fmtHH(ps.getTime())} – ${fmtHM(pe.getTime())}`;
 
             // Badge builder
             function xBadge(color, label) {
@@ -483,6 +483,7 @@
         }
 
         function renderTaf(d) {
+            window._lastTafObj = d;   // re-render when the display time zone changes (5.36.0)
             // Raw TAF text — formatted with line-breaks before TEMPO/BECMG/FM######/PROB##
             // and each change-group keyword coloured by the corresponding period's flight rules.
             document.getElementById('rawTaf').innerHTML = formatRawTaf(d.raw, d.forecast);
@@ -494,7 +495,7 @@
                 const expiry = new Date(d.forecast[d.forecast.length - 1].end_time.dt);
                 const now = new Date();
                 
-                const issuedStr = `${issued.getUTCDate().toString().padStart(2,'0')}/${(issued.getUTCMonth()+1).toString().padStart(2,'0')} ${issued.getUTCHours().toString().padStart(2,'0')}:${issued.getUTCMinutes().toString().padStart(2,'0')}Z`;
+                const issuedStr = fmtDMHM(issued.getTime());
                 
                 const remainMs = expiry - now;
                 const remainHrs = Math.floor(remainMs / 3600000);
@@ -577,7 +578,7 @@
                 if (index % 2 === 0) {
                     const s   = new Date(f.start_time.dt);
                     const lbl = document.createElement('div'); lbl.className = 'taf-axis-lbl'; lbl.style.flex = "2";
-                    lbl.innerText = `${s.getUTCHours()}z`; axis.appendChild(lbl);
+                    lbl.innerText = fmtHH(s.getTime()) + (index === 0 ? tzSuffix().trim().toLowerCase().replace(/^z$/, 'z') : ''); axis.appendChild(lbl);
                 }
             });
 
@@ -626,7 +627,7 @@
             const f = tafDataCache[index];
             if (!f) return;
             const s = new Date(f.start_time.dt), e = new Date(f.end_time.dt);
-            const timeStr  = `${s.getUTCHours()}z ➔ ${e.getUTCHours()}z`;
+            const timeStr  = `${fmtHM(s.getTime())} ➔ ${fmtHM(e.getTime())}`;
             // Only what the group states: an omitted element is "no change" (it used to show P6SM / SKC / NSW / 0 kt).
             const raw = String(f.raw || f.sanitized || '').toUpperCase(), has = t => new RegExp(`(^|\\s)${t}(\\s|$)`).test(raw);
             const NC = 'No change';
@@ -731,37 +732,28 @@
             const offsetEl = document.getElementById('zuluTimeOffset');
             
             if (!mainEl || !offsetEl) return;
-            
-            if (showLocalTime && stationData?.latitude && meteoDataCache) {
-                // LOCAL time at the searched airport
-                const offsetSec = stationOffsetSec || 0;
-                const localTime = new Date(now.getTime() + (offsetSec * 1000));
-                const timeStr = `${localTime.getUTCHours().toString().padStart(2,'0')}:${localTime.getUTCMinutes().toString().padStart(2,'0')}`;
-                mainEl.innerText = timeStr;
-                
-                const offsetHrs = Math.round(offsetSec / 3600);
-                const sign = offsetHrs >= 0 ? '+' : '';
-                offsetEl.innerText = `LOCAL`;
-                offsetEl.style.color = 'var(--accent)';
-            } else {
-                // ZULU time (UTC)
-                const zuluStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
-                mainEl.innerText = zuluStr;
-                
-                // Show UTC offset for current airport if available
-                if (stationData?.latitude && meteoDataCache) {
-                    const offsetSec = stationOffsetSec || 0;
-                    const offsetHrs = Math.round(offsetSec / 3600);
-                    if (offsetHrs === 0) {
-                        offsetEl.innerText = 'UTC';
-                    } else {
-                        const sign = offsetHrs > 0 ? '+' : '';
-                        offsetEl.innerText = `UTC${sign}${offsetHrs}`;
-                    }
-                } else {
-                    offsetEl.innerText = 'UTC';
-                }
+            // Shows the zone chosen in Settings → Times (5.36.0); a tap flips to the other view for a quick look:
+            // UTC setting → airport local, any local setting → UTC. Not saved.
+            const base = tzEffective();
+            const haveAirport = !!(stationData?.latitude && meteoDataCache);
+            const utcOffLabel = () => {
+                if (!haveAirport) return 'UTC';
+                const h = Math.round((stationOffsetSec || 0) / 3600);
+                return h === 0 ? 'UTC' : `UTC${h > 0 ? '+' : ''}${h}`;
+            };
+            let shown = base;
+            if (showLocalTime) {
+                if (base.mode === 'utc' && haveAirport) shown = { mode: 'airport', suffix: 'L', iana: stationTzName };
+                else if (base.mode !== 'utc') shown = { mode: 'utc', suffix: 'Z' };
+            }
+            if (shown.mode === 'utc') {
+                mainEl.innerText = fmtHM(now.getTime(), { eff: shown });
+                offsetEl.innerText = utcOffLabel();
                 offsetEl.style.color = 'var(--sub-text)';
+            } else {
+                mainEl.innerText = fmtHM(now.getTime(), { eff: shown, suffix: false });
+                offsetEl.innerText = shown.mode === 'device' ? 'PHONE' : 'LOCAL';
+                offsetEl.style.color = 'var(--accent)';
             }
 
             // World clock updates (existing code)
@@ -928,7 +920,7 @@
         let showLocalTime = false;
 
         function toggleTimeDisplay() {
-            if (!stationData?.latitude || !meteoDataCache) {
+            if (tzMode() === 'utc' && (!stationData?.latitude || !meteoDataCache)) {
                 showToast('⚠️ Search an airport first');
                 return;
             }
@@ -1254,7 +1246,7 @@
         // ================================================================
         // GO / NO-GO TIMELINE (TAF checked hour by hour against personal minimums)
         // ================================================================
-        let gngDepTime = null;      // 'HH:MM' local; null = next full hour
+        let gngDepTime = null;      // 'HH:MM' in the zone in effect (efb_time_zone); null = next full hour
         let gngDuration = 2;
         let gngSelected = null;     // selected slot start (ms)
         try {
@@ -1263,10 +1255,9 @@
         } catch (e) { /* storage unavailable */ }
 
         function gngPad(n) { return String(n).padStart(2, '0'); }
-        function gngHM(d) { return `${gngPad(d.getHours())}:${gngPad(d.getMinutes())}`; }
+        function gngHM(d) { return fmtHM(d instanceof Date ? d.getTime() : d); }
         function gngNextHour() {
-            const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1);
-            return `${gngPad(d.getHours())}:00`;
+            return `${gngPad((tzParts(Date.now()).h + 1) % 24)}:00`;   // next whole hour in the zone in effect
         }
         function gngSetDep(v) { if (/^\d{2}:\d{2}$/.test(v || '')) { gngDepTime = v; gngSelected = null; renderGoNoGo(); } }
         function gngSetDur(v) {
@@ -1359,14 +1350,13 @@
             // Planned window
             const dep = gngDepTime || gngNextHour();
             const [dh, dm] = dep.split(':').map(Number);
-            const depD = new Date(); depD.setHours(dh, dm, 0, 0);
-            // A time before the current hour means tomorrow (it used to stay today when up to 12 h ago: "outside the TAF validity")
-            if (depD.getTime() < Math.floor(Date.now() / HOUR) * HOUR) depD.setDate(depD.getDate() + 1);
-            const wS = depD.getTime(), wE = wS + gngDuration * HOUR;
+            // Typed in the zone in effect. A time before the current hour means tomorrow (it used to stay today when up to 12 h ago: "outside the TAF validity")
+            const wS = tzMsFromMinutes(dh * 60 + dm, Math.floor(Date.now() / HOUR) * HOUR), wE = wS + gngDuration * HOUR;
             const inWin = slots.filter(s => s.end.getTime() > wS && s.start.getTime() < wE && s.status !== 'NODATA');
             const label = escHtml(activeMinsProfile.name || '');
-            const notToday = new Date(wS).toDateString() !== new Date().toDateString();   // e.g. "Thu 03:00–05:00" for tomorrow
-            const range = `${notToday ? new Date(wS).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' : ''}${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
+            const dayKey = ms => { const q = tzParts(ms); return q.y * 10000 + q.mo * 100 + q.d; };
+            const notToday = dayKey(wS) !== dayKey(Date.now());   // e.g. "Thu 03:00–05:00" for tomorrow
+            const range = `${notToday ? fmtDay(wS) + ' ' : ''}${gngHM(new Date(wS))}–${gngHM(new Date(wE))}`;
             let summary, sumColor, planSt;
             const nogo = inWin.find(s => s.status === 'NOGO');
             const marg = inWin.filter(s => s.status === 'MARGINAL');
@@ -1378,7 +1368,7 @@
                 summary = `Planned window ${range} is outside the TAF validity.`; sumColor = 'var(--sub-text)'; planSt = 'NODATA';
             } else if (nogo) {
                 const atD = new Date(Math.max(nogo.start.getTime(), wS));
-                const at = (atD.toDateString() !== new Date().toDateString() ? atD.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' : '') + gngHM(atD);
+                const at = (dayKey(atD.getTime()) !== dayKey(Date.now()) ? fmtDay(atD.getTime()) + ' ' : '') + gngHM(atD);
                 summary = `NO-GO ⛔ at ${at} — ${escHtml(nogo.reasons[0])}`; sumColor = 'var(--danger)'; planSt = 'NOGO';
             } else if (marg.length) {
                 const t0 = marg[0].temp[0] || '';
@@ -1386,7 +1376,7 @@
                 const grp = ix > 0 ? t0.slice(0, ix) : 'TEMPO';
                 const why = ix > 0 ? t0.slice(ix + 2) : t0;
                 const mS = new Date(Math.max(marg[0].start.getTime(), wS)), mE = new Date(Math.min(marg[marg.length - 1].end.getTime(), wE));
-                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${notToday ? escHtml(mS.toLocaleDateString('en-GB', { weekday: 'short' })) + ' ' : ''}${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)'; planSt = 'MARGINAL';
+                summary = `MARGINAL ⚠️ ${escHtml(grp)} ${notToday ? fmtDay(mS.getTime()) + ' ' : ''}${gngHM(mS)}–${gngHM(mE)} — ${escHtml(why)}`; sumColor = 'var(--warn, #ff9f0a)'; planSt = 'MARGINAL';
             } else {
                 summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)'; planSt = 'GO';
             }
@@ -1396,7 +1386,7 @@
 
             const controls = `
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Depart
+                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Depart (${escHtml(tzSuffix().trim())})
                         <input type="time" value="${escHtml(dep)}" onchange="gngSetDep(this.value)" style="background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:6px;padding:4px 6px;font-size:13px;">
                     </label>
                     <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Duration
@@ -1412,17 +1402,17 @@
             const N = slots.length;
             const step = N > 24 ? 6 : 3;
             const cols = `repeat(${N},minmax(0,1fr))`;
-            const dayFmt = d => d.toLocaleDateString('en-GB', { weekday: 'short' });
+            const dayFmt = d => fmtDay(d.getTime());
             let hrLbls = '', bars = '', bracket = '';
             slots.forEach((s, i) => {
                 const ms = s.start.getTime();
-                const h = s.start.getHours();
+                const tp = tzParts(ms), h = tp.h;
                 const inW = s.end.getTime() > wS && s.start.getTime() < wE;
                 const sel = gngSelected === ms;
-                const midnight = h === 0 && i > 0;
+                const midnight = h === 0 && tp.mi === 0 && i > 0;
                 const lbl = midnight ? dayFmt(s.start) : (i % step === 0 ? gngPad(h) : '');
                 hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? '#fff' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
-                bars += `<div onclick="gngSelect(${ms})" title="${gngPad(h)}:00 ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;
+                bars += `<div onclick="gngSelect(${ms})" title="${fmtHM(ms)} ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;
                 bracket += `<div style="height:4px;margin-top:3px;background:${inW ? 'var(--accent, #0a84ff)' : 'transparent'};"></div>`;
             });
             let nowCell = '';
@@ -1439,7 +1429,7 @@
                     <div style="display:grid;grid-template-columns:${cols};">${bracket}</div>
                 </div>
             </div>
-            <div style="font-size:9px;color:#8e8e93;margin-top:2px;">Hours in your device's time · <span style="color:var(--accent, #0a84ff);">▬</span> planned window · tap a bar for details</div>`;
+            <div style="font-size:9px;color:#8e8e93;margin-top:2px;">Hours in ${escHtml(tzEffective().label)} (${escHtml(tzSuffix().trim())}) · <span style="color:var(--accent, #0a84ff);">▬</span> planned window · tap a bar for details</div>`;
 
             let detail = '';
             const selSlot = slots.find(s => s.start.getTime() === gngSelected);
@@ -1596,10 +1586,10 @@
                 let ts = new Date();
                 ts.setUTCHours(0); ts.setUTCMinutes(0); ts.setUTCSeconds(0);
                 let timeStamp = ts.getTime() + (minutesUTC * 60 * 1000);
-                if (showLocalSun) timeStamp += (stationOffsetSec * 1000);
-                const finalDate = new Date(timeStamp);
-                const str = finalDate.toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false });
-                return str + (showLocalSun ? 'L' : 'Z');
+                // Default follows efb_time_zone; a tap flips to UTC (or, when the setting is already UTC, to airport local).
+                if (!showLocalSun) return fmtHM(timeStamp);
+                if (tzEffective().mode !== 'utc') return fmtHM(timeStamp, { eff: { mode: 'utc', suffix: 'Z' } });
+                return fmtHM(timeStamp + stationOffsetSec * 1000, { eff: { mode: 'utc', suffix: 'L' } });
             }
             return { sunrise: fmt(riseMinutes), sunset: fmt(setMinutes), rawRise: riseMinutes / 60, rawSet: setMinutes / 60 };
         }
@@ -4052,7 +4042,7 @@
                         const p2 = n => String(n).padStart(2, '0');
                         const ageMin = Math.max(0, Math.round((Date.now() - it.getTime()) / 60000));
                         const ageStr = ageMin < 90 ? `${ageMin} min ago` : `${Math.round(ageMin / 60)} h ago`;
-                        issuedHtml = `<div class="dash-taf-issued" style="font-size:10px;color:var(--sub-text);margin-bottom:4px;">Issued ${p2(it.getUTCDate())}/${p2(it.getUTCMonth() + 1)} ${p2(it.getUTCHours())}:${p2(it.getUTCMinutes())}Z (${ageStr})</div>`;
+                        issuedHtml = `<div class="dash-taf-issued" style="font-size:10px;color:var(--sub-text);margin-bottom:4px;">Issued ${fmtDMHM(it.getTime())} (${ageStr})</div>`;
                     }
                     content.innerHTML = `${issuedHtml}<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
                     content.dataset.loaded = '1';
@@ -4404,8 +4394,7 @@
         const _mapTafMem    = {};             // ICAO -> {raw, val} parse memo
 
         function _mapZ(ms) {
-            const d = new Date(ms);
-            return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + 'Z';
+            return fmtHM(ms);
         }
         function _mapFmtHM(min) {
             min = Math.max(0, Math.round(min));
@@ -5127,7 +5116,7 @@
             return Math.max(5, Math.round(nm / ROUTE_CRUISE_KT * 60 / 5) * 5);
         }
         function _parseHM(s) {
-            const m = /^\s*([01]?\d|2[0-3]):?([0-5]\d)\s*Z?\s*$/i.exec(String(s || ''));
+            const m = /^\s*([01]?\d|2[0-3]):?([0-5]\d)\s*[ZL]?\s*$/i.exec(String(s || ''));
             return m ? +m[1] * 60 + +m[2] : null;
         }
         function _parseDur(s) {
@@ -5135,16 +5124,14 @@
             return m ? +m[1] * 60 + +m[2] : null;
         }
         function _routeNextHalfHour() {
-            const d = new Date(Math.ceil((Date.now() + 1) / MAP_STEP_MS) * MAP_STEP_MS);
-            return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+            const p = tzParts(Math.ceil((Date.now() + 1) / MAP_STEP_MS) * MAP_STEP_MS);   // in the zone in effect
+            return String(p.h).padStart(2, '0') + ':' + String(p.mi).padStart(2, '0');
         }
         function routeDepartMs() {
             const mins = _parseHM(_route.depart);
             if (mins == null) return Date.now();
-            const d = new Date(); d.setUTCHours(0, 0, 0, 0);
-            let t = d.getTime() + mins * 60000;
-            if (t < Date.now() - 3 * 3600000) t += 86400000;
-            return t;
+            // Typed in the zone in effect: its next occurrence at or after 3 h ago
+            return tzMsFromMinutes(mins, Date.now() - 3 * 3600000);
         }
         // ETA (ms) of every stop: departure + cumulative leg times.
         function routeEtaList() {
@@ -5206,8 +5193,13 @@
             _routeChanged({ fit: true });
         }
         function routeSetDeparture(hm) {
-            const m = _parseHM(hm);
+            let m = _parseHM(hm);
             if (m == null) { _routeRenderPanel(); return; }
+            // An explicit trailing Z means UTC even when the setting is not: convert it to the zone in effect
+            if (/z\s*$/i.test(String(hm)) && tzEffective().mode !== 'utc') {
+                const q = tzParts(Math.floor(Date.now() / 86400000) * 86400000 + m * 60000);
+                m = q.h * 60 + q.mi;
+            }
             _route.depart = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
             _routeChanged();
         }
@@ -5378,7 +5370,7 @@
                 ${chips ? `<div class="route-chips">${chips}</div>` : ''}
                 <ol class="route-stops">${list || '<li class="route-hint">No stops yet.</li>'}</ol>
                 <div class="route-times">
-                    <label>Depart (Z)<input type="text" inputmode="numeric" id="routeDep" data-r="dep" value="${escHtml(_route.depart)}" maxlength="5" placeholder="HH:MM"></label>
+                    <label>Depart (${escHtml(tzSuffix().trim())})<input type="text" inputmode="numeric" id="routeDep" data-r="dep" value="${escHtml(_route.depart)}" maxlength="5" placeholder="HH:MM"></label>
                     <label>Total (h:mm)<input type="text" inputmode="numeric" id="routeTot" data-r="tot" value="${_route.total ? _mapFmtHM(_route.total) : ''}" maxlength="5" placeholder="0:00"></label>
                 </div>
                 <div id="routeSummary"></div>`;
@@ -5445,8 +5437,7 @@
                 _route.total = +saved.total || 0; _route.userTotal = !!saved.userTotal;
                 _route.legs = Array.isArray(saved.legs) ? saved.legs.map(Number) : [];
                 const hm = _parseHM(saved.depart);
-                const d = new Date(); d.setUTCHours(0, 0, 0, 0);
-                if (hm != null && d.getTime() + hm * 60000 >= Date.now() - 30 * 60000) _route.depart = saved.depart;
+                if (hm != null && tzMsFromMinutes(hm, null, true) >= Date.now() - 30 * 60000) _route.depart = saved.depart;
                 const sumOk = _route.legs.length === _route.stops.length - 1 && _route.legs.reduce((x, y) => x + y, 0) === _route.total;
                 _routeRecompute(sumOk);
             }
@@ -6071,8 +6062,8 @@
             return c;
         }
         function _ttPct(a, n) { return n ? Math.round(a * 100 / n) : 0; }
-        function _ttZ(t) { return String(new Date(t).getUTCHours()).padStart(2, '0') + 'Z'; }
-        function _ttDdhh(t) { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0') + 'Z'; }
+        function _ttZ(t) { return fmtHH(t) + tzSuffix(); }
+        function _ttDdhh(t) { const p = tzParts(t); return _p2(p.d) + '/' + fmtHM(t, { sep: '' }); }
         function _ttCond(ceil, vis) {
             const c = ceil == null || ceil >= 9999 ? 'no ceiling' : 'ceiling ' + ceil + ' ft';
             const v = vis == null ? '' : ' · vis ' + (vis >= 6 ? '6+' : +(+vis).toFixed(2)) + ' SM';
@@ -6125,11 +6116,10 @@
             if (c7.n) {
                 h += `<div class="tt-line"><b style="color:${TT_COLOR.hit};">${_ttPct(c7.hit + c7.tempo, c7.n)}%</b> of ${c7.n} h as forecast or within TEMPO · <span style="color:${TT_COLOR.worse};">worse ${_ttPct(c7.worse, c7.n)}%</span> · better ${_ttPct(c7.better, c7.n)}%${c7.wN ? ` · wind within 30°/10 kt ${_ttPct(c7.wOk, c7.wN)}%` : ''}</div>`;
                 const days = {};
-                rows.forEach(r => { const k = new Date(r.start).toISOString().slice(0, 10); (days[k] = days[k] || []).push(r); });
+                rows.forEach(r => { const q = tzParts(r.start), k = q.y + '-' + _p2(q.mo) + '-' + _p2(q.d); (days[k] = days[k] || []).push(r); });
                 h += '<div class="tt-days">' + Object.keys(days).sort().reverse().map(k => {
                     const c = _ttCount(days[k]);
-                    const dt = new Date(k + 'T00:00:00Z');
-                    const lbl = dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) + ' ' + k.slice(8);
+                    const lbl = fmtDay(days[k][0].start) + ' ' + k.slice(8);
                     return `<div class="tt-day"><span class="tt-dl">${lbl}</span>${_ttBar(c)}<span class="tt-dp">${c.n ? _ttPct(c.hit + c.tempo, c.n) + '%' : '–'}</span></div>`;
                 }).join('') + '</div>';
             } else h += '<div class="tt-msg">No hours with both a TAF and a METAR yet.</div>';
