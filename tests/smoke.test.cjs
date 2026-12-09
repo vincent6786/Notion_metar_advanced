@@ -312,6 +312,47 @@ test('no background polling: periodic timers make zero weather calls', { timeout
     }
 });
 
+test('runway scene Rush: a movement about every 30 s (start to start), every aircraft once before repeats (deck)', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.addInitScript(() => { localStorage.setItem('efb_access_code', 'TEST-01'); });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof _rwNextAircraft === 'function' && _laList().length > 5);
+        const r = await page.evaluate(() => {
+            localStorage.setItem('efb_runway', 'rush'); localStorage.setItem('efb_runway_mode', 'all');
+            const st = _rwState(), pool = _rwPool(st), n = pool.length;
+            const draws = Array.from({ length: n * 2 }, () => _rwNextAircraft(pool).id);
+            const first = new Set(draws.slice(0, n)), second = new Set(draws.slice(n));
+            let repeats = 0; for (let i = 1; i < draws.length; i++) if (draws[i] === draws[i - 1]) repeats++;
+            // gap: capture the timer the scheduler sets
+            const orig = window.setTimeout; let ms = null;
+            window.setTimeout = (fn, t) => { ms = t; return 0; };
+            let ms2 = null;
+            try { _rwLast = 0; _rwSchedule(); const m1 = ms; _rwLast = Date.now() - 12000; _rwSchedule(); ms2 = ms; ms = m1; } finally { window.setTimeout = orig; }
+            const small = _rwNextAircraft(pool.slice(0, 3)).id;   // a new pool → new deck
+            return { activity: st.activity, n, first: first.size, second: second.size, repeats, ms, ms2, small: pool.slice(0, 3).some(a => a.id === small) };
+        });
+        assert.equal(r.activity, 'rush');
+        assert.equal(r.first, r.n, 'every aircraft in the first round');
+        assert.equal(r.second, r.n, 'and again in the second');
+        assert.equal(r.repeats, 0, 'never the same aircraft twice in a row');
+        assert.ok(r.ms >= 25500 - 50 && r.ms <= 34500 + 50, `first gap ${r.ms} ms ≈ 30 s`);
+        assert.ok(r.ms2 >= 4000 && r.ms2 <= 34500 - 12000 + 50, `after a 12 s flight the gap is shorter (${r.ms2} ms): ~30 s start to start`);
+        assert.ok(r.small);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('likely runway: wind pick, preferred ≤ 5 kt tailwind, calm → preferred / 7-day most used, D-ATIS parse, 24 h strip + change flag', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

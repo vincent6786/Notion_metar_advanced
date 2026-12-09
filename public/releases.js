@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.34.0",
+ "title": "Rush Hour",
+ "date": "2026-12-09",
+ "sha": null,
+ "prev": "0e61a0a",
+ "summary": "v5.34.0: runway scene Rush level with a landing or takeoff about every 30 seconds; every aircraft appears once before any repeats",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛫",
+   "title": "Rush hour on the runway",
+   "desc": "Settings → Visuals → Runway scene → How often now has Rush: a landing or takeoff starts about every 30 seconds."
+  },
+  {
+   "icon": "🔀",
+   "title": "More variety",
+   "desc": "The runway scene now shows every aircraft in your selection once before any of them comes back, at every level."
+  }
+ ],
+ "notes": [
+  "core.js: activity 'rush' (RW_RUSH_S = 30): next movement scheduled after the previous one ends, so the wait is 30 s ±15 % minus the time since the last start (minimum 4 s gap). Calm 70–130 s and Busy 35–55 s unchanged.",
+  "core.js: _rwPool / _rwNextAircraft: shuffled deck of the pool (all / favorites / my picks); reshuffled when empty or when the pool changes; never the same aircraft twice in a row.",
+  "admin.html + api/access.js: user preset efb_runway accepts 'rush' (option 'Rush (~30 s)').",
+  "tests: smoke Rush (first gap 25.5–34.5 s, gap after a 12 s flight ≤ 22.5 s, deck covers the pool twice with no back-to-back repeats). Checked at 375 px: the five How often buttons fit without overflow."
+ ],
+ "stats": null
+},
+{
  "v": "5.33.0",
  "title": "More Admins",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "0e61a0a",
  "prev": "9cff728",
  "summary": "v5.33.0: the owner can add admins with their own name, password and permissions; every change they make is logged",
  "commits": 1,
@@ -3285,6 +3313,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.34": {
+  "title": "Rush Hour",
+  "highlights": [
+   "🛫 Runway scene Rush: a movement about every 30 s"
+  ]
+ },
  "5.33": {
   "title": "More Admins",
   "highlights": [

@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.33.0',  // ← set once in index.html
-            title: 'METAR GO — v5.33.0'
+            version: window.APP_VERSION || '5.34.0',  // ← set once in index.html
+            title: 'METAR GO — v5.34.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -6250,14 +6250,16 @@
          window.addEventListener('load', () => setTimeout(prepareNextLaunchAircraft, 3000));
 
          // ── Runway scene (5.17.0): a runway along the bottom of the screen in every theme; now and then an aircraft
-         //    from public/aircraft/list.js lands or takes off. Settings: efb_runway (off|calm|busy|refresh, default calm),
+         //    from public/aircraft/list.js lands or takes off. Settings: efb_runway (off|calm|busy|rush|refresh, default calm),
          //    efb_runway_ops (both|land|takeoff), efb_runway_mode (all|picks) + efb_runway_picks. Never runs in Cockpit Night
          //    (night vision), with Reduce Motion, while the launch screen shows or while the app is in the background. ──
          let _rwTimer = null, _rwLast = 0, _rwBusy = false, _rwLastId = null, _rwFilter = 'all';
+         let _rwDeck = [], _rwDeckKey = '';   // shuffled ids: every aircraft in the pool shows once before any repeats (5.34.0)
+         const RW_RUSH_S = 30;   // Rush: a movement starts about every 30 s (start to start, ±15 %)
          const _rwReduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
          function _rwState() {
             const list = _laList(), ids = new Set(list.map(a => a.id));
-            let activity = _laGet('efb_runway'); if (!['off', 'calm', 'busy', 'refresh'].includes(activity)) activity = 'calm';
+            let activity = _laGet('efb_runway'); if (!['off', 'calm', 'busy', 'rush', 'refresh'].includes(activity)) activity = 'calm';
             let ops = _laGet('efb_runway_ops'); if (!['both', 'land', 'takeoff'].includes(ops)) ops = 'both';
             let mode = _laGet('efb_runway_mode'); if (mode !== 'picks' && mode !== 'favs') mode = 'all';
             const raw = _laGet('efb_runway_picks');
@@ -6288,8 +6290,28 @@
             clearTimeout(_rwTimer); _rwTimer = null;
             const st = _rwState();
             if (!_rwOn(st) || st.activity === 'refresh' || document.hidden) return;
-            const [a, b] = st.activity === 'busy' ? [35, 55] : [70, 130];
+            let a, b;
+            if (st.activity === 'rush') {   // scheduled after the last movement ends: subtract its flight time (≥ 4 s gap)
+                const since = _rwLast ? (Date.now() - _rwLast) / 1000 : 0;
+                [a, b] = [Math.max(4, RW_RUSH_S * 0.85 - since), Math.max(4, RW_RUSH_S * 1.15 - since)];
+            } else [a, b] = st.activity === 'busy' ? [35, 55] : [70, 130];
             _rwTimer = setTimeout(() => runwayMovement(), (a + Math.random() * (b - a)) * 1000);
+         }
+         function _rwPool(st) {
+            const favs = _acFavs(st.list);
+            return st.mode === 'picks' && st.picks.length ? st.list.filter(a => st.picks.includes(a.id)) : st.mode === 'favs' && favs.length ? st.list.filter(a => favs.includes(a.id)) : st.list;
+         }
+         // Deal from a shuffled deck of the pool; a new deck when it runs out or the pool changes (never the same aircraft twice in a row).
+         function _rwNextAircraft(pool) {
+            const key = pool.map(a => a.id).join(',');
+            if (key !== _rwDeckKey) { _rwDeck = []; _rwDeckKey = key; }
+            if (!_rwDeck.length) {
+                _rwDeck = pool.map(a => a.id);
+                for (let i = _rwDeck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [_rwDeck[i], _rwDeck[j]] = [_rwDeck[j], _rwDeck[i]]; }
+                if (_rwDeck.length > 1 && _rwDeck[_rwDeck.length - 1] === _rwLastId) _rwDeck.unshift(_rwDeck.pop());
+            }
+            const id = _rwDeck.pop();
+            return pool.find(a => a.id === id) || pool[0];
          }
          const _rwSplash = () => { const el = document.getElementById('launchScreen'); return !!el && el.style.display !== 'none'; };   // hidden, not removed, after launch
          function runwayOnRefresh() {
@@ -6371,10 +6393,7 @@
             if (!preview && (!_rwOn(st) || document.hidden)) return false;
             if (_rwBlocked() || !st.list.length) return false;
             if (_rwSplash()) { setTimeout(() => runwayMovement(kind, preview), 2500); return false; }
-            const favs = _acFavs(st.list);
-            const pool = st.mode === 'picks' && st.picks.length ? st.list.filter(a => st.picks.includes(a.id)) : st.mode === 'favs' && favs.length ? st.list.filter(a => favs.includes(a.id)) : st.list;
-            const choices = pool.length > 1 ? pool.filter(a => a.id !== _rwLastId) : pool;
-            const ac = choices[Math.floor(Math.random() * choices.length)];
+            const ac = _rwNextAircraft(_rwPool(st));
             if (!kind) kind = st.ops === 'both' ? (Math.random() < 0.5 ? 'land' : 'takeoff') : st.ops;
             _rwBusy = true; _rwLast = Date.now(); _rwLastId = ac.id;
             let sc = document.querySelector('body > .rw-scene'), temp = false;
@@ -6408,7 +6427,7 @@
             if (!row || !box) return;
             const st = _rwState(), blocked = _rwBlocked();
             row.hidden = st.list.length === 0;
-            const ACT = { off: 'Off', calm: 'Calm', busy: 'Busy', refresh: 'On refresh' };
+            const ACT = { off: 'Off', calm: 'Calm', busy: 'Busy', rush: 'Rush', refresh: 'On refresh' };
             const cur = document.getElementById('runwayCur');
             if (cur) cur.textContent = st.activity === 'off' ? 'Off'
                 : blocked === 'cockpit' ? 'Off in Cockpit Night' : blocked === 'motion' ? 'Off (Reduce Motion)'
@@ -6419,7 +6438,7 @@
             const seg = (name, val, items) => `<div class="la-modes rw-seg" role="radiogroup">${items.map(([v, t, s]) => `<button type="button" class="la-mode${val === v ? ' on' : ''}" role="radio" aria-checked="${val === v}" data-k="${name}" data-v="${v}" onclick="setRunwayPref(this.dataset.k, this.dataset.v)"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
             let html = '';
             if (blocked) html += `<div class="rw-blocked">${blocked === 'cockpit' ? 'The runway scene is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so the runway scene is off.'}</div>`;
-            html += '<div class="la-lbl">How often</div>' + seg('efb_runway', st.activity, [['off', 'Off'], ['calm', 'Calm', '~1–2 min'], ['busy', 'Busy', '~45 s'], ['refresh', 'Refresh', 'when you refresh']]);
+            html += '<div class="la-lbl">How often</div>' + seg('efb_runway', st.activity, [['off', 'Off'], ['calm', 'Calm', '~1–2 min'], ['busy', 'Busy', '~45 s'], ['rush', 'Rush', '~30 s'], ['refresh', 'Refresh', 'when you refresh']]);
             html += '<div class="la-lbl">Movements</div>' + seg('efb_runway_ops', st.ops, [['both', 'Both'], ['land', 'Landings'], ['takeoff', 'Takeoffs']]);
             const tower = _laGet('efb_runway_tower') === 'on' ? 'on' : 'off';
             html += '<div class="la-lbl">Tower &amp; windsock</div>' + `<div class="la-modes rw-seg" role="radiogroup">${[['off', 'Off'], ['on', 'Show', 'sock shows the METAR wind']].map(([v, t, sub]) => `<button type="button" class="la-mode${tower === v ? ' on' : ''}" role="radio" aria-checked="${tower === v}" data-v="${v}" onclick="setRunwayTower(this.dataset.v)"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
