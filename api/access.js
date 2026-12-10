@@ -932,8 +932,11 @@ export default async function handler(req, res) {
         if (!user) return res.status(404).json({ error: 'User not found' });
         const pkey = `efb:users:${key}:preset`;
         if (action === 'preset_get') {
-            const pr = await kv.get(pkey);
-            return res.json({ preset: pr && typeof pr === 'object' ? pr : null });
+            const [pr, gTh] = await Promise.all([kv.get(pkey), kv.get('efb:config:hidden_themes')]);
+            // Themes this user can't use (everyone's + their own), so the console doesn't offer them as the preset theme (5.42.1).
+            const hidden_themes = [...new Set([...(Array.isArray(gTh) ? gTh : []), ...(Array.isArray(user.hidden_themes) ? user.hidden_themes : [])])]
+                .filter(id => typeof id === 'string' && id !== 'default');
+            return res.json({ preset: pr && typeof pr === 'object' ? pr : null, hidden_themes });
         }
         if (action === 'preset_clear') { await kv.del(pkey); return res.json({ success: true }); }
         const settings = cleanPreset(body.settings);

@@ -1631,7 +1631,10 @@ test('admin: hidden themes (5.42.0): admin only, validated ids, default never hi
         assert.deepEqual((await cfg('THM-01')).body.hidden_themes.sort(), ['christmas', 'phosphor']);
         assert.deepEqual((await cfg()).body.hidden_themes, ['christmas'], 'per-user list only with the code');
         assert.deepEqual((await admin({ action: 'user_detail', code: 'THM-01' })).body.hidden_themes, ['phosphor']);
+        // 🎛 Settings panel (5.42.1): preset_get says which themes this user can't get, so the console won't offer them.
+        assert.deepEqual((await admin({ action: 'preset_get', code: 'THM-01' })).body.hidden_themes.sort(), ['christmas', 'phosphor']);
         await admin({ action: 'set_hidden_themes', hidden_themes: [] });
+        assert.deepEqual((await admin({ action: 'preset_get', code: 'THM-01' })).body.hidden_themes, ['phosphor']);
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 

@@ -18,11 +18,17 @@ window.RELEASES = [
    "icon": "🎨",
    "title": "Your theme comes back",
    "desc": "If your admin hid the theme you were using, the app moved you to Default. Now, when your admin turns that theme back on, the app switches you back to it with a short note, unless you picked a different theme in the meantime."
+  },
+  {
+   "icon": "🎛",
+   "title": "Admin: set a user's theme",
+   "desc": "In the admin console, each user's 🎛 Settings panel can set their theme. Themes hidden for that user are now greyed out there, so the theme you send is one they can actually use."
   }
  ],
  "notes": [
   "app.js: applyThemeVisibility saves the hidden theme in localStorage efb_theme_hidden_from (device-local) before falling back to default; when that theme is no longer hidden and the current theme is still default it is restored (toast) and the key removed. setTheme(name, byUser): only a pick from Settings → App Theme (index.html onchange passes true) clears the key, so startup, sync and presets don't.",
   "core.js: entering / leaving admin preview in Settings also runs applyThemeVisibility, so hidden themes show '(hidden)' (or leave the menu) right away instead of after a reload.",
+  "admin.html 🎛 Settings (per-user preset): the Theme field is built from ADMIN_THEMES (one list in the console) and themes hidden for that user (everyone's + their own, from preset_get's new hidden_themes) are greyed out '(hidden for this user)', so the admin can't send a theme the user would not get.",
   "tests/smoke.test.cjs: hidden-theme test extended (remember, restore on unhide, a user pick is not overridden); new static test that THEME_CLASSES, THEME_SWATCH_COLORS, the #themeSelect options and admin.html ADMIN_THEMES name the same themes."
  ],
  "stats": null

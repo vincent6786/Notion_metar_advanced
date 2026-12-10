@@ -2563,7 +2563,7 @@ async function maintToggle() {
 // (the user can change them afterwards; "Save & send" again re-applies). Only fields the admin set are sent:
 // a select left at "— don't change —" and an aircraft list whose "Send" box is unticked are left out.
 const PS_SELECTS = {
-  efb_theme:           { label: 'Theme', opts: [['default', 'Default'], ['cockpit', 'Cockpit Night'], ['sectional', 'Sectional'], ['ifr', 'IFR'], ['phosphor', 'Phosphor'], ['contrast', 'High Contrast'], ['christmas', 'Christmas']] },
+  efb_theme:           { label: 'Theme', opts: [['default', 'Default (Dark)'], ...ADMIN_THEMES.map(t => [t.id, t.name])] },   // one theme list: ADMIN_THEMES
   efb_launch_mode:     { label: 'Startup mode', opts: [['one', 'One aircraft'], ['rotate', 'Shuffle picks'], ['favs', 'Shuffle favorites'], ['all', 'Surprise me']] },
   efb_ac_group:        { label: 'Picker grouping', opts: [['airline', 'By airline'], ['type', 'By type'], ['maker', 'By manufacturer']] },
   efb_runway:          { label: 'Runway scene', opts: [['off', 'Off'], ['calm', 'Calm (~1–2 min)'], ['busy', 'Busy (~45 s)'], ['rush', 'Rush (~30 s)'], ['refresh', 'On refresh']] },
@@ -2627,6 +2627,7 @@ async function openPreset(code) {
   if (token !== _psToken || !_ps) return;   // closed or another user opened meanwhile
   _ps.ac = ac;
   _ps.preset = res.ok ? (res.d.preset || null) : null;
+  _ps.hiddenThemes = res.ok && Array.isArray(res.d.hidden_themes) ? res.d.hidden_themes : [];
 
   // Pre-fill aircraft lists from the saved preset
   const st = (_ps.preset && _ps.preset.settings) || {};
@@ -2636,9 +2637,14 @@ async function openPreset(code) {
     else if (Array.isArray(v)) _ps.lists[k] = { on: true, sel: new Set(v.map(String)) };
   }
   renderPresetForm();
+  // Themes hidden for this user can't be sent as their theme (their app would switch back to Default).
+  const thSel = document.getElementById('ps_efb_theme');
+  if (thSel) [...thSel.options].forEach(o => {
+    if (o.value && _ps.hiddenThemes.includes(o.value)) { o.disabled = true; o.textContent += ' (hidden for this user)'; }
+  });
   for (const k in PS_SELECTS) {
     const el = document.getElementById('ps_' + k);
-    if (el && st[k] != null && PS_SELECTS[k].opts.some(o => o[0] === st[k])) el.value = st[k];
+    if (el && st[k] != null && PS_SELECTS[k].opts.some(o => o[0] === st[k]) && !(k === 'efb_theme' && _ps.hiddenThemes.includes(st[k]))) el.value = st[k];
   }
   psLastLine();
   if (!res.ok) { last.style.color = 'var(--warn)'; last.textContent = `⚠️ Could not load what was sent before (${res.e.message || 'error'})`; }
