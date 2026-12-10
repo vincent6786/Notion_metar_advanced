@@ -5203,6 +5203,7 @@ test('hidden aircraft (admin → Aircraft): left out of the picker, runway list 
 });
 
 test('hidden themes (admin → Themes): a saved theme the admin hid falls back to Default and leaves the Theme list', { timeout: 90000 }, async () => {
+    let hiddenThemes = ['phosphor'];
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -5212,7 +5213,7 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
             const u = new URL(route.request().url());
             const body = JSON.parse(route.request().postData() || '{}');
             if (u.pathname === '/api/access') {
-                if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: ['phosphor'], hidden_aircraft: [], report_replies: 0 } });
+                if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: hiddenThemes, hidden_aircraft: [], report_replies: 0 } });
                 return route.fulfill({ json: { valid: true, success: true } });
             }
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
@@ -5235,11 +5236,46 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
         assert.equal(r.hidden, true, 'option hidden');
         assert.equal(r.cockpit, false, 'other themes stay');
         assert.equal(r.theme, '"default"');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme_hidden_from')), 'phosphor', 'remembers the theme the admin took away');
+        // Admin turns it back on → the user gets their theme back.
+        hiddenThemes = [];
+        await page.evaluate(() => fetchToolVisibility());
+        await page.waitForFunction(() => localStorage.getItem('efb_theme') === '"phosphor"', null, { timeout: 10000 });
+        assert.equal(await page.evaluate(() => document.body.classList.contains('theme-phosphor')), true, 'restored');
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme_hidden_from')), null, 'forgotten once restored');
+        // Hidden again, then the user picks another theme themselves → unhiding must not override that choice.
+        hiddenThemes = ['phosphor'];
+        await page.evaluate(() => fetchToolVisibility());
+        await page.waitForFunction(() => localStorage.getItem('efb_theme') === '"default"', null, { timeout: 10000 });
+        await page.evaluate(() => { const s = document.getElementById('themeSelect'); s.value = 'cockpit'; s.dispatchEvent(new Event('change')); });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme_hidden_from')), null, 'a user pick forgets the hidden theme');
+        hiddenThemes = [];
+        await page.evaluate(() => fetchToolVisibility());
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme')), '"cockpit"', 'user choice kept after unhide');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
         server.close();
     }
+});
+
+test('themes: the app theme list, the Settings menu and the admin console list name the same themes', () => {
+    const fs = require('fs'), path = require('path');
+    const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+    const app = read('app.js').match(/const THEME_CLASSES = \{([\s\S]*?)\};/)[1];
+    const appIds = [...app.matchAll(/^\s*([a-z0-9_-]+)\s*:/gm)].map(m => m[1]).sort();
+    const sel = read('index.html').match(/<select id="themeSelect"[\s\S]*?<\/select>/)[0];
+    const menuIds = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]).sort();
+    const adm = read('admin.html').match(/const ADMIN_THEMES = \[([\s\S]*?)\];/)[1];
+    const adminIds = ['default', ...[...adm.matchAll(/id:\s*'([^']+)'/g)].map(m => m[1])].sort();
+    const swatch = read('app.js').match(/const THEME_SWATCH_COLORS = \{([\s\S]*?)\};/)[1];
+    const swatchIds = [...swatch.matchAll(/^\s*([a-z0-9_-]+)\s*:/gm)].map(m => m[1]).sort();
+    assert.ok(appIds.length >= 7, 'parsed the theme list');
+    assert.deepEqual(menuIds, appIds, 'Settings → App Theme menu (index.html) matches THEME_CLASSES (app.js)');
+    assert.deepEqual(adminIds, appIds, 'admin console ADMIN_THEMES (admin.html) + default matches THEME_CLASSES (app.js)');
+    assert.deepEqual(swatchIds, appIds, 'THEME_SWATCH_COLORS has every theme');
+    for (const id of appIds) assert.match(id, /^[a-z0-9_-]{1,30}$/, 'theme id the server accepts');
 });
 
 test('METAR key row: better / worse arrows against the METAR about 1 h before (real METAR history, this airport only)', { timeout: 60000 }, async () => {

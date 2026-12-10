@@ -1809,6 +1809,8 @@
         };
 
         // Admin-hidden themes (5.42.0): 'default' can never be hidden; admins still see every theme.
+        // THEME_HIDDEN_FROM (device-local): the theme the user was on when the admin hid it (5.42.1).
+        const THEME_HIDDEN_FROM = 'efb_theme_hidden_from';
         function themeHidden(name) {
             if (name === 'default' || window._isAdminSession) return false;
             let list = window._hiddenThemes;
@@ -1838,15 +1840,29 @@
             let cur = null;
             try { cur = JSON.parse(localStorage.getItem('efb_theme')); } catch (e) {}
             if (typeof cur === 'string' && themeHidden(cur)) {
+                // Remember the theme the admin took away, so it comes back if the admin turns it on again.
+                try { localStorage.setItem(THEME_HIDDEN_FROM, cur); } catch (e) {}
                 setTheme('default');
                 if (typeof showToast === 'function') showToast('Your admin turned off that theme, so the app is back on Default.');
+                return;
+            }
+            // Admin turned it back on: restore it, unless the user picked another theme since (that clears the key).
+            let from = null;
+            try { from = localStorage.getItem(THEME_HIDDEN_FROM); } catch (e) {}
+            if (from && THEME_CLASSES.hasOwnProperty(from) && !themeHidden(from) && (cur === 'default' || cur === null)) {
+                try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {}
+                setTheme(from);
+                const opt = sel && sel.querySelector('option[value="' + from + '"]');
+                const label = ((opt && (opt.dataset.label || opt.textContent)) || from).replace(/^[^A-Za-z]+/, '').trim();
+                if (typeof showToast === 'function') showToast('Your admin turned ' + label + ' back on, so the app is using it again.');
             }
         }
         window.themeHidden = themeHidden;
         window.applyThemeVisibility = applyThemeVisibility;
 
-        function setTheme(name) {
+        function setTheme(name, byUser) {
             if (!THEME_CLASSES.hasOwnProperty(name) || themeHidden(name)) name = 'default';
+            if (byUser) { try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {} }   // the user picked a theme: forget the hidden one
 
             // Remove all theme classes
             Object.values(THEME_CLASSES).forEach(cls => {

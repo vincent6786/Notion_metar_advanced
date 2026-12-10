@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.42.1",
+ "title": "Your Theme Comes Back",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "aa38b90",
+ "summary": "v5.42.1: when the admin turns a hidden theme back on, you get it back automatically",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎨",
+   "title": "Your theme comes back",
+   "desc": "If your admin hid the theme you were using, the app moved you to Default. Now, when your admin turns that theme back on, the app switches you back to it with a short note, unless you picked a different theme in the meantime."
+  }
+ ],
+ "notes": [
+  "app.js: applyThemeVisibility saves the hidden theme in localStorage efb_theme_hidden_from (device-local) before falling back to default; when that theme is no longer hidden and the current theme is still default it is restored (toast) and the key removed. setTheme(name, byUser): only a pick from Settings → App Theme (index.html onchange passes true) clears the key, so startup, sync and presets don't.",
+  "tests/smoke.test.cjs: hidden-theme test extended (remember, restore on unhide, a user pick is not overridden); new static test that THEME_CLASSES, THEME_SWATCH_COLORS, the #themeSelect options and admin.html ADMIN_THEMES name the same themes."
+ ],
+ "stats": null
+},
+{
  "v": "5.42.0",
  "title": "Admin Controls Which Themes Users See",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "aa38b90",
  "prev": "79e1048",
  "summary": "v5.42.0: the admin can hide app themes for everyone or for one user, like hiding tools; a hidden theme falls back to Default",
  "commits": 1,
@@ -31,7 +52,7 @@ window.RELEASES = [
  "v": "5.41.2",
  "title": "Tap SIGMET Areas Again",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "79e1048",
  "prev": "9f0bde5",
  "summary": "v5.41.2: tapping a SIGMET / G-AIRMET area on the dashboard map opens its details again after weather stations have been shown",
  "commits": 1,
