@@ -6737,6 +6737,7 @@ test('wind rose v2: DPR-sharp canvas, HW/XW text, large view (Esc closes), VRB, 
             if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));   // WebKit reports a blocked cross-origin fetch as a page error even when the app catches it
         await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_theme', JSON.stringify('default')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); });
         const page = await ctx.newPage();
         const errors = [];
