@@ -33,6 +33,11 @@ window.RELEASES = [
    "icon": "🧭",
    "title": "Easier first-time setup",
    "desc": "On first launch, the \"Let's Get Set Up\" card now takes you straight to the right setting and highlights it."
+  },
+  {
+   "icon": "🔎",
+   "title": "Search the Help guide",
+   "desc": "The HELP tab now has a search box. Type a word like backup code or crosswind to see only the answers that mention it."
   }
  ],
  "notes": [
@@ -42,7 +47,8 @@ window.RELEASES = [
   "deep links rewired to openSettingsPage: the Units buttons, the seasonal theme note buttons, onboarding / What's New shortcuts (closeOnboardingAndGo).",
   "core.js setReportReplies mirrors the unread count onto the Help & app row; styles.css: .set-* menu styles incl. Cockpit Night and the other themes; the slide is off with Reduce Motion.",
   "help text and toasts now name the new paths (Settings → Look & feel → App Theme, and so on). Version 5.44.0 everywhere.",
-  "first run fix (bug since 4.x): closeOnboardingAndGo now also dismisses #welcomeOverlay (z 500, it covered the Settings page the card opened); a hidden toggle checkbox target rings its .toggle-slider instead; Welcome Skip text contrast raised to #8e8e93. Smoke test added."
+  "first run fix (bug since 4.x): closeOnboardingAndGo now also dismisses #welcomeOverlay (z 500, it covered the Settings page the card opened); a hidden toggle checkbox target rings its .toggle-slider instead; Welcome Skip text contrast raised to #8e8e93. Smoke test added.",
+  "Help search: index.html #helpSearchBar (#helpSearch, #helpSearchClear, #helpSearchStatus aria-live); app.js filterHelp(q) (120 ms debounce, every word must appear in a .help-item's question+answer, favourite/favorite and colour/color interchangeable, section-title match shows the whole section, What's New hidden while searching, hits wrapped in mark.help-hit via TreeWalker, Esc / × clear); the bar is position:sticky inside #content-scroll; smoke test 'help search' added."
  ],
  "stats": null
 },

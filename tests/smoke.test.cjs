@@ -6545,3 +6545,54 @@ test('first run: each "Let\'s Get Set Up" row closes the Welcome overlay too and
         server.close();
     }
 });
+
+// ── Help search (5.44.0) ─────────────────────────────────────────────────────────────────────
+test('help search: filters items, hides empty sections and Version History, marks hits, reports no match, clear restores', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        await page.evaluate(() => setTab('help'));
+        const countVisible = () => page.evaluate(() => [...document.querySelectorAll('#tab-help .help-item')].filter(i => i.offsetParent !== null || !i.hidden).filter(i => !i.hidden && !i.closest('[hidden]')).length);
+        const before = await countVisible();
+        assert.ok(before >= 90, 'help items present: ' + before);
+        await page.fill('#helpSearch', 'backup code');
+        await page.waitForFunction(() => document.querySelectorAll('#tab-help mark.help-hit').length > 0);
+        const r = await page.evaluate(() => {
+            const vis = [...document.querySelectorAll('#tab-help .help-item')].filter(i => !i.hidden && !i.closest('[hidden]'));
+            return {
+                n: vis.length,
+                allBoth: vis.every(i => /backup/i.test(i.textContent) && /code/i.test(i.textContent)),
+                emptySecsShown: [...document.querySelectorAll('#tab-help .help-section')].filter(s => !s.hidden && ![...s.querySelectorAll('.help-item')].some(i => !i.hidden)).length,
+                wnHidden: document.getElementById('helpWhatsNewSection').hidden,
+                marks: [...document.querySelectorAll('#tab-help mark.help-hit')].map(m => m.textContent.toLowerCase()),
+                status: document.getElementById('helpSearchStatus').textContent,
+                fontSize: getComputedStyle(document.getElementById('helpSearch')).fontSize,
+            };
+        });
+        assert.ok(r.n >= 1 && r.allBoth, JSON.stringify(r));
+        assert.equal(r.emptySecsShown, 0);
+        assert.equal(r.wnHidden, true);
+        assert.ok(r.marks.length > 0 && r.marks.every(m => m === 'backup' || m === 'code'), JSON.stringify(r.marks));
+        assert.match(r.status, /^\d+ answers?$/);
+        assert.equal(r.fontSize, '16px');
+        // nonsense
+        await page.fill('#helpSearch', 'zzqx');
+        await page.waitForFunction(() => /No answers/.test(document.getElementById('helpSearchStatus').textContent));
+        assert.equal(await countVisible(), 0);
+        assert.equal(await page.isVisible('#helpSearchStatus button'), true);
+        assert.equal(await page.textContent('#helpSearchStatus button'), 'Report a problem');
+        // spelling variants
+        await page.fill('#helpSearch', 'favorite');
+        await page.waitForFunction(() => /answer/.test(document.getElementById('helpSearchStatus').textContent));
+        // Esc clears
+        await page.press('#helpSearch', 'Escape');
+        assert.equal(await page.inputValue('#helpSearch'), '');
+        assert.equal(await countVisible(), before);
+        // × clears and refocuses
+        await page.fill('#helpSearch', 'backup code');
+        await page.waitForFunction(() => document.querySelectorAll('#tab-help mark.help-hit').length > 0);
+        await page.click('#helpSearchClear');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'helpSearch');
+        assert.equal(await countVisible(), before);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-help mark.help-hit').length + document.querySelectorAll('#tab-help [hidden]').length - document.querySelectorAll('#helpSearchClear[hidden]').length), 0, 'no marks or hidden leftovers');
+        assert.equal(await page.evaluate(() => document.getElementById('helpWhatsNewSection').hidden), false);
+    });
+});

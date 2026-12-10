@@ -6747,3 +6747,99 @@
             if (open) { try { html += _ttBody(); } catch (e) { console.warn('[TAF track]', e); html += '<div class="tt-msg">Couldn’t score this airport’s TAFs.</div>'; } }
             els.forEach(e => { e.style.display = ''; e.innerHTML = html; });
         }
+
+// ── Help search (5.44.0) ─────────────────────────────────────────────────────────────────────
+// filterHelp(q): hides help items / sections that do not contain every word of q, marks the hits (text nodes only),
+// and writes the count (or a "Report a problem" prompt) to #helpSearchStatus. An empty q restores the guide.
+let _helpHadQuery = false;
+function _helpWordPattern(w) {
+    return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/favou?rite/g, 'favou?rite').replace(/colou?r/g, 'colou?r');
+}
+function _helpUnmark(root) {
+    root.querySelectorAll('mark.help-hit').forEach(m => { const p = m.parentNode; m.replaceWith(document.createTextNode(m.textContent)); p.normalize(); });
+}
+function _helpMark(el, re) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+    nodes.forEach(n => {
+        const txt = n.nodeValue; re.lastIndex = 0;
+        let m, last = 0, frag = null;
+        while ((m = re.exec(txt)) !== null) {
+            if (!m[0]) { re.lastIndex++; continue; }
+            frag = frag || document.createDocumentFragment();
+            if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+            const mk = document.createElement('mark'); mk.className = 'help-hit'; mk.textContent = m[0]; frag.appendChild(mk);
+            last = m.index + m[0].length;
+        }
+        if (frag) { if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last))); n.parentNode.replaceChild(frag, n); }
+    });
+}
+function filterHelp(q) {
+    const tab = document.getElementById('tab-help');
+    if (!tab) return;
+    const status = document.getElementById('helpSearchStatus');
+    const clearBtn = document.getElementById('helpSearchClear');
+    const whatsNew = document.getElementById('helpWhatsNewSection');
+    const sections = [...tab.querySelectorAll('.help-section')];
+    const items = [...tab.querySelectorAll('.help-item')];
+    _helpUnmark(tab);
+    const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (clearBtn) clearBtn.hidden = !String(q || '').length;
+    if (!words.length) {
+        items.forEach(i => { i.hidden = false; });
+        sections.forEach(s => { s.hidden = false; });
+        tab.classList.remove('help-searching');
+        if (status) status.textContent = '';
+        _helpHadQuery = false;
+        return;
+    }
+    const res = words.map(w => new RegExp(_helpWordPattern(w), 'i'));
+    const all = t => res.every(r => r.test(t));
+    tab.classList.add('help-searching');
+    if (whatsNew) whatsNew.hidden = true;
+    let count = 0, first = null;
+    sections.forEach(sec => {
+        if (sec === whatsNew) return;
+        const title = sec.querySelector('.help-section-title');
+        const titleHit = !!title && all(title.textContent);
+        let any = false;
+        sec.querySelectorAll('.help-item').forEach(it => {
+            const show = titleHit || all(it.textContent);
+            it.hidden = !show;
+            if (show) { any = true; count++; if (!first) first = it; }
+        });
+        sec.hidden = !any;
+    });
+    // items outside any non-What's-New section (none today) and What's-New items stay out of the count
+    whatsNew && whatsNew.querySelectorAll('.help-item').forEach(it => { it.hidden = false; });
+    const hl = new RegExp(words.map(_helpWordPattern).join('|'), 'gi');
+    tab.querySelectorAll('.help-item:not([hidden])').forEach(it => {
+        if (whatsNew && whatsNew.contains(it)) return;
+        it.querySelectorAll('.help-q, .help-a').forEach(el => _helpMark(el, hl));
+    });
+    if (status) {
+        status.textContent = '';
+        if (count) status.textContent = count + (count === 1 ? ' answer' : ' answers');
+        else {
+            status.appendChild(document.createTextNode('No answers for \u201C' + String(q).trim() + '\u201D.'));
+            const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Report a problem';
+            b.addEventListener('click', () => { if (typeof openReport === 'function') openReport(); });
+            status.appendChild(b);
+        }
+    }
+    if (first && !_helpHadQuery) first.scrollIntoView({ block: 'start' });
+    _helpHadQuery = true;
+}
+(function initHelpSearch() {
+    const setup = () => {
+        const inp = document.getElementById('helpSearch'), clr = document.getElementById('helpSearchClear');
+        if (!inp || inp._wired) return;
+        inp._wired = true;
+        let t = null;
+        inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => filterHelp(inp.value), 120); });
+        inp.addEventListener('keydown', e => { if (e.key === 'Escape' && inp.value) { e.preventDefault(); clearTimeout(t); inp.value = ''; filterHelp(''); } });
+        clr.addEventListener('click', () => { clearTimeout(t); inp.value = ''; filterHelp(''); inp.focus(); });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+})();

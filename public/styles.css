@@ -5059,3 +5059,23 @@ body.theme-christmas .set-ic.ic-blue, body.theme-christmas .set-ic.ic-teal, body
 body.theme-newyear .set-ic.ic-blue, body.theme-newyear .set-ic.ic-teal, body.theme-newyear .set-ic.ic-purple { --ic: 212,175,55; }
 body.theme-newyear .set-h1 { color: #f1e5c0; }
 body.theme-ifr .set-ic.ic-teal { --ic: 74,158,255; }
+
+/* ── Help search (5.44.0) ── */
+#tab-help [hidden] { display: none !important; }
+.help-search-bar { position: sticky; top: -20px; z-index: 5; background: var(--bg); padding: 12px 0 6px; margin: 0 0 8px; }
+.help-search-row { position: relative; }
+.help-search-input { width: 100%; min-height: 44px; font-size: 16px; padding: 0 44px 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); -webkit-appearance: none; appearance: none; }
+.help-search-input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.help-search-input::placeholder { color: var(--sub-text); opacity: 1; }
+.help-search-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.help-search-clear { position: absolute; right: 0; top: 0; width: 44px; height: 44px; border: none; background: none; color: var(--sub-text); font-size: 24px; line-height: 1; cursor: pointer; }
+.help-search-status { min-height: 18px; margin-top: 6px; font-size: 12px; color: var(--sub-text); }
+.help-search-status button { min-height: 44px; margin-left: 6px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--accent); background: none; color: var(--accent); font-size: 13px; font-weight: 700; cursor: pointer; }
+mark.help-hit { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 3px; padding: 0 1px; }
+/* while a query is active every matching section is shown open */
+#tab-help.help-searching .help-section .help-body { max-height: none; opacity: 1; overflow: visible; }
+#tab-help.help-searching .help-item { scroll-margin-top: 90px; }
+body.cockpit-dark mark.help-hit { background: #550000; color: #ff3333; }
+body.cockpit-dark .help-search-input { border-color: #550000 !important; }
+body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #550000 !important; background: #110000; }
+@media (min-width: 820px) { .help-search-bar { top: 0; } }
