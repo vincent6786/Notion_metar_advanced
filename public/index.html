@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.44.2">
+    <link rel="stylesheet" href="/styles.css?v=5.45.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.44.2';</script>
+    <script>window.APP_VERSION = '5.45.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.44.2"></script>
+<script src="/init.js?v=5.45.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.44.2"></script>
+            <script src="/aircraft/list.js?v=5.45.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -180,7 +180,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.44.2</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.45.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -869,7 +869,7 @@
     
         <!-- Wind Rose -->
         <div class="wind-vis-container">
-            <canvas id="windRose" width="140" height="140" style="width:140px; height:140px;"></canvas>
+            <canvas id="windRose" role="img" aria-label="Wind rose — tap to enlarge" tabindex="0"></canvas>
             <div class="wind-controls">
                 <div class="m-label">Selected Runway</div>
                     <select id="rwySelect" class="stealth-select" onchange="syncRwySelect('rwySelect'); drawWindRose(); renderRunwaysComplex(); checkMins();">
@@ -1165,7 +1165,7 @@
         <!-- METAR pane -->
         <div id="weather-metar-pane">
             <div class="wind-vis-container">
-                <canvas id="windRose2" width="140" height="140" style="width:140px; height:140px;"></canvas>
+                <canvas id="windRose2" role="img" aria-label="Wind rose — tap to enlarge" tabindex="0"></canvas>
                 <div class="wind-controls">
                     <div class="m-label">Selected Runway</div>
                         <select id="rwySelect2" class="stealth-select" onchange="syncRwySelect('rwySelect2'); drawWindRose(); renderRunwaysComplex(); checkMins();">
@@ -3162,6 +3162,23 @@
         </div>
     </div>
     
+    <!-- WIND ROSE LARGE VIEW (5.45.0) -->
+    <div id="windRoseModal" class="modal-overlay" onclick="closeWindRoseModal()" role="dialog" aria-modal="true" aria-label="Wind rose">
+        <div class="info-card rose-modal-card" onclick="event.stopPropagation()">
+            <div class="rose-modal-title">Wind rose</div>
+            <canvas id="windRoseBig" role="img" aria-label="Wind rose, large view"></canvas>
+            <div class="rose-modal-rows">
+                <div class="rose-row"><span class="info-label">Wind</span><span id="wrmWind">--</span></div>
+                <div class="rose-row"><span class="info-label">Runway</span><span id="wrmRwy">--</span></div>
+                <div class="rose-row"><span class="info-label">Headwind</span><span id="wrmHW">--</span></div>
+                <div class="rose-row"><span class="info-label">Crosswind</span><span id="wrmXW">--</span></div>
+                <div class="rose-row" id="wrmGustRow" style="display:none;"><span class="info-label">Crosswind in gusts</span><span id="wrmGust">--</span></div>
+                <div class="rose-row"><span class="info-label">Your limit</span><span id="wrmLimit">--</span></div>
+            </div>
+            <button id="windRoseClose" class="rose-modal-close" onclick="closeWindRoseModal()">Close</button>
+        </div>
+    </div>
+
     <!-- NEARBY AIRPORT PREVIEW MODAL -->
     <div id="nearbyModal" class="modal-overlay" onclick="closeNearbyModal()">
         <div class="info-card" style="margin:auto; width:92%; max-width:360px; border:1px solid var(--border); border-radius:16px; padding:0; overflow:hidden;"
@@ -4971,14 +4988,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.44.2"></script>
-<script src="/core.js?v=5.44.2"></script>
-<script src="/app.js?v=5.44.2"></script>
+<script src="/releases.js?v=5.45.0"></script>
+<script src="/core.js?v=5.45.0"></script>
+<script src="/app.js?v=5.45.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.44.2"></script>
-<script src="/airportfrequencies.js?v=5.44.2"></script>
-<script src="/metar-db.js?v=5.44.2"></script>
-<script src="/tools-extension.js?v=5.44.2"></script>
+<script src="/airport-db.js?v=5.45.0"></script>
+<script src="/airportfrequencies.js?v=5.45.0"></script>
+<script src="/metar-db.js?v=5.45.0"></script>
+<script src="/tools-extension.js?v=5.45.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

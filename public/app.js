@@ -63,59 +63,337 @@
         }
     
 
+        // Wind rose v2 — a sharp, detailed compass card with the runway and the wind split into its components.
+        // WindRose2.draw(canvas, o) where o = {
+        //   size (CSS px), dir (deg TRUE, or 'VRB' / null), spd, gust (kt), varFrom, varTo (deg TRUE, from a dddVddd group),
+        //   magVar (deg, east +), rwyHdg (selected runway, deg MAGNETIC), rwyIdent, oppIdent, maxXW (kt, personal limit),
+        //   arcs (boolean, default false: draw the red crosswind-limit warning arcs on the bezel),
+        //   none (true = wind not reported), pal: {bg, card, text, sub, border, accent, danger, warn, success, north} }
+        // The card is magnetic (like the runway numbers): wind and the variable sector are turned by magVar.
+        (function () {
+            const D2R = Math.PI / 180;
+            const norm = a => ((a % 360) + 360) % 360;
+            const pt = (cx, cy, r, b) => [cx + r * Math.sin(b * D2R), cy - r * Math.cos(b * D2R)];
+
+            function hexA(c, a) {   // '#rrggbb' + alpha → rgba()
+                const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim());
+                if (!m) return c;
+                const n = parseInt(m[1], 16);
+                return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+            }
+            function mix(c1, c2, t) {
+                const p = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+                const a = p(c1), b = p(c2);
+                return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('');
+            }
+            function arrowHead(ctx, x1, y1, x2, y2, len, wid, color) {
+                const ang = Math.atan2(y2 - y1, x2 - x1);
+                ctx.beginPath();
+                ctx.moveTo(x2, y2);
+                ctx.lineTo(x2 - len * Math.cos(ang) + wid * Math.sin(ang), y2 - len * Math.sin(ang) - wid * Math.cos(ang));
+                ctx.lineTo(x2 - len * Math.cos(ang) - wid * Math.sin(ang), y2 - len * Math.sin(ang) + wid * Math.cos(ang));
+                ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+            }
+            function pill(ctx, x, y, text, color, pal, fs) {
+                ctx.font = `700 ${fs}px -apple-system,"SF Pro Text",system-ui,sans-serif`;
+                const w = ctx.measureText(text).width + fs * 0.9, h = fs * 1.45;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); else ctx.rect(x - w / 2, y - h / 2, w, h);
+                ctx.fillStyle = hexA(pal.bg, 0.82); ctx.fill();
+                ctx.lineWidth = 1; ctx.strokeStyle = hexA(color, 0.55); ctx.stroke();
+                ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(text, x, y + 0.5);
+            }
+            // arc along compass bearings b1 → b2 (clockwise) at radius r
+            function bearingArc(ctx, cx, cy, r, b1, b2) {
+                ctx.arc(cx, cy, r, (b1 - 90) * D2R, (b2 - 90) * D2R, false);
+            }
+
+            function draw(canvas, o) {
+                const pal = o.pal, S = o.size || 160;
+                const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+                if (canvas.width !== Math.round(S * dpr)) { canvas.width = Math.round(S * dpr); canvas.height = Math.round(S * dpr); }
+                canvas.style.width = S + 'px'; canvas.style.height = S + 'px';
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, S, S);
+                const k = S / 160;                       // everything below is tuned at 160 px and scales with it
+                const cx = S / 2, cy = S / 2;
+                const R = S / 2 - 1.5 * k;               // bezel outer edge
+                const Ri = R - 15 * k;                   // bezel inner edge (ticks live in the bezel)
+                const Rl = R - 21.5 * k;                 // label radius
+                const Rd = R - 29 * k;                   // inner disc
+                const mv = Number(o.magVar) || 0;
+                const numericDir = typeof o.dir === 'number' && isFinite(o.dir);
+                const wm = numericDir ? norm(o.dir - mv) : null;
+                const spd = Math.max(0, Number(o.spd) || 0), gust = Math.max(0, Number(o.gust) || 0);
+                const peak = Math.max(spd, gust);
+                const hasRwy = typeof o.rwyHdg === 'number' && isFinite(o.rwyHdg);
+                const sans = '-apple-system,"SF Pro Text",system-ui,sans-serif';
+                const T = (base, min) => Math.max(min, base * k);   // text grows with the dial but never gets too small to read
+
+                // ── bezel ──
+                const bez = ctx.createRadialGradient(cx, cy - R * 0.4, R * 0.2, cx, cy, R);
+                bez.addColorStop(0, mix(pal.card, pal.text, 0.10));
+                bez.addColorStop(1, mix(pal.card, pal.bg, 0.25));
+                ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = bez; ctx.fill();
+                ctx.lineWidth = 1.2 * k; ctx.strokeStyle = hexA(pal.accent, 0.55); ctx.stroke();
+
+                // crosswind-limit warning arcs: wind from these bearings would exceed the limit at today's peak speed
+                if (o.arcs === true && hasRwy && numericDir && peak > 0 && o.maxXW > 0 && o.maxXW < peak) {
+                    ctx.save(); ctx.lineWidth = 3 * k; ctx.strokeStyle = hexA(pal.danger, 0.75); ctx.lineCap = 'butt';
+                    let start = null;
+                    for (let b = 0; b <= 360; b++) {
+                        const over = b < 360 && Math.abs(Math.sin((b - o.rwyHdg) * D2R)) * peak > o.maxXW;
+                        if (over && start === null) start = b;
+                        if ((!over || b === 360) && start !== null) { ctx.beginPath(); bearingArc(ctx, cx, cy, R - 2.6 * k, start, b); ctx.stroke(); start = null; }
+                    }
+                    ctx.restore();
+                }
+
+                // ticks every 5°, longer every 10° and 30°
+                ctx.lineCap = 'round';
+                for (let b = 0; b < 360; b += (S < 150 ? 10 : 5)) {   // small dials: skip the 5° ticks
+                    const big = b % 30 === 0, mid = b % 10 === 0;
+                    const len = (big ? 7.5 : mid ? 5 : 2.8) * k;
+                    const [x1, y1] = pt(cx, cy, Ri + 9.5 * k, b), [x2, y2] = pt(cx, cy, Ri + 9.5 * k - len, b);
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                    ctx.lineWidth = (big ? 1.6 : mid ? 1.1 : 0.8) * k;
+                    ctx.strokeStyle = big ? hexA(pal.text, 0.9) : hexA(pal.text, mid ? 0.55 : 0.32);
+                    ctx.stroke();
+                }
+                ctx.beginPath(); ctx.arc(cx, cy, Ri, 0, 2 * Math.PI); ctx.lineWidth = 1 * k; ctx.strokeStyle = hexA(pal.border, 0.9); ctx.stroke();
+
+                // variable sector (dddVddd) as a band just inside the bezel
+                if (typeof o.varFrom === 'number' && typeof o.varTo === 'number') {
+                    const f = norm(o.varFrom - mv), t = norm(o.varTo - mv);
+                    ctx.save(); ctx.beginPath(); bearingArc(ctx, cx, cy, Ri - 2.5 * k, f, t <= f ? t + 360 : t);
+                    ctx.lineWidth = 5 * k; ctx.strokeStyle = hexA(pal.accent, 0.38); ctx.lineCap = 'round'; ctx.stroke(); ctx.restore();
+                }
+
+                // labels: cardinals + 3, 6, 12 … (tens of degrees, like a compass card)
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                for (let b = 0; b < 360; b += 30) {
+                    const card = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[b];
+                    const [x, y] = pt(cx, cy, Rl, b);
+                    ctx.font = card ? `800 ${T(11, 10)}px ${sans}` : `600 ${T(8.5, 8)}px ${sans}`;
+                    ctx.fillStyle = card === 'N' ? pal.north : card ? pal.text : hexA(pal.text, 0.6);
+                    ctx.fillText(card || String(b / 10), x, y + 0.5 * k);
+                }
+
+                // inner disc
+                const disc = ctx.createRadialGradient(cx, cy, 0, cx, cy, Rd);
+                disc.addColorStop(0, mix(pal.bg, pal.card, 0.55));
+                disc.addColorStop(1, pal.bg);
+                ctx.beginPath(); ctx.arc(cx, cy, Rd, 0, 2 * Math.PI); ctx.fillStyle = disc; ctx.fill();
+                ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.border, 0.7); ctx.stroke();
+
+                // ── runway (selected end's threshold at the bottom of the rotated frame: you fly "up" the page) ──
+                if (hasRwy) {
+                    const L = Rd * 1.6, W = 15 * k;
+                    ctx.save(); ctx.translate(cx, cy); ctx.rotate(o.rwyHdg * D2R);
+                    const asphalt = ctx.createLinearGradient(-W / 2, 0, W / 2, 0);
+                    asphalt.addColorStop(0, mix(pal.bg, pal.text, 0.10)); asphalt.addColorStop(0.5, mix(pal.bg, pal.text, 0.16)); asphalt.addColorStop(1, mix(pal.bg, pal.text, 0.10));
+                    ctx.fillStyle = asphalt; ctx.fillRect(-W / 2, -L / 2, W, L);
+                    ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.text, 0.45); ctx.strokeRect(-W / 2, -L / 2, W, L);
+                    // threshold bars (piano keys) at both ends
+                    ctx.fillStyle = hexA(pal.text, 0.85);
+                    for (const end of [1, -1]) for (let i = 0; i < 4; i++) {
+                        const bx = -W / 2 + W * (0.12 + i * 0.22) + (i > 1 ? W * 0.04 : 0);
+                        ctx.fillRect(bx, end * (L / 2 - 6 * k) - (end > 0 ? 0 : 4 * k), 1.6 * k, 4 * k);
+                    }
+                    // centreline
+                    ctx.fillStyle = hexA(pal.text, 0.7);
+                    const dz = L / 2 - 20 * k;
+                    for (let y = -dz; y < dz; y += 8 * k) ctx.fillRect(-0.6 * k, y, 1.2 * k, 4.5 * k);
+                    // runway numbers, each upright for a pilot landing on it
+                    const num = (txt, y, rot, col, wt) => { if (!txt) return; ctx.save(); ctx.translate(0, y); ctx.rotate(rot); ctx.font = `${wt} ${T(7.5, 7.5)}px ${sans}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 0); ctx.restore(); };
+                    num(o.rwyIdent, L / 2 - 14 * k, 0, pal.text, 800);
+                    num(o.oppIdent, -(L / 2 - 14 * k), Math.PI, hexA(pal.text, 0.55), 700);
+                    // approach chevrons below the selected threshold
+                    ctx.strokeStyle = pal.accent; ctx.lineWidth = 1.4 * k; ctx.lineJoin = 'round';
+                    for (let i = 0; i < 2; i++) { const y0 = L / 2 + (3.5 + i * 4.2) * k; ctx.beginPath(); ctx.moveTo(-3.5 * k, y0 + 3 * k); ctx.lineTo(0, y0); ctx.lineTo(3.5 * k, y0 + 3 * k); ctx.stroke(); }
+                    ctx.restore();
+                }
+
+                // ── wind ──
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                if (o.none) {
+                    pill(ctx, cx, cy, 'NO WIND DATA', pal.warn, pal, T(8.5, 8.5));
+                    return;
+                }
+                if (spd === 0 && !gust) {
+                    ctx.beginPath(); ctx.arc(cx, cy, 15 * k, 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
+                    ctx.lineWidth = 1.4 * k; ctx.strokeStyle = pal.success; ctx.stroke();
+                    ctx.font = `800 ${T(9, 9)}px ${sans}`; ctx.fillStyle = pal.success; ctx.fillText('CALM', cx, cy + 0.5 * k);
+                    return;
+                }
+                if (!numericDir) {   // VRB: no direction, so no components
+                    ctx.beginPath(); ctx.arc(cx, cy, Rd * 0.55, 0, 2 * Math.PI);
+                    ctx.setLineDash([3 * k, 3 * k]); ctx.lineWidth = 1.3 * k; ctx.strokeStyle = pal.warn; ctx.stroke(); ctx.setLineDash([]);
+                    ctx.beginPath(); ctx.arc(cx, cy, 17 * k, 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
+                    ctx.font = `800 ${T(10, 10)}px ${sans}`; ctx.fillStyle = pal.warn; ctx.fillText(o.dir === 'VRB' ? 'VRB' : 'N/A', cx, cy - 4 * k);
+                    ctx.font = `700 ${T(8, 8)}px ${sans}`; ctx.fillText(`${spd}${gust ? 'G' + gust : ''} kt`, cx, cy + 6 * k);
+                    return;
+                }
+
+                // source marker on the bezel, pointing in
+                {
+                    const [ix, iy] = pt(cx, cy, Ri - 1 * k, wm);
+                    const [ox1, oy1] = pt(cx, cy, R + 1 * k, wm - 4.5), [ox2, oy2] = pt(cx, cy, R + 1 * k, wm + 4.5);
+                    ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox1, oy1); ctx.lineTo(ox2, oy2); ctx.closePath();
+                    ctx.fillStyle = pal.accent; ctx.fill();
+                    ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.bg, 0.6); ctx.stroke();
+                }
+
+                const Lmax = Rd * 0.86;
+                const Ls = gust > spd ? Lmax * spd / peak : Lmax * 0.92;
+                const ux = Math.sin((wm + 180) * D2R), uy = -Math.cos((wm + 180) * D2R);   // downwind unit vector
+                const ax = cx - ux * Ls, ay = cy - uy * Ls;                                  // tail (upwind)
+                // gust: a soft extension of the shaft upwind
+                if (gust > spd) {
+                    const gx = cx - ux * Lmax, gy = cy - uy * Lmax;
+                    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(ax, ay);
+                    ctx.lineWidth = 6 * k; ctx.lineCap = 'round'; ctx.strokeStyle = hexA(pal.accent, 0.22); ctx.stroke();
+                    ctx.lineWidth = 1.2 * k; ctx.setLineDash([2 * k, 2.5 * k]); ctx.strokeStyle = hexA(pal.accent, 0.8); ctx.stroke(); ctx.setLineDash([]);
+                }
+                // components: tail → B is crosswind, B → centre is head/tail wind (a right triangle under the wind arrow)
+                let hwKt = null, xwKt = null;
+                if (hasRwy) {
+                    const hx = Math.sin(o.rwyHdg * D2R), hy = -Math.cos(o.rwyHdg * D2R);
+                    const a = ux * Ls * hx + uy * Ls * hy;           // along-runway part of the wind vector (px)
+                    const bxp = cx - hx * a, byp = cy - hy * a;
+                    const diff = (wm - o.rwyHdg) * D2R;
+                    hwKt = Math.round(Math.cos(diff) * spd); xwKt = Math.round(Math.sin(diff) * spd);
+                    const xwPeak = Math.abs(Math.sin(diff)) * peak;
+                    const xwCol = o.maxXW > 0 && xwPeak > o.maxXW ? pal.danger : pal.warn;
+                    const hwCol = hwKt < 0 ? pal.danger : pal.success;
+                    ctx.lineCap = 'round';
+                    if (Math.hypot(bxp - ax, byp - ay) > 3 * k) {
+                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bxp, byp); ctx.lineWidth = 2.2 * k; ctx.strokeStyle = xwCol; ctx.stroke();
+                        arrowHead(ctx, ax, ay, bxp, byp, 6 * k, 3 * k, xwCol);
+                    }
+                    if (Math.hypot(cx - bxp, cy - byp) > 3 * k) {
+                        ctx.beginPath(); ctx.moveTo(bxp, byp); ctx.lineTo(cx, cy); ctx.lineWidth = 2.2 * k; ctx.strokeStyle = hwCol; ctx.stroke();
+                        arrowHead(ctx, bxp, byp, cx, cy, 6 * k, 3 * k, hwCol);
+                    }
+                    // right-angle mark at B
+                    if (Math.abs(xwKt) && Math.abs(hwKt)) {
+                        const s = 4 * k;
+                        const ex = (ax - bxp) / (Math.hypot(ax - bxp, ay - byp) || 1), ey = (ay - byp) / (Math.hypot(ax - bxp, ay - byp) || 1);
+                        const fx = (cx - bxp) / (Math.hypot(cx - bxp, cy - byp) || 1), fy = (cy - byp) / (Math.hypot(cx - bxp, cy - byp) || 1);
+                        ctx.beginPath(); ctx.moveTo(bxp + ex * s, byp + ey * s); ctx.lineTo(bxp + ex * s + fx * s, byp + ey * s + fy * s); ctx.lineTo(bxp + fx * s, byp + fy * s);
+                        ctx.lineWidth = 0.9 * k; ctx.strokeStyle = hexA(pal.text, 0.5); ctx.stroke();
+                    }
+                    o._labels = { xw: [ (ax + bxp) / 2, (ay + byp) / 2, xwCol ], hw: [ (bxp + cx) / 2, (byp + cy) / 2, hwCol ], bx: bxp, by: byp };
+                }
+                // the wind arrow itself, on top
+                ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx - ux * 7 * k, cy - uy * 7 * k);
+                ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.strokeStyle = pal.accent; ctx.stroke();
+                arrowHead(ctx, ax, ay, cx, cy, 9 * k, 4.6 * k, pal.accent);
+                ctx.beginPath(); ctx.arc(ax, ay, 2.4 * k, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
+
+                // number pills: crosswind / head-tail wind, pushed off the lines
+                if (o._labels) {
+                    const off = (x, y, nx, ny) => [x + nx * 9 * k, y + ny * 9 * k];
+                    const L = o._labels;
+                    if (Math.abs(xwKt)) {   // offset away from the centre
+                        const nx = L.xw[0] - cx, ny = L.xw[1] - cy, d = Math.hypot(nx, ny) || 1;
+                        const [px, py] = off(L.xw[0], L.xw[1], nx / d, ny / d);
+                        pill(ctx, px, py, `${Math.abs(xwKt)}${xwKt >= 0 ? 'R' : 'L'}`, L.xw[2], pal, T(8, 8.5));
+                    }
+                    if (Math.abs(hwKt)) {   // offset away from the tail
+                        const nx = L.hw[0] - ax, ny = L.hw[1] - ay, vx = cx - L.bx, vy = cy - L.by, vd = Math.hypot(vx, vy) || 1;
+                        let px = -vy / vd, py = vx / vd; if (px * nx + py * ny < 0) { px = -px; py = -py; }
+                        const [qx, qy] = off(L.hw[0], L.hw[1], px, py);
+                        pill(ctx, qx, qy, `${Math.abs(hwKt)}${hwKt >= 0 ? 'H' : 'T'}`, L.hw[2], pal, T(8, 8.5));
+                    }
+                    delete o._labels;
+                }
+            }
+            window.WindRose2 = { draw };
+        })();
+
+        // ── Wind rose v2 helpers (5.45.0) ──
+        function _roseIdentFor(canvasId) {
+            if (canvasId === 'windRose2') return (document.getElementById('rwySelect2')?.value || document.getElementById('rwySelect')?.value || '');
+            if (canvasId === 'windRoseBig') {
+                const weatherTabActive = document.getElementById('tab-weather')?.classList.contains('active');
+                return weatherTabActive ? (document.getElementById('rwySelect2')?.value || document.getElementById('rwySelect')?.value || '') : (document.getElementById('rwySelect')?.value || '');
+            }
+            return document.getElementById('rwySelect')?.value || '';
+        }
+        function _rosePalette() {
+            const FB = { bg: '#000000', card: '#1c1c1e', text: '#ffffff', sub: '#8e8e93', border: '#38383a', accent: '#0a84ff', danger: '#ff453a', warn: '#ff9f0a', success: '#32d74b' };
+            const cs = getComputedStyle(document.body);
+            const g = (v, fb) => { const s = cs.getPropertyValue(v).trim(); return /^#[0-9a-f]{6}$/i.test(s) ? s : fb; };
+            const pal = { bg: g('--bg', FB.bg), card: g('--card-bg', FB.card), text: g('--text', FB.text), sub: g('--sub-text', FB.sub), border: g('--border', FB.border), accent: g('--accent', FB.accent), danger: g('--danger', FB.danger), warn: g('--warn', FB.warn), success: g('--success', FB.success) };
+            pal.north = pal.danger;
+            return pal;
+        }
+        // Variable wind group (dddVddd, degrees TRUE) from the raw METAR text shown
+        function _roseVarGroup() {
+            try {
+                if (typeof currentWind.dir !== 'number') return null;
+                const raw = String((typeof lastMetarObj !== 'undefined' && lastMetarObj && lastMetarObj.raw) || '').split(' RMK')[0];
+                const m = /\b(\d{3})V(\d{3})\b/.exec(raw);
+                return m ? { from: +m[1], to: +m[2] } : null;
+            } catch (e) { return null; }
+        }
+        function _roseOppIdent(ident) {
+            const rws = (typeof stationData !== 'undefined' && stationData && stationData.runways) || [];
+            for (const r of rws) { if (r.ident1 === ident) return r.ident2; if (r.ident2 === ident) return r.ident1; }
+            return undefined;
+        }
+        function _roseCssSize(canvas) {
+            let s = canvas.getBoundingClientRect().width;
+            if (!(s > 0)) s = parseFloat(getComputedStyle(canvas).width);
+            return (s > 0) ? s : 156;
+        }
+        // Draw the rose on a canvas (drawing only: no text fields, no checkMins). size: CSS px (omitted = follow the CSS size)
+        function _drawRoseCanvas(canvas, ident, size) {
+            if (!canvas || !canvas.getContext || !window.WindRose2) return;
+            const sized = size > 0;
+            if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }
+            const S = sized ? size : _roseCssSize(canvas);
+            const mv = getMagVar().value;
+            const vg = _roseVarGroup();
+            let rwyHdg;
+            try { if (ident) { const h = runwayHeadingFor(ident).magnetic; if (typeof h === 'number' && isFinite(h)) rwyHdg = h; } } catch (e) {}
+            const mx = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : undefined;
+            WindRose2.draw(canvas, {
+                size: S,
+                dir: (typeof currentWind.dir === 'number') ? currentWind.dir : (currentWind.dir === 'VRB' ? 'VRB' : null),
+                spd: currentWind.spd, gust: currentWind.gust, none: currentWind.none,
+                varFrom: vg ? vg.from : undefined, varTo: vg ? vg.to : undefined,
+                magVar: mv, rwyHdg: rwyHdg, rwyIdent: ident || undefined, oppIdent: ident ? _roseOppIdent(ident) : undefined,
+                maxXW: mx, arcs: false, pal: _rosePalette()
+            });
+            if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }   // the stylesheet owns the on-screen size
+        }
+        function redrawWindRoses() {
+            if (document.getElementById('rwySelect')?.value) {
+                _drawRoseCanvas(document.getElementById('windRose'), _roseIdentFor('windRose'));
+                _drawRoseCanvas(document.getElementById('windRose2'), _roseIdentFor('windRose2'));
+            }
+            if (document.getElementById('windRoseModal')?.classList.contains('active')) renderWindRoseModal();
+        }
+
         function drawWindRose(forceCanvasId) {
             const weatherTabActive = document.getElementById('tab-weather')?.classList.contains('active');
             const canvasId = forceCanvasId || (weatherTabActive ? 'windRose2' : 'windRose');
             const canvas   = document.getElementById(canvasId);
-            const ctx      = canvas.getContext('2d');
-            const w = 140, h = 140, cx = 70, cy = 70, r = 54;
             const rwyIdent = weatherTabActive
                 ? (document.getElementById('rwySelect2').value || document.getElementById('rwySelect').value)
                 : document.getElementById('rwySelect').value;
-            // Color palette
-            const cyanBlue  = '#00d2ff';
-            const northRed  = '#ff3333';
-            const rwyBg     = '#000000';
-            const rwyDash   = '#ffffff';
             const textCalm  = '#32d74b';
             const textVrb   = '#ff9f0a';
-
-            ctx.clearRect(0, 0, w, h);
-
-            // Compass ring
-            ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-            ctx.strokeStyle = cyanBlue; ctx.lineWidth = 2; ctx.stroke();
-
-            // Compass labels
-            ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillStyle = northRed; ctx.fillText('N', cx, cy - r + 14);
-            ctx.fillStyle = cyanBlue;
-            ctx.fillText('E', cx + r - 14, cy);
-            ctx.fillText('S', cx, cy + r - 14);
-            ctx.fillText('W', cx - r + 14, cy);
-
             const mv      = getMagVar().value;
             const safeDir = (typeof currentWind.dir === 'number') ? currentWind.dir : 0;
             const windMag = safeDir - mv;
 
-            // Runway strip
             if (rwyIdent) {
                 const rwyHdg = runwayHeadingFor(rwyIdent).magnetic;
-                const rwyRad = (rwyHdg - 90) * (Math.PI / 180);
-                ctx.save(); ctx.translate(cx, cy); ctx.rotate(rwyRad);
-                const rwyLen = r * 1.7, rwyW = 22;
-                ctx.fillStyle = rwyBg; ctx.strokeStyle = 'rgba(0,210,255,0.3)'; ctx.lineWidth = 1;
-                ctx.fillRect(-rwyLen / 2, -rwyW / 2, rwyLen, rwyW);
-                ctx.strokeRect(-rwyLen / 2, -rwyW / 2, rwyLen, rwyW);
-                // Centerline dashes
-                ctx.fillStyle = rwyDash;
-                const dashCount = 5, dashW = 12, dashH = 2;
-                const totalDashSpan = rwyLen * 0.85;
-                const gap = (totalDashSpan - (dashCount * dashW)) / (dashCount - 1);
-                let currentX = -totalDashSpan / 2;
-                for (let i = 0; i < dashCount; i++) { ctx.fillRect(currentX, -dashH / 2, dashW, dashH); currentX += dashW + gap; }
-                ctx.restore();
-
                 // Wind components
                 const diff  = (windMag - rwyHdg) * (Math.PI / 180);
                 const hw    = Math.round(Math.cos(diff) * currentWind.spd);
@@ -164,31 +442,7 @@
                 checkMins();
             }
 
-            // Wind status / arrow
-            ctx.font = '800 16px "SF Mono",monospace'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 4;
-            if (currentWind.none) {
-                ctx.fillStyle = textVrb; ctx.fillText("N/A", cx, cy);
-            } else if (currentWind.spd === 0) {
-                ctx.fillStyle = textCalm; ctx.fillText("CALM", cx, cy);
-            } else if (typeof currentWind.dir !== 'number') {
-                ctx.fillStyle = textVrb; ctx.fillText(currentWind.dir === 'VRB' ? "VRB" : "N/A", cx, cy);
-                ctx.beginPath(); ctx.arc(cx, cy, 25, 0, 2 * Math.PI);
-                ctx.strokeStyle = textVrb; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-            } else {
-                const windRad = (windMag + 90) * (Math.PI / 180);
-                ctx.save(); ctx.translate(cx, cy); ctx.rotate(windRad);
-                const halfLen = 30;
-                // Source triangle on ring
-                ctx.beginPath(); ctx.moveTo(-r - 4, 0); ctx.lineTo(-r - 14, -5); ctx.lineTo(-r - 14, 5); ctx.closePath();
-                ctx.fillStyle = cyanBlue; ctx.fill();
-                // Arrow shaft
-                ctx.beginPath(); ctx.moveTo(-halfLen, 0); ctx.lineTo(halfLen, 0);
-                ctx.strokeStyle = cyanBlue; ctx.lineWidth = 3; ctx.stroke();
-                // Arrow head
-                ctx.beginPath(); ctx.moveTo(halfLen, 0); ctx.lineTo(halfLen - 10, -6); ctx.lineTo(halfLen - 10, 6); ctx.closePath();
-                ctx.fillStyle = cyanBlue; ctx.fill();
-                ctx.restore();
-            }
+            _drawRoseCanvas(canvas, rwyIdent);
         }
 
         function drawWindRoseOnCanvas(canvasId) {
@@ -197,6 +451,82 @@
             if (copy && orig) copy.value = orig.value;
             drawWindRose(canvasId);
         }
+
+        // ── Large wind rose view (5.45.0) ──
+        let _roseModalOpener = null;
+        function renderWindRoseModal() {
+            const modal = document.getElementById('windRoseModal');
+            const big = document.getElementById('windRoseBig');
+            if (!modal || !big) return;
+            const ident = _roseIdentFor('windRoseBig');
+            const card = modal.querySelector('.rose-modal-card');
+            const inner = card ? card.clientWidth - 32 : 0;
+            const S = Math.max(180, Math.min(340, Math.floor(inner > 0 ? inner : window.innerWidth - 72)));
+            big.style.width = S + 'px'; big.style.height = S + 'px';
+            _drawRoseCanvas(big, ident, S);
+
+            const w = currentWind, mv = getMagVar().value;
+            const spd = w.spd || 0, gust = w.gust || 0, numeric = typeof w.dir === 'number';
+            let windTxt;
+            if (w.none) windTxt = 'No wind data';
+            else if (spd === 0) windTxt = 'Calm';
+            else if (!numeric) windTxt = 'VRB ' + spd + (gust > 0 ? 'G' + gust : '') + ' kt';
+            else windTxt = String(Math.round(w.dir) % 360 || 360).padStart(3, '0') + '\u00b0 ' + spd + (gust > 0 ? 'G' + gust : '') + ' kt';
+            let hdg = null;
+            try { if (ident) { const h = runwayHeadingFor(ident).magnetic; if (typeof h === 'number' && isFinite(h)) hdg = h; } } catch (e) {}
+            const set = (id, txt, color) => { const el = document.getElementById(id); if (!el) return; el.textContent = txt; el.style.color = color || ''; };
+            const maxXW = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : 0;
+            set('wrmWind', windTxt);
+            set('wrmRwy', ident ? ('RWY ' + ident + (hdg !== null ? ' \u00b7 ' + String(Math.round(hdg) % 360 || 360).padStart(3, '0') + '\u00b0 M' : '')) : '\u2014');
+            let hwTxt = '\u2014', xwTxt = '\u2014', hwCol = '', xwCol = '', gxTxt = '', gxCol = '';
+            if (hdg !== null && numeric && spd > 0 && !w.none) {
+                const diff = (w.dir - mv - hdg) * Math.PI / 180;
+                const hw = Math.round(Math.cos(diff) * spd), xw = Math.round(Math.sin(diff) * spd);
+                hwTxt = hw >= 0 ? hw + ' kt headwind' : Math.abs(hw) + ' kt tailwind';
+                hwCol = hw < 0 ? 'var(--danger)' : 'var(--success)';
+                xwTxt = Math.abs(xw) + ' kt from ' + (xw >= 0 ? 'right' : 'left');
+                if (gust > spd) {
+                    const gx = Math.round(Math.abs(Math.sin(diff)) * gust);
+                    gxTxt = gx + ' kt'; if (maxXW && gx > maxXW) gxCol = 'var(--danger)';
+                }
+            } else if (w.none) { hwTxt = xwTxt = 'N/A'; }
+            else if (spd === 0) { hwTxt = xwTxt = 'Calm'; }
+            else if (!numeric) { hwTxt = xwTxt = 'VRB'; }
+            set('wrmHW', hwTxt, hwCol); set('wrmXW', xwTxt, xwCol);
+            const gr = document.getElementById('wrmGustRow');
+            if (gr) gr.style.display = gxTxt ? '' : 'none';
+            set('wrmGust', gxTxt, gxCol);
+            set('wrmLimit', maxXW ? maxXW + ' kt' : 'not set');
+        }
+        function openWindRoseModal(opener) {
+            const modal = document.getElementById('windRoseModal');
+            if (!modal) return;
+            _roseModalOpener = opener || null;
+            modal.classList.add('active');
+            renderWindRoseModal();
+            requestAnimationFrame(() => { if (modal.classList.contains('active')) renderWindRoseModal(); });
+            const b = document.getElementById('windRoseClose'); if (b) b.focus();
+        }
+        function closeWindRoseModal() {
+            const modal = document.getElementById('windRoseModal');
+            if (!modal || !modal.classList.contains('active')) return;
+            modal.classList.remove('active');
+            if (_roseModalOpener && _roseModalOpener.focus) { try { _roseModalOpener.focus(); } catch (e) {} }
+            _roseModalOpener = null;
+        }
+        (function initWindRoseUI() {
+            ['windRose', 'windRose2'].forEach(id => {
+                const c = document.getElementById(id);
+                if (!c) return;
+                c.addEventListener('click', () => openWindRoseModal(c));
+                c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWindRoseModal(c); } });
+            });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeWindRoseModal(); });
+            let t = null;
+            const later = () => { clearTimeout(t); t = setTimeout(() => { try { redrawWindRoses(); } catch (e) { console.warn('[rose]', e); } }, 150); };
+            window.addEventListener('resize', later);
+            window.addEventListener('orientationchange', later);
+        })();
     
         function renderRunwaysComplex() {
             try { renderLikelyRunway(); } catch (e) {}   // Likely runway on the METAR wind card (5.32.0)
@@ -1909,8 +2239,8 @@
             // New Year extras (2027 mark, confetti, options panel; a short fireworks burst when newly picked after launch)
             if (window.NY) { try { window.NY.onThemePicked(name === 'newyear' && was !== JSON.stringify('newyear') && document.getElementById('launchScreen')?.style.display === 'none'); } catch (e) { console.warn('[newyear]', e); } }
 
-            // Redraw wind rose if active
-            if (document.getElementById('rwySelect')?.value) drawWindRose();
+            // Redraw wind rose if active (the card colours follow the theme)
+            try { redrawWindRoses(); } catch (e) { console.warn('[rose]', e); }
         }
 
         async function initTheme() {

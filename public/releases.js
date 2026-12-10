@@ -6,10 +6,44 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.45.0",
+ "title": "A Sharper Wind Rose",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "8836344",
+ "summary": "v5.45.0: the wind rose is redrawn sharp and detailed, with the wind split into headwind and crosswind",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🧭",
+   "title": "Sharper and bigger",
+   "desc": "The wind rose is crisp on every screen and a little larger on tablets and desktops."
+  },
+  {
+   "icon": "🛬",
+   "title": "A proper compass card",
+   "desc": "5° tick marks, runway numbers at both ends, and the variable wind sector when the METAR reports one."
+  },
+  {
+   "icon": "💨",
+   "title": "Headwind and crosswind at a glance",
+   "desc": "The wind is split into headwind or tailwind and crosswind arrows with their values on the runway. Crosswind turns red when the gusts pass your limit. Tap the rose to open a large view."
+  }
+ ],
+ "notes": [
+  "app.js section 17: WindRose2.draw(canvas, o) (canvas 2D, devicePixelRatio-scaled, clamped 1-3; canvas.width = round(css px * dpr)); option arcs (default false) gates the crosswind-limit warning arcs. drawWindRose keeps the HW/XW text, colours and checkMins(); drawing goes through _drawRoseCanvas (size from the rendered CSS width, computed style when hidden, fallback 156; palette from the active theme's CSS variables with hex fallbacks; variable wind dddVddd parsed from lastMetarObj.raw before RMK; opposite runway end from stationData.runways; maxXW from activeMinsProfile).",
+  "styles.css: #windRose/#windRose2 sizes by breakpoint (156 px, 148 below 380 px, 188 at 820, 208 at 1100, 224 at 1400) replace the old !important sizes; zoom-in cursor.",
+  "index.html: canvases lose their fixed size, gain role=img, aria-label, tabindex; new #windRoseModal (reuses .modal-overlay / .info-card) with #windRoseBig and rows for wind, runway, headwind, crosswind, crosswind in gusts, your limit. Closes on backdrop, Close, Esc.",
+  "Redraw on theme change (setTheme), window resize / orientationchange (150 ms debounce) and with the modal open. core.js clears the canvases with an identity transform when wind is unknown.",
+  "Tests: smoke checks DPR-scaled canvas size, drawn pixels, HW/XW text, the large view, VRB, calm, the Cockpit theme and zero page errors."
+ ],
+ "stats": null
+},
+{
  "v": "5.44.2",
  "title": "Smoother Start on Public Wi-Fi",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "8836344",
  "prev": "5e5e80d",
  "summary": "v5.44.2: the app no longer hangs on the launch screen on Wi-Fi with a sign-in page",
  "commits": 1,
@@ -3731,6 +3765,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.45": {
+  "title": "A Sharper Wind Rose",
+  "highlights": [
+   "🧭 Sharp compass card with runway numbers",
+   "💨 Headwind and crosswind arrows on the runway",
+   "🔍 Tap the rose for a large view"
+  ]
+ },
  "5.44": {
   "title": "Settings, Reorganised",
   "highlights": [

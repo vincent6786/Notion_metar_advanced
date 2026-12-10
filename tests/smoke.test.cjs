@@ -6713,3 +6713,115 @@ test('data 429: marked access:"invalid" (too many wrong codes from this network)
         server.close();
     }
 });
+
+test('wind rose v2: DPR-sharp canvas, HW/XW text, large view (Esc closes), VRB, calm, theme redraw, no page errors', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+        const station = { icao: 'KTST', name: 'Test Field', latitude: 40, longitude: -100, elevation_ft: 500,
+            runways: [{ ident1: '15', ident2: '33', bearing1: 150, bearing2: 330, length_ft: 8000, width_ft: 150 }] };
+        const raw = 'KTST 101200Z 26018G28KT 240V300 9999 FEW040 15/08 Q1015 RMK AO2';
+        const metar = { raw, sanitized: raw, station: 'KTST', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString(), repr: '101200Z' },
+            wind_direction: { value: 260, repr: '260' }, wind_speed: { value: 18 }, wind_gust: { value: 28 }, visibility: { value: 9999, repr: '9999' },
+            temperature: { value: 15 }, dewpoint: { value: 8 }, altimeter: { value: 1015 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 40 }],
+            units: { visibility: 'm', altitude: 'ft', altimeter: 'hPa', temperature: 'C', wind_speed: 'kt' } };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            const t = u.searchParams.get('type');
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return route.fulfill({ json: station });
+            if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_theme', JSON.stringify('default')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.waitForFunction(() => typeof loadData === 'function', null, { timeout: 30000 });
+        await page.evaluate(() => { document.getElementById('icao').value = 'KTST'; loadData(); });
+        await page.waitForFunction(() => [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text)), null, { timeout: 15000 });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; });
+
+        const st = await page.evaluate(() => {
+            const c = document.getElementById('windRose');
+            const ident = document.getElementById('rwySelect').value;
+            const css = c.getBoundingClientRect().width;
+            const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let drawn = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) drawn++;
+            return { ident, css, w: c.width, h: c.height, dpr: window.devicePixelRatio, drawn, inline: c.style.width, hw: document.getElementById('valHW').innerText, xw: document.getElementById('valXW').innerText,
+                     hdg: runwayHeadingFor(ident).magnetic, vg: _roseVarGroup(), label: c.getAttribute('aria-label') };
+        });
+        assert.equal(st.dpr, 2);
+        assert.equal(st.css, 156, 'phone size');
+        assert.equal(st.w, Math.round(st.css * st.dpr));
+        assert.equal(st.h, st.w);
+        assert.equal(st.inline, '', 'the stylesheet owns the on-screen size');
+        assert.ok(st.drawn > 5000, 'canvas has pixels: ' + st.drawn);
+        assert.deepEqual(st.vg, { from: 240, to: 300 });
+        const d = (260 - st.hdg) * Math.PI / 180, hw = Math.round(Math.cos(d) * 18), xw = Math.round(Math.sin(d) * 18);
+        assert.equal(st.hw, hw >= 0 ? `${hw}kt Head` : `${-hw}kt Tail`);
+        assert.equal(st.xw, `${Math.abs(xw)}kt ${xw >= 0 ? 'R' : 'L'}`);
+        assert.match(st.label, /tap to enlarge/);
+
+        // no horizontal overflow on the phone
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal scroll');
+
+        // large view
+        await page.evaluate(() => document.getElementById('windRose').click());
+        const m = await page.evaluate(() => ({ open: document.getElementById('windRoseModal').classList.contains('active'),
+            wind: document.getElementById('wrmWind').textContent, rwy: document.getElementById('wrmRwy').textContent, hw: document.getElementById('wrmHW').textContent,
+            xw: document.getElementById('wrmXW').textContent, gust: document.getElementById('wrmGust').textContent, gustShown: document.getElementById('wrmGustRow').style.display !== 'none',
+            limit: document.getElementById('wrmLimit').textContent, bw: document.getElementById('windRoseBig').width, bcss: document.getElementById('windRoseBig').getBoundingClientRect().width }));
+        assert.equal(m.open, true);
+        assert.match(m.wind, /18G28/);
+        assert.match(m.rwy, new RegExp('RWY ' + st.ident));
+        assert.match(m.hw, /(head|tail)wind/);
+        assert.equal(m.gustShown, true);
+        assert.equal(m.gust, Math.round(Math.abs(Math.sin(d)) * 28) + ' kt');
+        assert.equal(m.limit, '15 kt');
+        assert.ok(m.bcss >= 180 && m.bcss <= 340, 'big size ' + m.bcss);
+        assert.equal(m.bw, Math.round(m.bcss * 2));
+        await page.keyboard.press('Escape');
+        assert.equal(await page.evaluate(() => document.getElementById('windRoseModal').classList.contains('active')), false, 'Esc closes');
+        await page.evaluate(() => document.getElementById('windRose').click());
+        await page.click('#windRoseClose');
+        assert.equal(await page.evaluate(() => document.getElementById('windRoseModal').classList.contains('active')), false, 'Close button closes');
+        await page.evaluate(() => document.getElementById('windRose').click());
+        await page.mouse.click(5, 830);
+        assert.equal(await page.evaluate(() => document.getElementById('windRoseModal').classList.contains('active')), false, 'backdrop closes');
+
+        // VRB, calm, no data, other theme: draw without errors and leave pixels (except no data = cleared)
+        const px = id => page.evaluate(id => { const c = document.getElementById(id); const p = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < p.length; i += 4) if (p[i] > 0) n++; return n; }, id);
+        await page.evaluate(() => { currentWind = { dir: 'VRB', spd: 3, gust: 0, none: false }; drawWindRose(); });
+        assert.ok(await px('windRose') > 5000, 'VRB draws');
+        assert.equal(await page.evaluate(() => document.getElementById('valHW').innerText), 'VRB');
+        await page.evaluate(() => { currentWind = { dir: 0, spd: 0, gust: 0, none: false }; drawWindRose(); });
+        assert.ok(await px('windRose') > 5000, 'calm draws');
+        await page.evaluate(() => { currentWind = { dir: null, spd: 0, gust: 0, none: true }; drawWindRose(); openWindRoseModal(); });
+        assert.equal(await page.evaluate(() => document.getElementById('wrmWind').textContent), 'No wind data');
+        await page.evaluate(() => closeWindRoseModal());
+        await page.evaluate(() => { currentWind = { dir: 260, spd: 18, gust: 28, none: false }; setTheme('cockpit'); });
+        assert.ok(await px('windRose') > 5000, 'cockpit redraw');
+        // resize redraws at the new breakpoint size
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.waitForTimeout(500);
+        const big = await page.evaluate(() => { const c = document.getElementById('windRose'); return { css: c.getBoundingClientRect().width, w: c.width }; });
+        assert.equal(big.css, 208);
+        assert.equal(big.w, 416);
+        // unknown wind clears the DPR-scaled canvas
+        await page.evaluate(() => showStationFailure('ZZZZ', 'notfound'));
+        assert.equal(await px('windRose'), 0, 'unknown wind clears the DPR-scaled canvas');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

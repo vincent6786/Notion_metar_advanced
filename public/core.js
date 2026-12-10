@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.44.2',  // ← set once in index.html
-            title: 'METAR GO — v5.44.2'
+            version: window.APP_VERSION || '5.45.0',  // ← set once in index.html
+            title: 'METAR GO — v5.45.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3450,7 +3450,7 @@
             ['rwySelect', 'rwySelect2'].forEach(id => set(id, '<option value="">No wind data</option>'));
             ['windRose', 'windRose2'].forEach(id => {
                 const c = document.getElementById(id);
-                if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+                if (c && c.getContext) { const cx = c.getContext('2d'); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, c.width, c.height); }
             });
             if (metarOnly) return;
 
@@ -3463,7 +3463,7 @@
                 meteoDataCache = null;
                 ['meteoCanvas', 'meteoCanvas2'].forEach(id => {
                     const c = document.getElementById(id);
-                    if (c && c.getContext) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+                    if (c && c.getContext) { const cx = c.getContext('2d'); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, c.width, c.height); }
                 });
                 ['trendStrips', 'trendStrips2'].forEach(id => set(id, ''));
                 ['meteoLoading', 'meteoLoading2'].forEach(id => {

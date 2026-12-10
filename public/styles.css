@@ -2474,10 +2474,6 @@
                 padding: 16px 14px 12px;
                 gap: 12px;
             }
-            #tab-metar #windRose {
-                width: 150px !important;
-                height: 150px !important;
-            }
             #tab-metar .wind-controls {
                 width: 100%;
             }
@@ -2592,10 +2588,6 @@
                 padding: 16px 14px 12px;
                 gap: 12px;
             }
-            #weather-metar-pane #windRose2 {
-                width: 150px !important;
-                height: 150px !important;
-            }
             #weather-metar-pane .wind-controls { width: 100%; }
         
             /* Col 1 Row 2 – AWOS button */
@@ -2675,10 +2667,6 @@
                 grid-template-columns: 240px 1fr;
                 column-gap: 20px;
             }
-            #weather-metar-pane #windRose2 {
-                width: 160px !important;
-                height: 160px !important;
-            }
             #weather-metar-pane > .wind-vis-container {
                 padding: 18px 16px 14px;
             }
@@ -2695,10 +2683,6 @@
         @media (min-width: 1400px) {
             #weather-metar-pane {
                 grid-template-columns: 260px 1fr;
-            }
-            #weather-metar-pane #windRose2 {
-                width: 170px !important;
-                height: 170px !important;
             }
             #weather-metar-pane > .wind-vis-container {
                 padding: 20px 18px 16px;
@@ -2717,7 +2701,6 @@
             .tab { font-size: 12px; padding: 11px 15px; }
             #tab-metar { grid-template-columns: 240px 1fr; column-gap: 20px; }
             #tab-metar > .wind-vis-container { padding: 18px 16px 14px; }
-            #tab-metar #windRose { width: 160px !important; height: 160px !important; }
             #tab-metar > .metar-grid { grid-template-columns: 1fr 1fr 1fr 1fr; }
             #tab-metar .sky-section      { grid-column: span 2 !important; }
             #tab-metar .fr-bar-container { grid-column: span 2 !important; }
@@ -2728,7 +2711,6 @@
             .info-grid { grid-template-columns: 1fr 1fr 1fr 1fr; }
             /* Weather tab mirror */
             #weather-metar-pane { grid-template-columns: 240px 1fr; column-gap: 20px; }
-            #weather-metar-pane #windRose2 { width: 160px !important; height: 160px !important; }
             #weather-metar-pane > .wind-vis-container { padding: 18px 16px 14px; }
             #weather-metar-pane > .metar-grid { grid-template-columns: 1fr 1fr 1fr 1fr; }
             #weather-metar-pane .sky-section      { grid-column: span 2 !important; }
@@ -2743,11 +2725,9 @@
             .tab { font-size: 12px; padding: 12px 18px; }
             #tab-metar { grid-template-columns: 260px 1fr; }
             #tab-metar > .wind-vis-container { padding: 20px 18px 16px; }
-            #tab-metar #windRose { width: 170px !important; height: 170px !important; }
             #tab-metar > .metar-grid { grid-template-columns: 1fr 1fr 1fr 1fr; }
             .info-grid { grid-template-columns: repeat(5, 1fr); }
             #weather-metar-pane { grid-template-columns: 260px 1fr; }
-            #weather-metar-pane #windRose2 { width: 170px !important; height: 170px !important; }
             #weather-metar-pane > .wind-vis-container { padding: 20px 18px 16px; }
         }
         /* ============================================================
@@ -4915,7 +4895,6 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     .mk-v { font-size: 18px; }
     #tab-metar > .metar-footer, #weather-metar-pane > .metar-footer { flex-direction: row; align-items: center; gap: 14px; font-size: 12px; padding: 0 2px; margin-top: 8px; }
     #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { flex-direction: row; align-items: center; justify-content: flex-start; gap: 28px; padding: 14px 20px; margin-top: 10px; }
-    #tab-metar #windRose, #weather-metar-pane #windRose2 { width: 150px !important; height: 150px !important; }
     #tab-metar .wind-controls, #weather-metar-pane .wind-controls { width: auto; flex: 0 1 380px; }
     #tab-metar > #btnFetchLive, #weather-metar-pane > #btnFetchLive2 { margin: 8px 0 4px; align-self: stretch; }
     #tab-metar.decoded-open > .metar-grid, #weather-metar-pane.decoded-open > .metar-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
@@ -5079,3 +5058,22 @@ body.cockpit-dark mark.help-hit { background: #550000; color: #ff3333; }
 body.cockpit-dark .help-search-input { border-color: #550000 !important; }
 body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #550000 !important; background: #110000; }
 @media (min-width: 820px) { .help-search-bar { top: 0; } }
+
+/* ── Wind rose v2 (5.45.0): sharp canvas drawn at device resolution; the CSS sets the on-screen size ── */
+#windRose, #windRose2 { width: 156px; height: 156px; flex: 0 0 auto; cursor: zoom-in; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+#windRose:focus-visible, #windRose2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 379px) { #windRose, #windRose2 { width: 148px; height: 148px; } }
+@media (min-width: 820px)  { #windRose, #windRose2 { width: 188px; height: 188px; } }
+@media (min-width: 1100px) { #windRose, #windRose2 { width: 208px; height: 208px; } }
+@media (min-width: 1400px) { #windRose, #windRose2 { width: 224px; height: 224px; } }
+#tab-metar .wind-controls, #weather-metar-pane .wind-controls { min-width: 0; }
+#windRoseModal { z-index: 2100; }
+#windRoseModal .rose-modal-card { background: var(--card-bg) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; margin: auto; width: 92%; max-width: 380px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; max-height: 100%; overflow-y: auto; }
+#windRoseModal .rose-modal-title { align-self: flex-start; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--sub-text); }
+#windRoseBig { display: block; max-width: 100%; }
+#windRoseModal .rose-modal-rows { width: 100%; font-family: 'SF Mono', monospace; font-size: 13px; color: var(--text); }
+#windRoseModal .rose-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+#windRoseModal .rose-row:last-child { border-bottom: 0; }
+#windRoseModal .rose-row > span:last-child { text-align: right; font-weight: 700; }
+#windRoseModal .rose-modal-close { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
+#windRoseModal .rose-modal-close:active { background: var(--accent); color: #fff; }
