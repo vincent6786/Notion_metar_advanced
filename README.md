@@ -110,6 +110,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `PIN_HOURLY_LIMIT` | Hourly limit for settings requests on a PIN with no data yet |
 | `PIN_SYNC_HOURLY_LIMIT` | Hourly limit for settings requests on a PIN that already has data |
 | `VALIDATE_HOURLY_LIMIT` | Hourly limit for access code validation attempts |
+| `ACCESS_MISS_HOURLY_LIMIT` | Hourly limit per IP for wrong access codes sent to data endpoints (default 60); over it they return 429 with `access: "invalid"` |
 | `ALLOWED_ORIGIN` | Restricts CORS to this origin (open to all if unset) |
 | `API_ADMIN_PASSWORD` | Owner password for the admin console and admin API actions (log in with the name left blank). The owner can add named admins with their own password and permissions in 🔑 Admins (stored as scrypt hashes in Redis `efb:admins`) |
 | `ADMIN_PASSCODE` | Passcode used on the maintenance page |

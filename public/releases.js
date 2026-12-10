@@ -6,13 +6,34 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.45.1",
+ "title": "Wind Rose Help",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "fe448d5",
+ "summary": "v5.45.1: the Help guide explains how to read the new wind rose",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📖",
+   "title": "Wind rose explained in Help",
+   "desc": "Help → METAR Tab → Wind Rose now walks through the arrow, the gust tail, the headwind and crosswind legs, and the large view you get by tapping the rose."
+  }
+ ],
+ "notes": [
+  "index.html: help text for the Wind Rose rewritten for the 5.45.0 renderer (arrow, gust tail, variable sector, H/L labels, crosswind leg red when the gust crosswind exceeds the Personal Minimums limit, tap for the large view).",
+  "README: ACCESS_MISS_HOURLY_LIMIT added to the environment variable table (added in 5.44.2)."
+ ],
+ "stats": null
+},
+{
  "v": "5.45.0",
  "title": "A Sharper Wind Rose",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "fe448d5",
  "prev": "8836344",
  "summary": "v5.45.0: the wind rose is redrawn sharp and detailed, with the wind split into headwind and crosswind",
- "commits": 1,
+ "commits": 2,
  "items": [
   {
    "icon": "🧭",
