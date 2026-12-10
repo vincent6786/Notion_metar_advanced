@@ -191,7 +191,6 @@
         var KEY = 'efb_newyear';
         var DEF = { confetti: 'light', fw: true };
         var CONF_N = { off: 0, light: 14, more: 32 };
-        var GOLD = ['#d4af37', '#f1e5c0', '#e8c968', '#b8932b', '#fff6d6'];
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         function ymd() { var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }   // the phone's local date
         function inWindow() { var k = ymd(); return k >= 20261231 && k < 20270115; }   // 31 Dec 2026 .. 14 Jan 2027
@@ -211,87 +210,157 @@
         function confettiOn() { return isNewYear() && (CONF_N[opts().confetti] || 0) > 0; }
         function reveal() { try { document.body.classList.toggle('ny-open', released() || isNewYear()); } catch (e) {} }
 
-        // Fireworks: rockets rise and burst into gold sparks on one canvas. Capped particles, rAF, stops when hidden.
-        var MAX_P = 320, running = [];
-        function fireworks(host, ms, fixed) {
+        // Fireworks: a thin rocket rises, eases, and bursts into soft gold light on one canvas. Delta-time physics,
+        // pre-rendered glow sprites (no shadowBlur), additive light, short tails; capped particles; stops when hidden.
+        var MAX_P = 320, running = [], live = 0, sprites = null;
+        var PAL = { gold: '#d4af37', champ: '#f1e5c0', warm: '#fff8e7', rose: '#f3d3cb', ice: '#d6e9f3' };
+        function spriteSet() {
+            if (sprites) return sprites;
+            sprites = {};
+            for (var k in PAL) {
+                var c = document.createElement('canvas'); c.width = c.height = 32;
+                var x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+                gr.addColorStop(0, 'rgba(255,244,214,0.85)'); gr.addColorStop(0.1, PAL[k] + 'ee'); gr.addColorStop(0.38, PAL[k] + '50'); gr.addColorStop(1, PAL[k] + '00');
+                x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+                sprites[k] = c;
+            }
+            return sprites;
+        }
+        function pick(a) { return a[(Math.random() * a.length) | 0]; }
+        function fireworks(host, ms, fixed, shapesOverride) {
             try {
                 if (!host || reduced() || document.hidden) return null;
                 var cv = document.createElement('canvas');
                 cv.className = 'ny-fw' + (fixed ? ' ny-fw-fixed' : ''); cv.setAttribute('aria-hidden', 'true');
-                var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0, g = cv.getContext('2d');
+                var g = cv.getContext('2d');
                 if (!g) return null;
+                cv.style.height = '68%'; cv.style.bottom = 'auto';   // sky only: a smaller canvas is much cheaper to present
+                var SP = spriteSet(), W = 1, H = 1;
                 host.appendChild(cv);
-                function size() { var r = cv.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+                function size() {
+                    var r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+                    W = Math.max(1, r.width); H = Math.max(1, r.height);
+                    cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
+                }
                 size();
-                var parts = [], rockets = [], t0 = performance.now(), last = t0, nextAt = 0, raf = 0, dead = false;
-                function burst(x, y) {
-                    var n = Math.min(44, MAX_P - parts.length), hue = GOLD[(Math.random() * GOLD.length) | 0], alt = GOLD[(Math.random() * GOLD.length) | 0];
+                var parts = [], rockets = [], t0 = performance.now(), last = t0, raf = 0, dead = false, fading = false, plan = [], fadeAt;
+                // Choreography: launch screen = 3 staggered bursts in the upper third (clear of the title); otherwise 2.
+                var shapes = fixed ? [['peony', 0.3, 0.3, 0], ['ring', 0.72, 0.24, 0.6]] : [['peony', 0.25, 0.21, 0], ['peony', 0.77, 0.27, 0.5], ['willow', 0.5, 0.15, 1.2]];
+                if (fixed) shapes[1][0] = pick(['ring', 'peony', 'willow']);
+                if (shapesOverride) shapes = shapesOverride;
+                shapes.forEach(function (s) { plan.push({ kind: s[0], x: s[1], y: s[2], at: s[3] * 1000, done: false }); });
+                fadeAt = Math.max(600, ms - 600);
+                function launch(p) {
+                    var x = W * p.x + (Math.random() - 0.5) * 16;
+                    rockets.push({ x: x, x0: x + (Math.random() - 0.5) * 30, y0: H + 10, ty: H * p.y / 0.68, t: 0, T: 0.62 + Math.random() * 0.1, kind: p.kind, hist: [] });
+                }
+                function burst(x, y, kind) {
+                    var n = Math.min(kind === 'ring' ? 64 : kind === 'willow' ? 96 : 84 + ((Math.random() * 24) | 0), MAX_P - live);
+                    if (n < 8) return;
+                    var main = kind === 'willow' ? ['gold', 'champ'] : pick([['gold', 'champ'], ['champ', 'warm'], ['gold', 'warm']]);
+                    var accent = Math.random() < 0.22 ? pick(['rose', 'ice']) : null, rot = Math.random() * 6.283, mid = kind === 'peony' && Math.random() < 0.5;
                     for (var i = 0; i < n; i++) {
-                        var a = (i / n) * Math.PI * 2 + Math.random() * 0.2, v = 60 + Math.random() * 110;
-                        parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.9 + Math.random() * 0.8, c: i % 3 ? hue : alt, s: 1.4 + Math.random() * 1.6 });
+                        var a = rot + (i / n) * 6.2832 + (Math.random() - 0.5) * (kind === 'ring' ? 0.03 : 0.16), v, max, tn, drag, grav, col;
+                        if (kind === 'willow') { v = 62 + Math.random() * 78; max = 2.6 + Math.random() * 1.0; tn = 13; drag = 0.974; grav = 58; col = i % 4 ? 'gold' : 'champ'; }
+                        else if (kind === 'ring') { v = 118 + Math.random() * 4; max = 1.35 + Math.random() * 0.3; tn = 4; drag = 0.982; grav = 30; col = main[i % 2]; }
+                        else { v = (mid && i % 3 === 0 ? 56 + Math.random() * 18 : 94 + Math.random() * 40); max = 1.45 + Math.random() * 0.6; tn = 6; drag = 0.984; grav = 34; col = accent && i % 9 === 0 ? accent : main[i % 2]; }
+                        parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: max, s: 1.2 + Math.random() * 1.2, tn: tn * 2, acc: 0, h: [], drag: drag, grav: grav, c: SP[col], line: PAL[col], w: kind === 'willow', ph: Math.random() * 6.28 });
                     }
+                    live += n;
                 }
-                function end() {
-                    if (dead) return; dead = true; cancelAnimationFrame(raf);
-                    document.removeEventListener('visibilitychange', onVis);
-                    cv.remove(); var i = running.indexOf(api); if (i >= 0) running.splice(i, 1);
+                function release() { live = Math.max(0, live - parts.length); parts = []; }
+                function remove() {
+                    if (dead) return; dead = true; cancelAnimationFrame(raf); clearTimeout(hard);
+                    document.removeEventListener('visibilitychange', onVis); window.removeEventListener('resize', size);
+                    release(); cv.remove(); var i = running.indexOf(api); if (i >= 0) running.splice(i, 1);
                 }
-                function onVis() { if (document.hidden) end(); }
-                document.addEventListener('visibilitychange', onVis);
+                function fadeOut(d) {   // gentle opacity fade (compositor only), then free everything
+                    if (dead || fading) return; fading = true;
+                    if (!cv.offsetParent && !fixed) return remove();   // already hidden with its host
+                    cv.style.transition = 'opacity ' + d + 'ms ease-out'; cv.style.opacity = '0';
+                    setTimeout(remove, d + 40);
+                }
+                function onVis() { if (document.hidden) remove(); }
+                document.addEventListener('visibilitychange', onVis); window.addEventListener('resize', size);
+                var hard = setTimeout(remove, ms + 3000);   // hard stop
                 function frame(now) {
                     if (dead) return;
-                    var dt = Math.min(0.05, (now - last) / 1000); last = now;
-                    var el = now - t0;
-                    if (el < ms - 900 && el >= nextAt) {   // launch a rocket every ~350-600 ms
-                        nextAt = el + 350 + Math.random() * 250;
-                        rockets.push({ x: W * (0.12 + Math.random() * 0.76), y: H, ty: H * (0.12 + Math.random() * 0.38), vy: -(H * 0.9) });
-                    }
-                    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 0, W, H);
-                    g.globalCompositeOperation = 'lighter';
-                    for (var i = rockets.length - 1; i >= 0; i--) {
-                        var r = rockets[i]; r.y += r.vy * dt;
-                        g.fillStyle = '#f1e5c0'; g.fillRect(r.x - 1, r.y, 2, 8);
-                        if (r.y <= r.ty) { burst(r.x, r.y); rockets.splice(i, 1); }
+                    var dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+                    var el = now - t0, i, k = dt * 60;
+                    for (i = 0; i < plan.length; i++) if (!plan[i].done && el >= plan[i].at) { plan[i].done = true; launch(plan[i]); }
+                    if (el >= fadeAt) fadeOut(600);
+                    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
+                    g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+                    for (i = rockets.length - 1; i >= 0; i--) {
+                        var r = rockets[i]; r.t += dt;
+                        var u = Math.min(1, r.t / r.T), e = 1 - Math.pow(1 - u, 2.4);   // ease-out: slows toward the apex
+                        var rx = r.x0 + (r.x - r.x0) * e, ry = r.y0 + (r.ty - r.y0) * e;
+                        r.hist.push(rx, ry); if (r.hist.length > 20) r.hist.splice(0, 2);
+                        g.strokeStyle = PAL.champ; g.lineWidth = 1.2;
+                        for (var h = 2; h < r.hist.length; h += 2) { g.globalAlpha = 0.5 * (h / r.hist.length) * (1 - u * 0.5); g.beginPath(); g.moveTo(r.hist[h - 2], r.hist[h - 1]); g.lineTo(r.hist[h], r.hist[h + 1]); g.stroke(); }
+                        g.globalAlpha = 0.9; g.drawImage(SP.warm, rx - 5, ry - 5, 10, 10);
+                        if (u >= 1) { burst(rx, ry, r.kind); rockets.splice(i, 1); }
                     }
                     for (var j = parts.length - 1; j >= 0; j--) {
                         var p = parts[j]; p.life += dt;
-                        if (p.life >= p.max) { parts.splice(j, 1); continue; }
-                        p.vx *= 0.985; p.vy = p.vy * 0.985 + 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-                        g.globalAlpha = 1 - p.life / p.max; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 6.2832); g.fill();
+                        var q = p.life / p.max;
+                        if (q >= 1) { parts[j] = parts[parts.length - 1]; parts.pop(); live--; continue; }
+                        var dr = Math.pow(p.drag, k);
+                        p.acc += dt; if (p.acc >= 0.026) { p.acc = 0; p.h.push(p.x, p.y); if (p.h.length > p.tn) p.h.splice(0, 2); }   // trail samples every ~26 ms
+                        p.vx *= dr; p.vy = p.vy * dr + p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+                        var a = 1 - q * q * (0.6 + 0.4 * q);   // ease-out: holds bright, then lets go
+                        if (p.w && q > 0.7) a *= 0.6 + 0.4 * Math.sin(p.ph + p.life * 38);   // willow glitter near the end
+                        var sz = p.s * (1 - 0.35 * q), hh = p.h, hn = hh.length;
+                        if (hn >= 2) {   // tail: older part faint, newer part brighter, joined to the head
+                            g.strokeStyle = p.line; g.lineWidth = sz * 0.75;
+                            var md = (hn >> 2) << 1;
+                            g.globalAlpha = a * 0.2; g.beginPath(); g.moveTo(hh[0], hh[1]);
+                            for (var m = 2; m <= md; m += 2) g.lineTo(hh[m], hh[m + 1]);
+                            g.stroke();
+                            g.globalAlpha = a * 0.5; g.beginPath(); g.moveTo(hh[md], hh[md + 1]);
+                            for (m = md + 2; m < hn; m += 2) g.lineTo(hh[m], hh[m + 1]);
+                            g.lineTo(p.x, p.y); g.stroke();
+                        }
+                        g.globalAlpha = a * 0.9; var d = sz * 5.2; g.drawImage(p.c, p.x - d / 2, p.y - d / 2, d, d);
                     }
                     g.globalAlpha = 1;
-                    if (el >= ms && !parts.length && !rockets.length) return end();
                     raf = requestAnimationFrame(frame);
                 }
                 raf = requestAnimationFrame(frame);
-                var api = { stop: end, canvas: cv };
+                var api = { stop: function () { fadeOut(250); }, canvas: cv };
                 running.push(api);
-                setTimeout(end, ms + 3000);   // hard stop
                 return api;
             } catch (e) { return null; }
         }
         function stopFireworks(host) { running.slice().forEach(function (a) { if (!host || host.contains(a.canvas)) a.stop(); }); }
 
-        // Gold confetti: light DOM pieces falling with a CSS animation; ms = 0 keeps it until removed.
+        // Gold confetti: thin metallic slivers and tiny rounded squares. Two compositor layers per piece, transform only:
+        // the wrapper falls; the inner sliver sways and flutters in 3D in one animation so the sheen catches the light.
         var ambient = null;
         function confetti(count, ms) {
             try {
                 if (!count || reduced()) return null;
                 var layer = document.createElement('div');
                 layer.className = 'ny-layer'; layer.setAttribute('aria-hidden', 'true');
+                if (document.hidden) layer.classList.add('ny-paused');
+                var R = Math.random, frag = document.createDocumentFragment();
                 for (var i = 0; i < count; i++) {
-                    var f = document.createElement('i'), w = 4 + Math.random() * 4, h = w * (1.3 + Math.random() * 0.8);
-                    f.className = 'ny-conf';
-                    f.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + w.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px;background:' + GOLD[(Math.random() * GOLD.length) | 0] +
-                        ';opacity:' + (0.55 + Math.random() * 0.4).toFixed(2) + ';animation-duration:' + (7 + Math.random() * 6).toFixed(1) + 's;animation-delay:-' + (Math.random() * 12).toFixed(1) +
-                        's;--drift:' + ((Math.random() - 0.5) * 120).toFixed(0) + 'px;--spin:' + (360 + Math.random() * 540).toFixed(0) + 'deg;';
-                    layer.appendChild(f);
+                    var f = document.createElement('i'), fl = document.createElement('b');
+                    var s = 4 + R() * 6, sliver = R() < 0.5, w = sliver ? 1.8 + R() * 1.4 : s * 0.7, h = sliver ? s * 1.4 : s * 0.7, dur = 11 + R() * 8;
+                    f.className = 'ny-conf'; fl.className = 'ny-fl' + (sliver ? '' : ' ny-sq');
+                    f.style.cssText = 'left:' + (R() * 100).toFixed(1) + '%;animation-duration:' + dur.toFixed(1) + 's;animation-delay:-' + (R() * dur).toFixed(1) + 's;--drift:' + ((R() - 0.5) * 80).toFixed(0) + 'px;';
+                    fl.style.cssText = 'width:' + w.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px;opacity:' + (0.55 + R() * 0.35).toFixed(2) + ';animation-duration:' + (3 + R() * 2.5).toFixed(2) + 's;animation-delay:-' + (R() * 6).toFixed(2) +
+                        's;--sway:' + (8 + R() * 14).toFixed(0) + 'px;--rz:' + ((R() * 360) | 0) + 'deg;--sheen:' + (R() < 0.5 ? '135deg' : '45deg') + ';' + (R() < 0.5 ? 'animation-direction:reverse;' : '');
+                    f.appendChild(fl); frag.appendChild(f);
                 }
+                layer.appendChild(frag);
                 document.body.appendChild(layer);
                 if (ms) setTimeout(function () { layer.classList.add('ny-out'); setTimeout(function () { layer.remove(); }, 1200); }, ms);
                 return layer;
             } catch (e) { return null; }
         }
+        // No work while the tab is hidden: pause every confetti animation, resume where it left off.
+        document.addEventListener('visibilitychange', function () { document.querySelectorAll('.ny-layer').forEach(function (l) { l.classList.toggle('ny-paused', document.hidden); }); });
         function stopAmbient() { if (ambient) { ambient.remove(); ambient = null; } document.querySelectorAll('body > .ny-layer').forEach(function (n) { n.remove(); }); }
         // In-app: the 2027 mark on the header edge and ambient confetti (if on).
         function applyInApp() {

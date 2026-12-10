@@ -674,13 +674,26 @@
         /* Gold confetti drifting down */
         /* z-index -1 + a see-through body (the page colour is on <html>): confetti falls BEHIND the cards and text,
            so it never covers a METAR. Without :has() the body stays opaque and the confetti simply isn't seen. */
-        .ny-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: -1; transition: opacity 1.2s ease; }
+        .ny-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: -1; transition: opacity 1.2s ease; animation: nyLayerIn 1.2s ease backwards; }
         html:has(> body.theme-newyear) > body.theme-newyear { background-color: transparent; }
         .ny-layer.ny-out { opacity: 0; }
-        .ny-conf { position: absolute; top: -14px; will-change: transform; animation-name: nyFall; animation-timing-function: linear; animation-iteration-count: infinite; }
+        .ny-layer.ny-paused * { animation-play-state: paused; }
+        @keyframes nyLayerIn { from { opacity: 0; } to { opacity: 1; } }
+        /* Transform-only: .ny-conf falls; .ny-fl sways (translate) and flutters in 3D (transform) on one layer (gold to champagne sheen) */
+        .ny-conf { position: absolute; top: 0; left: 0; will-change: transform; animation: nyFall linear infinite; }
+        .ny-fl { display: block; border-radius: 1px; will-change: transform; animation: nyFlutter ease-in-out infinite;
+                 background: linear-gradient(var(--sheen, 135deg), #d4af37 0%, #ecd98e 30%, #fff6dc 50%, #e3c565 72%, #d4af37 100%); }
+        .ny-fl.ny-sq { border-radius: 28%; }
         @keyframes nyFall {
-            0%   { transform: translate3d(0, -14px, 0) rotate(0deg) rotateY(0deg); }
-            100% { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--spin)) rotateY(540deg); }
+            from { transform: translate3d(0, -4vh, 0); }
+            to   { transform: translate3d(var(--drift), 108vh, 0); }
+        }
+        /* One animation per piece for sway (translateX) and a slow 3D flutter (rotateX/Y), so the sheen catches the light */
+        @keyframes nyFlutter {
+            0%, 100% { transform: translate3d(calc(var(--sway) * -1), 0, 0) rotateZ(var(--rz)) perspective(160px) rotateX(0deg) rotateY(-55deg); }
+            25%      { transform: translate3d(0, 0, 0) rotateZ(var(--rz)) perspective(160px) rotateX(65deg) rotateY(0deg); }
+            50%      { transform: translate3d(var(--sway), 0, 0) rotateZ(var(--rz)) perspective(160px) rotateX(0deg) rotateY(55deg); }
+            75%      { transform: translate3d(0, 0, 0) rotateZ(var(--rz)) perspective(160px) rotateX(-65deg) rotateY(0deg); }
         }
         @media (prefers-reduced-motion: reduce) { .ny-layer, .ny-fw { display: none; } }
         /* One-time note after the season switch */
