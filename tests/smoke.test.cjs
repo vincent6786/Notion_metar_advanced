@@ -1253,7 +1253,7 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
             .filter(f => typeof window[f] !== 'undefined'));
         assert.deepEqual(gone, [], 'removed admin functions are gone');
         await page.waitForFunction(() => /37 \/ 1000 this hour/.test(document.getElementById('apiStatusLabel').textContent), null, { timeout: 20000 });
-        assert.notEqual(await page.evaluate(() => document.getElementById('adminConsoleLink').style.display), 'none', 'admin console shortcut not hidden');
+        assert.equal(await page.evaluate(() => { openSettingsPage('help'); return document.getElementById('adminConsoleLink').hidden; }), true, 'admin console shortcut hidden for a normal user (5.44.0)');
 
         await page.evaluate(() => { document.getElementById('whatsNewModal')?.classList.remove('active'); openApiStatsModal(); });
         await page.waitForSelector('#myUsageHour');
@@ -1275,6 +1275,7 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
         await page.click('#adminPreviewGo');
         await page.waitForFunction(() => window._isAdminSession === true);
         assert.ok(await page.isVisible('#adminPreviewChip'));
+        assert.equal(await page.evaluate(() => { openSettingsPage('help'); return document.getElementById('adminConsoleLink').hidden; }), false, 'admin console shortcut shown when the Help page opens in an admin session');
         const leak = await page.evaluate(pw => {
             const hits = [];
             document.querySelectorAll('*').forEach(el => { for (const a of el.attributes) if (a.value.includes(pw)) hits.push(el.tagName + '@' + a.name); if (el.value && String(el.value).includes(pw)) hits.push('value'); });
@@ -2637,7 +2638,7 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
         const n = await page.evaluate(() => ({ body: document.body.classList.contains('theme-christmas'), text: document.querySelector('.xm-note').textContent,
             flag: JSON.parse(localStorage.getItem('efb_xmas_switch_2026')), theme: JSON.parse(localStorage.getItem('efb_theme')) }));
         assert.equal(n.body, true); assert.equal(n.theme, 'christmas'); assert.equal(n.flag.from, 'cockpit');
-        assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /Settings → App Theme/);
+        assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /Settings → Look & feel → App Theme/);
         assert.match(n.text, /Christmas options: how much it snows, how long it snows, and which decorations/);
         assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note .xm-note-opts')), true, 'Open Christmas options button');
         await page.evaluate(() => document.querySelector('.xm-note-back').click());   // the What's New popup may be on top
@@ -2847,7 +2848,7 @@ test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), wit
             assert.deepEqual(st.body, ['theme-newyear']); assert.equal(st.theme, 'newyear'); assert.equal(st.ny.from, 'cockpit'); assert.ok(st.ny.at > 0);
             assert.equal(st.xmas.from, 'cockpit', 'Christmas flag written so Christmas never fires later');
             const t = await page.textContent('.ny-note');
-            assert.match(t, /Happy New Year!/); assert.match(t, /switched to the New Year 2027 theme for the holiday/); assert.match(t, /switch back to your theme \(Cockpit Night\) any time in Settings → App Theme/);
+            assert.match(t, /Happy New Year!/); assert.match(t, /switched to the New Year 2027 theme for the holiday/); assert.match(t, /switch back to your theme \(Cockpit Night\) any time in Settings → Look & feel → App Theme/);
             assert.deepEqual(await page.$$eval('.ny-note button', b => b.map(x => x.textContent)), ['Keep New Year', 'Switch back', '🎆 New Year options']);
             await page.evaluate(() => document.querySelector('.ny-note-back').click());
             assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.ny-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
@@ -3915,7 +3916,7 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         assert.equal(await page.locator('#reportSheet').count(), 0);
 
         // Settings rows → My reports: reply shown as text, unread marked read, badge cleared
-        await page.evaluate(() => setTab('settings'));
+        await page.evaluate(() => openSettingsPage('help'));
         await page.click('#myReportsRow');
         await page.waitForSelector('#myReportsList .rp-card');
         assert.equal(await page.locator('#myReportsList .rp-card').count(), 2);
@@ -4249,7 +4250,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         assert.match(await launchSrc(), /^\/aircraft\/eva-air\/launch\/eva-[a-z0-9-]+\.webp$/, 'default: one of the EVA Air aircraft');
-        await page.evaluate(() => setTab('settings'));
+        await page.evaluate(() => openSettingsPage('look'));
         // Collapsed: summary only, no thumbnails downloaded
         assert.equal(await page.evaluate(() => document.getElementById('launchAircraftFold').open), false);
         assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 12 aircraft', 'default: shuffle all EVA Air');
@@ -4281,7 +4282,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
 
         // Shuffle picks: starts from the current aircraft; checkboxes; ★ Selected chip
-        await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
         await page.click('#launchAircraftList .la-mode[data-mode="rotate"]');
         assert.equal(await page.textContent('#launchAircraftCur'), 'Shuffling 12 aircraft', 'back to Shuffle: the default EVA Air set');
         await page.evaluate(() => { localStorage.setItem('efb_launch_picks', JSON.stringify(['tst-jet', 'eva-a333-joyful'])); renderLaunchAircraftPicker(); });
@@ -4307,7 +4308,7 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
 
         // Surprise me: cards dimmed and not pickable
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
-        await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; setLaunchMode('all'); });
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('launchAircraftFold').open = true; setLaunchMode('all'); });
         assert.equal(await page.textContent('#launchAircraftCur'), `Any of ${AIRCRAFT.length + 2} · random`);
         assert.equal(await page.getAttribute('#launchAircraftList .la-card', 'aria-disabled'), 'true');
         assert.equal(await page.locator('#launchAircraftList .la-chip[data-f="picked"]').count(), 0);
@@ -4365,7 +4366,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway')), null);
         const box = await page.evaluate(() => { const r = document.querySelector('.rw-scene').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, pe: getComputedStyle(document.querySelector('.rw-scene')).pointerEvents }; });
         assert.equal(Math.round(box.bottom), 844, 'sits on the bottom edge'); assert.ok(box.top > 780, 'thin strip'); assert.equal(box.pe, 'none', 'taps pass through');
-        await page.evaluate(() => setTab('settings'));
+        await page.evaluate(() => openSettingsPage('look'));
         assert.equal(await page.textContent('#runwayCur'), 'Calm · all aircraft');
         assert.equal(await page.locator('#runwayBody .la-mode').count(), 0, 'nothing rendered while closed');
         // A landing: plane image animates, tyre puff at touchdown, removed when done
@@ -4398,7 +4399,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await page.evaluate(() => setTheme('cockpit'));
         await page.waitForFunction(() => !document.querySelector('.rw-scene') && !document.body.classList.contains('rw-on'));
         assert.equal(await page.evaluate(() => runwayMovement('land', true)), false, 'no movements in Cockpit Night, even a preview');
-        await page.evaluate(() => { document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
         assert.equal(await page.textContent('#runwayCur'), 'Off in Cockpit Night');
         assert.match(await page.textContent('#runwayBody .rw-blocked'), /Cockpit Night/);
         assert.ok(await page.evaluate(() => document.querySelector('#runwayBody .rw-watch').disabled));
@@ -4605,7 +4606,7 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
         assert.equal(await page.locator('body > canvas.wx-fx').count(), 1, 'effects canvas');
         assert.equal(await page.locator('body > .wx-fog').count(), 1, 'fog layer');
         assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.wx-fx')).pointerEvents), 'none', 'taps pass through');
-        await page.evaluate(() => setTab('settings'));
+        await page.evaluate(() => openSettingsPage('weather'));
         assert.equal(await page.textContent('#wxCur'), 'Thunderstorm · heavy rain · fog · wind 25G35 kt');
         await page.click('#wxFold > summary');
         assert.match(await page.textContent('#wxBody .wx-now'), /KJFK.*Thunderstorm/);
@@ -4637,7 +4638,7 @@ test('live weather from the METAR (rain/snow/storm/fog/wind; not Christmas, Cock
 
         // Tower + windsock: off by default; Show adds both; the sock follows the METAR wind
         assert.equal(await page.locator('.rw-scene .rw-tower').count(), 0, 'no tower by default');
-        await page.evaluate(() => { document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
         await page.click('#runwayBody .la-mode[data-v="on"][onclick^="setRunwayTower"]');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_runway_tower')), 'on');
         assert.equal(await page.locator('.rw-scene .rw-tower svg').count(), 1);
@@ -4711,7 +4712,7 @@ test('Christmas snowball fight: one round then both hit, topple and melt (defaul
         await page.waitForFunction(() => !document.querySelector('.xm-floor .xm-f-sm') && !document.querySelector('.xm-floor .xm-throw'), null, { timeout: 10000 });   // melted away
         assert.equal(await page.locator('.xm-floor .xm-f-tree').count() > 0, true, 'trees stay');
         // Settings: Keep going → the endless fight, no finale
-        await page.evaluate(() => { setTab('settings'); });
+        await page.evaluate(() => { openSettingsPage('look'); });
         await page.evaluate(() => { const d = document.querySelector('#xmasOptions details'); if (d) { d.open = true; XMAS._fold(true); } });
         const segs = await page.$$eval('#xmasOptions .xm-seg-btn', els => els.map(e => e.textContent));
         assert.ok(segs.includes('One round, then melt') && segs.includes('Keep going'));
@@ -4757,7 +4758,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         assert.deepEqual(await page.evaluate(() => ['A350-1000', 'A330-900neo', '787-10', '777F', '737-800', 'A321neo', 'E190-E2'].map(t => _acFamily({ type: t }))),
             ['Airbus A350', 'Airbus A330', 'Boeing 787', 'Boeing 777', 'Boeing 737', 'Airbus A321', 'E190'], 'type families from the type name');
         assert.deepEqual(await page.evaluate(() => ['F-16V', 'C-130H', 'KC-135R'].map(t => _acFamily({ type: t }))), ['F-16', 'C-130', 'KC-135'], 'military types');
-        await page.evaluate(() => { setTab('settings'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('launchAircraftFold').open = true; renderLaunchAircraftPicker(); });
         // Special aircraft: own group after the airlines (by airline), ✨ on the card, found by "special"
         assert.deepEqual(await page.$$eval('#launchAircraftList .la-grp', els => els.map(e => e.firstChild.textContent)), [...AIRLINES, 'Test Air', 'Special']);
         assert.match(await page.textContent('#launchAircraftList .la-card[data-id="tst-f16"] .la-air'), /^✨ Republic of China Air Force$/);
@@ -4840,7 +4841,7 @@ test('aircraft pickers: group by airline or type (from the type name), ★ favor
         await page.waitForLoadState('load');
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
         // Runway: Favorites flies only the starred aircraft; same grouping and stars
-        await page.evaluate(() => { localStorage.setItem('efb_runway', 'calm'); localStorage.setItem('efb_ac_favs', JSON.stringify(['cal-a350-pikachu', 'jxa-a339'])); runwayApply(); setTab('settings'); document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
+        await page.evaluate(() => { localStorage.setItem('efb_runway', 'calm'); localStorage.setItem('efb_ac_favs', JSON.stringify(['cal-a350-pikachu', 'jxa-a339'])); runwayApply(); openSettingsPage('look'); document.getElementById('runwayFold').open = true; renderRunwayPicker(); });
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
         await page.click('#runwayBody .la-mode[data-k="efb_runway_mode"][data-v="favs"]');
         assert.equal(await page.textContent('#runwayCur'), 'Calm · 2 favorites');
@@ -5063,7 +5064,7 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note, #welcomeOverlay { display: none !important; }' });
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
-        await page.evaluate(() => setTab('settings'));
+        await page.evaluate(() => openSettingsPage('airports'));
         await page.fill('#defaultIcaoInput', 'rctp');
         await page.evaluate(() => saveDefaultStation());
         await page.waitForSelector('#dashTipModal.active', { timeout: 5000 });
@@ -5073,7 +5074,7 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
         assert.equal(await page.isChecked('#toggleMultiDashboard'), true, 'Dashboard turned on');
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('efb_multi_airports') || '[]')[0] === 'RCTP', null, { timeout: 5000 });
         // Once only: saving another default (or a second first-save on this device) doesn't ask again
-        await page.evaluate(async () => { document.getElementById('toggleMultiDashboard').checked = false; await toggleMultiDashboard(); localStorage.removeItem('efb_default_station'); setTab('settings'); });
+        await page.evaluate(async () => { document.getElementById('toggleMultiDashboard').checked = false; await toggleMultiDashboard(); localStorage.removeItem('efb_default_station'); openSettingsPage('airports'); });
         await page.fill('#defaultIcaoInput', 'KSFO');
         await page.evaluate(() => saveDefaultStation());
         await page.waitForTimeout(1600);
@@ -6351,4 +6352,144 @@ test('small data-honesty fixes: E6B autofill leaves unknown fields blank, wxSeve
     assert.ok(/ 19 /.test(r.ms) && / G29 /.test(r.ms) || /19/.test(r.ms) && /G29/.test(r.ms), '10 m/s = 19 kt, gust 15 m/s = 29 kt: ' + r.ms);
     assert.ok(/N\/A/.test(r.noDir) && !/000°/.test(r.noDir), 'direction not reported: ' + r.noDir);
     assert.deepEqual(errors, []);
+});
+
+// ── Settings menu (5.44.0) ───────────────────────────────────────────────────────────────────
+// Every id that was inside #tab-settings before the menu rebuild (5.43.0): each must still exist exactly once.
+const SETTINGS_IDS_5_43 = ["adminConsoleLink", "aeroDefaultMode", "apiQuickStats", "apiStatusLabel", "cardStyleDetailed", "cardStyleRaw", "cgList", "cgNewNameInput", "cloudPinDisplay", "cloudPinRow", "dashCardStyleSection", "dashCustomGroupsSection", "dashGroupContinent", "dashGroupCountry", "dashGroupCustom", "dashGroupNone", "defaultIcaoInput", "favInput", "favSettingsList", "forceUpdateBtn", "lastSyncTime", "launchAircraftCur", "launchAircraftFold", "launchAircraftList", "launchAircraftRow", "myReportsBadge", "myReportsRow", "nyOptions", "prefRunwayIcaoLabel", "prefRunwaySection", "prefRunwaySelect", "reinstallCard", "reportProblemRow", "riCode", "riCodeRow", "riCodeShow", "riLink", "riLocalWarn", "riPin", "riPinRow", "riPinShow", "riStepPin", "runwayBody", "runwayCur", "runwayFold", "runwayRow", "saveMsg", "showCodeBtn", "storageModeCard", "storageModeLabel", "syncStatus", "tab-settings", "themeSelect", "themeSwatch", "toggleMultiDashboard", "toggleNoGoBanner", "tzBody", "tzCur", "tzFold", "tzRow", "unitAltFt", "unitAltM", "unitPrefsTitle", "unitPressHpa", "unitPressInhg", "unitTempC", "unitTempF", "unitVisKm", "unitVisSm", "unitWindKmh", "unitWindKt", "unitWindMs", "warnPopBody", "warnPopCur", "warnPopFold", "warnPopRow", "wxBody", "wxCur", "wxFold", "wxRow", "xmasOptions"];
+async function settingsPage(opts, fn) {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: opts.replies || 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_theme', JSON.stringify('default')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await fn(page, errors);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+const SET_PAGES = ['airports', 'weather', 'look', 'dashboard', 'account', 'help'];
+const setOpenPage = page => page.evaluate(() => (document.querySelector('.set-page:not([hidden])') || {}).dataset?.page || null);
+
+test('settings menu: the list shows six rows with summaries; each row opens its page and Back returns', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        await page.evaluate(() => { localStorage.setItem('efb_default_station', JSON.stringify('RCTP')); localStorage.setItem('efb_favorites', JSON.stringify(['RJBB', 'KSFO'])); localStorage.setItem('efb_wind_unit', 'kmh'); localStorage.setItem('efb_press_unit', 'inhg'); setTab('settings'); });
+        const rows = await page.$$eval('#setHome .set-row', els => els.map(e => ({ id: e.dataset.page, name: e.querySelector('.set-rn').textContent, sum: e.querySelector('.set-rs').textContent, h: e.getBoundingClientRect().height, tag: e.tagName })));
+        assert.deepEqual(rows.map(r => r.id), SET_PAGES);
+        assert.ok(rows.every(r => r.tag === 'BUTTON' && r.h >= 44 && r.sum.trim().length > 0), JSON.stringify(rows));
+        assert.equal(rows[0].sum, 'RCTP · 2 favourites');
+        assert.match(rows[1].sum, /^km\/h · inHg · ft · UTC$/);
+        assert.match(rows[2].sum, /^Default \(Dark\) · runway off$/);
+        assert.equal(rows[3].sum, 'Off');
+        assert.equal(rows[4].sum, 'This device only');
+        assert.equal(rows[5].sum, 'v' + LATEST);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#setHome ~ .set-page:not([hidden])').length), 0);
+        for (const id of SET_PAGES) {
+            await page.click(`#setRow-${id}`);
+            await page.waitForFunction(i => document.getElementById('setHome').hidden && !document.getElementById('setPage-' + i).hidden && document.getElementById('setPage-' + i).className === 'set-page', id);
+            assert.equal(await setOpenPage(page), id);
+            assert.equal(await page.evaluate(i => document.activeElement && document.activeElement.id, id), 'setTitle-' + id, 'heading focused');
+            assert.equal(await page.isVisible(`#setPage-${id} .set-back`), true);
+            await page.click(`#setPage-${id} .set-back`);
+            await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
+            assert.equal(await page.evaluate(i => document.activeElement && document.activeElement.id, id), 'setRow-' + id, 'row focused on return');
+        }
+        // dashboard on → summary follows the card style
+        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; localStorage.setItem('efb_dash_card_style', 'detailed'); renderSettingsHome(); });
+        assert.equal(await page.textContent('#setSum-dashboard'), 'On · Detailed');
+        // tab bar always reopens on the list
+        await page.evaluate(() => openSettingsPage('look'));
+        await page.evaluate(() => { setTab('metar'); setTab('settings'); });
+        assert.equal(await setOpenPage(page), null);
+        assert.equal(await page.isVisible('#setHome'), true);
+    });
+});
+
+test('settings menu: deep links land on the right page; Back / popstate closes it; the app history is intact', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        const start = await page.evaluate(() => history.length);
+        await page.evaluate(() => openSettingsPage('weather', '#unitPrefsTitle'));
+        await page.waitForFunction(() => !document.getElementById('setPage-weather').hidden);
+        assert.equal(await page.evaluate(() => document.getElementById('tab-settings').classList.contains('active')), true);
+        assert.equal(await page.evaluate(() => history.state && history.state.setPage), 'weather');
+        assert.equal(await page.evaluate(() => history.length), start + 1);
+        // Units ⚙ button
+        await page.evaluate(() => { setTab('metar'); });
+        assert.equal(await setOpenPage(page), null, 'leaving Settings closes the page');
+        await page.evaluate(() => openUnitSettings());
+        await page.waitForFunction(() => !document.getElementById('setPage-weather').hidden);
+        // element given, no page: the page is found from the element; a fold is opened
+        await page.evaluate(() => openSettingsPage(null, '#launchAircraftFold'));
+        await page.waitForFunction(() => !document.getElementById('setPage-look').hidden && document.getElementById('setPage-weather').hidden);
+        // Christmas note → options
+        await page.evaluate(() => { setTab('metar'); });
+        await page.evaluate(() => openSettingsPage('look', '#xmasOptions'));
+        assert.equal(await setOpenPage(page), 'look');
+        // hardware / browser Back
+        await page.goBack();
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
+        assert.equal(await page.evaluate(() => document.getElementById('tab-settings').classList.contains('active')), true, 'still on Settings');
+        // Back button in the page uses history too
+        await page.evaluate(() => openSettingsPage('account'));
+        await page.waitForFunction(() => !document.getElementById('setPage-account').hidden);
+        await page.click('#setPage-account .set-back');
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden);
+        assert.equal(await page.evaluate(() => history.state && history.state.setPage || null), null);
+        // a synthetic popstate with no setPage closes an open page as well
+        await page.evaluate(() => openSettingsPage('help'));
+        await page.evaluate(() => { history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
+        // swipe/tab navigation away after a deep link drops the history entry again
+        const h0 = await page.evaluate(() => history.length);
+        await page.evaluate(() => openSettingsPage('look'));
+        await page.evaluate(() => setTab('metar'));
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => history.state && history.state.setPage || null), null);
+    });
+});
+
+test('settings menu: every control id from before the rebuild exists exactly once; Admin Console hidden for non-admin; My reports badge mirrored on the list', { timeout: 90000 }, async () => {
+    await settingsPage({ replies: 2 }, async page => {
+        const counts = await page.evaluate(ids => ids.map(id => [id, document.querySelectorAll('#tab-settings [id="' + id + '"]').length, document.querySelectorAll('[id="' + id + '"]').length]), SETTINGS_IDS_5_43);
+        assert.deepEqual(counts.filter(c => (c[0] !== 'tab-settings' && c[1] !== 1) || c[2] !== 1), [], 'ids in #tab-settings exactly once');
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-settings .set-page').length), 6);
+        // which page each control lives on
+        const where = await page.evaluate(() => Object.fromEntries(['defaultIcaoInput', 'favInput', 'prefRunwaySection', 'unitVisSm', 'unitWindMs', 'tzFold', 'toggleNoGoBanner', 'warnPopFold', 'wxFold', 'themeSelect', 'launchAircraftFold', 'runwayFold', 'toggleMultiDashboard', 'dashCardStyleSection', 'dashCustomGroupsSection', 'storageModeCard', 'apiStatusLabel', 'reinstallCard', 'reportProblemRow', 'myReportsRow', 'aeroDefaultMode', 'forceUpdateBtn', 'adminConsoleLink'].map(id => [id, document.getElementById(id).closest('.set-page').dataset.page])));
+        assert.deepEqual(where, { defaultIcaoInput: 'airports', favInput: 'airports', prefRunwaySection: 'airports', unitVisSm: 'weather', unitWindMs: 'weather', tzFold: 'weather', toggleNoGoBanner: 'weather', warnPopFold: 'weather', wxFold: 'weather',
+            themeSelect: 'look', launchAircraftFold: 'look', runwayFold: 'look', toggleMultiDashboard: 'dashboard', dashCardStyleSection: 'dashboard', dashCustomGroupsSection: 'dashboard',
+            storageModeCard: 'account', apiStatusLabel: 'account', reinstallCard: 'account', reportProblemRow: 'help', myReportsRow: 'help', aeroDefaultMode: 'help', forceUpdateBtn: 'help', adminConsoleLink: 'help' });
+        // Admin Console link: read at the moment the Help page opens
+        await page.evaluate(() => { window._isAdminSession = false; openSettingsPage('help'); });
+        assert.equal(await page.isVisible('#adminConsoleLink'), false, 'hidden for a normal user');
+        assert.match(await page.textContent('#setVersion'), new RegExp('METAR GO v' + LATEST.replace(/\./g, '\\.')));
+        await page.evaluate(() => { closeSettingsPage(); });
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden);
+        await page.evaluate(() => { window._isAdminSession = true; openSettingsPage('help'); });
+        assert.equal(await page.isVisible('#adminConsoleLink'), true, 'shown in an admin session');
+        await page.evaluate(() => { window._isAdminSession = false; });
+        // My reports badge: mirrored on the Help & app row
+        await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '2 replies'; }, null, { timeout: 15000 });
+        await page.evaluate(() => { setTab('metar'); setTab('settings'); });
+        assert.equal(await page.isVisible('#setRowBadge-help'), true);
+        assert.equal(await page.textContent('#setRowBadge-help'), '2 replies');
+        await page.evaluate(() => setReportReplies(0));
+        assert.equal(await page.isVisible('#setRowBadge-help'), false, 'badge follows the count');
+    });
 });

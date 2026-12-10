@@ -834,7 +834,7 @@
             const offsetEl = document.getElementById('zuluTimeOffset');
             
             if (!mainEl || !offsetEl) return;
-            // Shows the zone chosen in Settings → Times (5.36.0); a tap flips to the other view for a quick look:
+            // Shows the zone chosen in Settings → Weather & units → Time zone (5.36.0); a tap flips to the other view for a quick look:
             // UTC setting → airport local, any local setting → UTC. Not saved.
             const base = tzEffective();
             const haveAirport = !!(stationData?.latitude && meteoDataCache);
@@ -2066,6 +2066,7 @@
                         }
 
                     });
+                    if (typeof _settingsOnTab === 'function') _settingsOnTab(name);   // 5.44.0: Settings opens on its list; leaving closes an open page
                     if (name === 'world') updateClock();
                     if (name === 'map')   setTimeout(() => initWindyMap(), 50);
                     if (name === 'taf' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache), 50);
@@ -5980,7 +5981,7 @@
             const groups = (typeof getCustomGroups === 'function') ? getCustomGroups() : [];
             if (groups.length === 0) {
                 listEl.innerHTML = `<div style="color:var(--sub-text);font-size:13px;line-height:1.6;text-align:center;padding:18px 8px;">
-                    No custom groups yet.<br>Create one in Settings → Dashboard Groups.</div>`;
+                    No custom groups yet.<br>Create one in Settings → Dashboard → Dashboard Groups.</div>`;
                 return;
             }
             const myGroupIds = new Set(((typeof getGroupsForAirport === 'function') ? getGroupsForAirport(icao) : []).map(g => g.id));
@@ -6351,7 +6352,7 @@
 
         function closeOnboardingAndGo(tab, targetId) {
             dismissOnboarding();
-            setTab(tab);
+            if (tab === 'settings') openSettingsPage(null, document.getElementById(targetId)); else setTab(tab);   // 5.44.0: Settings controls live on sub-pages
             setTimeout(() => {
                 const el = document.getElementById(targetId);
                 if (!el) return;
@@ -6367,6 +6368,193 @@
     
 
     
+
+        // ================================================================
+        // SETTINGS MENU (5.44.0): a home list of six groups; each opens a sub-page that slides in.
+        //   openSettingsPage(id, focusEl?)  switch to Settings, open a page, optionally scroll/focus an element in it
+        //   closeSettingsPage()             back to the list (also what the browser/Android Back does: history entry per open page)
+        //   renderSettingsHome()            recompute the grey summaries (runs every time the list is shown)
+        // ================================================================
+        let _setPage = null;        // id of the open sub-page, null = list
+        let _setDeep = false;       // true while openSettingsPage() calls setTab('settings')
+        let _setFinish = null;      // completes a running slide at once
+        let _setSilent = 0;         // popstate events caused by our own history.back() that must be ignored
+        const SET_SLIDE_MS = 240;
+
+        function _setEl(id) { return document.getElementById(id); }
+        function _setReduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+        function _setScrollTop() {
+            const sc = _setEl('content-scroll'); if (sc) sc.scrollTop = 0;
+            try { window.scrollTo(0, 0); } catch (e) {}
+        }
+
+        function renderSettingsHome() {
+            const ls = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const sum = (id, t) => { const el = _setEl('setSum-' + id); if (el) el.textContent = t; };
+            // Airports
+            let def = ls('efb_default_station');
+            try { if (def) def = JSON.parse(def); } catch (e) {}
+            if (!def || typeof def !== 'string') def = (_setEl('defaultIcaoInput') && _setEl('defaultIcaoInput').value.trim().toUpperCase()) || '';
+            let nFav = 0; try { nFav = getFavorites().length; } catch (e) {}
+            sum('airports', (def ? def : 'No default') + ' · ' + nFav + (nFav === 1 ? ' favourite' : ' favourites'));
+            // Weather & units
+            const wind = { kt: 'kt', kmh: 'km/h', ms: 'm/s' }[ls('efb_wind_unit') || 'kt'] || 'kt';
+            const press = { hpa: 'hPa', inhg: 'inHg' }[ls('efb_press_unit') || 'hpa'] || 'hPa';
+            const alt = { ft: 'ft', m: 'm' }[ls('efb_alt_unit') || 'ft'] || 'ft';
+            const tzv = ls('efb_time_zone');
+            const tz = tzv === 'airport' ? 'Airport' : tzv === 'device' ? 'Phone' : 'UTC';
+            sum('weather', [wind, press, alt, tz].join(' · '));
+            // Look & feel
+            const sel = _setEl('themeSelect');
+            const opt = sel && sel.options[sel.selectedIndex];
+            const theme = (opt ? (opt.dataset.label || opt.textContent) : 'Default').replace(/^[^A-Za-z]+/, '').trim() || 'Default';
+            const rw = ls('efb_runway');
+            sum('look', theme + ' · runway ' + (rw === 'off' ? 'off' : 'on'));
+            // Dashboard
+            const dash = _setEl('toggleMultiDashboard');
+            const dashOn = !!(dash && dash.checked);
+            const style = (ls('efb_dash_card_style') || 'raw') === 'detailed' ? 'Detailed' : 'Raw';
+            sum('dashboard', dashOn ? 'On · ' + style : 'Off');
+            // Account & backup
+            sum('account', ls('efb_storage_mode') === 'cloud' ? 'Cloud backup on' : 'This device only');
+            // Help & app
+            const ver = window.APP_VERSION || '';
+            sum('help', 'v' + ver);
+            renderSettingsBadge();
+        }
+
+        /** Mirror the "My reports" unread badge onto the Help & app row. */
+        function renderSettingsBadge() {
+            const src = _setEl('myReportsBadge'), dst = _setEl('setRowBadge-help');
+            if (!dst) return;
+            const on = !!(src && !src.hidden && src.textContent.trim());
+            dst.textContent = on ? src.textContent : '';
+            dst.hidden = !on;
+        }
+
+        function _settingsOnPageOpen(id) {
+            if (id === 'help') {
+                const link = _setEl('adminConsoleLink');
+                if (link) link.hidden = !window._isAdminSession;   // read the flag only
+                const v = _setEl('setVersion');
+                if (v) v.textContent = 'METAR GO v' + (window.APP_VERSION || '');
+            }
+        }
+
+        function _setHideNow(id) {
+            const pg = id && _setEl('setPage-' + id);
+            if (pg) { pg.hidden = true; pg.className = 'set-page'; pg.style.cssText = ''; }
+        }
+
+        function _setShow(id, animate) {
+            if (_setFinish) _setFinish();
+            const home = _setEl('setHome'), page = _setEl('setPage-' + id);
+            if (!home || !page) return;
+            const prev = _setPage;
+            if (prev && prev !== id) _setHideNow(prev);
+            _setPage = id;
+            _settingsOnPageOpen(id);
+            _setScrollTop();
+            const done = () => {
+                _setFinish = null;
+                page.className = 'set-page'; home.className = 'set-home';
+                home.hidden = true;
+                try { _setEl('setTitle-' + id).focus({ preventScroll: true }); } catch (e) {}
+            };
+            page.hidden = false;
+            if (!animate || _setReduced() || prev) { done(); return; }
+            page.className = 'set-page set-abs set-off-r';
+            void page.offsetWidth;
+            page.className = 'set-page set-abs set-tr';
+            home.className = 'set-home set-tr set-off-l';
+            _setFinish = done;
+            setTimeout(() => { if (_setFinish === done) done(); }, SET_SLIDE_MS + 30);
+        }
+
+        function _setClose(animate) {
+            if (_setFinish) _setFinish();
+            const id = _setPage; if (!id) return;
+            const anim = animate === true;
+            const home = _setEl('setHome'), page = _setEl('setPage-' + id);
+            _setPage = null;
+            renderSettingsHome();
+            home.hidden = false;
+            _setScrollTop();
+            const row = _setEl('setRow-' + id);
+            const done = () => {
+                _setFinish = null;
+                home.className = 'set-home';
+                _setHideNow(id);
+                if (animate !== 'quiet') { try { row && row.focus({ preventScroll: true }); } catch (e) {} }
+            };
+            if (!anim || _setReduced() || !page) { done(); return; }
+            page.className = 'set-page set-abs';
+            home.className = 'set-home set-off-l';
+            void home.offsetWidth;
+            page.className = 'set-page set-abs set-tr set-off-r';
+            home.className = 'set-home set-tr';
+            _setFinish = done;
+            setTimeout(() => { if (_setFinish === done) done(); }, SET_SLIDE_MS + 30);
+        }
+
+        /** Open a Settings page. id: airports | weather | look | dashboard | account | help (empty/null: found from focusEl, else the list). */
+        function openSettingsPage(id, focusEl) {
+            const fe = typeof focusEl === 'string' ? document.querySelector(focusEl) : focusEl;
+            if (!id && fe && fe.closest) { const pg = fe.closest('.set-page'); if (pg) id = pg.dataset.page; }
+            if (!id || !_setEl('setPage-' + id)) id = null;
+            const wasOpen = _setPage;
+            _setDeep = true;
+            try { setTab('settings'); } finally { _setDeep = false; }
+            if (!id) { if (_setPage) _setClose(false); else renderSettingsHome(); return; }
+            const hs = history.state;
+            try {
+                if (wasOpen || (hs && hs.setPage)) history.replaceState({ setPage: id }, '');
+                else history.pushState({ setPage: id }, '');
+            } catch (e) {}
+            _setShow(id, !wasOpen);
+            if (fe) {
+                const reveal = () => {
+                    try {
+                        if (fe.tagName === 'DETAILS') fe.open = true;
+                        const inner = fe.closest && fe.closest('details'); if (inner && !inner.open) inner.open = true;
+                        fe.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    } catch (e) {}
+                };
+                setTimeout(reveal, (wasOpen || _setReduced()) ? 30 : SET_SLIDE_MS + 60);
+            }
+        }
+
+        /** "‹ Settings": back to the list. */
+        function closeSettingsPage() {
+            if (!_setPage) return;
+            if (history.state && history.state.setPage) { history.back(); return; }   // popstate handler closes it
+            _setClose(true);
+        }
+
+        /** Called from setTab(): the Settings tab always opens on its list (unless openSettingsPage is deep-linking); leaving it closes an open page. */
+        function _settingsOnTab(name) {
+            if (name === 'settings') {
+                if (_setDeep) return;
+                if (_setPage) { _setClose(false); if (history.state && history.state.setPage) { _setSilent++; history.back(); } }
+                else renderSettingsHome();
+                const h = _setEl('setHome'); if (h) { h.hidden = false; h.className = 'set-home'; }
+            } else if (_setPage) {
+                _setClose('quiet');
+                if (history.state && history.state.setPage) { _setSilent++; history.back(); }
+            }
+        }
+
+        window.addEventListener('popstate', e => {
+            if (_setSilent > 0) { _setSilent--; return; }
+            const sp = e.state && e.state.setPage;
+            if (sp && _setEl('setPage-' + sp) && document.getElementById('tab-settings').classList.contains('active')) { if (sp !== _setPage) { if (_setPage) _setHideNow(_setPage); _setShow(sp, false); } return; }
+            if (_setPage) _setClose(true);
+        });
+        try { if (history.state && history.state.setPage) history.replaceState(null, ''); } catch (e) {}   // a reload keeps the old entry: drop its marker
+        window.openSettingsPage = openSettingsPage;
+        window.closeSettingsPage = closeSettingsPage;
+        window.renderSettingsHome = renderSettingsHome;
+
         // ================================================================
         // TAF TRACK RECORD (5.26.0): each past hour's worst METAR vs the TAF in force then.
         // Data: /api/weather?type=taf_history (AWC, shared cache). Loads only while the card is open.

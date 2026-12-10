@@ -6,10 +6,45 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.44.0",
+ "title": "Settings, Reorganised",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "4f9af8d",
+ "summary": "v5.44.0: Settings is now a short menu of six groups, each opening its own page",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⚙️",
+   "title": "Settings is now a short menu",
+   "desc": "Instead of one long page, Settings is a list of six groups: Airports, Weather & units, Look & feel, Dashboard, Account & backup, and Help & app."
+  },
+  {
+   "icon": "👀",
+   "title": "Current values at a glance",
+   "desc": "Each group shows what it is set to right now (your default airport, your units, your theme, and so on), so you often do not need to open it."
+  },
+  {
+   "icon": "👆",
+   "title": "Tap a group to open it",
+   "desc": "A group slides in with a ‹ Settings button to go back. The phone's Back button works too."
+  }
+ ],
+ "notes": [
+  "index.html #tab-settings: controls moved (ids and handlers unchanged) into a home list (.set-home, six button rows with icon tile, summary, chevron) and six sub-pages (.set-page#setPage-airports|weather|look|dashboard|account|help); the empty 'Startup Preferences' heading is removed; the Admin Console link is hidden unless window._isAdminSession is true when the Help page opens.",
+  "app.js: openSettingsPage(id, focusEl) switches to the Settings tab and opens a page (finds the page from focusEl when id is empty, opens a <details> fold, scrolls to it); closeSettingsPage(); renderSettingsHome() recomputes the grey summaries each time the list is shown; setTab('settings') from the tab bar or a swipe resets to the list.",
+  "history: opening a page does history.pushState({setPage}); popstate without setPage closes the page (the app used no history entries before). Leaving the Settings tab with a page open closes it and drops its entry.",
+  "deep links rewired to openSettingsPage: the Units buttons, the seasonal theme note buttons, onboarding / What's New shortcuts (closeOnboardingAndGo).",
+  "core.js setReportReplies mirrors the unread count onto the Help & app row; styles.css: .set-* menu styles incl. Cockpit Night and the other themes; the slide is off with Reduce Motion.",
+  "help text and toasts now name the new paths (Settings → Look & feel → App Theme, and so on). Version 5.44.0 everywhere."
+ ],
+ "stats": null
+},
+{
  "v": "5.43.0",
  "title": "Theme Update",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "4f9af8d",
  "prev": "e114a39",
  "summary": "v5.43.0: theme update",
  "commits": 1,
@@ -3635,6 +3670,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.44": {
+  "title": "Settings, Reorganised",
+  "highlights": [
+   "⚙️ Settings is a short menu of six groups",
+   "👀 Current values shown at a glance"
+  ]
+ },
  "5.43": {
   "title": "Theme Update",
   "highlights": [

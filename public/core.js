@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.43.0',  // ← set once in index.html
-            title: 'METAR GO — v5.43.0'
+            version: window.APP_VERSION || '5.44.0',  // ← set once in index.html
+            title: 'METAR GO — v5.44.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2185,10 +2185,9 @@
             } catch (e) { console.warn('[units] trend', e); }
         }
 
-        /** "Units ⚙" button in the 24H trend header: jump to Settings → Unit Preferences. */
+        /** "Units ⚙" button in the 24H trend header: jump to Settings → Weather & units → Unit Preferences. */
         function openUnitSettings() {
-            setTab('settings');
-            setTimeout(() => { document.getElementById('unitPrefsTitle')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+            openSettingsPage('weather', '#unitPrefsTitle');
         }
     
         /** Set dashboard card style and refresh */
@@ -2838,7 +2837,7 @@
             const ok = _rpEl('div', 'rp-ok'); ok.id = 'reportSent';
             ok.appendChild(_rpEl('div', 'tick', '✓'));
             ok.appendChild(_rpEl('h2', '', 'Thanks — report sent'));
-            ok.appendChild(_rpEl('p', '', "You'll see a reply under Settings → My reports."));
+            ok.appendChild(_rpEl('p', '', "You'll see a reply under Settings → Help & app → My reports."));
             sh.appendChild(ok);
             const done = _rpEl('button', 'rp-btn', 'Done'); done.type = 'button'; done.onclick = () => ov.remove();
             sh.appendChild(done);
@@ -2884,8 +2883,9 @@
             n = parseInt(n, 10) || 0;
             const b = document.getElementById('myReportsBadge');
             if (b) { b.textContent = n === 1 ? '1 reply' : `${n} replies`; b.hidden = n === 0; }
+            if (typeof renderSettingsBadge === 'function') renderSettingsBadge();   // 5.44.0: mirror on the Settings list row
             let last = 0; try { last = parseInt(localStorage.getItem('efb_report_replies_seen'), 10) || 0; } catch (e) {}
-            if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to your report — Settings → My reports', 5000);
+            if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to your report — Settings → Help & app → My reports', 5000);
             try { localStorage.setItem('efb_report_replies_seen', String(n)); } catch (e) {}
         }
 
@@ -7531,7 +7531,7 @@
         function _owId(icao, w) { return `${icao}|${w.title || ''}|${w.issued || ''}`; }
         function owMaybePopup(d) {
             if (!d || !d.icao || d.error || d.configured === false || !Array.isArray(d.warnings) || !d.warnings.length) return;
-            if (localStorage.getItem('efb_warn_popup') === 'off') return;   // Settings → Warning pop-ups
+            if (localStorage.getItem('efb_warn_popup') === 'off') return;   // Settings → Weather & units → Warning pop-ups
             const seen = _owSeenGet();
             const fresh = d.warnings.filter(w => !seen[_owId(d.icao, w)]);
             if (!fresh.length) return;

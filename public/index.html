@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.43.0">
+    <link rel="stylesheet" href="/styles.css?v=5.44.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.43.0';</script>
+    <script>window.APP_VERSION = '5.44.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.43.0"></script>
+<script src="/init.js?v=5.44.0"></script>
 
     
 
@@ -131,7 +131,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.43.0"></script>
+            <script src="/aircraft/list.js?v=5.44.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -180,7 +180,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.43.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.44.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -442,7 +442,7 @@
             var n = document.createElement('div');
             n.className = 'ny-note'; n.setAttribute('role', 'status');
             n.innerHTML = '<div class="ny-note-title">🎆 Happy New Year!</div>' +
-                '<div class="ny-note-text">METAR GO has switched to the New Year 2027 theme for the holiday. You can switch back to your theme (<b></b>) any time in Settings → App Theme.</div>' +
+                '<div class="ny-note-text">METAR GO has switched to the New Year 2027 theme for the holiday. You can switch back to your theme (<b></b>) any time in Settings → Look &amp; feel → App Theme.</div>' +
                 '<div class="ny-note-btns"><button type="button" class="ny-note-keep">Keep New Year</button><button type="button" class="ny-note-back">Switch back</button></div>' +
                 '<button type="button" class="ny-note-opts">🎆 New Year options</button>';
             n.querySelector('b').textContent = name;
@@ -450,8 +450,7 @@
             n.querySelector('.ny-note-opts').onclick = function () {
                 n.remove();
                 optsOpen = true; renderOptions();
-                if (typeof setTab === 'function') setTab('settings');
-                setTimeout(function () { var b = document.getElementById('nyOptions'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
+                if (typeof openSettingsPage === 'function') openSettingsPage('look', '#nyOptions');
             };
             n.querySelector('.ny-note-back').onclick = function () { n.remove(); if (typeof setTheme === 'function') setTheme(from); if (typeof showToast === 'function') showToast('Theme changed back to ' + name); };
             document.body.appendChild(n);
@@ -701,7 +700,7 @@
             var n = document.createElement('div');
             n.className = 'xm-note'; n.setAttribute('role', 'status');
             n.innerHTML = '<div class="xm-note-title">🎄 Merry Christmas!</div>' +
-                '<div class="xm-note-text">METAR GO has switched to the Christmas theme for the season. You can change back to your original theme (<b></b>) any time in Settings → App Theme.</div>' +
+                '<div class="xm-note-text">METAR GO has switched to the Christmas theme for the season. You can change back to your original theme (<b></b>) any time in Settings → Look &amp; feel → App Theme.</div>' +
                 '<div class="xm-note-text xm-note-more">Under the theme you\'ll also find Christmas options: how much it snows, how long it snows, and which decorations to show (trees, snowmen, Santa hat, bells, lights).</div>' +
                 '<div class="xm-note-btns"><button type="button" class="xm-note-keep">Keep Christmas</button><button type="button" class="xm-note-back">Switch back</button></div>' +
                 '<button type="button" class="xm-note-opts">🎄 Open Christmas options</button>';
@@ -710,8 +709,7 @@
             n.querySelector('.xm-note-opts').onclick = function () {
                 n.remove();
                 optsOpen = true; renderOptions();
-                if (typeof setTab === 'function') setTab('settings');
-                setTimeout(function () { var b = document.getElementById('xmasOptions'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
+                if (typeof openSettingsPage === 'function') openSettingsPage('look', '#xmasOptions');
             };
             n.querySelector('.xm-note-back').onclick = function () { n.remove(); if (typeof setTheme === 'function') setTheme(from); if (typeof showToast === 'function') showToast('Theme changed back to ' + name); };
             document.body.appendChild(n);
@@ -1507,7 +1505,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Enabling / Disabling</div>
-                        <div class="help-a">Go to <b>Settings → Multi-Airport Dashboard</b> and toggle it on or off. When off, the original separate METAR and TAF tabs return.</div>
+                        <div class="help-a">Go to <b>Settings → Dashboard</b> and toggle it on or off. When off, the original separate METAR and TAF tabs return.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">⇅ Arrange the dashboard</div>
@@ -1553,7 +1551,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🕐 Time Badge (top right)</div>
-                        <div class="help-a">The clock badge in the top bar shows the zone chosen in <b>Settings → Times</b> (UTC, airport local or device). Tap it to flip between that zone and <b>UTC</b> — the offset (e.g. UTC+8) is shown underneath. This requires an airport to be loaded and Open-Meteo data to be available. It is separate from the sunrise/sunset time toggle in the Info tab.</div>
+                        <div class="help-a">The clock badge in the top bar shows the zone chosen in <b>Settings → Weather &amp; units → Time zone</b> (UTC, airport local or device). Tap it to flip between that zone and <b>UTC</b> — the offset (e.g. UTC+8) is shown underneath. This requires an airport to be loaded and Open-Meteo data to be available. It is separate from the sunrise/sunset time toggle in the Info tab.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Sky Cover Visualization</div>
@@ -1861,7 +1859,7 @@
                     <div class="help-section-title">🗂 MULTI Tab (Dashboard)</div>
                     <div class="help-item">
                         <div class="help-q">Enabling the Dashboard</div>
-                        <div class="help-a">Go to <b>Settings → Multi-Airport Dashboard</b> and toggle it on. The DASHBOARD tab appears in the navigation. Track as many airports as you like; large lists load more slowly.</div>
+                        <div class="help-a">Go to <b>Settings → Dashboard</b> and toggle it on. The DASHBOARD tab appears in the navigation. Track as many airports as you like; large lists load more slowly.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Adding Airports (ICAO or IATA)</div>
@@ -1885,19 +1883,19 @@
                     <div class="help-section-title">⚙️ SETTINGS Tab</div>
                     <div class="help-item">
                         <div class="help-q">Favorite Airports ★</div>
-                        <div class="help-a">Appear as gold chips above the search bar for one-tap access. Synced to Cloud Backup when enabled. Add via Settings → Favorite Airports.</div>
+                        <div class="help-a">Appear as gold chips above the search bar for one-tap access. Synced to Cloud Backup when enabled. Add via Settings → Airports → Favorite Airports.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Default Airport</div>
-                        <div class="help-a">Loaded automatically every time the app opens. Set it once in Settings and the app always starts at your home airport.</div>
+                        <div class="help-a">Loaded automatically every time the app opens. Set it once in <b>Settings → Airports</b> and the app always starts at your home airport.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Preferred Runway</div>
-                        <div class="help-a">After saving a Default Airport, a <b>Preferred Runway</b> selector appears beneath it. Choose a specific runway (e.g. RWY 05L) to lock the wind rose and runway component display to that runway on every launch — useful if your home airport has a noise-preferred or one-way runway. Set it to <b>Auto</b> to always have the app pick the optimal headwind runway from current METAR winds.</div>
+                        <div class="help-a">After saving a Default Airport, a <b>Preferred Runway</b> selector appears on the same <b>Settings → Airports</b> page. Choose a specific runway (e.g. RWY 05L) to lock the wind rose and runway component display to that runway on every launch — useful if your home airport has a noise-preferred or one-way runway. Set it to <b>Auto</b> to always have the app pick the optimal headwind runway from current METAR winds.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">📐 Unit Preferences</div>
-                        <div class="help-a">Found in <b>Settings → Unit Preferences</b>. Three independent toggles:<br><br>
+                        <div class="help-a">Found in <b>Settings → Weather &amp; units → Unit Preferences</b>. Three independent toggles:<br><br>
                             <b>Visibility</b> — switch between <b>statute miles (sm)</b> and <b>kilometres (km)</b>. Affects the Dashboard card and all visibility displays.<br><br>
                             <b>Temperature</b> — switch between <b>°C</b> and <b>°F</b>. Affects Dashboard cards and the temp/dewpoint display.<br><br>
                             <b>Pressure</b> — switch between <b>hPa</b> and <b>inHg</b>. Affects the altimeter/QNH display across all tabs.<br><br>
@@ -1906,15 +1904,15 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. <span data-ny>🎆 New Year 2027 (midnight navy and gold) shows fireworks on the launch screen and when you pick it, light gold confetti (Off / Light / More in its options below the theme), and a gold 2027 mark; flight-category colours are unchanged, and nothing moves when Reduce Motion is on. </span>Selection syncs to cloud backup.</div>
+                        <div class="help-a">Found in <b>Settings → Look &amp; feel → App Theme</b>. Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. <span data-ny>🎆 New Year 2027 (midnight navy and gold) shows fireworks on the launch screen and when you pick it, light gold confetti (Off / Light / More in its options below the theme), and a gold 2027 mark; flight-category colours are unchanged, and nothing moves when Reduce Motion is on. </span>Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
-                        <div class="help-a">Saves favorites, default airport, world clock cities, multi-airport list, app theme, and personal minimums using a 4–6 digit code. No account or personal data needed. Restore on any device with your code. <b>Forgot the code?</b> Your backup is also linked to your access code: on a new phone, after entering your access code, tap <b>Restore Your Backup</b> (or <b>Forgot your Backup Code?</b> on the restore screen). The link is made whenever the app is opened with Cloud Backup on. Choose <b>This Device Only</b> if you prefer local-only storage.</div>
+                        <div class="help-a">Found in <b>Settings → Account &amp; backup</b>. Saves favorites, default airport, world clock cities, multi-airport list, app theme, and personal minimums using a 4–6 digit code. No account or personal data needed. Restore on any device with your code. <b>Forgot the code?</b> Your backup is also linked to your access code: on a new phone, after entering your access code, tap <b>Restore Your Backup</b> (or <b>Forgot your Backup Code?</b> on the restore screen). The link is made whenever the app is opened with Cloud Backup on. Choose <b>This Device Only</b> if you prefer local-only storage.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">API Usage Monitor</div>
-                        <div class="help-a">Shows your own usage: calls this hour against your hourly limit, what was served today (cache vs AVWX), and whether the app is in maintenance. Admins manage users and API stats in the Admin Console.</div>
+                        <div class="help-a">Found in <b>Settings → Account &amp; backup → My API Usage</b>. Shows your own usage: calls this hour against your hourly limit, what was served today (cache vs AVWX), and whether the app is in maintenance. Admins manage users and API stats in the Admin Console.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🔧 Admin Tool Control</div>
@@ -1922,7 +1920,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Dashboard Card Style (Raw vs Detailed)</div>
-                        <div class="help-a">Visible in Settings only when Dashboard Mode is enabled. Controls how each airport card is displayed in the Dashboard tab:<br><br>
+                        <div class="help-a">Visible in Settings → Dashboard only when Dashboard Mode is enabled. Controls how each airport card is displayed in the Dashboard tab:<br><br>
                             <b>Raw</b> — shows the full METAR string with colour-highlighted gusts, low visibility, and weather phenomena. Best for experienced users who read raw METARs directly.<br><br>
                             <b>Detailed</b> — decodes the METAR into a structured card showing wind direction arrow, speed, gust, visibility, cloud layer, temperature, dewpoint, RH, pressure, and data age. Also shows a TAF condition badge (initial → worst category) if a TAF is available. Best for quick at-a-glance status across multiple airports.
                         </div>
@@ -2555,8 +2553,64 @@
          TAB: SETTINGS
     ================================================================ -->
     <div id="tab-settings" class="view-section">
-        <div class="section-title" style="margin-top:0;">Startup Preferences</div>
+        <div class="set-stack" id="setStack">
+        <!-- Settings home: a menu of six groups; each row opens its own page (openSettingsPage) -->
+        <div class="set-home" id="setHome">
+            <h1 class="set-h1" id="setHomeTitle" tabindex="-1">Settings</h1>
+            <div class="set-list" role="group" aria-label="Settings groups">
+            <button type="button" class="set-row" id="setRow-airports" data-page="airports" onclick="openSettingsPage('airports')">
+                <span class="set-ic ic-blue" aria-hidden="true">✈️</span>
+                <span class="set-rt"><span class="set-rn">Airports</span><span class="set-rs" id="setSum-airports"></span></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row" id="setRow-weather" data-page="weather" onclick="openSettingsPage('weather')">
+                <span class="set-ic ic-teal" aria-hidden="true">🌦️</span>
+                <span class="set-rt"><span class="set-rn">Weather &amp; units</span><span class="set-rs" id="setSum-weather"></span></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row" id="setRow-look" data-page="look" onclick="openSettingsPage('look')">
+                <span class="set-ic ic-purple" aria-hidden="true">🎨</span>
+                <span class="set-rt"><span class="set-rn">Look &amp; feel</span><span class="set-rs" id="setSum-look"></span></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row" id="setRow-dashboard" data-page="dashboard" onclick="openSettingsPage('dashboard')">
+                <span class="set-ic ic-orange" aria-hidden="true">📊</span>
+                <span class="set-rt"><span class="set-rn">Dashboard</span><span class="set-rs" id="setSum-dashboard"></span></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            </div>
+            <div class="set-list" role="group" aria-label="Account and help">
+            <button type="button" class="set-row" id="setRow-account" data-page="account" onclick="openSettingsPage('account')">
+                <span class="set-ic ic-green" aria-hidden="true">🔐</span>
+                <span class="set-rt"><span class="set-rn">Account &amp; backup</span><span class="set-rs" id="setSum-account"></span></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="set-row" id="setRow-help" data-page="help" onclick="openSettingsPage('help')">
+                <span class="set-ic ic-grey" aria-hidden="true">💬</span>
+                <span class="set-rt"><span class="set-rn">Help &amp; app</span><span class="set-rs" id="setSum-help"></span></span>
+                <span class="set-rbadge" id="setRowBadge-help" hidden></span>
+                <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            </div>
+        </div>
 
+        <section class="set-page" id="setPage-airports" data-page="airports" aria-labelledby="setTitle-airports" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-airports" tabindex="-1">Airports</h2>
+            </div>
+            <div class="set-page-body">
+        <!-- Default Airport -->
+        <div class="info-card">
+            <div class="conv-lbl">Default Airport (ICAO)</div>
+            <div class="conv-row" style="margin-bottom:0;">
+                <input type="text" id="defaultIcaoInput" class="conv-inp" placeholder="e.g. RCTP"
+                       style="text-transform:uppercase;" maxlength="4"
+                       oninput="if(this.value.length===4) loadPreferredRunwaySettings(this.value.toUpperCase())">
+                <button class="tool-btn" style="width:auto; margin:0;" onclick="saveDefaultStation()">Save</button>
+            </div>
+            <div id="saveMsg" style="font-size:12px; color:var(--success); margin-top:8px; height:14px;"></div>
+        </div>
         <!-- Favorite Airports -->
         <div class="section-title">Favorite Airports</div>
         <div class="info-card">
@@ -2569,19 +2623,6 @@
                 <span style="color:var(--sub-text); font-size:12px; font-style:italic;">No favorites added.</span>
             </div>
         </div>
-
-        <!-- Default Airport -->
-        <div class="info-card">
-            <div class="conv-lbl">Default Airport (ICAO)</div>
-            <div class="conv-row" style="margin-bottom:0;">
-                <input type="text" id="defaultIcaoInput" class="conv-inp" placeholder="e.g. RCTP"
-                       style="text-transform:uppercase;" maxlength="4"
-                       oninput="if(this.value.length===4) loadPreferredRunwaySettings(this.value.toUpperCase())">
-                <button class="tool-btn" style="width:auto; margin:0;" onclick="saveDefaultStation()">Save</button>
-            </div>
-            <div id="saveMsg" style="font-size:12px; color:var(--success); margin-top:8px; height:14px;"></div>
-        </div>
-
         <!-- Preferred Runway (appears after default airport is set) -->
         <div id="prefRunwaySection" class="hidden">
             <div class="info-card" style="margin-top:8px; border-left: 3px solid var(--accent);">
@@ -2594,106 +2635,15 @@
                 </div>
             </div>
         </div>
-        
-        <!-- Visuals -->
-        <div class="section-title">Visuals</div>
-        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
-            <div style="font-weight:700;margin-bottom:8px;">App Theme</div>
-            <div class="theme-select-wrap">
-                <span class="theme-swatch" id="themeSwatch"></span>
-                <select id="themeSelect" onchange="setTheme(this.value, true)">
-                    <option value="default">Default (Dark)</option>
-                    <option value="cockpit">🔴 Cockpit Night</option>
-                    <option value="sectional">🗺️ Sectional (VFR)</option>
-                    <option value="ifr">📘 IFR Enroute</option>
-                    <option value="phosphor">💚 Phosphor (CRT)</option>
-                    <option value="contrast">⚪ High Contrast</option>
-                    <option value="christmas">🎄 Christmas (Winter)</option>
-                    <option value="newyear" data-ny>🎆 New Year 2027</option>
-                </select>
             </div>
-            <div id="xmasOptions" class="xm-options" hidden></div>
-            <div id="nyOptions" class="ny-options" hidden></div>
-            <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
-                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
-            </div>
-            <div id="launchAircraftRow" class="la-row" hidden>
-                <details class="set-fold" id="launchAircraftFold">
-                    <summary><span class="sf-title">✈️ Startup Aircraft</span><span class="sf-cur" id="launchAircraftCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
-                    <div class="sf-body">
-                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
-                        <div id="launchAircraftList"></div>
-                    </div>
-                </details>
-            </div>
-            <div id="runwayRow" class="la-row" hidden>
-                <details class="set-fold" id="runwayFold">
-                    <summary><span class="sf-title">🛬 Runway scene</span><span class="sf-cur" id="runwayCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
-                    <div class="sf-body">
-                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">A runway along the bottom of the screen; now and then an aircraft lands or takes off. Off in Cockpit Night and when your device has Reduce Motion on.</div>
-                        <div id="runwayBody"></div>
-                    </div>
-                </details>
-            </div>
-            <div id="tzRow" class="la-row">
-                <details class="set-fold" id="tzFold">
-                    <summary><span class="sf-title">🕑 Times</span><span class="sf-cur" id="tzCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
-                    <div class="sf-body">
-                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">The zone for every time on screen: METAR and TAF times, the 24H trend, likely runway, GO/NO-GO and the route planner (times you type are read in it too). Z = UTC, L = the airport's local time. Briefings you share or print stay in UTC.</div>
-                        <div id="tzBody"></div>
-                    </div>
-                </details>
-            </div>
-            <div id="warnPopRow" class="la-row">
-                <details class="set-fold" id="warnPopFold">
-                    <summary><span class="sf-title">⚠️ Warning pop-ups</span><span class="sf-cur" id="warnPopCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
-                    <div class="sf-body">
-                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">When an airport you open has an official warning in force (Hong Kong, Taiwan, US), show it once in a pop-up. Off: warnings still show on the Info page.</div>
-                        <div id="warnPopBody"></div>
-                    </div>
-                </details>
-            </div>
-            <div id="wxRow" class="la-row">
-                <details class="set-fold" id="wxFold">
-                    <summary><span class="sf-title">🌦️ Live weather</span><span class="sf-cur" id="wxCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
-                    <div class="sf-body">
-                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">Rain, snow, thunderstorms, fog and strong wind from the loaded airport's METAR, shown over the app. Off until you turn it on. Paused in the Christmas theme (it has its own snow), off in Cockpit Night and with Reduce Motion.</div>
-                        <div id="wxBody"></div>
-                    </div>
-                </details>
-            </div>
-        </div>
+        </section>
 
-        <!-- Multi-Airport Dashboard Toggle -->
-        <div class="section-title">Multi-Airport Dashboard</div>
-        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-                <div>
-                    <div style="font-weight:700;margin-bottom:4px;">Enable Dashboard Tab</div>
-                    <div style="font-size:12px;color:var(--sub-text);">Track many airports at once</div>
-                </div>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="toggleMultiDashboard" onchange="toggleMultiDashboard()">
-                    <span class="toggle-slider"></span>
-                </label>
+        <section class="set-page" id="setPage-weather" data-page="weather" aria-labelledby="setTitle-weather" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-weather" tabindex="-1">Weather &amp; units</h2>
             </div>
-        </div>
-
-        <!-- NO-GO Banner Toggle -->
-        <div class="section-title">Safety Alerts</div>
-        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-                <div>
-                    <div style="font-weight:700;margin-bottom:4px;">Show NO-GO Banner</div>
-                    <div style="font-size:12px;color:var(--sub-text);">Display alert banner when minimums exceeded</div>
-                </div>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="toggleNoGoBanner" onchange="toggleNoGoBanner()">
-                    <span class="toggle-slider"></span>
-                </label>
-            </div>
-        </div>
-
+            <div class="set-page-body">
         <!-- ── UNIT PREFERENCES (always visible) ── -->
         <div class="section-title" id="unitPrefsTitle" style="scroll-margin-top:24px;">Unit Preferences</div>
         <div class="info-card" style="display:flex;flex-direction:column;gap:14px;">
@@ -2754,25 +2704,127 @@
             </div>
             
         </div>
-
-        <!-- Aviation Tools Preferences -->
-        <div class="section-title">Aviation Tools</div>
-        <div class="info-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-                <div>
-                    <div class="conv-lbl" style="margin:0;">Abbreviation Search Default</div>
-                    <div style="font-size:11px;color:var(--sub-text);margin-top:3px;">Mode used when opening Abbreviations</div>
-                </div>
-                <select id="aeroDefaultMode" class="stealth-select"
-                        onchange="syncPref('aero_default_mode',this.value)"
-                        style="width:130px;height:32px;font-size:12px;">
-                    <option value="starts">Starts with</option>
-                    <option value="contains">Contains</option>
-                    <option value="exact">Exact match</option>
-                </select>
+        <div class="section-title">Time zone</div>
+        <div class="info-card set-solo">
+            <div id="tzRow" class="la-row">
+                <details class="set-fold" id="tzFold">
+                    <summary><span class="sf-title">🕑 Times</span><span class="sf-cur" id="tzCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">The zone for every time on screen: METAR and TAF times, the 24H trend, likely runway, GO/NO-GO and the route planner (times you type are read in it too). Z = UTC, L = the airport's local time. Briefings you share or print stay in UTC.</div>
+                        <div id="tzBody"></div>
+                    </div>
+                </details>
             </div>
         </div>
-        
+        <!-- NO-GO Banner Toggle -->
+        <div class="section-title">Safety Alerts</div>
+        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-weight:700;margin-bottom:4px;">Show NO-GO Banner</div>
+                    <div style="font-size:12px;color:var(--sub-text);">Display alert banner when minimums exceeded</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="toggleNoGoBanner" onchange="toggleNoGoBanner()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+        <div class="info-card set-solo">
+            <div id="warnPopRow" class="la-row">
+                <details class="set-fold" id="warnPopFold">
+                    <summary><span class="sf-title">⚠️ Warning pop-ups</span><span class="sf-cur" id="warnPopCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">When an airport you open has an official warning in force (Hong Kong, Taiwan, US), show it once in a pop-up. Off: warnings still show on the Info page.</div>
+                        <div id="warnPopBody"></div>
+                    </div>
+                </details>
+            </div>
+        </div>
+        <div class="section-title">Live weather</div>
+        <div class="info-card set-solo">
+            <div id="wxRow" class="la-row">
+                <details class="set-fold" id="wxFold">
+                    <summary><span class="sf-title">🌦️ Live weather</span><span class="sf-cur" id="wxCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">Rain, snow, thunderstorms, fog and strong wind from the loaded airport's METAR, shown over the app. Off until you turn it on. Paused in the Christmas theme (it has its own snow), off in Cockpit Night and with Reduce Motion.</div>
+                        <div id="wxBody"></div>
+                    </div>
+                </details>
+            </div>
+        </div>
+            </div>
+        </section>
+
+        <section class="set-page" id="setPage-look" data-page="look" aria-labelledby="setTitle-look" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-look" tabindex="-1">Look &amp; feel</h2>
+            </div>
+            <div class="set-page-body">
+        <div class="section-title">Appearance</div>
+        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
+            <div style="font-weight:700;margin-bottom:8px;">App Theme</div>
+            <div class="theme-select-wrap">
+                <span class="theme-swatch" id="themeSwatch"></span>
+                <select id="themeSelect" onchange="setTheme(this.value, true)">
+                    <option value="default">Default (Dark)</option>
+                    <option value="cockpit">🔴 Cockpit Night</option>
+                    <option value="sectional">🗺️ Sectional (VFR)</option>
+                    <option value="ifr">📘 IFR Enroute</option>
+                    <option value="phosphor">💚 Phosphor (CRT)</option>
+                    <option value="contrast">⚪ High Contrast</option>
+                    <option value="christmas">🎄 Christmas (Winter)</option>
+                    <option value="newyear" data-ny>🎆 New Year 2027</option>
+                </select>
+            </div>
+            <div id="xmasOptions" class="xm-options" hidden></div>
+            <div id="nyOptions" class="ny-options" hidden></div>
+            <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
+                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
+            </div>
+            <div id="launchAircraftRow" class="la-row" hidden>
+                <details class="set-fold" id="launchAircraftFold">
+                    <summary><span class="sf-title">✈️ Startup Aircraft</span><span class="sf-cur" id="launchAircraftCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:8px;line-height:1.5;">The aircraft that takes off on the launch screen when the app opens.</div>
+                        <div id="launchAircraftList"></div>
+                    </div>
+                </details>
+            </div>
+            <div id="runwayRow" class="la-row" hidden>
+                <details class="set-fold" id="runwayFold">
+                    <summary><span class="sf-title">🛬 Runway scene</span><span class="sf-cur" id="runwayCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+                    <div class="sf-body">
+                        <div style="font-size:11px;color:var(--sub-text);margin-bottom:4px;line-height:1.5;">A runway along the bottom of the screen; now and then an aircraft lands or takes off. Off in Cockpit Night and when your device has Reduce Motion on.</div>
+                        <div id="runwayBody"></div>
+                    </div>
+                </details>
+            </div>
+        </div>
+            </div>
+        </section>
+
+        <section class="set-page" id="setPage-dashboard" data-page="dashboard" aria-labelledby="setTitle-dashboard" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-dashboard" tabindex="-1">Dashboard</h2>
+            </div>
+            <div class="set-page-body">
+        <!-- Multi-Airport Dashboard Toggle -->
+        <div class="section-title">Multi-Airport Dashboard</div>
+        <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-weight:700;margin-bottom:4px;">Enable Dashboard Tab</div>
+                    <div style="font-size:12px;color:var(--sub-text);">Track many airports at once</div>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="toggleMultiDashboard" onchange="toggleMultiDashboard()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
         <!-- ── DASHBOARD CARD STYLE (only visible when Dashboard Mode is ON) ── -->
         <div id="dashCardStyleSection" class="hidden">
             <div class="section-title">Dashboard Card Style</div>
@@ -2808,7 +2860,6 @@
                 </div>
             </div>
         </div>
-
         <!-- ── DASHBOARD CUSTOM GROUPS ── -->
         <div id="dashCustomGroupsSection" class="hidden">
             <div class="section-title">Dashboard Groups</div>
@@ -2831,40 +2882,15 @@
                 <div id="cgList"></div>
             </div>
         </div>
-
-        <!-- API Usage Monitor -->
-        <div class="section-title">API Usage Monitor</div>
-        <div class="info-card" onclick="openApiStatsModal()" style="cursor:pointer;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <div class="ic-lbl">My API Usage</div>
-                    <div class="ic-val" id="apiStatusLabel">Loading...</div>
-                </div>
-                <div style="font-size:24px;">📊</div>
             </div>
-            <div id="apiQuickStats"
-                 style="margin-top:8px; padding-top:8px; border-top:1px solid #333; font-size:11px; color:#8e8e93;">
-                Tap to see your usage
+        </section>
+
+        <section class="set-page" id="setPage-account" data-page="account" aria-labelledby="setTitle-account" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-account" tabindex="-1">Account &amp; backup</h2>
             </div>
-        </div>
-
-        <!-- Admin Console shortcut -->
-        <div id="adminConsoleLink" style="margin-bottom:16px;">
-            <a href="/admin.html" target="_blank" rel="noopener"
-               style="display:flex; align-items:center; justify-content:space-between;
-                      background:rgba(10,132,255,0.08); border:1px solid rgba(10,132,255,0.25);
-                      border-radius:12px; padding:14px 16px; text-decoration:none; cursor:pointer;">
-                <div style="display:flex; align-items:center; gap:12px;">
-                    <span style="font-size:20px;">🛡️</span>
-                    <div>
-                        <div style="font-weight:700; color:#fff; font-size:14px;">Admin Console</div>
-                        <div style="font-size:11px; color:var(--sub-text); margin-top:1px;">Manage users · API stats</div>
-                    </div>
-                </div>
-                <span style="color:var(--accent); font-size:16px;">↗</span>
-            </a>
-        </div>
-
+            <div class="set-page-body">
         <!-- Cloud Backup -->
         <div class="section-title">Cloud Backup</div>
         <div class="info-card" id="storageModeCard">
@@ -2904,7 +2930,21 @@
                 </button>
             </div>
         </div>
-
+        <!-- API Usage Monitor -->
+        <div class="section-title">API Usage Monitor</div>
+        <div class="info-card" onclick="openApiStatsModal()" style="cursor:pointer;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <div class="ic-lbl">My API Usage</div>
+                    <div class="ic-val" id="apiStatusLabel">Loading...</div>
+                </div>
+                <div style="font-size:24px;">📊</div>
+            </div>
+            <div id="apiQuickStats"
+                 style="margin-top:8px; padding-top:8px; border-top:1px solid #333; font-size:11px; color:#8e8e93;">
+                Tap to see your usage
+            </div>
+        </div>
         <!-- Reinstalling the app: details to save before removing it from the Home Screen -->
         <div class="section-title">Reinstalling the App</div>
         <div class="info-card" id="reinstallCard">
@@ -2932,7 +2972,15 @@
             </div>
             <button class="tool-btn" onclick="copyReinstall('all')">📋 Copy all</button>
         </div>
+            </div>
+        </section>
 
+        <section class="set-page" id="setPage-help" data-page="help" aria-labelledby="setTitle-help" hidden>
+            <div class="set-page-head">
+                <button type="button" class="set-back" onclick="closeSettingsPage()" aria-label="Back to Settings"><span aria-hidden="true">‹</span> Settings</button>
+                <h2 class="set-page-title" id="setTitle-help" tabindex="-1">Help &amp; app</h2>
+            </div>
+            <div class="set-page-body">
         <!-- Help & feedback: reports go to the admin console (Reports tab) -->
         <div class="section-title">Help & Feedback</div>
         <div class="info-card rp-rows">
@@ -2943,7 +2991,23 @@
                 <span class="rp-row-ic">💬</span><span class="rp-row-tx">My reports<small>Status and replies from the admin</small></span><span class="rp-badge" id="myReportsBadge" hidden>1 reply</span><span class="rp-row-go">›</span>
             </button>
         </div>
-
+        <!-- Aviation Tools Preferences -->
+        <div class="section-title">Aviation Tools</div>
+        <div class="info-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div class="conv-lbl" style="margin:0;">Abbreviation Search Default</div>
+                    <div style="font-size:11px;color:var(--sub-text);margin-top:3px;">Mode used when opening Abbreviations</div>
+                </div>
+                <select id="aeroDefaultMode" class="stealth-select"
+                        onchange="syncPref('aero_default_mode',this.value)"
+                        style="width:130px;height:32px;font-size:12px;">
+                    <option value="starts">Starts with</option>
+                    <option value="contains">Contains</option>
+                    <option value="exact">Exact match</option>
+                </select>
+            </div>
+        </div>
         <!-- Data & Storage -->
         <div class="section-title">Data & Storage</div>
         <div class="info-card">
@@ -2956,6 +3020,26 @@
             <button class="tool-btn" id="forceUpdateBtn" style="margin-top:10px;"
                     onclick="forceAppUpdate()">⟳ Force update (keeps your settings)</button>
             <div style="font-size:11px; color:var(--sub-text); margin-top:6px;">Use if the app seems stuck on an old version.</div>
+        </div>
+        <!-- Admin Console shortcut -->
+        <div id="adminConsoleLink" style="margin-bottom:16px;" hidden>
+            <a href="/admin.html" target="_blank" rel="noopener"
+               style="display:flex; align-items:center; justify-content:space-between;
+                      background:rgba(10,132,255,0.08); border:1px solid rgba(10,132,255,0.25);
+                      border-radius:12px; padding:14px 16px; text-decoration:none; cursor:pointer;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <span style="font-size:20px;">🛡️</span>
+                    <div>
+                        <div style="font-weight:700; color:#fff; font-size:14px;">Admin Console</div>
+                        <div style="font-size:11px; color:var(--sub-text); margin-top:1px;">Manage users · API stats</div>
+                    </div>
+                </div>
+                <span style="color:var(--accent); font-size:16px;">↗</span>
+            </a>
+        </div>
+        <div class="set-version" id="setVersion">METAR GO</div>
+            </div>
+        </section>
         </div>
     </div>
 
@@ -3415,7 +3499,7 @@
                         <div class="whatsnew-icon">📊</div>
                         <div class="whatsnew-item-text">
                             <div class="whatsnew-item-title">Try Dashboard Mode</div>
-                            <div class="whatsnew-item-desc">Track many airports at once with combined METAR + TAF view. Toggle it in Settings.</div>
+                            <div class="whatsnew-item-desc">Track many airports at once with combined METAR + TAF view. Toggle it in Settings → Dashboard.</div>
                         </div>
                         <div style="color:var(--sub-text);font-size:16px;margin-left:4px;">›</div>
                     </div>
@@ -3440,7 +3524,7 @@
                     </div>
                 </div>
                 <button class="whatsnew-btn" id="dashTipYes" onclick="acceptDashTip()">Turn on Dashboard</button>
-                <button class="whatsnew-btn" style="background:transparent;color:var(--sub-text);border:1px solid var(--border);margin-top:8px;" onclick="closeDashTip()">Not now (Settings → Multi-Airport Dashboard)</button>
+                <button class="whatsnew-btn" style="background:transparent;color:var(--sub-text);border:1px solid var(--border);margin-top:8px;" onclick="closeDashTip()">Not now (Settings → Dashboard)</button>
             </div>
         </div>
 
@@ -4878,14 +4962,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.43.0"></script>
-<script src="/core.js?v=5.43.0"></script>
-<script src="/app.js?v=5.43.0"></script>
+<script src="/releases.js?v=5.44.0"></script>
+<script src="/core.js?v=5.44.0"></script>
+<script src="/app.js?v=5.44.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.43.0"></script>
-<script src="/airportfrequencies.js?v=5.43.0"></script>
-<script src="/metar-db.js?v=5.43.0"></script>
-<script src="/tools-extension.js?v=5.43.0"></script>
+<script src="/airport-db.js?v=5.44.0"></script>
+<script src="/airportfrequencies.js?v=5.44.0"></script>
+<script src="/metar-db.js?v=5.44.0"></script>
+<script src="/tools-extension.js?v=5.44.0"></script>
 
 <!-- Tool card hover effects -->
 <style>
