@@ -1610,6 +1610,31 @@ test('admin: hidden aircraft (5.29.0): admin only, validated ids, returned to ev
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 
+test('admin: hidden themes (5.42.0): admin only, validated ids, default never hidden, per-user merge in get_config', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(92), body: { ...body, password: pw } });
+    const cfg = code => call('access', { method: 'POST', headers: ip(93), body: { action: 'get_config', code } });
+    try {
+        addUser('THM-01', { name: 'Theme' });
+        assert.deepEqual((await cfg()).body.hidden_themes, [], 'nothing hidden by default');
+        assert.equal((await admin({ action: 'set_hidden_themes', hidden_themes: ['christmas'] }, 'wrong')).code, 401, 'needs the admin password');
+        assert.equal((await admin({ action: 'set_hidden_themes', hidden_themes: 'christmas' })).code, 400, 'must be an array');
+        const bad = await admin({ action: 'set_hidden_themes', hidden_themes: ['Bad Id!'] });
+        assert.equal(bad.code, 400);
+        assert.equal(bad.body.error, 'hidden_themes must be a list of theme ids');
+        let r = await admin({ action: 'set_hidden_themes', hidden_themes: ['christmas', 'default', 'christmas'] });
+        assert.equal(r.code, 200);
+        assert.deepEqual(r.body.hidden_themes, ['christmas'], 'default dropped, duplicates dropped');
+        assert.deepEqual((await cfg()).body.hidden_themes, ['christmas']);
+        assert.equal((await admin({ action: 'update', code: 'THM-01', hidden_themes: ['phosphor', 'default'] })).code, 200);
+        assert.equal((await admin({ action: 'update', code: 'THM-01', hidden_themes: ['Bad Id!'] })).code, 400);
+        assert.deepEqual((await cfg('THM-01')).body.hidden_themes.sort(), ['christmas', 'phosphor']);
+        assert.deepEqual((await cfg()).body.hidden_themes, ['christmas'], 'per-user list only with the code');
+        assert.deepEqual((await admin({ action: 'user_detail', code: 'THM-01' })).body.hidden_themes, ['phosphor']);
+        await admin({ action: 'set_hidden_themes', hidden_themes: [] });
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 // ── reports: user sends → admin lists, replies → user sees reply + badge ──
 test('reports: submit (validated, plain text, rate-limited), admin list/update, user sees reply and unread badge', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';

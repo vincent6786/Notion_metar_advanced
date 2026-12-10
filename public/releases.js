@@ -6,6 +6,28 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.42.0",
+ "title": "Admin Controls Which Themes Users See",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "79e1048",
+ "summary": "v5.42.0: the admin can hide app themes for everyone or for one user, like hiding tools; a hidden theme falls back to Default",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎨",
+   "title": "Admin can turn themes off",
+   "desc": "Your admin can now hide themes (for everyone or just for you). A hidden theme disappears from the Theme list in Settings, and if you were using it the app returns to Default with a short note. Default (Dark) is always available."
+  }
+ ],
+ "notes": [
+  "api/access.js: new admin action set_hidden_themes (permission 'visibility', logged) stores efb:config:hidden_themes (ids /^[a-z0-9_-]{1,30}$/, max 40, deduped, 'default' dropped). get_config returns hidden_themes merged with the user's own u.hidden_themes; control_state and user_detail return it; update accepts hidden_themes with the same validation.",
+  "tools-extension.js fetchToolVisibility stores the list in window._hiddenThemes and localStorage efb_hidden_themes_last (offline fallback) before applyAdminPreset. app.js: themeHidden(), applyThemeVisibility() (hides options; admin sessions see them tagged '(hidden)'), setTheme falls back to default for a hidden theme, initTheme skips the Christmas season switch when hidden (flag not written), launch screen skips Christmas when hidden.",
+  "admin.html: Theme visibility toggles in the Tools tab and per-user Themes in the usage drawer. Tests: api.test.mjs set_hidden_themes + per-user merge; smoke.test.cjs hidden saved theme falls back to default."
+ ],
+ "stats": null
+},
+{
  "v": "5.41.2",
  "title": "Tap SIGMET Areas Again",
  "date": "2026-12-10",
@@ -3563,6 +3585,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.42": {
+  "title": "Admin Theme Control",
+  "highlights": [
+   "🎨 Admin can hide themes for everyone or for one user"
+  ]
+ },
  "5.41": {
   "title": "Map Wraps Around",
   "highlights": [

@@ -4618,6 +4618,16 @@ function r60_triQuiz() { return _genQuiz('tri'); }
 window._hiddenTools = [];
 window._isAdminSession = false;
 
+// Admin-hidden themes (5.42.0): fresh list from get_config, else the last one we saw (offline / error).
+function loadHiddenThemes(data) {
+    if (data && Array.isArray(data.hidden_themes)) {
+        window._hiddenThemes = data.hidden_themes;
+        try { localStorage.setItem('efb_hidden_themes_last', JSON.stringify(data.hidden_themes)); } catch (e) {}
+    } else {
+        try { window._hiddenThemes = JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]') || []; } catch (e) { window._hiddenThemes = []; }
+    }
+}
+
 async function fetchToolVisibility() {
     try {
         const res = await fetch('/api/access', {
@@ -4632,9 +4642,11 @@ async function fetchToolVisibility() {
             try { localStorage.setItem('efb_hidden_tools_last', JSON.stringify(data.hidden_tools)); } catch (e) {}
         } else {
             try { window._hiddenTools = JSON.parse(localStorage.getItem('efb_hidden_tools_last') || '[]') || []; } catch (e) { window._hiddenTools = []; }
-            if (!res.ok) { applyToolVisibility(); return; }
+            if (!res.ok) { loadHiddenThemes(null); applyToolVisibility(); if (typeof applyThemeVisibility === 'function') applyThemeVisibility(); return; }
         }
+        loadHiddenThemes(res.ok ? data : null);
         applyToolVisibility();
+        if (typeof applyThemeVisibility === 'function') applyThemeVisibility();   // admin → Themes (5.42.0)
         if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);
         if (data.pref_runways && typeof applyPrefRunways === 'function') applyPrefRunways(data.pref_runways);   // admin → Runways (5.32.0)
         if (typeof showAnnouncement === 'function') showAnnouncement(data.announcement);

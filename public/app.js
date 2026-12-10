@@ -1808,8 +1808,45 @@
             christmas: '#d9b45a',
         };
 
+        // Admin-hidden themes (5.42.0): 'default' can never be hidden; admins still see every theme.
+        function themeHidden(name) {
+            if (name === 'default' || window._isAdminSession) return false;
+            let list = window._hiddenThemes;
+            if (!Array.isArray(list)) {
+                try { list = JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]'); } catch (e) { list = []; }
+            }
+            return Array.isArray(list) && list.includes(name);
+        }
+
+        function applyThemeVisibility() {
+            const sel = document.getElementById('themeSelect');
+            const admin = !!window._isAdminSession;
+            let hiddenList = window._hiddenThemes;
+            if (!Array.isArray(hiddenList)) {
+                try { hiddenList = JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]'); } catch (e) { hiddenList = []; }
+            }
+            if (!Array.isArray(hiddenList)) hiddenList = [];
+            if (sel) {
+                [...sel.options].forEach(opt => {
+                    if (opt.dataset.label === undefined) opt.dataset.label = opt.textContent;
+                    const isHidden = opt.value !== 'default' && hiddenList.includes(opt.value);
+                    if (isHidden && !admin) { opt.hidden = true; opt.disabled = true; opt.textContent = opt.dataset.label; }
+                    else if (isHidden && admin) { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label + ' (hidden)'; }
+                    else { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label; }
+                });
+            }
+            let cur = null;
+            try { cur = JSON.parse(localStorage.getItem('efb_theme')); } catch (e) {}
+            if (typeof cur === 'string' && themeHidden(cur)) {
+                setTheme('default');
+                if (typeof showToast === 'function') showToast('Your admin turned off that theme, so the app is back on Default.');
+            }
+        }
+        window.themeHidden = themeHidden;
+        window.applyThemeVisibility = applyThemeVisibility;
+
         function setTheme(name) {
-            if (!THEME_CLASSES.hasOwnProperty(name)) name = 'default';
+            if (!THEME_CLASSES.hasOwnProperty(name) || themeHidden(name)) name = 'default';
 
             // Remove all theme classes
             Object.values(THEME_CLASSES).forEach(cls => {
@@ -1844,6 +1881,10 @@
         }
 
         async function initTheme() {
+            try { await initThemeInner(); } finally { applyThemeVisibility(); }
+        }
+
+        async function initThemeInner() {
             // Migrate from old night-mode key
             const legacy = localStorage.getItem('efb_night_mode');
             const saved  = await Storage.get('efb_theme');
@@ -1857,7 +1898,7 @@
             // Season's switch (v5.9.11): once per user, everyone moves to the Christmas theme and gets a note
             // with a one-tap way back. The flag syncs, so another device updating later won't switch them again.
             const XMAS_SWITCH = 'efb_xmas_switch_2026';
-            if (!(await Storage.get(XMAS_SWITCH))) {
+            if (!themeHidden('christmas') && !(await Storage.get(XMAS_SWITCH))) {
                 const from = (saved && THEME_CLASSES.hasOwnProperty(saved)) ? saved : 'default';
                 const brandNew = !saved && !localStorage.getItem('efb_onboarded');
                 Storage.set(XMAS_SWITCH, { from, at: Date.now() });

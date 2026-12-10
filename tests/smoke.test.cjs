@@ -5202,6 +5202,46 @@ test('hidden aircraft (admin → Aircraft): left out of the picker, runway list 
     }
 });
 
+test('hidden themes (admin → Themes): a saved theme the admin hid falls back to Default and leaves the Theme list', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/access') {
+                if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: ['phosphor'], hidden_aircraft: [], report_replies: 0 } });
+                return route.fulfill({ json: { valid: true, success: true } });
+            }
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_theme', JSON.stringify('phosphor')); } catch (e) {} });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => localStorage.getItem('efb_hidden_themes_last') === '["phosphor"]', null, { timeout: 15000 });
+        await page.waitForFunction(() => localStorage.getItem('efb_theme') === '"default"', null, { timeout: 15000 });
+        const r = await page.evaluate(() => ({
+            cls: document.body.classList.contains('theme-phosphor'),
+            hidden: document.querySelector('#themeSelect option[value=phosphor]').hidden,
+            cockpit: document.querySelector('#themeSelect option[value=cockpit]').hidden,
+            theme: localStorage.getItem('efb_theme') }));
+        assert.equal(r.cls, false, 'hidden theme class removed');
+        assert.equal(r.hidden, true, 'option hidden');
+        assert.equal(r.cockpit, false, 'other themes stay');
+        assert.equal(r.theme, '"default"');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('METAR key row: better / worse arrows against the METAR about 1 h before (real METAR history, this airport only)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

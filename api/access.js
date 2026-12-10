@@ -84,7 +84,7 @@ const ACTION_PERM = {
     whoami: null, aircraft_status: null,
     list: 'codes', create: 'codes', update: 'codes', revoke: 'codes', restore: 'codes', delete: 'codes', user_detail: 'codes',
     preset_get: 'presets', preset_set: 'presets', preset_clear: 'presets',
-    set_config: 'visibility', set_hidden_aircraft: 'visibility',
+    set_config: 'visibility', set_hidden_aircraft: 'visibility', set_hidden_themes: 'visibility',
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
     control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
@@ -97,7 +97,7 @@ function adminMay(who, action) {
 }
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
-const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft',
+const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes',
     'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
@@ -448,8 +448,9 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann, hiddenAc, prefRwy] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways')]);
+        const [hidden, ann, hiddenAc, prefRwy, hiddenTh] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes')]);
         let tools = Array.isArray(hidden) ? hidden : [];
+        let themes = Array.isArray(hiddenTh) ? hiddenTh : [];
         let replies = 0, preset = null;
         const c = sanitizeCode(code);
         if (c.length >= 4) {
@@ -457,6 +458,7 @@ export default async function handler(req, res) {
                 const [u, unread, pr] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`, `efb:users:${c}:preset`);
                 if (u && u.active) {
                     if (Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])];
+                    if (Array.isArray(u.hidden_themes)) themes = [...new Set([...themes, ...u.hidden_themes])];
                     replies = parseInt(unread, 10) || 0;
                     if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
                 }
@@ -465,7 +467,8 @@ export default async function handler(req, res) {
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
-        return res.json({ hidden_tools: tools, hidden_aircraft, pref_runways, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
+        const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -597,6 +600,15 @@ export default async function handler(req, res) {
         return res.json({ success: true, hidden_aircraft: ids });
     }
 
+    // ── SET_HIDDEN_THEMES — app themes hidden from every user (5.42.0). 'default' can never be hidden. ──
+    if (action === 'set_hidden_themes') {
+        const list = body.hidden_themes;
+        if (!Array.isArray(list) || list.length > 40 || !list.every(id => typeof id === 'string' && /^[a-z0-9_-]{1,30}$/.test(id))) return res.status(400).json({ error: 'hidden_themes must be a list of theme ids' });
+        const ids = [...new Set(list)].filter(id => id !== 'default');
+        await kv.set('efb:config:hidden_themes', ids);
+        return res.json({ success: true, hidden_themes: ids });
+    }
+
     // ── SET_PREF_RUNWAYS — preferred / calm-wind runway per airport from the AIP (5.32.0) ──
     // { ICAO: { rwy: '23L', note: 'AIP AD 2.20' } }; replaces the previous map. The app's "Likely runway" keeps this
     // runway while the tailwind is 5 kt or less and uses it in calm wind.
@@ -697,10 +709,11 @@ export default async function handler(req, res) {
 
     // ── CONTROL_STATE — announcement + maintenance as the console shows them ──
     if (action === 'control_state') {
-        const [ann, mnt, hidden] = await Promise.all([kv.get('efb:config:announcement'), kv.get('efb:config:maintenance'), kv.get('efb:config:hidden_tools')]);
+        const [ann, mnt, hidden, hiddenTh] = await Promise.all([kv.get('efb:config:announcement'), kv.get('efb:config:maintenance'), kv.get('efb:config:hidden_tools'), kv.get('efb:config:hidden_themes')]);
         const liveAnn = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now()) ? ann : null;
         return res.json({ announcement: liveAnn, maintenance: { on: !!(mnt && mnt.on), message: (mnt && mnt.message) || '', env: process.env.MAINTENANCE_MODE === 'true' },
-                          hidden_tools: Array.isArray(hidden) ? hidden : [] });
+                          hidden_tools: Array.isArray(hidden) ? hidden : [],
+                          hidden_themes: Array.isArray(hiddenTh) ? hiddenTh.filter(id => typeof id === 'string' && id !== 'default') : [] });
     }
 
     // ── REPORTS (admin side) ──────────────────────────────────────────────
@@ -772,6 +785,7 @@ export default async function handler(req, res) {
         return res.json({ code: key, name: user.name, active: !!user.active, data_source: user.data_source === 'awc' ? 'awc' : 'avwx',
             hourly_limit: Number.isInteger(hl) && hl > 0 ? hl : null, default_hourly_limit: ACCESS_HOURLY_LIMIT,
             hidden_tools: Array.isArray(user.hidden_tools) ? user.hidden_tools : [],
+            hidden_themes: Array.isArray(user.hidden_themes) ? user.hidden_themes.filter(id => typeof id === 'string' && id !== 'default') : [],
             days: series, hours, live_hours: liveHours, airports, airports_since: months[0], seen: seen && typeof seen === 'object' ? seen : null });
     }
 
@@ -876,6 +890,11 @@ export default async function handler(req, res) {
             const t = body.hidden_tools;
             if (!Array.isArray(t) || t.length > 40 || !t.every(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x))) return res.status(400).json({ error: 'hidden_tools must be a list of tool ids' });
             updates.hidden_tools = [...new Set(t)];
+        }
+        if (body.hidden_themes !== undefined) {
+            const t = body.hidden_themes;
+            if (!Array.isArray(t) || t.length > 40 || !t.every(x => typeof x === 'string' && /^[a-z0-9_-]{1,30}$/.test(x))) return res.status(400).json({ error: 'hidden_themes must be a list of theme ids' });
+            updates.hidden_themes = [...new Set(t)].filter(id => id !== 'default');
         }
         const merged = { ...user, ...updates };
         if (hl === null) delete merged.hourly_limit;
