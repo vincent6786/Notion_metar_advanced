@@ -184,6 +184,218 @@
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
+    // New Year theme engine: a fireworks burst (launch screen, and when the theme is picked), light gold confetti,
+    // and a gold "2027" mark. Options live in localStorage 'efb_newyear' (this device only). All effects are
+    // off with Reduce Motion, use pointer-events none and remove their nodes when done.
+    (function () {
+        var KEY = 'efb_newyear';
+        var DEF = { confetti: 'light', fw: true };
+        var CONF_N = { off: 0, light: 14, more: 32 };
+        var GOLD = ['#d4af37', '#f1e5c0', '#e8c968', '#b8932b', '#fff6d6'];
+        function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+        function ymd() { var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }   // the phone's local date
+        function inWindow() { var k = ymd(); return k >= 20261231 && k < 20270115; }   // 31 Dec 2026 .. 14 Jan 2027
+        function released() { return ymd() >= 20261231 || !!window._isAdminSession; }  // menu entry / help text show from 31 Dec (admins always)
+        // Before setTheme() first runs the saved theme decides (the launch screen); after that, the body class.
+        // Inside the window and before the one-time switch has run, the launch screen is New Year for everyone.
+        function isNewYear() {
+            if (window.__xmThemeSet && document.body) return document.body.classList.contains('theme-newyear');
+            try {
+                if ((JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]') || []).indexOf('newyear') !== -1) return false;
+                return (inWindow() && localStorage.getItem('efb_ny_switch_2027') === null) || localStorage.getItem('efb_theme') === JSON.stringify('newyear');
+            } catch (e) { return false; }
+        }
+        window.__nyLaunch = isNewYear;
+        function opts() { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} var r = {}; for (var k in DEF) r[k] = (k in o) ? o[k] : DEF[k]; return r; }
+        function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+        function confettiOn() { return isNewYear() && (CONF_N[opts().confetti] || 0) > 0; }
+        function reveal() { try { document.body.classList.toggle('ny-open', released() || isNewYear()); } catch (e) {} }
+
+        // Fireworks: rockets rise and burst into gold sparks on one canvas. Capped particles, rAF, stops when hidden.
+        var MAX_P = 320, running = [];
+        function fireworks(host, ms, fixed) {
+            try {
+                if (!host || reduced() || document.hidden) return null;
+                var cv = document.createElement('canvas');
+                cv.className = 'ny-fw' + (fixed ? ' ny-fw-fixed' : ''); cv.setAttribute('aria-hidden', 'true');
+                var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0, g = cv.getContext('2d');
+                if (!g) return null;
+                host.appendChild(cv);
+                function size() { var r = cv.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+                size();
+                var parts = [], rockets = [], t0 = performance.now(), last = t0, nextAt = 0, raf = 0, dead = false;
+                function burst(x, y) {
+                    var n = Math.min(44, MAX_P - parts.length), hue = GOLD[(Math.random() * GOLD.length) | 0], alt = GOLD[(Math.random() * GOLD.length) | 0];
+                    for (var i = 0; i < n; i++) {
+                        var a = (i / n) * Math.PI * 2 + Math.random() * 0.2, v = 60 + Math.random() * 110;
+                        parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.9 + Math.random() * 0.8, c: i % 3 ? hue : alt, s: 1.4 + Math.random() * 1.6 });
+                    }
+                }
+                function end() {
+                    if (dead) return; dead = true; cancelAnimationFrame(raf);
+                    document.removeEventListener('visibilitychange', onVis);
+                    cv.remove(); var i = running.indexOf(api); if (i >= 0) running.splice(i, 1);
+                }
+                function onVis() { if (document.hidden) end(); }
+                document.addEventListener('visibilitychange', onVis);
+                function frame(now) {
+                    if (dead) return;
+                    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+                    var el = now - t0;
+                    if (el < ms - 900 && el >= nextAt) {   // launch a rocket every ~350-600 ms
+                        nextAt = el + 350 + Math.random() * 250;
+                        rockets.push({ x: W * (0.12 + Math.random() * 0.76), y: H, ty: H * (0.12 + Math.random() * 0.38), vy: -(H * 0.9) });
+                    }
+                    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, 0, W, H);
+                    g.globalCompositeOperation = 'lighter';
+                    for (var i = rockets.length - 1; i >= 0; i--) {
+                        var r = rockets[i]; r.y += r.vy * dt;
+                        g.fillStyle = '#f1e5c0'; g.fillRect(r.x - 1, r.y, 2, 8);
+                        if (r.y <= r.ty) { burst(r.x, r.y); rockets.splice(i, 1); }
+                    }
+                    for (var j = parts.length - 1; j >= 0; j--) {
+                        var p = parts[j]; p.life += dt;
+                        if (p.life >= p.max) { parts.splice(j, 1); continue; }
+                        p.vx *= 0.985; p.vy = p.vy * 0.985 + 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+                        g.globalAlpha = 1 - p.life / p.max; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 6.2832); g.fill();
+                    }
+                    g.globalAlpha = 1;
+                    if (el >= ms && !parts.length && !rockets.length) return end();
+                    raf = requestAnimationFrame(frame);
+                }
+                raf = requestAnimationFrame(frame);
+                var api = { stop: end, canvas: cv };
+                running.push(api);
+                setTimeout(end, ms + 3000);   // hard stop
+                return api;
+            } catch (e) { return null; }
+        }
+        function stopFireworks(host) { running.slice().forEach(function (a) { if (!host || host.contains(a.canvas)) a.stop(); }); }
+
+        // Gold confetti: light DOM pieces falling with a CSS animation; ms = 0 keeps it until removed.
+        var ambient = null;
+        function confetti(count, ms) {
+            try {
+                if (!count || reduced()) return null;
+                var layer = document.createElement('div');
+                layer.className = 'ny-layer'; layer.setAttribute('aria-hidden', 'true');
+                for (var i = 0; i < count; i++) {
+                    var f = document.createElement('i'), w = 4 + Math.random() * 4, h = w * (1.3 + Math.random() * 0.8);
+                    f.className = 'ny-conf';
+                    f.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + w.toFixed(1) + 'px;height:' + h.toFixed(1) + 'px;background:' + GOLD[(Math.random() * GOLD.length) | 0] +
+                        ';opacity:' + (0.55 + Math.random() * 0.4).toFixed(2) + ';animation-duration:' + (7 + Math.random() * 6).toFixed(1) + 's;animation-delay:-' + (Math.random() * 12).toFixed(1) +
+                        's;--drift:' + ((Math.random() - 0.5) * 120).toFixed(0) + 'px;--spin:' + (360 + Math.random() * 540).toFixed(0) + 'deg;';
+                    layer.appendChild(f);
+                }
+                document.body.appendChild(layer);
+                if (ms) setTimeout(function () { layer.classList.add('ny-out'); setTimeout(function () { layer.remove(); }, 1200); }, ms);
+                return layer;
+            } catch (e) { return null; }
+        }
+        function stopAmbient() { if (ambient) { ambient.remove(); ambient = null; } document.querySelectorAll('body > .ny-layer').forEach(function (n) { n.remove(); }); }
+        // In-app: the 2027 mark on the header edge and ambient confetti (if on).
+        function applyInApp() {
+            document.querySelectorAll('.ny-inapp').forEach(function (n) { n.remove(); });
+            reveal();
+            if (!isNewYear()) { stopAmbient(); renderOptions(); return; }
+            var bar = document.querySelector('.top-bar');
+            if (bar) { var b = document.createElement('span'); b.className = 'ny-inapp ny-badge-hdr'; b.textContent = '2027'; bar.appendChild(b); }
+            var o = opts();
+            if ((CONF_N[o.confetti] || 0) > 0 && !reduced()) { if (!ambient || !ambient.isConnected || ambient.dataset.n !== o.confetti) { stopAmbient(); ambient = confetti(CONF_N[o.confetti], 0); if (ambient) ambient.dataset.n = o.confetti; } }
+            else stopAmbient();
+            renderOptions();
+        }
+        // Launch screen: the 2027 mark under the title, fireworks while it is up.
+        function decorateSplash(ls) {
+            ls.querySelectorAll('.ny-badge').forEach(function (n) { n.remove(); });
+            var sub = ls.querySelector('.launch-sub'), b = document.createElement('div');
+            b.className = 'ny-badge'; b.textContent = '2027';
+            if (sub && sub.parentNode) sub.parentNode.insertBefore(b, sub.nextSibling); else ls.appendChild(b);
+        }
+        // One-time note after the season switch.
+        var pendingNote = null;
+        function noteSwitch(from) {
+            var ls = document.getElementById('launchScreen');
+            if (ls && ls.style.display !== 'none') { pendingNote = from; return; }
+            pendingNote = null;
+            document.querySelectorAll('.ny-note').forEach(function (n) { n.remove(); });
+            var opt = document.querySelector('#themeSelect option[value="' + from + '"]');
+            var name = (opt ? (opt.dataset.label || opt.textContent) : 'Default').replace(/^[^A-Za-z]+/, '').trim();
+            var n = document.createElement('div');
+            n.className = 'ny-note'; n.setAttribute('role', 'status');
+            n.innerHTML = '<div class="ny-note-title">🎆 Happy New Year!</div>' +
+                '<div class="ny-note-text">METAR GO has switched to the New Year 2027 theme for the holiday. You can switch back to your theme (<b></b>) any time in Settings → App Theme.</div>' +
+                '<div class="ny-note-btns"><button type="button" class="ny-note-keep">Keep New Year</button><button type="button" class="ny-note-back">Switch back</button></div>' +
+                '<button type="button" class="ny-note-opts">🎆 New Year options</button>';
+            n.querySelector('b').textContent = name;
+            n.querySelector('.ny-note-keep').onclick = function () { n.remove(); };
+            n.querySelector('.ny-note-opts').onclick = function () {
+                n.remove();
+                optsOpen = true; renderOptions();
+                if (typeof setTab === 'function') setTab('settings');
+                setTimeout(function () { var b = document.getElementById('nyOptions'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
+            };
+            n.querySelector('.ny-note-back').onclick = function () { n.remove(); if (typeof setTheme === 'function') setTheme(from); if (typeof showToast === 'function') showToast('Theme changed back to ' + name); };
+            document.body.appendChild(n);
+        }
+        function afterSplash() {
+            stopFireworks(document.getElementById('launchScreen'));
+            if (pendingNote) { var f = pendingNote; setTimeout(function () { noteSwitch(f); }, 400); }
+            if (!isNewYear()) return;
+            applyInApp();
+        }
+
+        // Settings panel (shown under App Theme only while the New Year theme is on).
+        function seg(name, val, items) {
+            return '<div class="ny-seg" role="group">' + items.map(function (it) {
+                return '<button type="button" class="ny-seg-btn' + (String(it[0]) === String(val) ? ' active' : '') + '" onclick="NY.set(\'' + name + '\',' + (typeof it[0] === 'boolean' ? it[0] : '\'' + it[0] + '\'') + ')">' + it[1] + '</button>'; }).join('') + '</div>';
+        }
+        var optsOpen = false;
+        function renderOptions() {
+            var box = document.getElementById('nyOptions');
+            if (!box) return;
+            if (!isNewYear()) { box.hidden = true; box.innerHTML = ''; return; }
+            var o = opts(), CF = { off: 'No confetti', light: 'Light confetti', more: 'More confetti' };
+            var sum = (CF[o.confetti] || '') + ' · fireworks ' + (o.fw ? 'on' : 'off');
+            box.hidden = false;
+            box.innerHTML = '<details class="set-fold ny-fold"' + (optsOpen ? ' open' : '') + ' ontoggle="NY._fold(this.open)"><summary><span class="sf-title">🎆 New Year options</span><span class="sf-cur">' + sum + '</span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">' +
+                '<div class="ny-opt-lbl">Gold confetti</div>' + seg('confetti', o.confetti, [['off', 'Off'], ['light', 'Light'], ['more', 'More']]) +
+                '<div class="ny-opt-lbl">Fireworks (launch screen and when you pick the theme)</div>' + seg('fw', o.fw, [[true, 'On'], [false, 'Off']]) +
+                '<button type="button" class="ny-preview" onclick="NY.preview()">▶ Preview fireworks</button>' +
+                (reduced() ? '<div class="ny-opt-note">Reduce Motion is on: fireworks and confetti are hidden.</div>' : '<div class="ny-opt-note">Confetti uses a little battery. Live weather effects pause while confetti is on.</div>') +
+                '</div></details>';
+        }
+        function fold(open) { if (optsOpen === open) return; optsOpen = open; renderOptions(); }
+        function set(k, v) {
+            var o = opts(); o[k] = v; save(o);
+            applyInApp();
+            try { window.dispatchEvent(new Event('ny-opts')); } catch (e) {}
+            if (k === 'fw' && v) fireworks(document.body, 2500, true);
+        }
+        function preview() { fireworks(document.body, 3500, true); }
+        // Theme picked in Settings (or applied at startup): `fresh` = newly picked after launch
+        function onThemePicked(fresh) {
+            window.__xmThemeSet = true;
+            applyInApp();
+            try { window.dispatchEvent(new Event('ny-opts')); } catch (e) {}
+            if (fresh && isNewYear() && opts().fw) fireworks(document.body, 3500, true);
+        }
+        window.NY = { _fold: fold, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash,
+                      noteSwitch: noteSwitch, inWindow: inWindow, released: released, isNewYear: isNewYear, confettiOn: confettiOn, fireworks: fireworks, reveal: reveal };
+
+        try {
+            reveal();
+            if (isNewYear()) {
+                var ls = document.getElementById('launchScreen');
+                ls.classList.add('ny');
+                decorateSplash(ls);
+                if (opts().fw) fireworks(ls, 4000, false);
+            }
+        } catch (e) {}
+    })();
+    </script>
+
+    <script>
     // Christmas theme engine: snow (intensity + duration) and optional decorations.
     // Options live in localStorage 'efb_xmas' (this device only). Decorations sit on the launch screen,
     // the header edge and a low snowy ground at the bottom of the screen; all pointer-events none.
@@ -196,7 +408,7 @@
         // Until the one-time season switch has run (initTheme in app.js), the launch screen is Christmas for everyone.
         function isXmas() {
             if (window.__xmThemeSet && document.body) return document.body.classList.contains('theme-christmas');
-            try { if ((JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]') || []).indexOf('christmas') !== -1) return false; return localStorage.getItem('efb_xmas_switch_2026') === null || localStorage.getItem('efb_theme') === JSON.stringify('christmas'); } catch (e) { return false; }
+            try { if ((JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]') || []).indexOf('christmas') !== -1) return false; if (window.__nyLaunch && window.__nyLaunch()) return false; return localStorage.getItem('efb_xmas_switch_2026') === null || localStorage.getItem('efb_theme') === JSON.stringify('christmas'); } catch (e) { return false; }
         }
         function opts() { var o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} var r = {}; for (var k in DEF) r[k] = (k in o) ? o[k] : DEF[k]; return r; }
         function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
@@ -1575,7 +1787,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. Selection syncs to cloud backup.</div>
+                        <div class="help-a">Choose from 7 themes: Default dark, Cockpit Night (red-on-black for night vision), Sectional (warm VFR chart tones), IFR Enroute (navy), Phosphor (green CRT terminal), High Contrast, and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. <span data-ny>🎆 New Year 2027 (midnight navy and gold) shows fireworks on the launch screen and when you pick it, light gold confetti (Off / Light / More in its options below the theme), and a gold 2027 mark; flight-category colours are unchanged, and nothing moves when Reduce Motion is on. </span>Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -2278,11 +2490,13 @@
                     <option value="phosphor">💚 Phosphor (CRT)</option>
                     <option value="contrast">⚪ High Contrast</option>
                     <option value="christmas">🎄 Christmas (Winter)</option>
+                    <option value="newyear" data-ny>🎆 New Year 2027</option>
                 </select>
             </div>
             <div id="xmasOptions" class="xm-options" hidden></div>
+            <div id="nyOptions" class="ny-options" hidden></div>
             <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
-                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.
+                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
             </div>
             <div id="launchAircraftRow" class="la-row" hidden>
                 <details class="set-fold" id="launchAircraftFold">

@@ -1796,6 +1796,7 @@
             phosphor:   'theme-phosphor',
             contrast:   'theme-contrast',
             christmas:  'theme-christmas',
+            newyear:    'theme-newyear',
         };
 
         const THEME_SWATCH_COLORS = {
@@ -1806,6 +1807,7 @@
             phosphor:  '#00ff41',
             contrast:  '#ffffff',
             christmas: '#d9b45a',
+            newyear:   '#d4af37',
         };
 
         // Admin-hidden themes (5.42.0): 'default' can never be hidden; admins still see every theme.
@@ -1831,12 +1833,14 @@
             if (sel) {
                 [...sel.options].forEach(opt => {
                     if (opt.dataset.label === undefined) opt.dataset.label = opt.textContent;
-                    const isHidden = opt.value !== 'default' && hiddenList.includes(opt.value);
+                    const unreleased = opt.value === 'newyear' && !admin && !(window.NY && window.NY.released());   // stays out of sight until 31 Dec
+                    const isHidden = opt.value !== 'default' && (hiddenList.includes(opt.value) || unreleased);
                     if (isHidden && !admin) { opt.hidden = true; opt.disabled = true; opt.textContent = opt.dataset.label; }
                     else if (isHidden && admin) { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label + ' (hidden)'; }
                     else { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label; }
                 });
             }
+            try { window.NY && window.NY.reveal(); } catch (e) {}
             let cur = null;
             try { cur = JSON.parse(localStorage.getItem('efb_theme')); } catch (e) {}
             if (typeof cur === 'string' && themeHidden(cur)) {
@@ -1891,6 +1895,8 @@
             Storage.set('efb_theme', name);
             // Christmas extras (decorations, options panel; a short snowfall when newly picked after launch)
             if (window.XMAS) { try { window.XMAS.onThemePicked(name === 'christmas' && was !== JSON.stringify('christmas') && document.getElementById('launchScreen')?.style.display === 'none'); } catch (e) { console.warn('[xmas]', e); } }
+            // New Year extras (2027 mark, confetti, options panel; a short fireworks burst when newly picked after launch)
+            if (window.NY) { try { window.NY.onThemePicked(name === 'newyear' && was !== JSON.stringify('newyear') && document.getElementById('launchScreen')?.style.display === 'none'); } catch (e) { console.warn('[newyear]', e); } }
 
             // Redraw wind rose if active
             if (document.getElementById('rwySelect')?.value) drawWindRose();
@@ -1914,9 +1920,21 @@
             // Season's switch (v5.9.11): once per user, everyone moves to the Christmas theme and gets a note
             // with a one-tap way back. The flag syncs, so another device updating later won't switch them again.
             const XMAS_SWITCH = 'efb_xmas_switch_2026';
-            if (!themeHidden('christmas') && !(await Storage.get(XMAS_SWITCH))) {
-                const from = (saved && THEME_CLASSES.hasOwnProperty(saved)) ? saved : 'default';
-                const brandNew = !saved && !localStorage.getItem('efb_onboarded');
+            // New Year switch (5.43.0): once per user, 31 Dec 2026 .. 14 Jan 2027 (the phone's local date), same note as Christmas.
+            // If both switches are due on one launch, only New Year applies its theme; the Christmas flag is still written.
+            const NY_SWITCH = 'efb_ny_switch_2027';
+            const nyDue = !!(window.NY && window.NY.inWindow()) && !themeHidden('newyear') && !(await Storage.get(NY_SWITCH));
+            const xmasDue = !themeHidden('christmas') && !(await Storage.get(XMAS_SWITCH));
+            const from = (saved && THEME_CLASSES.hasOwnProperty(saved)) ? saved : 'default';
+            const brandNew = !saved && !localStorage.getItem('efb_onboarded');
+            if (nyDue) {
+                if (xmasDue) Storage.set(XMAS_SWITCH, { from, at: Date.now() });
+                Storage.set(NY_SWITCH, { from, at: Date.now() });
+                setTheme('newyear');
+                if (from !== 'newyear' && !brandNew && window.NY) { try { window.NY.noteSwitch(from); } catch (e) { console.warn('[newyear]', e); } }
+                return;
+            }
+            if (xmasDue) {
                 Storage.set(XMAS_SWITCH, { from, at: Date.now() });
                 setTheme('christmas');
                 if (from !== 'christmas' && !brandNew && window.XMAS) { try { window.XMAS.noteSwitch(from); } catch (e) { console.warn('[xmas]', e); } }
@@ -3144,7 +3162,7 @@
             screen.classList.add('fade-out');
             document.body.classList.add('app-reveal');
             let done = false;
-            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); try { window.XMAS && window.XMAS.afterSplash(); } catch (e) {} setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
+            const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); try { window.XMAS && window.XMAS.afterSplash(); } catch (e) {} try { window.NY && window.NY.afterSplash(); } catch (e) {} setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
             screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
             setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
         }
