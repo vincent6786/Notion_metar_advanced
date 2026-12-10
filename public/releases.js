@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.43.0",
+ "title": "Theme Update",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "e114a39",
+ "summary": "v5.43.0: theme update",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎨",
+   "title": "Theme update",
+   "desc": "Updates to the app themes."
+  }
+ ],
+ "notes": [
+  "theme engine: new seasonal theme with its own effects and a one-time season switch (new flag key, synced); effects are off with Reduce Motion; flight-category colours unchanged.",
+  "live weather effects: paused while the new theme's own effects are on.",
+  "version 5.43.0 everywhere the app version appears; theme lists (app, menu, admin console, preset allowlist) extended."
+ ],
+ "stats": null
+},
+{
  "v": "5.42.1",
  "title": "Your Theme Comes Back",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "e114a39",
  "prev": "aa38b90",
  "summary": "v5.42.1: when the admin turns a hidden theme back on, you get it back automatically",
  "commits": 1,
@@ -3613,6 +3635,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.43": {
+  "title": "Theme Update",
+  "highlights": [
+   "🎨 Updates to the app themes"
+  ]
+ },
  "5.42": {
   "title": "Admin Theme Control",
   "highlights": [

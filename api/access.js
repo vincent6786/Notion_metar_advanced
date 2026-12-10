@@ -223,7 +223,7 @@ async function checkValidateRateLimit(ip) {
 // Stored in its own key efb:users:<C>:preset = {v, at, settings}; the user object is not touched.
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;   // same max length as AC_SLUG (aircraft ids)
 const PRESET_RULES = {
-    efb_theme: ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'christmas'],
+    efb_theme: ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'christmas', 'newyear'],
     efb_launch_mode: ['one', 'rotate', 'favs', 'all'],
     efb_launch_aircraft: 'id',
     efb_launch_picks: 'ids',

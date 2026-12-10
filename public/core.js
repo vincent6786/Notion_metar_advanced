@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.42.1',  // ← set once in index.html
-            title: 'METAR GO — v5.42.1'
+            version: window.APP_VERSION || '5.43.0',  // ← set once in index.html
+            title: 'METAR GO — v5.43.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -751,7 +751,7 @@
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
-            efb_xmas_switch_2026: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
+            efb_xmas_switch_2026: 'json', efb_ny_switch_2027: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
             efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str',
             efb_preset_applied: 'str'   // so an admin preset applied on one device is not re-applied (over the user's later changes) on another
         };
@@ -6658,6 +6658,7 @@
             if (document.body.classList.contains('cockpit-dark')) return 'cockpit';
             if (_rwReduced()) return 'motion';
             if (document.body.classList.contains('theme-christmas')) return 'christmas';
+            if (document.body.classList.contains('theme-newyear') && window.NY && window.NY.confettiOn()) return 'newyear';   // only while its confetti is on
             return null;
          }
          function _wxActive() {   // what to draw right now (a preview wins), or null
@@ -6758,13 +6759,13 @@
             const on = _laGet('efb_wx_fx') === 'on', b = _wxBlocked(), c = _wxCond;
             const cur = document.getElementById('wxCur');
             const now = c && _wxAny(c) ? c.words.join(' · ') : c ? 'Nothing to show' : '';
-            if (cur) cur.textContent = !on ? 'Off' : b === 'christmas' ? 'Paused (Christmas)' : b === 'cockpit' ? 'Off in Cockpit Night' : b === 'motion' ? 'Off (Reduce Motion)' : (now || 'On');
+            if (cur) cur.textContent = !on ? 'Off' : b === 'christmas' ? 'Paused (Christmas)' : b === 'newyear' ? 'Paused (New Year)' : b === 'cockpit' ? 'Off in Cockpit Night' : b === 'motion' ? 'Off (Reduce Motion)' : (now || 'On');
             const fold = document.getElementById('wxFold');
             if (fold && !fold.open) return;
             const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
             let html = `<div class="la-modes rw-seg" role="radiogroup">${[['on', 'On', 'from the METAR'], ['off', 'Off']].map(([v, t, sub]) => `<button type="button" class="la-mode${(on ? 'on' : 'off') === v ? ' on' : ''}" role="radio" aria-checked="${(on ? 'on' : 'off') === v}" data-v="${v}" onclick="setWxPref(this.dataset.v)"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
             html += `<div class="wx-now">${c ? `<b>${esc(c.icao || 'This airport')}</b> now: ${esc(_wxAny(c) ? c.words.join(' · ') : 'clear enough, light wind: nothing to show')}` : 'Load an airport to see its weather here.'}</div>`;
-            if (b) html += `<div class="rw-blocked">${b === 'christmas' ? 'The Christmas theme has its own snow, so live weather is paused. Pick another theme to see it.' : b === 'cockpit' ? 'Live weather is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so live weather is off.'}</div>`;
+            if (b) html += `<div class="rw-blocked">${b === 'christmas' ? 'The Christmas theme has its own snow, so live weather is paused. Pick another theme to see it.' : b === 'newyear' ? 'The New Year theme has its own confetti, so live weather is paused. Turn confetti off or pick another theme to see it.' : b === 'cockpit' ? 'Live weather is off in Cockpit Night to protect night vision.' : 'Your device has Reduce Motion on, so live weather is off.'}</div>`;
             const dis = b === 'cockpit' || b === 'motion' ? ' disabled' : '';
             html += `<div class="la-lbl">Try it (8 seconds)</div><div class="wx-try">${[['rain', '🌧️ Rain'], ['snow', '🌨️ Snow'], ['storm', '⛈️ Storm'], ['fog', '🌫️ Fog'], ['wind', '💨 Wind']].map(([k, t]) => `<button type="button" class="wx-try-btn${_wxPreview && _wxPreview.preview === k ? ' on' : ''}" data-k="${k}" onclick="wxPreview(this.dataset.k)"${dis}>${t}</button>`).join('')}</div>`;
             box.innerHTML = html;
@@ -6776,9 +6777,10 @@
          try { renderWarnPopPicker(); } catch (e) {}
          try { renderTimeZonePicker(); } catch (e) {}
          document.addEventListener('visibilitychange', wxApply);
+         window.addEventListener('ny-opts', wxApply);   // New Year confetti switched on/off: live weather pauses / resumes
          window.addEventListener('resize', () => { if (_wxCv) { delete _wxCv.dataset.key; wxApply(); } });
          try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', wxApply); } catch (e) {}
-         { let last = ''; new MutationObserver(() => { const k = ['cockpit-dark', 'theme-christmas'].map(x => document.body.classList.contains(x)).join(); if (k !== last) { last = k; wxApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+         { let last = ''; new MutationObserver(() => { const k = ['cockpit-dark', 'theme-christmas', 'theme-newyear'].map(x => document.body.classList.contains(x)).join(); if (k !== last) { last = k; wxApply(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
          wxApply();
 
          // Runway extras: control tower (efb_runway_tower on|off, default off) + windsock showing the METAR wind.
