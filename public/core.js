@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.44.1',  // ← set once in index.html
-            title: 'METAR GO — v5.44.1'
+            version: window.APP_VERSION || '5.44.2',  // ← set once in index.html
+            title: 'METAR GO — v5.44.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2575,8 +2575,11 @@
             try {
                 const res = await fetchWithTimeout(endpoint, { headers, cache: 'no-store' }, 12000);
 
-                // Access revoked — clear code and show gate
-                if (res.status === 403) {
+                // Access revoked — clear code and show gate. A 429 marked access:'invalid' is the same answer
+                // (wrong code, but this network has sent too many wrong codes this hour), not the usage quota.
+                let accessInvalid429 = false;
+                if (res.status === 429) { try { accessInvalid429 = (await res.clone().json())?.access === 'invalid'; } catch (e) {} }
+                if (res.status === 403 || accessInvalid429) {
                     forgetAccessCode();
                     showAccessGate('🔒 Access revoked. Enter a new access code.');
                     throw new Error('Access revoked');
@@ -2957,11 +2960,11 @@
 
             // Validate stored code silently
             try {
-                const res  = await fetch('/api/access', {
+                const res  = await fetchWithTimeout('/api/access', {   // 6 s: a captive portal must not hang startup (timeout → offline path below)
                     method:  'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body:    JSON.stringify({ action: 'validate', code })
-                });
+                }, 6000);
                 const data = await res.json();
                 if (data.valid) {
                     console.log(`[Access] Welcome, ${data.name}!`);

@@ -222,6 +222,20 @@ export async function buildMos(icao) {
     return result;
 }
 
+// Wrong access codes sent to a data endpoint are counted per IP per hour (own counter, separate from the
+// launch-time validate budget so one revoked phone cannot use that up for a whole shared network); true = over the limit.
+async function accessMissOverLimit(req) {
+    if (!req.headers['x-access-code']) return false;   // no code sent = not a guess
+    try {
+        const fwd = req.headers['x-forwarded-for'];
+        const ip = fwd ? fwd.split(',')[0].trim() : (req.socket?.remoteAddress || 'unknown');
+        const key = `efb:accessmiss:${ip}:${new Date().toISOString().slice(0, 13).replace('T', ':')}`;
+        const n = await kv.incr(key);
+        if (n === 1) await kv.expire(key, 7200);
+        return n > parseInt(process.env.ACCESS_MISS_HOURLY_LIMIT || '60', 10);
+    } catch (e) { return false; }   // fail open, like validate
+}
+
 export default async function handler(req, res) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     const icao = String(req.query.icao || '').trim().toUpperCase();
@@ -229,6 +243,7 @@ export default async function handler(req, res) {
 
     if (process.env.ACCESS_GATE_ENABLED === 'true' && !(await hasValidAccess(req.headers['x-access-code']))) {
         res.setHeader('Cache-Control', 'private, no-store');
+        if (await accessMissOverLimit(req)) return res.status(429).json({ error: 'Too many attempts', access: 'invalid' });   // count the wrong code; 'access' tells the app the code is wrong (not the usage quota)
         return res.status(403).json({ error: 'Invalid or missing access code' });
     }
     const cc = process.env.ACCESS_GATE_ENABLED === 'true' ? 'private, max-age=300' : 'public, s-maxage=300';

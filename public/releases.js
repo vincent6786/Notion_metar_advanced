@@ -6,10 +6,38 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.44.2",
+ "title": "Smoother Start on Public Wi-Fi",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "5e5e80d",
+ "summary": "v5.44.2: the app no longer hangs on the launch screen on Wi-Fi with a sign-in page",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📶",
+   "title": "No more stuck launch screen",
+   "desc": "On hotel or airport Wi-Fi with a sign-in page, the app used to wait forever on the launch screen. It now gives up after a few seconds and opens with your saved data."
+  },
+  {
+   "icon": "🔒",
+   "title": "Better protection for access codes",
+   "desc": "Repeated wrong access codes from the same network are now limited."
+  }
+ ],
+ "notes": [
+  "Startup: /api/status (app.js) and the launch-time access validate (core.js) use fetchWithTimeout(…, 6000); a timeout falls into the existing offline-tolerant paths. Splash watchdog: 15 s after DOMContentLoaded, dismissSplash() if the launch screen is still up.",
+  "Data endpoints weather, atis, mos, obs-history, map-config: accessMissOverLimit(req) counts wrong access codes per IP per hour in efb:accessmiss:<ip>:<YYYY-MM-DD:HH> (TTL 2 h; separate from the validate budget; requests without a code are not counted; fails open). Over ACCESS_MISS_HOURLY_LIMIT (default 60) → 429 { error, access: 'invalid' }.",
+  "core.js _secureFetchOnce: a 429 whose body has access:'invalid' is handled like 403 (forget code, show the access screen), not as the usage quota.",
+  "Tests: api counter test; smoke: hung status/access still clears the splash; 429 access:'invalid' shows the access screen, plain 429 keeps the code."
+ ],
+ "stats": null
+},
+{
  "v": "5.44.1",
  "title": "Steadier Settings Pages",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "5e5e80d",
  "prev": "b7d16c9",
  "summary": "v5.44.1: swiping inside a Settings page no longer jumps to another tab",
  "commits": 1,

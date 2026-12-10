@@ -3153,7 +3153,7 @@
 
             // Fetch status immediately in parallel with everything else
             try {
-                const res = await fetch('/api/status');
+                const res = await fetchWithTimeout('/api/status', {}, 6000);   // a captive portal must not hang startup; timeout → offline-tolerant catch
                 const data = await res.json();
                 if (data.env === 'preview' || data.env === 'development') {
                     window.__EFB_STAGING = true;
@@ -3181,6 +3181,9 @@
 
         document.addEventListener('DOMContentLoaded', async () => {
             const screen = document.getElementById('launchScreen');
+
+            // Splash watchdog: if startup is still stuck 15 s in, fade the splash out (dismissSplash is idempotent)
+            setTimeout(() => { const sp = document.getElementById('launchScreen'); if (sp && !sp.dataset.dismissed && sp.style.display !== 'none') dismissSplash(); }, 15000);
 
             // Minimum splash visibility (800 ms) + status check — run in parallel
             const [status] = await Promise.all([

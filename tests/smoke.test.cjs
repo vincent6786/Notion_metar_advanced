@@ -6645,3 +6645,71 @@ test('swipes: inside a Settings page a swipe never changes tab (right = back to 
         server.close();
     }
 });
+
+
+test('startup: a hung /api/status or access check (captive portal) times out and the splash still clears', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const hang of ['status', 'access']) {
+            const ctx = await browser.newContext({ ...DEVICE });
+            const page = await ctx.newPage();
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/' + hang) return;   // never answered
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T' } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await page.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} });
+            const t0 = Date.now();
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => { const s = document.getElementById('launchScreen'); return !s || s.dataset.dismissed || getComputedStyle(s).display === 'none'; }, null, { timeout: 20000 });
+            const secs = (Date.now() - t0) / 1000;
+            assert.ok(secs < 17, `${hang} hung: splash cleared after ${secs.toFixed(1)} s`);
+            assert.equal(await page.evaluate(() => localStorage.getItem('efb_access_code')), 'TEST-01', 'code kept');
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('data 429: marked access:"invalid" (too many wrong codes from this network) shows the access screen; a plain 429 (usage quota) keeps the code', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const [body, expectGate] of [[{ error: 'Too many attempts', access: 'invalid' }, true], [{ error: 'Rate limited' }, false]]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+            let armed = false;
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                if (armed && u.pathname === '/api/weather' && u.searchParams.get('station') === 'ZZZZ') return route.fulfill({ status: 429, json: body });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+            armed = true;
+            await page.evaluate(() => secureFetch('/api/weather?station=ZZZZ&type=metar').catch(() => {}));
+            await page.waitForTimeout(300);
+            const r = await page.evaluate(() => ({ code: localStorage.getItem('efb_access_code'), gate: (g => !!g && getComputedStyle(g).display !== 'none')(document.getElementById('accessGate')) }));
+            assert.deepEqual(r, expectGate ? { code: null, gate: true } : { code: 'TEST-01', gate: false }, JSON.stringify(body));
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

@@ -1987,3 +1987,19 @@ test('official warnings: unsupported country (incl. Korea), no key, HKO (no key,
         globalThis.fetch = origFetch; delete process.env.CWA_API_KEY;
     }
 });
+
+test('gated data endpoints: wrong-code misses are counted per IP on their own counter (not the validate budget); over the limit → 429', async () => {
+    process.env.AVWX_KEY_1 = 'dummy'; process.env.ACCESS_GATE_ENABLED = 'true'; process.env.ACCESS_MISS_HOURLY_LIMIT = '3';
+    try {
+        const h = { 'x-access-code': 'GUESS-01', ...ip(91) };
+        const codes = [];
+        for (let i = 0; i < 5; i++) codes.push((await call('weather', { query: { station: 'KSFO', type: 'metar' }, headers: h })).code);
+        assert.deepEqual(codes, [403, 403, 403, 429, 429]);
+        assert.equal((await call('weather', { query: { station: 'KSFO', type: 'metar' }, headers: h })).body.access, 'invalid', 'the 429 says the code is wrong, so the app shows the access screen');
+        const keys = rlKeys('efb:accessmiss:203.0.113.91:');
+        assert.equal(keys.length, 1);
+        assert.ok(redis.store.get(keys[0]).exp > Date.now(), 'miss counter has a TTL');
+        assert.deepEqual(rlKeys('efb:validatelimit:203.0.113.91:'), [], 'the launch-time validate budget is untouched');
+        assert.equal((await call('weather', { query: { station: 'KSFO', type: 'metar' }, headers: { 'x-access-code': 'GUESS-01', ...ip(92) } })).code, 403, 'another IP is not affected');
+    } finally { delete process.env.AVWX_KEY_1; delete process.env.ACCESS_GATE_ENABLED; delete process.env.ACCESS_MISS_HOURLY_LIMIT; }
+});
