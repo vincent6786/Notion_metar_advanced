@@ -1721,10 +1721,10 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
         r = await adm({ action: 'preset_set', code: 'PRST-01', settings: { efb_runway: 'loud', evil: 'x' } }, 62);
         assert.equal(r.code, 400, 'nothing valid → 400');
         r = await adm({ action: 'preset_set', code: 'PRST-01', settings: {
-            efb_theme: 'christmas', efb_runway: 'busy', efb_runway_tower: 'on', efb_wx_fx: 'maybe', efb_launch_mode: 'favs',
+            efb_theme: 'newyear', efb_runway: 'busy', efb_runway_tower: 'on', efb_wx_fx: 'maybe', efb_launch_mode: 'favs',
             efb_ac_favs: ['eva-777-lolly', 'BAD ID', '<script>', 'eva-777-lolly', 'cal-a350-pikachu'], efb_launch_aircraft: '../x', __proto__x: 1, efb_access_code: 'HACK', efb_time_zone: 'airport', efb_warn_popup: 'off' } }, 63);
         assert.equal(r.code, 200);
-        assert.deepEqual(r.body.preset.settings, { efb_theme: 'christmas', efb_launch_mode: 'favs', efb_ac_favs: ['eva-777-lolly', 'cal-a350-pikachu'], efb_runway: 'busy', efb_runway_tower: 'on', efb_time_zone: 'airport', efb_warn_popup: 'off' });
+        assert.deepEqual(r.body.preset.settings, { efb_theme: 'newyear', efb_launch_mode: 'favs', efb_ac_favs: ['eva-777-lolly', 'cal-a350-pikachu'], efb_runway: 'busy', efb_runway_tower: 'on', efb_time_zone: 'airport', efb_warn_popup: 'off' });
         assert.ok(r.body.preset.v > 0);
         const bad = await adm({ action: 'preset_set', code: 'PRST-01', settings: { efb_time_zone: 'mars' } }, 630);
         assert.ok(bad.code !== 200 || !('efb_time_zone' in (bad.body.preset?.settings || {})), 'unknown time zone value rejected');
@@ -1733,7 +1733,7 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
         assert.equal(r.body.preset.settings.efb_runway, 'busy');
         // delivered with get_config to that user only (no admin password needed)
         r = await call('access', { method: 'POST', headers: ip(65), body: { action: 'get_config', code: 'PRST-01' } });
-        assert.equal(r.body.preset.settings.efb_theme, 'christmas');
+        assert.equal(r.body.preset.settings.efb_theme, 'newyear');
         r = await call('access', { method: 'POST', headers: ip(66), body: { action: 'get_config', code: 'PRST-02' } });
         assert.equal(r.body.preset, null);
         r = await call('access', { method: 'POST', headers: ip(67), body: { action: 'get_config' } });

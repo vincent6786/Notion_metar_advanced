@@ -355,7 +355,7 @@
             var box = document.getElementById('nyOptions');
             if (!box) return;
             if (!isNewYear()) { box.hidden = true; box.innerHTML = ''; return; }
-            var o = opts(), CF = { off: 'No confetti', light: 'Light confetti', more: 'More confetti' };
+            var o = opts(), CF = { off: 'No confetti', light: 'Light', more: 'More' };
             var sum = (CF[o.confetti] || '') + ' · fireworks ' + (o.fw ? 'on' : 'off');
             box.hidden = false;
             box.innerHTML = '<details class="set-fold ny-fold"' + (optsOpen ? ' open' : '') + ' ontoggle="NY._fold(this.open)"><summary><span class="sf-title">🎆 New Year options</span><span class="sf-cur">' + sum + '</span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">' +

@@ -2664,6 +2664,176 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
     }
 });
 
+// Pretend the phone's local clock reads `iso` (local time, no zone) while time keeps moving.
+const FAKE_NOW = iso => `(() => { const R = Date, off = new R(${JSON.stringify(iso)}).getTime() - R.now();
+    class FD extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }
+    window.Date = FD; })();`;
+
+test('New Year theme: midnight gold, 2027 mark, fireworks + confetti, flight-category colours unchanged, nothing moves with reduced motion', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const reduced of [false, true]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+            await ctx.addInitScript(FAKE_NOW('2026-12-20T12:00:00'));
+            await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+                localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); localStorage.setItem('efb_theme', JSON.stringify('newyear')); localStorage.setItem('efb_wx_fx', 'on'); } catch (e) {} });
+            await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+                if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } }); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            const splash = await page.evaluate(() => ({ ny: document.getElementById('launchScreen').classList.contains('ny'), xmas: document.getElementById('launchScreen').classList.contains('xmas'),
+                canvas: document.querySelectorAll('#launchScreen canvas.ny-fw').length, badge: document.querySelector('#launchScreen .ny-badge')?.textContent, title: document.querySelector('#launchScreen .launch-title').textContent }));
+            assert.equal(splash.ny, true); assert.equal(splash.xmas, false, 'not the Christmas launch screen');
+            assert.equal(splash.badge, '2027'); assert.equal(splash.title, 'METAR GO');
+            assert.equal(splash.canvas, reduced ? 0 : 1, reduced ? 'no fireworks with reduced motion' : 'fireworks on the launch screen');
+            await page.waitForFunction(() => document.body.classList.contains('theme-newyear'), null, { timeout: 30000 });
+            await page.waitForFunction(() => document.getElementById('launchScreen').style.display === 'none', null, { timeout: 30000 });
+            assert.equal(await page.evaluate(() => document.querySelectorAll('#launchScreen canvas.ny-fw').length), 0, 'splash fireworks removed when the splash is gone');
+            const vars = () => page.evaluate(() => { const cs = getComputedStyle(document.body); return ['--success', '--warn', '--danger', '--mvfr', '--lifr'].map(k => cs.getPropertyValue(k).trim()); });
+            const ny = await page.evaluate(() => { const cs = getComputedStyle(document.body);
+                return { accent: cs.getPropertyValue('--accent').trim(), bg: cs.getPropertyValue('--bg').trim(), card: cs.getPropertyValue('--card-bg').trim(), line: getComputedStyle(document.querySelector('.info-card')).backgroundImage,
+                    hdr: document.querySelector('.top-bar .ny-badge-hdr')?.textContent, hdrVisible: !!document.querySelector('.top-bar .ny-badge-hdr')?.offsetParent, html: getComputedStyle(document.documentElement).backgroundColor,
+                    meta: document.querySelector('meta[name="theme-color"]').content, panel: !document.getElementById('nyOptions').hidden, xmasPanel: !document.getElementById('xmasOptions').hidden,
+                    conf: document.querySelectorAll('body > .ny-layer .ny-conf').length, floor: document.querySelectorAll('.xm-floor,.xm-lights').length }; });
+            const nyVars = await vars();
+            assert.equal(ny.accent, '#d4af37'); assert.equal(ny.bg, '#070b1e'); assert.equal(ny.card, '#0e1530'); assert.equal(ny.meta, '#070b1e', 'status bar follows --bg');
+            assert.equal(ny.html, 'rgb(7, 11, 30)'); assert.match(ny.line, /^linear-gradient/, 'gold line on the cards');
+            assert.equal(ny.hdr, '2027', '2027 mark in the header'); assert.equal(ny.hdrVisible, true);
+            assert.equal(ny.panel, true); assert.equal(ny.xmasPanel, false); assert.equal(ny.floor, 0, 'no Christmas decorations');
+            assert.equal(ny.conf, reduced ? 0 : 14, reduced ? 'no confetti with reduced motion' : 'light confetti by default');
+            // flight-category colours identical to the default theme
+            await page.evaluate(() => setTheme('default'));
+            assert.deepEqual(nyVars, await vars(), 'flight-category colours unchanged');
+            assert.deepEqual(nyVars, ['#32d74b', '#ff9f0a', '#ff453a', '#0a84ff', '#bf5af2']);
+            assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.ny-badge-hdr').length, document.querySelectorAll('.ny-layer').length, document.getElementById('nyOptions').hidden]), [0, 0, true], 'leaving the theme removes the mark, confetti and panel');
+            // picking the theme in Settings: a short fireworks burst that cleans up after itself
+            await page.evaluate(() => setTheme('newyear', true));
+            if (!reduced) {
+                await page.waitForSelector('body > canvas.ny-fw');
+                assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('canvas.ny-fw')).pointerEvents), 'none');
+                // options: confetti More / Off, fireworks Off; stored on this device
+                await page.evaluate(() => { NY.set('confetti', 'more'); });
+                assert.equal(await page.evaluate(() => document.querySelectorAll('body > .ny-layer .ny-conf').length), 32);
+                await page.evaluate(() => { NY.set('confetti', 'off'); NY.set('fw', false); });
+                assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('body > .ny-layer').length, JSON.parse(localStorage.getItem('efb_newyear'))]), [0, { confetti: 'off', fw: false }]);
+                await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
+                await page.evaluate(() => { setTheme('default'); setTheme('newyear', true); });
+                assert.equal(await page.evaluate(() => document.querySelectorAll('canvas.ny-fw').length), 0, 'fireworks Off: no burst when picking');
+                await page.evaluate(() => { NY.set('confetti', 'light'); NY.set('fw', true); });
+                await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
+                // live weather pauses while confetti is on
+                await page.evaluate(() => { document.getElementById('wxFold').open = true; renderWxPicker(); });
+                assert.equal(await page.textContent('#wxCur'), 'Paused (New Year)');
+                assert.match(await page.textContent('#wxBody .rw-blocked'), /The New Year theme has its own confetti, so live weather is paused\. Turn confetti off or pick another theme to see it\./);
+                await page.evaluate(() => NY.set('confetti', 'off'));
+                await page.evaluate(() => renderWxPicker());
+                assert.notEqual(await page.textContent('#wxCur'), 'Paused (New Year)', 'live weather runs again with confetti off');
+            } else {
+                assert.equal(await page.evaluate(() => document.querySelectorAll('canvas.ny-fw, .ny-conf').length), 0);
+            }
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), with a note; skipped when admin-hidden', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const run = async (iso, init, check) => {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.addInitScript(FAKE_NOW(iso));
+        await ctx.addInitScript(`try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); try { ${init} } catch (e) {} }`);
+        await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+            if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        try { await check(page); } finally { await ctx.close(); }
+        assert.deepEqual(errors, []);
+    };
+    const state = page => page.evaluate(() => ({ body: [...document.body.classList].filter(c => c.startsWith('theme-') || c === 'cockpit-dark'), theme: JSON.parse(localStorage.getItem('efb_theme')),
+        ny: JSON.parse(localStorage.getItem('efb_ny_switch_2027')), xmas: JSON.parse(localStorage.getItem('efb_xmas_switch_2026')), note: !!document.querySelector('.ny-note') }));
+    try {
+        // 31 Dec, existing user on Cockpit Night who never got the Christmas switch: only New Year applies; the Christmas flag is still written
+        await run('2026-12-31T09:00:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit'));`, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            assert.equal((await page.evaluate(() => [document.getElementById('launchScreen').classList.contains('ny'), document.getElementById('launchScreen').classList.contains('xmas')])).join(), 'true,false', 'New Year launch screen before the switch runs');
+            await page.waitForSelector('.ny-note', { state: 'visible', timeout: 30000 });
+            const st = await state(page);
+            assert.deepEqual(st.body, ['theme-newyear']); assert.equal(st.theme, 'newyear'); assert.equal(st.ny.from, 'cockpit'); assert.ok(st.ny.at > 0);
+            assert.equal(st.xmas.from, 'cockpit', 'Christmas flag written so Christmas never fires later');
+            const t = await page.textContent('.ny-note');
+            assert.match(t, /Happy New Year!/); assert.match(t, /switched to the New Year 2027 theme for the holiday/); assert.match(t, /switch back to your theme \(Cockpit Night\) any time in Settings → App Theme/);
+            assert.deepEqual(await page.$$eval('.ny-note button', b => b.map(x => x.textContent)), ['Keep New Year', 'Switch back', '🎆 New Year options']);
+            await page.evaluate(() => document.querySelector('.ny-note-back').click());
+            assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.ny-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('ny')), false, 'no New Year launch screen after switching back');
+            await page.waitForFunction(() => document.body.classList.contains('cockpit-dark'), null, { timeout: 30000 });
+            await page.waitForTimeout(500);
+            assert.equal(await page.evaluate(() => !!document.querySelector('.ny-note')), false, 'switched only once');
+        });
+        // 20 Dec: not yet (Christmas switch as before), no New Year flag, menu entry out of sight
+        await run('2026-12-20T12:00:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit'));`, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+            await page.waitForTimeout(800);
+            const st = await state(page);
+            assert.equal(st.ny, null); assert.equal(st.theme, 'christmas'); assert.equal(st.note, false);
+            assert.equal(await page.evaluate(() => document.querySelector('#themeSelect option[value="newyear"]').hidden), true, 'menu entry stays out of sight before 31 Dec');
+        });
+        // 31 Dec but the admin hid the theme: no switch, no flag
+        await run('2026-12-31T09:00:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit')); localStorage.setItem('efb_hidden_themes_last', JSON.stringify(['newyear']));`, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('ny')), false);
+            await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+            await page.waitForTimeout(800);
+            const st = await state(page);
+            assert.equal(st.ny, null, 'no flag'); assert.equal(st.note, false); assert.equal(st.theme, 'christmas');
+        });
+        // 14 Jan is the last day; 15 Jan is out
+        await run('2027-01-14T23:30:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('ifr')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'ifr', at: 1 }));`, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('.ny-note', { state: 'visible', timeout: 30000 });
+            const st = await state(page);
+            assert.equal(st.ny.from, 'ifr'); assert.deepEqual(st.body, ['theme-newyear']);
+            assert.match(await page.textContent('.ny-note'), /\(IFR Enroute\)/);
+        });
+        await run('2027-01-15T00:10:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('ifr')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'ifr', at: 1 }));`, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-ifr'), null, { timeout: 30000 });
+            await page.waitForTimeout(800);
+            const st = await state(page);
+            assert.equal(st.ny, null); assert.equal(st.note, false); assert.deepEqual(st.body, ['theme-ifr']);
+            assert.equal(await page.evaluate(() => document.querySelector('#themeSelect option[value="newyear"]').hidden), false, 'the theme stays in the menu after the window');
+        });
+        // Brand-new install on 31 Dec: New Year, flag written, no note
+        await run('2026-12-31T20:00:00', ``, async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-newyear'), null, { timeout: 30000 });
+            await page.waitForTimeout(4500);
+            const st = await state(page);
+            assert.equal(st.note, false, 'no note for a brand-new install'); assert.equal(st.ny.from, 'default');
+        });
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('INFO: mag variation card and Publications & Charts (FAA links for the cycle in force, official AIP elsewhere)', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
