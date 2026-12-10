@@ -5216,6 +5216,7 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
                 if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: hiddenThemes, hidden_aircraft: [], report_replies: 0 } });
                 return route.fulfill({ json: { valid: true, success: true } });
             }
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { ok: true } });   // admin preview password check
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
@@ -5237,6 +5238,15 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
         assert.equal(r.cockpit, false, 'other themes stay');
         assert.equal(r.theme, '"default"');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme_hidden_from')), 'phosphor', 'remembers the theme the admin took away');
+        // Admin preview in Settings: the hidden theme shows up tagged '(hidden)' at once, and goes away again on exit.
+        await page.evaluate(async () => { const i = document.getElementById('adminPreviewPwd'); if (i) i.value = 'pw'; await unlockAdminPreview(); });
+        const inPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: o.hidden, text: o.textContent }; });
+        assert.equal(inPreview.hidden, false, 'admin preview shows the hidden theme');
+        assert.match(inPreview.text, /\(hidden\)$/, 'tagged (hidden)');
+        await page.evaluate(() => exitAdminPreview());
+        const afterPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: o.hidden, text: o.textContent }; });
+        assert.equal(afterPreview.hidden, true, 'hidden again after leaving admin preview');
+        assert.doesNotMatch(afterPreview.text, /\(hidden\)/);
         // Admin turns it back on → the user gets their theme back.
         hiddenThemes = [];
         await page.evaluate(() => fetchToolVisibility());

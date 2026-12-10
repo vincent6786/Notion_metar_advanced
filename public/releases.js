@@ -22,6 +22,7 @@ window.RELEASES = [
  ],
  "notes": [
   "app.js: applyThemeVisibility saves the hidden theme in localStorage efb_theme_hidden_from (device-local) before falling back to default; when that theme is no longer hidden and the current theme is still default it is restored (toast) and the key removed. setTheme(name, byUser): only a pick from Settings → App Theme (index.html onchange passes true) clears the key, so startup, sync and presets don't.",
+  "core.js: entering / leaving admin preview in Settings also runs applyThemeVisibility, so hidden themes show '(hidden)' (or leave the menu) right away instead of after a reload.",
   "tests/smoke.test.cjs: hidden-theme test extended (remember, restore on unhide, a user pick is not overridden); new static test that THEME_CLASSES, THEME_SWATCH_COLORS, the #themeSelect options and admin.html ADMIN_THEMES name the same themes."
  ],
  "stats": null

@@ -1605,6 +1605,7 @@
                     _adminPreview.set();
                     window._isAdminSession = true;
                     if (typeof applyToolVisibility === 'function') applyToolVisibility();
+                    if (typeof applyThemeVisibility === 'function') applyThemeVisibility();
                     if (msg) msg.textContent = '';
                     _refreshAdminPreviewUi();
                 } else {
@@ -1621,6 +1622,7 @@
             _adminPreview.clear();
             window._isAdminSession = false;
             if (typeof applyToolVisibility === 'function') applyToolVisibility();
+            if (typeof applyThemeVisibility === 'function') applyThemeVisibility();
             const msg = document.getElementById('adminPreviewMsg');
             if (msg) msg.textContent = '';
             _refreshAdminPreviewUi();
