@@ -6352,17 +6352,23 @@
 
         function closeOnboardingAndGo(tab, targetId) {
             dismissOnboarding();
+            // 5.44.0: on first run this card sits on top of the Welcome overlay; close that too, or the page
+            // we open stays hidden under it.
+            const wo = document.getElementById('welcomeOverlay');
+            if (wo && !wo.classList.contains('hidden')) dismissWelcomeOverlay();
             if (tab === 'settings') openSettingsPage(null, document.getElementById(targetId)); else setTab(tab);   // 5.44.0: Settings controls live on sub-pages
             setTimeout(() => {
                 const el = document.getElementById(targetId);
                 if (!el) return;
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.focus?.();
+                // A toggle's checkbox is invisible (0x0): ring the visible switch instead.
+                const hl = (el.offsetWidth ? null : el.closest('.toggle-switch')?.querySelector('.toggle-slider')) || el;
+                hl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.focus?.({ preventScroll: true });
                 // Brief blue glow to highlight the target element
-                const prev = el.style.boxShadow;
-                el.style.transition = 'box-shadow 0.3s';
-                el.style.boxShadow = '0 0 0 3px var(--accent)';
-                setTimeout(() => { el.style.boxShadow = prev; }, 2200);
+                const prev = hl.style.boxShadow;
+                hl.style.transition = 'box-shadow 0.3s';
+                hl.style.boxShadow = '0 0 0 3px var(--accent)';
+                setTimeout(() => { hl.style.boxShadow = prev; }, 2200);
             }, 350);
         }
     

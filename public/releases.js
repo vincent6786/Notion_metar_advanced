@@ -28,6 +28,11 @@ window.RELEASES = [
    "icon": "👆",
    "title": "Tap a group to open it",
    "desc": "A group slides in with a ‹ Settings button to go back. The phone's Back button works too."
+  },
+  {
+   "icon": "🧭",
+   "title": "Easier first-time setup",
+   "desc": "On first launch, the \"Let's Get Set Up\" card now takes you straight to the right setting and highlights it."
   }
  ],
  "notes": [
@@ -36,7 +41,8 @@ window.RELEASES = [
   "history: opening a page does history.pushState({setPage}); popstate without setPage closes the page (the app used no history entries before). Leaving the Settings tab with a page open closes it and drops its entry.",
   "deep links rewired to openSettingsPage: the Units buttons, the seasonal theme note buttons, onboarding / What's New shortcuts (closeOnboardingAndGo).",
   "core.js setReportReplies mirrors the unread count onto the Help & app row; styles.css: .set-* menu styles incl. Cockpit Night and the other themes; the slide is off with Reduce Motion.",
-  "help text and toasts now name the new paths (Settings → Look & feel → App Theme, and so on). Version 5.44.0 everywhere."
+  "help text and toasts now name the new paths (Settings → Look & feel → App Theme, and so on). Version 5.44.0 everywhere.",
+  "first run fix (bug since 4.x): closeOnboardingAndGo now also dismisses #welcomeOverlay (z 500, it covered the Settings page the card opened); a hidden toggle checkbox target rings its .toggle-slider instead; Welcome Skip text contrast raised to #8e8e93. Smoke test added."
  ],
  "stats": null
 },

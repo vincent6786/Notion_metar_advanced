@@ -6493,3 +6493,55 @@ test('settings menu: every control id from before the rebuild exists exactly onc
         assert.equal(await page.isVisible('#setRowBadge-help'), false, 'badge follows the count');
     });
 });
+
+test('first run: each "Let\'s Get Set Up" row closes the Welcome overlay too and lands on the right Settings page with a visible ring', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const [target, pageId] of [['defaultIcaoInput', 'airports'], ['favInput', 'airports'], ['toggleMultiDashboard', 'dashboard']]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [] } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            // brand-new user: storage chosen and code entered, but not onboarded and no default airport
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_runway', 'off'); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note { display: none !important; }' });
+            await page.waitForFunction(() => document.getElementById('onboardingModal').classList.contains('active')
+                && !document.getElementById('welcomeOverlay').classList.contains('hidden'), null, { timeout: 30000 });
+            await page.evaluate(t => document.querySelector(`#onboardingModal .whatsnew-item[onclick*="'${t}'"]`).click(), target);
+            await page.waitForFunction(t => {
+                const el = document.getElementById(t);
+                const hl = (el.offsetWidth ? null : el.closest('.toggle-switch')?.querySelector('.toggle-slider')) || el;
+                return hl.style.boxShadow.includes('3px') && document.getElementById('welcomeOverlay').classList.contains('hidden');   // overlay fades 0.4 s, then hidden
+            }, target, { timeout: 5000 }).catch(() => {});
+            const r = await page.evaluate(t => {
+                const el = document.getElementById(t);
+                const hl = (el.offsetWidth ? null : el.closest('.toggle-switch')?.querySelector('.toggle-slider')) || el;
+                const b = hl.getBoundingClientRect();
+                return {
+                    page: (document.querySelector('.set-page:not([hidden])') || {}).dataset?.page,
+                    welcomeHidden: document.getElementById('welcomeOverlay').classList.contains('hidden'),
+                    onboarded: !!localStorage.getItem('efb_onboarded'),
+                    ringVisible: b.width > 0 && b.height > 0,
+                    // what is actually on top at the ring's centre: the target itself (or inside its switch), not an overlay
+                    onTop: (() => { const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e && (e === hl || hl.contains(e) || e.closest('.toggle-switch') === hl.closest('.toggle-switch')); })(),
+                };
+            }, target);
+            assert.deepEqual(r, { page: pageId, welcomeHidden: true, onboarded: true, ringVisible: true, onTop: true }, target);
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
