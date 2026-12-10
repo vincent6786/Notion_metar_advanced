@@ -6427,6 +6427,7 @@
             if (typeof runwayDecor === 'function') runwayDecor();
             _rwSchedule();
             renderRunwayPicker();
+            if (window.NY && NY.rwSync) NY.rwSync();
          }
          function _rwSchedule() {
             clearTimeout(_rwTimer); _rwTimer = null;
@@ -6526,7 +6527,7 @@
                 const t = i / N;
                 out.push({ offset: t, transform: `translate(${xs[i].toFixed(1)}px, ${(ys[i] + gap).toFixed(1)}px) rotate(${rs[i].toFixed(2)}deg)` });   // no fading: it flies in from the left edge and out past the right
             }
-            out.touchX = touchX; out.tTouch = kind === 'land' ? 0.34 : 0;
+            out.touchX = touchX; out.tTouch = kind === 'land' ? 0.34 : 0; out.xAt = t => xs[Math.max(0, Math.min(N, Math.round(t * N)))]; out.tLift = 0.67;
             return out;
          }
          // One landing or takeoff. kind: 'land' | 'takeoff' (default from Settings). preview: play even if the scene is off.
@@ -6561,6 +6562,9 @@
                 const p = document.createElement('span'); p.className = 'rw-puff'; p.style.left = Math.round(frames.touchX + w * 0.58) + 'px';
                 sc.appendChild(p); setTimeout(() => p.remove(), 1200);
             }, dur * frames.tTouch);
+            // New Year theme: a tiny firework over the runway ~0.4 s after touchdown / ~0.8 s after liftoff (NY decides whether it shows)
+            { const tF = kind === 'land' ? frames.tTouch + 400 / dur : frames.tLift + 800 / dur;
+              setTimeout(() => { if (img.isConnected && window.NY && NY.rwEvent) NY.rwEvent(kind, frames.xAt(tF) + w * 0.5); }, dur * tF); }
             const anim = img.animate(frames, { duration: dur, fill: 'forwards' });
             anim.onfinish = done; anim.oncancel = done;
             return true;

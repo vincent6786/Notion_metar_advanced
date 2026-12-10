@@ -2721,7 +2721,7 @@ test('New Year theme: midnight gold, 2027 mark, fireworks + confetti, flight-cat
                 await page.evaluate(() => { NY.set('confetti', 'more'); });
                 assert.equal(await page.evaluate(() => document.querySelectorAll('body > .ny-layer .ny-conf').length), 32);
                 await page.evaluate(() => { NY.set('confetti', 'off'); NY.set('fw', false); });
-                assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('body > .ny-layer').length, JSON.parse(localStorage.getItem('efb_newyear'))]), [0, { confetti: 'off', fw: false }]);
+                assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('body > .ny-layer').length, JSON.parse(localStorage.getItem('efb_newyear'))]), [0, { confetti: 'off', fw: false, rwfw: 'events' }]);
                 await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
                 await page.evaluate(() => { setTheme('default'); setTheme('newyear', true); });
                 assert.equal(await page.evaluate(() => document.querySelectorAll('canvas.ny-fw').length), 0, 'fireworks Off: no burst when picking');
@@ -2740,6 +2740,77 @@ test('New Year theme: midnight gold, 2027 mark, fireworks + confetti, flight-cat
             assert.deepEqual(errors, []);
             await ctx.close();
         }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('New Year runway fireworks: tiny burst on a canvas inside the runway scene (events / now and then / off), none with Reduce Motion', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const run = async (rwfw, reduced, body) => {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+            await ctx.addInitScript(FAKE_NOW('2026-12-31T12:00:00'));
+            await ctx.addInitScript(v => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+                localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); localStorage.setItem('efb_theme', JSON.stringify('newyear')); localStorage.setItem('efb_ny_switch_2027', '1'); localStorage.setItem('efb_runway', 'calm');
+                localStorage.setItem('efb_newyear', JSON.stringify({ confetti: 'off', fw: false, rwfw: v })); } catch (e) {} }, rwfw);
+            await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+                if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } }); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-newyear'), null, { timeout: 30000 });
+            await page.waitForFunction(() => document.getElementById('launchScreen').style.display === 'none', null, { timeout: 30000 });
+            if (!reduced) await page.waitForSelector('body > .rw-scene', { state: 'attached' });
+            await body(page);
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        };
+        const count = page => page.evaluate(() => document.querySelectorAll('body > .rw-scene canvas.ny-fw-mini').length);
+        // now and then (interval shortened by the test hook): a canvas appears inside the scene, never covers the page, goes away again
+        await run('sometimes', false, async page => {
+            await page.evaluate(() => { NY._rwTest = { minMs: 200, maxMs: 300 }; NY.rwSync(); });
+            await page.waitForSelector('body > .rw-scene canvas.ny-fw-mini', { timeout: 6000 });
+            const c = await page.evaluate(() => { const cv = document.querySelector('.rw-scene canvas.ny-fw-mini'), r = cv.getBoundingClientRect(), s = document.querySelector('.rw-scene').getBoundingClientRect();
+                return { pe: getComputedStyle(cv).pointerEvents, pos: getComputedStyle(cv).position, inside: r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1, h: r.height, ph: cv.width / r.width }; });
+            assert.equal(c.pe, 'none'); assert.equal(c.pos, 'absolute'); assert.ok(c.inside); assert.ok(c.h <= 200, 'short canvas: ' + c.h);
+            await page.waitForFunction(() => !document.querySelector('canvas.ny-fw-mini'), null, { timeout: 6000 });
+        });
+        // off: nothing in the same window
+        await run('off', false, async page => {
+            await page.evaluate(() => { NY._rwTest = { minMs: 200, maxMs: 300 }; NY.rwSync(); NY.rwEvent('land', 100); });
+            await page.waitForTimeout(2500);
+            assert.equal(await count(page), 0);
+        });
+        // Reduce Motion: no scene, no burst
+        await run('sometimes', true, async page => {
+            await page.evaluate(() => { NY._rwTest = { minMs: 200, maxMs: 300 }; NY.rwSync(); NY.rwEvent('land', 100); });
+            await page.waitForTimeout(2500);
+            assert.equal(await page.evaluate(() => document.querySelectorAll('canvas.ny-fw-mini, .rw-scene').length), 0);
+        });
+        // events: a landing triggers one burst after touchdown; the take-off path too; 12 s cooldown; not during the full-size fireworks
+        await run('events', false, async page => {
+            await page.evaluate(() => { NY._rwTest = { minMs: 1e9, maxMs: 1e9 }; });
+            await page.waitForFunction(() => typeof runwayMovement === 'function' && _laList().length > 5);
+            await page.evaluate(() => runwayMovement('land'));
+            await page.waitForSelector('body > .rw-scene canvas.ny-fw-mini', { timeout: 12000 });
+            await page.waitForFunction(() => !document.querySelector('canvas.ny-fw-mini'), null, { timeout: 6000 });
+            const r = await page.evaluate(() => { const a = NY.rwEvent('takeoff', 150); NY.preview(); return { a, c: document.querySelectorAll('canvas.ny-fw-mini').length }; });
+            assert.equal(r.a, false, 'cooldown: one burst per 12 s'); assert.equal(r.c, 0);
+            await page.evaluate(() => { NY._rwTest = { cdMs: 0, minMs: 1e9, maxMs: 1e9 }; });
+            await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
+            await page.evaluate(() => { NY.preview(); });
+            assert.equal(await page.evaluate(() => NY.rwEvent('land', 100)), false, 'never while the full-size fireworks play');
+            await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
+            assert.equal(await page.evaluate(() => NY.rwEvent('takeoff', 5000)), true);
+            assert.equal(await count(page), 1);
+        });
     } finally {
         await browser.close();
         server.close();

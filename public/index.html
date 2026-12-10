@@ -189,7 +189,7 @@
     // off with Reduce Motion, use pointer-events none and remove their nodes when done.
     (function () {
         var KEY = 'efb_newyear';
-        var DEF = { confetti: 'light', fw: true };
+        var DEF = { confetti: 'light', fw: true, rwfw: 'events' };   // rwfw: tiny fireworks over the runway scene: events | sometimes | off
         var CONF_N = { off: 0, light: 14, more: 32 };
         function reduced() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
         function ymd() { var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }   // the phone's local date
@@ -227,16 +227,16 @@
             return sprites;
         }
         function pick(a) { return a[(Math.random() * a.length) | 0]; }
-        function fireworks(host, ms, fixed, shapesOverride) {
+        function fireworks(host, ms, fixed, shapesOverride, mini) {   // mini = { x, y } in canvas px: one small distant burst on a short canvas inside the runway scene
             try {
                 if (!host || reduced() || document.hidden) return null;
                 var cv = document.createElement('canvas');
                 cv.className = 'ny-fw' + (fixed ? ' ny-fw-fixed' : ''); cv.setAttribute('aria-hidden', 'true');
                 var g = cv.getContext('2d');
                 if (!g) return null;
-                cv.style.height = '68%'; cv.style.bottom = 'auto';   // sky only: a smaller canvas is much cheaper to present
+                if (mini) cv.className += ' ny-fw-mini'; else { cv.style.height = '68%'; cv.style.bottom = 'auto'; }   // sky only: a smaller canvas is much cheaper to present
                 var SP = spriteSet(), W = 1, H = 1;
-                host.appendChild(cv);
+                if (mini && host.firstChild) host.insertBefore(cv, host.firstChild); else host.appendChild(cv);   // mini: behind the strip and the aircraft
                 function size() {
                     var r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
                     W = Math.max(1, r.width); H = Math.max(1, r.height);
@@ -248,13 +248,24 @@
                 var shapes = fixed ? [['peony', 0.3, 0.3, 0], ['ring', 0.72, 0.24, 0.6]] : [['peony', 0.25, 0.21, 0], ['peony', 0.77, 0.27, 0.5], ['willow', 0.5, 0.15, 1.2]];
                 if (fixed) shapes[1][0] = pick(['ring', 'peony', 'willow']);
                 if (shapesOverride) shapes = shapesOverride;
+                if (mini) shapes = [['mini', 0, 0, 0]];
                 shapes.forEach(function (s) { plan.push({ kind: s[0], x: s[1], y: s[2], at: s[3] * 1000, done: false }); });
-                fadeAt = Math.max(600, ms - 600);
+                fadeAt = mini ? 1e9 : Math.max(600, ms - 600);   // mini ends when its particles are gone
                 function launch(p) {
+                    if (mini) { var mx = Math.max(10, Math.min(W - 10, mini.x)); rockets.push({ x: mx, x0: mx, y0: mini.y + 22, ty: mini.y, t: 0, T: 0.3, kind: 'mini', hist: [] }); return; }   // a faint rise of ≤ 25 px
                     var x = W * p.x + (Math.random() - 0.5) * 16;
                     rockets.push({ x: x, x0: x + (Math.random() - 0.5) * 30, y0: H + 10, ty: H * p.y / 0.68, t: 0, T: 0.62 + Math.random() * 0.1, kind: p.kind, hist: [] });
                 }
                 function burst(x, y, kind) {
+                    if (kind === 'mini') {   // distant and refined: 18–32 sparks, ~25–45 px radius, ~1.2–1.6 s, gold/champagne/warm white
+                        var nm = Math.min(18 + ((Math.random() * 15) | 0), MAX_P - live), pm = pick([['gold', 'champ'], ['champ', 'warm'], ['gold', 'warm']]), rm = Math.random() * 6.283;
+                        if (nm < 8) return;
+                        for (var im = 0; im < nm; im++) {
+                            var am = rm + (im / nm) * 6.2832 + (Math.random() - 0.5) * 0.2, vm = 34 + Math.random() * 26, cm = pm[im % 2];
+                            parts.push({ x: x, y: y, vx: Math.cos(am) * vm, vy: Math.sin(am) * vm, life: 0, max: 1.2 + Math.random() * 0.4, s: 0.8 + Math.random() * 0.6, tn: 8, acc: 0, h: [], drag: 0.984, grav: 16, c: SP[cm], line: PAL[cm], w: false, ph: 0 });
+                        }
+                        live += nm; return;
+                    }
                     var n = Math.min(kind === 'ring' ? 64 : kind === 'willow' ? 96 : 84 + ((Math.random() * 24) | 0), MAX_P - live);
                     if (n < 8) return;
                     var main = kind === 'willow' ? ['gold', 'champ'] : pick([['gold', 'champ'], ['champ', 'warm'], ['gold', 'warm']]);
@@ -289,6 +300,7 @@
                     var el = now - t0, i, k = dt * 60;
                     for (i = 0; i < plan.length; i++) if (!plan[i].done && el >= plan[i].at) { plan[i].done = true; launch(plan[i]); }
                     if (el >= fadeAt) fadeOut(600);
+                    if (mini && !rockets.length && !parts.length && el > 400) return remove();
                     g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
                     g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
                     for (i = rockets.length - 1; i >= 0; i--) {
@@ -296,9 +308,9 @@
                         var u = Math.min(1, r.t / r.T), e = 1 - Math.pow(1 - u, 2.4);   // ease-out: slows toward the apex
                         var rx = r.x0 + (r.x - r.x0) * e, ry = r.y0 + (r.ty - r.y0) * e;
                         r.hist.push(rx, ry); if (r.hist.length > 20) r.hist.splice(0, 2);
-                        g.strokeStyle = PAL.champ; g.lineWidth = 1.2;
-                        for (var h = 2; h < r.hist.length; h += 2) { g.globalAlpha = 0.5 * (h / r.hist.length) * (1 - u * 0.5); g.beginPath(); g.moveTo(r.hist[h - 2], r.hist[h - 1]); g.lineTo(r.hist[h], r.hist[h + 1]); g.stroke(); }
-                        g.globalAlpha = 0.9; g.drawImage(SP.warm, rx - 5, ry - 5, 10, 10);
+                        g.strokeStyle = PAL.champ; g.lineWidth = mini ? 0.8 : 1.2;
+                        for (var h = 2; h < r.hist.length; h += 2) { g.globalAlpha = (mini ? 0.25 : 0.5) * (h / r.hist.length) * (1 - u * 0.5); g.beginPath(); g.moveTo(r.hist[h - 2], r.hist[h - 1]); g.lineTo(r.hist[h], r.hist[h + 1]); g.stroke(); }
+                        g.globalAlpha = mini ? 0.5 : 0.9; g.drawImage(SP.warm, rx - 5, ry - 5, 10, 10);
                         if (u >= 1) { burst(rx, ry, r.kind); rockets.splice(i, 1); }
                     }
                     for (var j = parts.length - 1; j >= 0; j--) {
@@ -321,17 +333,53 @@
                             for (m = md + 2; m < hn; m += 2) g.lineTo(hh[m], hh[m + 1]);
                             g.lineTo(p.x, p.y); g.stroke();
                         }
-                        g.globalAlpha = a * 0.9; var d = sz * 5.2; g.drawImage(p.c, p.x - d / 2, p.y - d / 2, d, d);
+                        g.globalAlpha = a * (mini ? 0.75 : 0.9); var d = sz * 5.2; g.drawImage(p.c, p.x - d / 2, p.y - d / 2, d, d);
                     }
                     g.globalAlpha = 1;
                     raf = requestAnimationFrame(frame);
                 }
                 raf = requestAnimationFrame(frame);
-                var api = { stop: function () { fadeOut(250); }, canvas: cv };
+                var api = { stop: function () { fadeOut(250); }, canvas: cv, mini: !!mini };
                 running.push(api);
                 return api;
             } catch (e) { return null; }
         }
+        // Runway fireworks (rwfw): one tiny, faint burst above the runway scene, on a short canvas inside it.
+        // events: shortly after a touchdown / as an aircraft climbs away; sometimes: every 25–60 s; at most one per 12 s,
+        // never while the full-size fireworks play. No timers or frames while idle; everything stops when hidden, off or the theme changes.
+        var RW_CD = 12000, RW_SKY_H = 180, rwLast = 0, rwTimer = 0;
+        function rwScene() { return document.querySelector('body > .rw-scene'); }
+        function rwOK() {
+            if (!isNewYear() || opts().rwfw === 'off' || reduced() || document.hidden || !document.body.classList.contains('rw-on')) return null;
+            var sc = rwScene(), ls = document.getElementById('launchScreen');
+            if (!sc || (ls && ls.style.display !== 'none')) return null;
+            var r = sc.getBoundingClientRect(); if (r.width < 50 || getComputedStyle(sc).display === 'none') return null;
+            return sc;
+        }
+        function rwBurst(x) {   // x in scene px (null = random); false when skipped
+            try {
+                var sc = rwOK(), T = window.NY && NY._rwTest, cd = T && T.cdMs != null ? T.cdMs : RW_CD;
+                if (!sc || Date.now() - rwLast < cd) return false;
+                if (running.some(function (a) { return !a.mini; })) return false;   // full-size fireworks (launch / theme picked / preview) are playing
+                if (sc.querySelector('canvas.ny-fw-mini')) return false;
+                var W = sc.getBoundingClientRect().width, st = sc.querySelector('.rw-strip'), rwH = st ? st.getBoundingClientRect().height : 14, sky = RW_SKY_H - rwH, R = 46;
+                var cx = Math.max(R, Math.min(W - R, x == null ? R + Math.random() * (W - 2 * R) : x));
+                var cy = RW_SKY_H - rwH - sky * (0.4 + Math.random() * 0.35);   // 40–75 % up the sky above the runway line
+                var api = fireworks(sc, 2500, false, null, { x: cx, y: cy });
+                if (api) rwLast = Date.now();
+                return !!api;
+            } catch (e) { return false; }
+        }
+        function rwEvent(kind, x) { if (opts().rwfw === 'events') return rwBurst(x); return false; }
+        function rwSync() {
+            clearTimeout(rwTimer); rwTimer = 0;
+            if (!isNewYear() || reduced()) { stopRw(); return; }
+            if (opts().rwfw !== 'sometimes' || document.hidden) { if (opts().rwfw === 'off' || document.hidden) stopRw(); return; }
+            var T = window.NY && NY._rwTest, a = T && T.minMs || 25000, b = T && T.maxMs || 60000;
+            rwTimer = setTimeout(function () { rwTimer = 0; rwBurst(null); rwSync(); }, a + Math.random() * Math.max(0, b - a));
+        }
+        function stopRw() { running.slice().forEach(function (a) { if (a.mini) a.stop(); }); }
+        document.addEventListener('visibilitychange', function () { rwSync(); });
         function stopFireworks(host) { running.slice().forEach(function (a) { if (!host || host.contains(a.canvas)) a.stop(); }); }
 
         // Gold confetti: thin metallic slivers and tiny rounded squares. Two compositor layers per piece, transform only:
@@ -366,6 +414,7 @@
         function applyInApp() {
             document.querySelectorAll('.ny-inapp').forEach(function (n) { n.remove(); });
             reveal();
+            rwSync();
             if (!isNewYear()) { stopAmbient(); renderOptions(); return; }
             var bar = document.querySelector('.top-bar');
             if (bar) { var b = document.createElement('span'); b.className = 'ny-inapp ny-badge-hdr'; b.textContent = '2027'; bar.appendChild(b); }
@@ -425,11 +474,12 @@
             if (!box) return;
             if (!isNewYear()) { box.hidden = true; box.innerHTML = ''; return; }
             var o = opts(), CF = { off: 'No confetti', light: 'Light', more: 'More' };
-            var sum = (CF[o.confetti] || '') + ' · fireworks ' + (o.fw ? 'on' : 'off');
+            var RWL = { events: 'with flights', sometimes: 'now and then', off: 'off' }, sum = (CF[o.confetti] || '') + ' · fireworks ' + (o.fw ? 'on' : 'off') + ' · runway ' + (RWL[o.rwfw] || 'off');
             box.hidden = false;
             box.innerHTML = '<details class="set-fold ny-fold"' + (optsOpen ? ' open' : '') + ' ontoggle="NY._fold(this.open)"><summary><span class="sf-title">🎆 New Year options</span><span class="sf-cur">' + sum + '</span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">' +
                 '<div class="ny-opt-lbl">Gold confetti</div>' + seg('confetti', o.confetti, [['off', 'Off'], ['light', 'Light'], ['more', 'More']]) +
                 '<div class="ny-opt-lbl">Fireworks (launch screen and when you pick the theme)</div>' + seg('fw', o.fw, [[true, 'On'], [false, 'Off']]) +
+                '<div class="ny-opt-lbl">Fireworks over the runway</div>' + seg('rwfw', o.rwfw, [['events', 'With landings &amp; take-offs'], ['sometimes', 'Now and then'], ['off', 'Off']]) +
                 '<button type="button" class="ny-preview" onclick="NY.preview()">▶ Preview fireworks</button>' +
                 (reduced() ? '<div class="ny-opt-note">Reduce Motion is on: fireworks and confetti are hidden.</div>' : '<div class="ny-opt-note">Confetti uses a little battery. Live weather effects pause while confetti is on.</div>') +
                 '</div></details>';
@@ -450,7 +500,7 @@
             if (fresh && isNewYear() && opts().fw) fireworks(document.body, 3500, true);
         }
         window.NY = { _fold: fold, opts: opts, set: set, preview: preview, applyInApp: applyInApp, afterSplash: afterSplash, onThemePicked: onThemePicked, decorateSplash: decorateSplash,
-                      noteSwitch: noteSwitch, inWindow: inWindow, released: released, isNewYear: isNewYear, confettiOn: confettiOn, fireworks: fireworks, reveal: reveal };
+                      noteSwitch: noteSwitch, inWindow: inWindow, released: released, isNewYear: isNewYear, confettiOn: confettiOn, fireworks: fireworks, reveal: reveal, rwEvent: rwEvent, rwSync: rwSync };
 
         try {
             reveal();

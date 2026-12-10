@@ -671,6 +671,7 @@
         /* Fireworks canvas (launch screen, or a fixed overlay when picked in Settings) */
         .ny-fw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
         .ny-fw.ny-fw-fixed { position: fixed; z-index: 100000; }
+        .ny-fw.ny-fw-mini { inset: auto 0 0 0; width: 100%; height: 180px; z-index: auto; }   /* runway fireworks: a short canvas inside .rw-scene, rising above the runway, behind the strip and the aircraft */
         /* Gold confetti drifting down */
         /* z-index -1 + a see-through body (the page colour is on <html>): confetti falls BEHIND the cards and text,
            so it never covers a METAR. Without :has() the body stays opaque and the confetti simply isn't seen. */
