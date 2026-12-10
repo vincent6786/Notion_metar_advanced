@@ -846,7 +846,7 @@
       <div id="rwList"><div class="empty">Loading…</div></div>
     </div>
 
-    <!-- ── REPORTS TAB — what users send from Settings → Report a problem ── -->
+    <!-- ── REPORTS TAB — what users send from Settings → Help & app → Report a problem ── -->
     <div id="tabReports" style="display:none;">
       <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
         <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
@@ -1864,7 +1864,7 @@ async function acSave() {
 }
 
 // ── Admin call helper (new features) ─────────────────────────────────────
-// ── Reports (from users: Settings → Report a problem) ─────────────────────
+// ── Reports (from users: Settings → Help & app → Report a problem) ─────────────────────
 let _reports = [];
 let _reportFilter = 'all';
 const RP_CAT_NAME = { data: 'Wrong weather data', broken: 'Something broken', idea: 'Idea' };
@@ -1900,7 +1900,7 @@ function renderReports() {
   const el = document.getElementById('reportsList');
   if (!el) return;
   const list = _reports.filter(r => _reportFilter === 'all' || r.status === _reportFilter);
-  if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from Settings → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from Settings → Help &amp; app → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
   el.innerHTML = list.map(r => {
     const ctx = r.ctx || {};
     const dev = [ctx.ver, ctx.dev, ctx.mode, ctx.screen].filter(Boolean).join(' · ');
