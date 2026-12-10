@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.41.2",
+ "title": "Tap SIGMET Areas Again",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "9f0bde5",
+ "summary": "v5.41.2: tapping a SIGMET / G-AIRMET area on the dashboard map opens its details again after weather stations have been shown",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🗺️",
+   "title": "SIGMET / AIRMET details open again",
+   "desc": "Once weather-station dots had been shown on the dashboard map, tapping a SIGMET or G-AIRMET area did nothing. The area's details (validity, levels, cause, airports inside) open again. Tapping an airport pin or a station dot still opens that one."
+  }
+ ],
+ "notes": [
+  "app.js _mapLayersInit: the station canvas renderer (pane mapStn, z 450) sits above the hazard SVG pane (mapHaz, z 380) and, once added, covers the whole map, so taps never reached the area paths. The map click handler now opens _mapHazOpen(e.latlng) when the tap hit no layer (skips .leaflet-marker-icon / .leaflet-popup / path.leaflet-interactive targets and propagated events) and the hazard layer is on.",
+  "Checked with real Leaflet 1.9.4 and live AWC data at 390 px: tap on an area with and without the station canvas (mouse and touch) opens one popup with 5 areas; an airport pin and a station dot inside an area open their own popups."
+ ],
+ "stats": null
+},
+{
  "v": "5.41.1",
  "title": "Health Check Fixes",
  "date": "2026-12-09",
- "sha": null,
+ "sha": "9f0bde5",
  "prev": "18b2496",
  "summary": "v5.41.1: a full health check — weather decoding, TAF timing, wind and visibility honesty, airport and abbreviation data, help text, offline cache and server hardening",
  "commits": 1,

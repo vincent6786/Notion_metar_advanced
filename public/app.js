@@ -4843,7 +4843,16 @@
             // The panel (in #multiMap, opened by ◫ Layers in the map toolbar): taps on it must not move the map
             const pn = document.getElementById('mapLayersPanel');
             if (pn && L.DomEvent) { L.DomEvent.disableClickPropagation(pn); L.DomEvent.disableScrollPropagation(pn); }
-            m.on('click', () => mapLayersPanel(false));
+            m.on('click', e => {
+                mapLayersPanel(false);
+                // The station-dot canvas (pane above the hazard areas) covers the whole map once a dot has been drawn,
+                // so a tap on a SIGMET / G-AIRMET area lands here instead of on the area. A tap that hit a layer
+                // (airport pin, station dot, area) arrives with propagatedFrom set and is left to that layer.
+                const tg = e.originalEvent && e.originalEvent.target;
+                if (tg && tg.closest && tg.closest('.leaflet-marker-icon, .leaflet-popup, path.leaflet-interactive')) return;   // the pin / area / pop-up handles its own tap
+                if (e.propagatedFrom || !e.latlng || !mapLayerOn('hazards')) return;
+                _mapLayersSafe(() => { if (_mapHazHits(e.latlng.lat, e.latlng.lng).length) _mapHazOpen(e.latlng); });
+            });
         }
         function mapLayersPanel(open) {
             const b = document.getElementById('mapLayersBtn'), p = document.getElementById('mapLayersPanel');
