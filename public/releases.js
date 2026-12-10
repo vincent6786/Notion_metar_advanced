@@ -6,13 +6,34 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.44.1",
+ "title": "Steadier Settings Pages",
+ "date": "2026-12-10",
+ "sha": null,
+ "prev": "b7d16c9",
+ "summary": "v5.44.1: swiping inside a Settings page no longer jumps to another tab",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "👆",
+   "title": "No more accidental tab jumps in Settings",
+   "desc": "Inside a Settings page, a sideways swipe no longer jumps to TOOLS or HELP. Swipe right to go back to the Settings list; swipe left does nothing."
+  }
+ ],
+ "notes": [
+  "app.js swipe navigation (touchend): while #tab-settings has a sub-page open (_setPage), a horizontal swipe never calls setTab; dx > 0 calls closeSettingsPage() (same as the ‹ Settings button, keeps the history entry in step), dx < 0 is ignored. The Settings list itself still swipes between tabs.",
+  "Smoke test: synthetic touch swipes on a Settings page (left = stays, right = back to the list) and on the list (left = HELP)."
+ ],
+ "stats": null
+},
+{
  "v": "5.44.0",
  "title": "Settings, Reorganised",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "b7d16c9",
  "prev": "4f9af8d",
  "summary": "v5.44.0: Settings is now a short menu of six groups, each opening its own page",
- "commits": 1,
+ "commits": 4,
  "items": [
   {
    "icon": "⚙️",

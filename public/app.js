@@ -3350,6 +3350,11 @@
                 const idx   = order.indexOf(cur);
                 if (idx === -1) return;
 
+                // 5.44.1: inside a Settings sub-page a swipe never changes tab. Swipe right goes back to the
+                // Settings list (like the ‹ Settings button); swipe left does nothing.
+                let subPage = null; try { subPage = _setPage; } catch (err) {}
+                if (cur === 'settings' && subPage) { if (dx > 0) closeSettingsPage(); return; }
+
                 // swipe right (dx > 0) → go to previous tab; left → next tab
                 const next = dx > 0
                     ? order[(idx - 1 + order.length) % order.length]

@@ -6596,3 +6596,52 @@ test('help search: filters items, hides empty sections and Version History, mark
         assert.equal(await page.evaluate(() => document.getElementById('helpWhatsNewSection').hidden), false);
     });
 });
+
+test('swipes: inside a Settings page a swipe never changes tab (right = back to the list, left = nothing); the list still swipes to HELP', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 1 });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        // synthetic touch swipe (plain Events carrying touches, so it works in every engine)
+        const swipe = (sel, x0, x1) => page.evaluate(([sel, x0, x1]) => {
+            const el = document.querySelector(sel), y = 400;
+            const fire = (type, x, prop) => { const ev = new Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(ev, prop, { value: [{ clientX: x, clientY: y }] }); if (prop !== 'changedTouches') Object.defineProperty(ev, 'changedTouches', { value: [{ clientX: x, clientY: y }] }); el.dispatchEvent(ev); };
+            fire('touchstart', x0, 'touches');
+            for (let i = 1; i <= 5; i++) fire('touchmove', x0 + (x1 - x0) * i / 5, 'touches');
+            fire('touchend', x1, 'changedTouches');
+        }, [sel, x0, x1]);
+        const state = () => page.evaluate(() => ({ tab: document.querySelector('.view-section.active')?.id, sub: (document.querySelector('#tab-settings .set-page:not([hidden])') || {}).dataset?.page || null }));
+        await page.evaluate(() => openSettingsPage('look'));
+        await page.waitForFunction(() => !document.getElementById('setPage-look').hidden);
+        await page.waitForTimeout(500);
+        await swipe('#setPage-look', 320, 60);   // left
+        await page.waitForTimeout(300);
+        assert.deepEqual(await state(), { tab: 'tab-settings', sub: 'look' }, 'swipe left inside a page: nothing');
+        await swipe('#setPage-look', 60, 320);   // right
+        await page.waitForFunction(() => document.querySelectorAll('#tab-settings .set-page:not([hidden])').length === 0, null, { timeout: 5000 });
+        assert.deepEqual(await state(), { tab: 'tab-settings', sub: null }, 'swipe right inside a page: back to the list');
+        await page.waitForTimeout(500);
+        await swipe('#setHome', 320, 60);        // left on the list → next tab (HELP)
+        await page.waitForTimeout(300);
+        assert.equal((await state()).tab, 'tab-help', 'the Settings list still swipes between tabs');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
