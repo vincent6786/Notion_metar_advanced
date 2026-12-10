@@ -319,7 +319,7 @@
             if (ls && ls.style.display !== 'none') { pendingNote = from; return; }
             pendingNote = null;
             document.querySelectorAll('.ny-note').forEach(function (n) { n.remove(); });
-            var opt = document.querySelector('#themeSelect option[value="' + from + '"]');
+            var opt = (window._themeOptAll || []).filter(function (o) { return o.value === from; })[0] || document.querySelector('#themeSelect option[value="' + from + '"]');
             var name = (opt ? (opt.dataset.label || opt.textContent) : 'Default').replace(/^[^A-Za-z]+/, '').trim();
             var n = document.createElement('div');
             n.className = 'ny-note'; n.setAttribute('role', 'status');
@@ -577,7 +577,7 @@
             if (ls && ls.style.display !== 'none') { pendingNote = from; return; }   // shown after the launch screen
             pendingNote = null;
             document.querySelectorAll('.xm-note').forEach(function (n) { n.remove(); });
-            var opt = document.querySelector('#themeSelect option[value="' + from + '"]');
+            var opt = (window._themeOptAll || []).filter(function (o) { return o.value === from; })[0] || document.querySelector('#themeSelect option[value="' + from + '"]');
             var name = (opt ? opt.textContent : 'Default').replace(/^[^A-Za-z]+/, '').trim();
             var n = document.createElement('div');
             n.className = 'xm-note'; n.setAttribute('role', 'status');

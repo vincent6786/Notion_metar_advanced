@@ -2793,7 +2793,7 @@ test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), wit
             await page.waitForTimeout(800);
             const st = await state(page);
             assert.equal(st.ny, null); assert.equal(st.theme, 'christmas'); assert.equal(st.note, false);
-            assert.equal(await page.evaluate(() => document.querySelector('#themeSelect option[value="newyear"]').hidden), true, 'menu entry stays out of sight before 31 Dec');
+            assert.equal(await page.evaluate(() => !document.querySelector('#themeSelect option[value="newyear"]')), true, 'menu entry stays out of sight before 31 Dec');
         });
         // 31 Dec but the admin hid the theme: no switch, no flag
         await run('2026-12-31T09:00:00', `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit')); localStorage.setItem('efb_hidden_themes_last', JSON.stringify(['newyear']));`, async page => {
@@ -2818,7 +2818,7 @@ test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), wit
             await page.waitForTimeout(800);
             const st = await state(page);
             assert.equal(st.ny, null); assert.equal(st.note, false); assert.deepEqual(st.body, ['theme-ifr']);
-            assert.equal(await page.evaluate(() => document.querySelector('#themeSelect option[value="newyear"]').hidden), false, 'the theme stays in the menu after the window');
+            assert.equal(await page.evaluate(() => !document.querySelector('#themeSelect option[value="newyear"]')), false, 'the theme stays in the menu after the window');
         });
         // Brand-new install on 31 Dec: New Year, flag written, no note
         await run('2026-12-31T20:00:00', ``, async page => {
@@ -5400,8 +5400,8 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
         await page.waitForFunction(() => localStorage.getItem('efb_theme') === '"default"', null, { timeout: 15000 });
         const r = await page.evaluate(() => ({
             cls: document.body.classList.contains('theme-phosphor'),
-            hidden: document.querySelector('#themeSelect option[value=phosphor]').hidden,
-            cockpit: document.querySelector('#themeSelect option[value=cockpit]').hidden,
+            hidden: !document.querySelector('#themeSelect option[value=phosphor]'),   // taken out of the menu (iOS ignores <option hidden>)
+            cockpit: !document.querySelector('#themeSelect option[value=cockpit]'),
             theme: localStorage.getItem('efb_theme') }));
         assert.equal(r.cls, false, 'hidden theme class removed');
         assert.equal(r.hidden, true, 'option hidden');
@@ -5410,11 +5410,11 @@ test('hidden themes (admin → Themes): a saved theme the admin hid falls back t
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_theme_hidden_from')), 'phosphor', 'remembers the theme the admin took away');
         // Admin preview in Settings: the hidden theme shows up tagged '(hidden)' at once, and goes away again on exit.
         await page.evaluate(async () => { const i = document.getElementById('adminPreviewPwd'); if (i) i.value = 'pw'; await unlockAdminPreview(); });
-        const inPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: o.hidden, text: o.textContent }; });
+        const inPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: !o, text: o ? o.textContent : '' }; });
         assert.equal(inPreview.hidden, false, 'admin preview shows the hidden theme');
         assert.match(inPreview.text, /\(hidden\)$/, 'tagged (hidden)');
         await page.evaluate(() => exitAdminPreview());
-        const afterPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: o.hidden, text: o.textContent }; });
+        const afterPreview = await page.evaluate(() => { const o = document.querySelector('#themeSelect option[value=phosphor]'); return { hidden: !o, text: o ? o.textContent : '' }; });
         assert.equal(afterPreview.hidden, true, 'hidden again after leaving admin preview');
         assert.doesNotMatch(afterPreview.text, /\(hidden\)/);
         // Admin turns it back on → the user gets their theme back.

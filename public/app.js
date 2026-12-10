@@ -1831,14 +1831,25 @@
             }
             if (!Array.isArray(hiddenList)) hiddenList = [];
             if (sel) {
-                [...sel.options].forEach(opt => {
+                // Hidden themes are taken OUT of the menu (iOS Safari ignores <option hidden> and would still list them);
+                // every option is kept in window._themeOptAll so it can go back in its place.
+                if (!window._themeOptAll) window._themeOptAll = [...sel.options];
+                const keep = [];
+                window._themeOptAll.forEach(opt => {
                     if (opt.dataset.label === undefined) opt.dataset.label = opt.textContent;
                     const unreleased = opt.value === 'newyear' && !admin && !(window.NY && window.NY.released());   // stays out of sight until 31 Dec
                     const isHidden = opt.value !== 'default' && (hiddenList.includes(opt.value) || unreleased);
-                    if (isHidden && !admin) { opt.hidden = true; opt.disabled = true; opt.textContent = opt.dataset.label; }
-                    else if (isHidden && admin) { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label + ' (hidden)'; }
-                    else { opt.hidden = false; opt.disabled = false; opt.textContent = opt.dataset.label; }
+                    opt.hidden = false; opt.disabled = false;
+                    if (isHidden && !admin) { opt.textContent = opt.dataset.label; return; }
+                    opt.textContent = opt.dataset.label + (isHidden ? ' (hidden)' : '');
+                    keep.push(opt);
                 });
+                const now = [...sel.options];
+                if (now.length !== keep.length || now.some((o, i) => o !== keep[i])) {
+                    const v = sel.value;
+                    sel.replaceChildren(...keep);
+                    sel.value = keep.some(o => o.value === v) ? v : 'default';
+                }
             }
             try { window.NY && window.NY.reveal(); } catch (e) {}
             let cur = null;
@@ -1856,7 +1867,7 @@
             if (from && THEME_CLASSES.hasOwnProperty(from) && !themeHidden(from) && (cur === 'default' || cur === null)) {
                 try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {}
                 setTheme(from);
-                const opt = sel && sel.querySelector('option[value="' + from + '"]');
+                const opt = (window._themeOptAll || []).find(o => o.value === from) || (sel && sel.querySelector('option[value="' + from + '"]'));
                 const label = ((opt && (opt.dataset.label || opt.textContent)) || from).replace(/^[^A-Za-z]+/, '').trim();
                 if (typeof showToast === 'function') showToast('Your admin turned ' + label + ' back on, so the app is using it again.');
             }
