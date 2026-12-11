@@ -11,23 +11,24 @@ window.RELEASES = [
  "date": "2026-12-11",
  "sha": null,
  "prev": "ca86a9a",
- "summary": "v5.48.0: the wind rose can show the TAF wind at +1, +2, +3 or +6 hours or any hour on a slider, with TEMPO gust crosswind and a better-runway hint",
- "commits": 1,
+ "summary": "v5.48.0: tap the wind rose to see the TAF wind at +1, +2, +3 or +6 hours or any hour on a slider, with TEMPO gust crosswind and a better-runway hint",
+ "commits": 2,
  "items": [
   {
    "icon": "🕒",
    "title": "Wind rose at a forecast time",
-   "desc": "Under the wind rose, tap +1h, +2h, +3h or +6h, or drag the slider, to see the TAF wind at that hour on your runway: the arrow, headwind and crosswind all update. A TEMPO or PROB group in force then is shown with its crosswind in gusts, in red if it is over your limit, and if another runway would be clearly better then, it is named. Tap Now to go back to the METAR."
+   "desc": "Tap the wind rose, then tap +1h, +2h, +3h or +6h, or drag the slider, to see the TAF wind at that hour on your runway: the arrow, headwind and crosswind all update. A TEMPO or PROB group in force then is shown with its crosswind in gusts, in red if it is over your limit, and if another runway would be clearly better then, it is named. The rose on the page keeps showing the current METAR."
   }
  ],
  "notes": [
   "core.js: tafWindAt(tafData, units, date) returns the prevailing TAF wind (FM/BECMG base) and the TEMPO/PROB groups in force at a time, in kt, or null outside the TAF validity.",
-  "app.js: _roseSel.h (0 = Now) with chips Now/+1/+2/+3/+6 and a slider up to 24 h, clamped to the last hour inside the TAF; base is the nearest whole hour. roseWind() feeds _drawRoseCanvas, drawWindRose and renderWindRoseModal, so the rose, legs, valHW/valXW and the large view follow the selected time.",
-  "app.js: _roseNotes lists TEMPO/PROB groups with the gust crosswind on the selected runway (class bad over activeMinsProfile.maxXW) and a better-runway hint when another runway end has at least 2 kt more headwind.",
-  "Resets to Now in setupRunwaySelect (each airport load); roseTimeRender runs after renderTaf fills tafDataCache; no TAF disables the forecast chips and slider.",
-  "Minimums, the runway selector and Dashboard lines keep using the METAR; only the rose view changes.",
-  "styles.css: .rose-tlabel / .rose-time / .rt-chip / .rt-note; the slider draws its own track in var(--border) and thumb in var(--accent) so it stays dark and red in cockpit mode (the native track was white).",
-  "Help: Wind Rose entry describes the forecast hours. Tests: smoke test for chips, +1h / +6h winds, TEMPO note in red, better-runway hint, large view title, clamp at the TAF end, reset on load and the no-TAF state."
+  "app.js: hour chips Now/+1/+2/+3/+6 and a slider (#wrmTime) only in the large view; _roseSel.h (0 = Now) is reset each time the view opens. Up to 24 h, clamped to the last hour inside the TAF; base is the nearest whole hour.",
+  "app.js: roseWind(useFc): only the large view (_drawRoseCanvas on windRoseBig, renderWindRoseModal) uses the forecast; the page roses, valHW/valXW, minimums, the runway selector and Dashboard lines keep the METAR.",
+  "app.js: _roseNotes lists TEMPO/PROB groups with the gust crosswind on the selected runway (red over activeMinsProfile.maxXW) and a better-runway hint when another runway end has at least 2 kt more headwind; the title turns accent-coloured for a forecast hour.",
+  "Large view: rose capped at 45% of the screen height and the view opens scrolled to the top, so the hour controls stay in view on short phones.",
+  "styles.css: .rt-chip / .rt-slider; the slider draws its own track in var(--border) and thumb in var(--accent) so it stays dark and red in cockpit mode (the native track was white).",
+  "Help: Wind Rose entry describes the forecast hours. Tests: smoke test for no controls on the page, chips, +1h / +6h winds, gust row and TEMPO note in red, better-runway hint, the page keeping the METAR, clamp at the TAF end, reopening at Now and the no-TAF state.",
+  "An earlier build of 5.48.0 on the dev branch put the hour controls under the rose on the page; moved into the large view before release to keep the page uncluttered."
  ],
  "stats": null
 },
@@ -3978,7 +3979,7 @@ window.RELEASE_GROUPS = {
  "5.48": {
   "title": "Wind Rose at a Forecast Time",
   "highlights": [
-   "🕒 See the TAF wind on your runway at +1 to +24 hours, with TEMPO gusts and a better-runway hint"
+   "🕒 Tap the wind rose to see the TAF wind on your runway at +1 to +24 hours, with TEMPO gusts and a better-runway hint"
   ]
  },
  "5.47": {

@@ -869,7 +869,6 @@
     
         <!-- Wind Rose -->
         <div class="wind-vis-container">
-            <div class="rose-tlabel"></div>
             <canvas id="windRose" role="img" aria-label="Wind rose — tap to enlarge" tabindex="0"></canvas>
             <div class="wind-controls">
                 <div class="m-label">Selected Runway</div>
@@ -881,7 +880,6 @@
                     <div class="stat-row"><span class="info-label">Crosswind</span> <span id="valXW">--</span></div>
                 </div>
             </div>
-            <div class="rose-time"></div>
         </div>
         <div id="likelyRwy" class="lr-card" hidden></div>
     
@@ -1167,7 +1165,6 @@
         <!-- METAR pane -->
         <div id="weather-metar-pane">
             <div class="wind-vis-container">
-                <div class="rose-tlabel"></div>
                 <canvas id="windRose2" role="img" aria-label="Wind rose — tap to enlarge" tabindex="0"></canvas>
                 <div class="wind-controls">
                     <div class="m-label">Selected Runway</div>
@@ -1179,7 +1176,6 @@
                         <div class="stat-row"><span class="info-label">Crosswind</span> <span id="valXW2">--</span></div>
                     </div>
                 </div>
-                <div class="rose-time"></div>
             </div>
             <div id="likelyRwy2" class="lr-card" hidden></div>
             <button id="btnFetchLive2" class="tool-btn hidden"
@@ -1530,7 +1526,7 @@
                     <div class="help-section-title">🌤 METAR Tab</div>
                     <div class="help-item">
                         <div class="help-q">Wind Rose</div>
-                        <div class="help-a">A compass card with the selected runway drawn on it. The arrow comes in from the direction the wind is blowing <b>from</b>; a dashed tail shows the gust, and a shaded band on the ring shows a variable wind (e.g. 240V300). The card is magnetic, like the runway numbers, so the arrow sits a few degrees off the METAR wind direction, which is true. Two legs split the wind for that runway: the one along the runway is <b style="color:var(--success);">green for headwind</b> or <b style="color:var(--danger);">red for tailwind</b>, and the orange one across it is the crosswind, with labels such as <b>6H</b> (6 kt headwind) and <b>17L</b> (17 kt from the left). The crosswind leg turns red when the crosswind in gusts is above your crosswind limit in Personal Minimums (Tools tab). <b>Tap the rose</b> for a large view listing wind, runway, headwind, crosswind, crosswind in gusts and your limit; tap outside it or Close to go back. The runway selector auto-picks the best headwind runway for current winds — it evaluates <b>both ends</b> of every runway pair and selects the one with the highest headwind component. CALM, VRB and missing wind are labelled directly on the rose. Optional: turn on <b>Crosswind limit arcs</b> in <b>Settings → Weather</b> to paint red, around the ring, every wind direction that would put the gust crosswind over your limit; if the arrow's marker sits in a red arc, you are over it.<br><b>Wind at a later time:</b> under the rose, tap <b>+1h</b>, <b>+2h</b>, <b>+3h</b> or <b>+6h</b>, or drag the slider (up to 24 hours, never past the end of the TAF), to draw the rose, the legs and the headwind and crosswind numbers with the TAF's prevailing wind at that hour; the label above the rose changes from <b>Now (METAR)</b> to <b>Forecast hh:00Z (TAF)</b>. A TEMPO or PROB group in force then is listed below with its crosswind in gusts on the selected runway, in red if over your limit, and if another runway would have clearly more headwind then, it is named. <b>Now</b> goes back to the METAR, and loading an airport always starts at Now. Without a TAF the forecast hours are off. The forecast view is for planning; your minimums and the runway selector still use the current METAR.</div>
+                        <div class="help-a">A compass card with the selected runway drawn on it. The arrow comes in from the direction the wind is blowing <b>from</b>; a dashed tail shows the gust, and a shaded band on the ring shows a variable wind (e.g. 240V300). The card is magnetic, like the runway numbers, so the arrow sits a few degrees off the METAR wind direction, which is true. Two legs split the wind for that runway: the one along the runway is <b style="color:var(--success);">green for headwind</b> or <b style="color:var(--danger);">red for tailwind</b>, and the orange one across it is the crosswind, with labels such as <b>6H</b> (6 kt headwind) and <b>17L</b> (17 kt from the left). The crosswind leg turns red when the crosswind in gusts is above your crosswind limit in Personal Minimums (Tools tab). <b>Tap the rose</b> for a large view listing wind, runway, headwind, crosswind, crosswind in gusts and your limit; tap outside it or Close to go back. The runway selector auto-picks the best headwind runway for current winds — it evaluates <b>both ends</b> of every runway pair and selects the one with the highest headwind component. CALM, VRB and missing wind are labelled directly on the rose. Optional: turn on <b>Crosswind limit arcs</b> in <b>Settings → Weather</b> to paint red, around the ring, every wind direction that would put the gust crosswind over your limit; if the arrow's marker sits in a red arc, you are over it.<br><b>Wind at a later time:</b> in the large view (tap the rose), tap <b>+1h</b>, <b>+2h</b>, <b>+3h</b> or <b>+6h</b>, or drag the slider (up to 24 hours, never past the end of the TAF), to draw the rose and the headwind and crosswind with the TAF's prevailing wind at that hour; the title changes from <b>Now (METAR)</b> to <b>Forecast hh:00Z (TAF)</b>. A TEMPO or PROB group in force then is listed below with its crosswind in gusts on the selected runway, in red if over your limit, and if another runway would have clearly more headwind then, it is named. The large view always opens at Now, and the rose on the page always shows the METAR. Without a TAF the forecast hours are off. The forecast view is for planning; your minimums and the runway selector use the current METAR.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Flight Category Badge (top right)</div>
@@ -3184,6 +3180,7 @@
         <div class="info-card rose-modal-card" onclick="event.stopPropagation()">
             <div class="rose-modal-title" id="wrmTitle">Wind rose</div>
             <canvas id="windRoseBig" role="img" aria-label="Wind rose, large view"></canvas>
+            <div class="rose-time" id="wrmTime"></div>
             <div class="rose-modal-rows">
                 <div class="rose-row"><span class="info-label">Wind</span><span id="wrmWind">--</span></div>
                 <div class="rose-row"><span class="info-label">Runway</span><span id="wrmRwy">--</span></div>

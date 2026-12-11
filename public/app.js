@@ -340,8 +340,9 @@
         })();
 
         // ── Wind rose v2 helpers (5.45.0) ──
-        // ── Forecast time on the wind rose (preview) ──
+        // ── Forecast time in the large wind rose view (5.48.0) ──
         // _roseSel.h: 0 = METAR "now"; n = n hours after the current hour, wind from the TAF (tafWindAt in core.js).
+        // Only the large view (tap the rose) offers the hours; the roses on the page always show the METAR.
         let _roseSel = { h: 0 };
         const ROSE_CHIPS = [0, 1, 2, 3, 6];
         function _roseBaseMs() { return Math.round(Date.now() / 3600000) * 3600000; }
@@ -356,9 +357,9 @@
             const ms = _roseSelMs(), r = tafWindAt(tafDataCache, tafUnitsCache, ms);
             return r ? { ms, base: r.base, temps: r.temps } : null;
         }
-        // The wind the rose shows: the METAR (currentWind) or the TAF prevailing wind at the selected hour
-        function roseWind() {
-            const fc = _roseFc();
+        // The wind a rose shows: the METAR (currentWind), or with useFc (large view) the TAF prevailing wind at the selected hour
+        function roseWind(useFc) {
+            const fc = useFc ? _roseFc() : null;
             if (!fc) return currentWind;
             const b = fc.base;
             if (!b) return { dir: null, spd: 0, gust: 0, none: true, fc };
@@ -394,7 +395,7 @@
             }
             return out;
         }
-        function roseTimeSet(h) { _roseSel.h = Math.max(0, Math.min(h | 0, _roseHMax())); redrawWindRoses(); try { drawWindRose(); } catch (e) {} roseTimeRender(); }
+        function roseTimeSet(h) { _roseSel.h = Math.max(0, Math.min(h | 0, _roseHMax())); renderWindRoseModal(); }
         function _roseTimeLabel(W) {
             if (!W.fc) {
                 let t = ''; try { const m = lastMetarObj && lastMetarObj.time && lastMetarObj.time.dt; if (m) t = ' ' + fmtHM(new Date(m).getTime()); } catch (e) {}
@@ -403,24 +404,20 @@
             const ms = W.fc.ms, hh = String(new Date(ms).getUTCHours()).padStart(2, '0');
             return 'Forecast ' + fmtHM(ms) + (tzSuffix() === 'Z' ? '' : ' · ' + hh + 'Z') + ' (TAF)';
         }
+        // Hour chips + slider in the large view (#wrmTime)
         function roseTimeRender() {
-            const W = roseWind(), hMax = _roseHMax(), have = !!tafDataCache && hMax > 0;
-            document.querySelectorAll('#tab-metar .wind-vis-container, #weather-metar-pane .wind-vis-container').forEach(box => {
-                const lab = box.querySelector('.rose-tlabel'), tb = box.querySelector('.rose-time');
-                if (!lab || !tb) return;
-                lab.textContent = _roseTimeLabel(W); lab.classList.toggle('fc', !!W.fc);
-                if (!tb.firstChild) {
-                    tb.innerHTML = '<div class="rt-chips">' + ROSE_CHIPS.map(h => '<button type="button" class="rt-chip" data-h="' + h + '">' + (h ? '+' + h + 'h' : 'Now') + '</button>').join('') + '</div>'
-                        + '<div class="rt-slider"><input type="range" min="0" max="24" step="1" value="0" aria-label="Forecast hours ahead"><span></span></div><div class="rt-notes"></div>';
-                    tb.addEventListener('click', e => { const b = e.target.closest('.rt-chip'); if (b && !b.disabled) roseTimeSet(+b.dataset.h); });
-                    tb.querySelector('input').addEventListener('input', e => roseTimeSet(+e.target.value));
-                }
-                tb.querySelectorAll('.rt-chip').forEach(b => { const h = +b.dataset.h; b.disabled = h > 0 && (!have || h > hMax); b.classList.toggle('on', h === _roseSel.h); });
-                const sl = tb.querySelector('input'); sl.max = String(have ? hMax : 0); sl.disabled = !have; sl.value = String(Math.min(_roseSel.h, have ? hMax : 0));
-                tb.querySelector('.rt-slider span').textContent = !have ? 'no TAF' : (_roseSel.h ? '+' + _roseSel.h + ' h' : 'Now');
-                const ident = box.querySelector('select') ? box.querySelector('select').value : '';
-                tb.querySelector('.rt-notes').innerHTML = _roseNotes(ident, W).map(n => '<div class="rt-note ' + n.cls + '">' + n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
-            });
+            const tb = document.getElementById('wrmTime');
+            if (!tb) return;
+            const hMax = _roseHMax(), have = !!tafDataCache && hMax > 0;
+            if (!tb.firstChild) {
+                tb.innerHTML = '<div class="rt-chips">' + ROSE_CHIPS.map(h => '<button type="button" class="rt-chip" data-h="' + h + '">' + (h ? '+' + h + 'h' : 'Now') + '</button>').join('') + '</div>'
+                    + '<div class="rt-slider"><input type="range" min="0" max="24" step="1" value="0" aria-label="Forecast hours ahead"><span></span></div>';
+                tb.addEventListener('click', e => { const b = e.target.closest('.rt-chip'); if (b && !b.disabled) roseTimeSet(+b.dataset.h); });
+                tb.querySelector('input').addEventListener('input', e => roseTimeSet(+e.target.value));
+            }
+            tb.querySelectorAll('.rt-chip').forEach(b => { const h = +b.dataset.h; b.disabled = h > 0 && (!have || h > hMax); b.classList.toggle('on', h === _roseSel.h); });
+            const sl = tb.querySelector('input'); sl.max = String(have ? hMax : 0); sl.disabled = !have; sl.value = String(Math.min(_roseSel.h, have ? hMax : 0));
+            tb.querySelector('.rt-slider span').textContent = !have ? 'no TAF' : (_roseSel.h ? '+' + _roseSel.h + ' h' : 'Now');
         }
         function _roseIdentFor(canvasId) {
             if (canvasId === 'windRose2') return (document.getElementById('rwySelect2')?.value || document.getElementById('rwySelect')?.value || '');
@@ -439,8 +436,8 @@
             return pal;
         }
         // Variable wind group (dddVddd, degrees TRUE) from the raw METAR text shown
-        function _roseVarGroup() {
-            const W = roseWind();
+        function _roseVarGroup(W) {
+            W = W || currentWind;
             if (W.fc) return null;   // the variable-wind group belongs to the METAR only
             try {
                 if (typeof W.dir !== 'number') return null;
@@ -461,13 +458,13 @@
         }
         // Draw the rose on a canvas (drawing only: no text fields, no checkMins). size: CSS px (omitted = follow the CSS size)
         function _drawRoseCanvas(canvas, ident, size) {
-            const W = roseWind();
+            const W = roseWind(!!canvas && canvas.id === 'windRoseBig');
             if (!canvas || !canvas.getContext || !window.WindRose2) return;
             const sized = size > 0;
             if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }
             const S = sized ? size : _roseCssSize(canvas);
             const mv = getMagVar().value;
-            const vg = _roseVarGroup();
+            const vg = _roseVarGroup(W);
             let rwyHdg;
             try { if (ident) { const h = runwayHeadingFor(ident).magnetic; if (typeof h === 'number' && isFinite(h)) rwyHdg = h; } } catch (e) {}
             const mx = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : undefined;
@@ -490,7 +487,7 @@
         }
 
         function drawWindRose(forceCanvasId) {
-            const W = roseWind();
+            const W = currentWind;
             const weatherTabActive = document.getElementById('tab-weather')?.classList.contains('active');
             const canvasId = forceCanvasId || (weatherTabActive ? 'windRose2' : 'windRose');
             const canvas   = document.getElementById(canvasId);
@@ -551,16 +548,9 @@
                 });
     
                 checkMins();
-                if (W.fc) {   // over-limit colouring from the forecast peak (gusts, and any TEMPO/PROB group)
-                    const lim = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : 0;
-                    let pk = typeof W.dir === 'number' ? Math.abs(Math.sin(diff)) * Math.max(W.spd, W.gust || 0) : 0;
-                    W.fc.temps.forEach(t => { if (t.wind && typeof t.wind.dir === 'number') pk = Math.max(pk, Math.abs(_roseComp(rwyIdent, t.wind.dir, Math.max(t.wind.spd || 0, t.wind.gust || 0)).xw)); });
-                    xwEls.forEach(el => { if (el) el.style.color = lim && pk > lim ? 'var(--danger)' : ''; });
-                } else xwEls.forEach(el => { if (el) el.style.color = ''; });
             }
 
             _drawRoseCanvas(canvas, rwyIdent);
-            try { roseTimeRender(); } catch (e) { console.warn('[rose time]', e); }
         }
 
         function drawWindRoseOnCanvas(canvasId) {
@@ -573,14 +563,14 @@
         // ── Large wind rose view (5.45.0) ──
         let _roseModalOpener = null;
         function renderWindRoseModal() {
-            const W = roseWind();
+            const W = roseWind(true);
             const modal = document.getElementById('windRoseModal');
             const big = document.getElementById('windRoseBig');
             if (!modal || !big) return;
             const ident = _roseIdentFor('windRoseBig');
             const card = modal.querySelector('.rose-modal-card');
             const inner = card ? card.clientWidth - 32 : 0;
-            const S = Math.max(180, Math.min(340, Math.floor(inner > 0 ? inner : window.innerWidth - 72)));
+            const S = Math.max(180, Math.min(340, Math.floor(inner > 0 ? inner : window.innerWidth - 72), Math.floor(window.innerHeight * 0.45)));   // short screens: smaller rose so the hour controls stay in view
             big.style.width = S + 'px'; big.style.height = S + 'px';
             _drawRoseCanvas(big, ident, S);
 
@@ -617,17 +607,21 @@
             set('wrmGust', gxTxt, gxCol);
             set('wrmLimit', maxXW ? maxXW + ' kt' : 'not set');
             set('wrmTitle', 'Wind rose \u00b7 ' + _roseTimeLabel(W));
+            document.getElementById('wrmTitle')?.classList.toggle('fc', !!W.fc);
             const wn = document.getElementById('wrmNote');
+            try { roseTimeRender(); } catch (e) { console.warn('[rose time]', e); }
             if (wn) { const ns = _roseNotes(ident, W); wn.style.display = ns.length ? '' : 'none'; wn.innerHTML = ns.map(n => '<div class="' + (n.cls === 'bad' ? 'bad' : '') + '">' + n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join(''); }
         }
         function openWindRoseModal(opener) {
             const modal = document.getElementById('windRoseModal');
             if (!modal) return;
             _roseModalOpener = opener || null;
+            _roseSel.h = 0;   // the large view always opens at Now
             modal.classList.add('active');
             renderWindRoseModal();
             requestAnimationFrame(() => { if (modal.classList.contains('active')) renderWindRoseModal(); });
-            const b = document.getElementById('windRoseClose'); if (b) b.focus();
+            const b = document.getElementById('windRoseClose'); if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+            const card = modal.querySelector('.rose-modal-card'); if (card) card.scrollTop = 0;
         }
         function closeWindRoseModal() {
             const modal = document.getElementById('windRoseModal');

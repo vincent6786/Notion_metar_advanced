@@ -7143,7 +7143,7 @@ test('5.47.0: Dashboard runway line beside a short Forecast button: preferred ru
     }
 });
 
-test('5.48.0: wind rose at a forecast time: Now / +1h / +2h / +3h / +6h and a slider to the TAF end; TAF wind on the rose, rows and large view; TEMPO note in red over the limit; better-runway hint; resets on a new airport; no TAF disables it', { timeout: 120000 }, async () => {
+test('5.48.0: large wind rose view at a forecast time: Now / +1h / +2h / +3h / +6h and a slider to the TAF end; TAF wind on the rose and rows; TEMPO note in red over the limit; better-runway hint; the page keeps the METAR; opens at Now; no TAF disables it', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -7184,50 +7184,49 @@ test('5.48.0: wind rose at a forecast time: Now / +1h / +2h / +3h / +6h and a sl
         await page.waitForFunction(() => [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text)) && typeof tafDataCache !== 'undefined' && tafDataCache, null, { timeout: 15000 });
         await page.waitForTimeout(400);
         await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; const s = document.getElementById('rwySelect'); s.value = '18'; syncRwySelect('rwySelect'); drawWindRose(); });
-        const snap = () => page.evaluate(() => { const box = document.querySelector('#tab-metar .wind-vis-container'), tb = box.querySelector('.rose-time');
-            return { label: box.querySelector('.rose-tlabel').textContent, hw: document.getElementById('valHW').textContent, xw: document.getElementById('valXW').textContent, xwRed: document.getElementById('valXW').style.color === 'var(--danger)',
+        // the page stays uncluttered: no hour controls next to the roses
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-metar .rt-chip, #weather-metar-pane .rt-chip, .rose-tlabel').length), 0);
+        const open = () => page.evaluate(async () => { document.getElementById('windRose').click(); await new Promise(r => setTimeout(r, 250)); });
+        const snap = () => page.evaluate(() => { const tb = document.getElementById('wrmTime'), g = id => document.getElementById(id), note = g('wrmNote');
+            return { title: g('wrmTitle').textContent, fc: g('wrmTitle').classList.contains('fc'), hw: g('wrmHW').textContent, xw: g('wrmXW').textContent,
+                gust: g('wrmGustRow').style.display === 'none' ? null : g('wrmGust').textContent, gustRed: g('wrmGust').style.color === 'var(--danger)',
                 on: [...tb.querySelectorAll('.rt-chip.on')].map(b => b.textContent), dis: [...tb.querySelectorAll('.rt-chip')].filter(b => b.disabled).map(b => b.textContent),
                 max: +tb.querySelector('input').max, sliderOff: tb.querySelector('input').disabled, span: tb.querySelector('.rt-slider span').textContent,
-                notes: [...tb.querySelectorAll('.rt-note')].map(n => ({ cls: n.className.replace('rt-note', '').trim(), text: n.textContent })), h: _roseSel.h }; });
+                notes: note.style.display === 'none' ? [] : [...note.children].map(n => ({ bad: n.classList.contains('bad'), text: n.textContent })),
+                page: [g('valHW').textContent, g('valXW').textContent], h: _roseSel.h }; });
+        await open();
         const now = await snap();
-        assert.match(now.label, /^Now \(METAR \d\d:\d\dZ\)$/);
-        assert.deepEqual([now.on, now.dis, now.hw, now.xw], [['Now'], [], '10kt Head', '0kt R']);
-        const hMax = await page.evaluate(() => Math.ceil((Date.UTC(0) + 0, (tafDataCache.reduce((m, f) => Math.max(m, new Date(f.end_time.dt).getTime()), 0) - _roseBaseMs()) / 3600000)) - 1);
+        assert.match(now.title, /^Wind rose · Now \(METAR \d\d:\d\dZ\)$/);
+        assert.deepEqual([now.fc, now.on, now.dis, now.hw, now.xw, now.gust, now.notes], [false, ['Now'], [], '10 kt headwind', '0 kt from right', null, []]);
+        const hMax = await page.evaluate(() => Math.ceil((tafDataCache.reduce((m, f) => Math.max(m, new Date(f.end_time.dt).getTime()), 0) - _roseBaseMs()) / 3600000) - 1);
         assert.equal(now.max, hMax, 'slider stops at the last hour inside the TAF');
-        assert.equal(await page.evaluate(() => document.querySelectorAll('#weather-metar-pane .rose-time .rt-chip').length), 5, 'the WEATHER tab rose has the same controls');
         // +1h: still the first FM group
-        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="1"]').click());
+        await page.evaluate(() => document.querySelector('#wrmTime .rt-chip[data-h="1"]').click());
         const p1 = await snap();
-        assert.match(p1.label, /^Forecast \d\d:00Z \(TAF\)$/);
-        assert.deepEqual([p1.on, p1.hw, p1.xw, p1.notes], [['+1h'], '10kt Head', '0kt R', []]);
-        // +6h: FM 270/20G30 with TEMPO 300/25G35 → 20 kt crosswind on 18, TEMPO gusts 30 kt (over 15, red), and 27 is the better runway
-        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="6"]').click());
+        assert.match(p1.title, /^Wind rose · Forecast \d\d:00Z \(TAF\)$/);
+        assert.deepEqual([p1.fc, p1.on, p1.hw, p1.xw, p1.notes], [true, ['+1h'], '10 kt headwind', '0 kt from right', []]);
+        // +6h: FM 270/20G30 with TEMPO 300/25G35 → 20 kt crosswind on 18, gusts 30 kt (red), TEMPO gusts 30 kt (red), 27 is the better runway
+        await page.evaluate(() => document.querySelector('#wrmTime .rt-chip[data-h="6"]').click());
         const p6 = await snap();
-        assert.deepEqual([p6.on, p6.hw, p6.xw, p6.xwRed], [['+6h'], '0kt Head', '20kt R', true]);
+        assert.deepEqual([p6.on, p6.hw, p6.xw, p6.gust, p6.gustRed], [['+6h'], '0 kt headwind', '20 kt from right', '30 kt', true]);
         assert.equal(p6.notes.length, 2, JSON.stringify(p6.notes));
-        assert.equal(p6.notes[0].cls, 'bad');
+        assert.equal(p6.notes[0].bad, true);
         assert.match(p6.notes[0].text, /^TEMPO \d\d–\d\dZ: 300\/25G35 → crosswind in gusts 30 kt$/);
-        assert.deepEqual(p6.notes[1], { cls: 'hint', text: 'Better runway then: RWY 27 (20 kt headwind; RWY 18 has 0 kt headwind)' });
-        // the large view follows the selected time
-        const big = await page.evaluate(async () => { document.getElementById('windRose').click(); await new Promise(r => setTimeout(r, 300));
-            const r = { title: document.getElementById('wrmTitle').textContent, note: document.getElementById('wrmNote').style.display !== 'none' && /TEMPO/.test(document.getElementById('wrmNote').textContent) };
-            closeWindRoseModal(); return r; });
-        assert.match(big.title, /^Wind rose · Forecast \d\d:00Z \(TAF\)$/);
-        assert.equal(big.note, true);
-        // the slider clamps at the TAF end; Now goes back to the METAR
+        assert.deepEqual(p6.notes[1], { bad: false, text: 'Better runway then: RWY 27 (20 kt headwind; RWY 18 has 0 kt headwind)' });
+        assert.deepEqual(p6.page, ['10kt Head', '0kt R'], 'the page keeps the METAR while the large view shows a forecast');
+        // the slider clamps at the TAF end
         await page.evaluate(() => roseTimeSet(99));
         assert.equal((await snap()).h, hMax);
-        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="0"]').click());
-        const back = await snap();
-        assert.deepEqual([back.on, back.hw, back.xw, back.xwRed, back.notes], [['Now'], '10kt Head', '0kt R', false, []]);
-        // loading an airport starts at Now again
-        await page.evaluate(() => roseTimeSet(3));
-        await page.evaluate(() => { document.getElementById('icao').value = 'KTST'; loadData(); });
-        await page.waitForFunction(() => _roseSel.h === 0, null, { timeout: 15000 });
+        // closing and opening again starts at Now
+        await page.evaluate(() => closeWindRoseModal());
+        await open();
+        const again = await snap();
+        assert.deepEqual([again.h, again.on, again.hw, again.fc], [0, ['Now'], '10 kt headwind', false]);
         // no TAF: the forecast hours are off
-        await page.evaluate(() => { tafDataCache = null; roseTimeRender(); });
+        await page.evaluate(() => { tafDataCache = null; renderWindRoseModal(); });
         const none = await snap();
         assert.deepEqual([none.sliderOff, none.span, none.dis], [true, 'no TAF', ['+1h', '+2h', '+3h', '+6h']]);
+        await page.evaluate(() => closeWindRoseModal());
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally {
