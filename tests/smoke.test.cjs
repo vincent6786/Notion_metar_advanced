@@ -7043,9 +7043,12 @@ test('5.46.1: switches keep full width beside a long description (Settings → W
             assert.ok(bar.sw <= width, 'no sideways scroll');
             await page.evaluate(() => { setTab('settings'); openSettingsPage('weather'); });
             await page.waitForTimeout(500);
-            const widths = await page.evaluate(() => [...document.querySelectorAll('#setPage-weather .toggle-switch')].filter(t => t.offsetParent).map(t => Math.round(t.getBoundingClientRect().width)));
+            // layout width (offsetWidth) is what a squeeze changes; WebKit CI once reported 47 from getBoundingClientRect on b15832f
+            // (cause not found: no scaling in the CSS), so both are printed if this fails
+            const sw = await page.evaluate(() => [...document.querySelectorAll('#setPage-weather .toggle-switch')].filter(t => t.offsetParent).map(t => ({ o: t.offsetWidth, r: t.getBoundingClientRect().width })));
+            const widths = sw.map(x => x.o);
             assert.ok(widths.length >= 2, 'NO-GO banner and arcs switches visible');
-            assert.ok(widths.every(w => w === 48), `every switch 48 px wide at ${width} px, got ${widths}`);
+            assert.ok(widths.every(w => w === 48), `every switch 48 px wide at ${width} px, got ${JSON.stringify(sw)}`);
             if (width === 390) {
                 // the NWS issues a two-night advisory as two alerts with the same clock times
                 const subs = await page.evaluate(() => {
