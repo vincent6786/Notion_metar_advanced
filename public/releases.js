@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.46.0",
+ "title": "Crosswind Limit Arcs",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "57d0978",
+ "summary": "v5.46.0: optional red arcs on the wind rose show which wind directions would put you over your crosswind limit",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔴",
+   "title": "Crosswind limit arcs (optional)",
+   "desc": "Turn on Settings → Weather → Crosswind limit arcs to paint red, around the wind rose, every wind direction that would put the crosswind in gusts over your limit on the selected runway. If the wind marker sits in a red arc, you are over your limit. Off unless you turn it on."
+  }
+ ],
+ "notes": [
+  "Settings → Weather: #toggleRoseArcs (efb_rose_arcs, JSON boolean, default false, in SYNC_KEYS so it follows Cloud Backup); toggleRoseArcs() saves and redraws both roses and the large view; checkRoseArcsEnabled() sets the switch at start-up.",
+  "app.js _drawRoseCanvas passes arcs: _roseArcsOn() to WindRose2.draw (the arcs code shipped in 5.45.0 behind arcs: false). Arcs need a selected runway, a numeric wind, a crosswind limit and a peak wind above it.",
+  "Help: Wind Rose entry mentions the switch.",
+  "Tests: smoke checks the switch is off by default, saves true, is a synced key, lives on the Weather settings page, and that red arc pixels appear only when on."
+ ],
+ "stats": null
+},
+{
  "v": "5.45.4",
  "title": "Wind Rose Fits Every Screen",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "57d0978",
  "prev": "782d188",
  "summary": "v5.45.4: a bigger wind rose on iPad in portrait, and a tidy runway panel on small phones",
  "commits": 1,
@@ -3866,6 +3889,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.46": {
+  "title": "Crosswind Limit Arcs",
+  "highlights": [
+   "🔴 Optional red arcs on the wind rose for directions over your crosswind limit"
+  ]
+ },
  "5.45": {
   "title": "A Sharper Wind Rose",
   "highlights": [

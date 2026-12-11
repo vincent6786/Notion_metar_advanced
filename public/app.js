@@ -391,7 +391,7 @@
                 spd: currentWind.spd, gust: currentWind.gust, none: currentWind.none,
                 varFrom: vg ? vg.from : undefined, varTo: vg ? vg.to : undefined,
                 magVar: mv, rwyHdg: rwyHdg, rwyIdent: ident || undefined, oppIdent: ident ? _roseOppIdent(ident) : undefined,
-                maxXW: mx, arcs: false, pal: _rosePalette()
+                maxXW: mx, arcs: _roseArcsOn(), pal: _rosePalette()
             });
             if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }   // the stylesheet owns the on-screen size
         }
@@ -2486,6 +2486,20 @@
                     renderRunwaysComplex();
                 }, 100);
             }
+        }
+
+        // Crosswind limit arcs on the wind rose (5.46.0): Settings → Weather, off by default, synced like the NO-GO banner
+        function _roseArcsOn() {
+            try { return JSON.parse(localStorage.getItem('efb_rose_arcs') || 'false') === true; } catch (e) { return false; }
+        }
+        async function checkRoseArcsEnabled() {
+            const t = document.getElementById('toggleRoseArcs');
+            if (t) t.checked = _roseArcsOn();
+        }
+        async function toggleRoseArcs() {
+            const on = !!document.getElementById('toggleRoseArcs')?.checked;
+            await Storage.set('efb_rose_arcs', on);
+            if (typeof redrawWindRoses === 'function') redrawWindRoses();
         }
 
         async function toggleNoGoBanner() {

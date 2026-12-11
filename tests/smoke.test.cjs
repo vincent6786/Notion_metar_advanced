@@ -6960,3 +6960,54 @@ test('wind rose sizes (5.45.4): 124 px on a 320 px phone with the runway panel o
         server.close();
     }
 });
+
+test('crosswind limit arcs (5.46.0): Settings → Weather switch, off by default, saved and synced; arcs drawn only when on', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.waitForFunction(() => typeof toggleRoseArcs === 'function' && document.getElementById('toggleRoseArcs'), null, { timeout: 20000 });
+        const before = await page.evaluate(() => ({ checked: document.getElementById('toggleRoseArcs').checked, on: _roseArcsOn(), fmt: syncKeyFormat('efb_rose_arcs') }));
+        assert.deepEqual(before, { checked: false, on: false, fmt: 'json' }, 'off by default and synced');
+        await page.evaluate(async () => { const t = document.getElementById('toggleRoseArcs'); t.checked = true; await toggleRoseArcs(); });
+        assert.deepEqual(await page.evaluate(() => ({ ls: localStorage.getItem('efb_rose_arcs'), on: _roseArcsOn() })), { ls: 'true', on: true });
+        // the drawing: red pixels on the ring at bearings 90° off the runway appear only with arcs on
+        const red = await page.evaluate(() => {
+            const pal = { bg: '#000000', card: '#1c1c1e', text: '#ffffff', sub: '#8e8e93', border: '#38383a', accent: '#0a84ff', danger: '#ff453a', warn: '#ff9f0a', success: '#32d74b', north: '#ff453a' };
+            const count = arcs => {
+                const c = document.createElement('canvas');
+                window.WindRose2.draw(c, { size: 160, dir: 260, spd: 18, gust: 28, magVar: 0, rwyHdg: 330, rwyIdent: '33', oppIdent: '15', maxXW: 15, arcs, pal });
+                const g = c.getContext('2d'), dpr = c.width / 160; let n = 0;
+                for (const b of [60, 240]) {   // 90° off runway 33/15, away from the wind marker at 260
+                    const r = (80 - 1.5 - 2.6) * dpr, x = Math.round(80 * dpr + Math.sin(b * Math.PI / 180) * r), y = Math.round(80 * dpr - Math.cos(b * Math.PI / 180) * r);
+                    const d = g.getImageData(x - 1, y - 1, 3, 3).data;
+                    for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 120 && d[i + 2] < 120) n++;
+                }
+                return n;
+            };
+            return { off: count(false), on: count(true) };
+        });
+        assert.equal(red.off, 0, 'no red on the ring with arcs off');
+        assert.ok(red.on > 0, 'red arcs drawn with arcs on');
+        assert.match(await page.evaluate(() => document.getElementById('setRow-roseArcs').closest('[id^="setPage-"]').id), /setPage-weather/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

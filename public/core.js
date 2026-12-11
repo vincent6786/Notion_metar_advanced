@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.45.4',  // ← set once in index.html
-            title: 'METAR GO — v5.45.4'
+            version: window.APP_VERSION || '5.46.0',  // ← set once in index.html
+            title: 'METAR GO — v5.46.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -750,7 +750,7 @@
             cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',
-            efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json',
+            efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json', efb_rose_arcs: 'json',
             efb_xmas_switch_2026: 'json', efb_ny_switch_2027: 'json', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
             efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str',
             efb_preset_applied: 'str'   // so an admin preset applied on one device is not re-applied (over the user's later changes) on another
@@ -2473,6 +2473,7 @@
             renderHistory();
             await checkMultiDashboardEnabled();
             await checkNoGoBannerEnabled();
+            if (typeof checkRoseArcsEnabled === 'function') await checkRoseArcsEnabled();
             loadUnitPreferences();
             if (typeof loadAeroSearchModeSetting === 'function') loadAeroSearchModeSetting();
             if (typeof fetchToolVisibility === 'function') fetchToolVisibility();
