@@ -2370,7 +2370,10 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
         assert.equal((await st()).rDis, true, '› greyed at the last column');
         // a re-render (e.g. unit change) keeps the place
         const before = (await st()).x; await page.evaluate(() => renderWindsGrid()); await page.waitForTimeout(100);
-        assert.equal((await st()).x, before, 're-render keeps the scroll position');
+        // 5.47.0: the table starts at the current hour, so a re-render across the top of the hour drops a column and the
+        // browser clamps the position to the new end (CI failed at 06:00:00Z with 349 vs 431). Keep the place as far as it reaches.
+        const maxX = await page.evaluate(() => { const sc = document.querySelector('#windsGrid .wa-scroll'); return Math.round(sc.scrollWidth - sc.clientWidth); });
+        assert.ok(Math.abs((await st()).x - Math.min(before, maxX)) <= 1, 're-render keeps the scroll position');
         await page.evaluate(() => document.querySelectorAll('#windsGrid .wa-nav-btn')[0].click());
         await settle();
         assert.ok((await st()).x < before, '‹ goes back');
@@ -7055,6 +7058,65 @@ test('5.46.1: switches keep full width beside a long description (Settings → W
                 });
                 assert.deepEqual(subs, ['from Sat 07:00Z · until Sat 17:00Z', 'from Sun 07:00Z · until Sun 17:00Z']);
             }
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('5.47.0: Dashboard cards show a mini wind rose for the best runway; ring and caption say within / near / over the crosswind limit and follow a limit loaded later; both card styles; no extra requests', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    // runway 18/36, magnetic variation 0, limit 15 kt: 18010KT → 0 kt (ok); 23016KT → 12 kt (near); 27014G16KT → 16 kt (over)
+    const A = { KAAA: [180, 10, null], KBBB: [230, 16, null], KCCC: [270, 14, 16] };
+    const station = k => ({ icao: k, name: k + ' Field', country: 'US', latitude: 38, longitude: -121, elevation_ft: 100, magnetic_variation: 0,
+        runways: [{ ident1: '18', ident2: '36', true_heading1: 180, true_heading2: 360, length_ft: 8000, width_ft: 150 }] });
+    const metar = k => { const [d, s, g] = A[k], raw = `${k} 111753Z ${String(d).padStart(3, '0')}${String(s).padStart(2, '0')}${g ? 'G' + g : ''}KT 10SM FEW040 18/09 A3002`;
+        return { raw, sanitized: raw, station: k, flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString(), repr: '111753Z' },
+            wind_direction: { value: d, repr: String(d).padStart(3, '0') }, wind_speed: { value: s }, wind_gust: g ? { value: g } : null,
+            visibility: { value: 10, repr: '10' }, temperature: { value: 18 }, dewpoint: { value: 9 }, altimeter: { value: 30.02 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 40 }],
+            units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } }; };
+    try {
+        for (const style of ['raw', 'detailed']) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+            const calls = [];
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url()), t = u.searchParams.get('type'), s = u.searchParams.get('station');
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                if (u.pathname === '/api/weather' && A[s]) { calls.push(t + ':' + s); if (t === 'station') return route.fulfill({ json: station(s) }); if (t === 'metar') return route.fulfill({ json: metar(s) }); }
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+            await ctx.addInitScript(st => { const L = localStorage; L.setItem('efb_storage_mode', 'local'); L.setItem('efb_access_code', 'TEST-01'); L.setItem('efb_onboarded', '1'); L.setItem('efb_runway', 'off');
+                L.setItem('efb_multi_dashboard_enabled', 'true'); L.setItem('efb_multi_airports', JSON.stringify(['KAAA', 'KBBB', 'KCCC'])); L.setItem('efb_dash_card_style', st); }, style);
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+            await page.waitForFunction(() => document.querySelectorAll('#multiGrid [data-mini-rose]').length >= 3 && ['KAAA', 'KBBB', 'KCCC'].every(k => multiDataCache[k] && multiDataCache[k].metar), null, { timeout: 20000 });
+            const read = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#multiGrid [data-mini-rose]')].map(el => [el.dataset.miniRose, {
+                state: el.querySelector('.dash-mini-rose').className.replace('dash-mini-rose is-', ''), cap: el.querySelector('.dash-mini-cap').textContent,
+                cw: el.querySelector('canvas').getBoundingClientRect().width, label: el.getAttribute('aria-label') }])));
+            // the limit arrives after the cards were drawn (the minimums profile loads on its own schedule)
+            await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; updateMinsDisplay(); });
+            const r = await read();
+            assert.deepEqual([r.KAAA.state, r.KBBB.state, r.KCCC.state], ['ok', 'near', 'over'], style + ' ring states');
+            assert.deepEqual([r.KAAA.cap, r.KBBB.cap, r.KCCC.cap], ['18', '18 XW 12', '18 XW 16'], style + ' captions name the runway, and the crosswind when near or over');
+            assert.match(r.KCCC.label, /runway 18: crosswind in gusts 16 kt, over your 15 kt limit/);
+            assert.ok(Object.values(r).every(v => v.cw === 64), style + ' 64 px roses on a phone');
+            await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 30 }; updateMinsDisplay(); });
+            assert.ok(Object.values(await read()).every(v => v.state === 'ok'), 'a higher limit turns every ring green');
+            const red = await page.evaluate(() => { const c = document.querySelector('#multiGrid [data-mini-rose="KCCC"] canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) n++; return n; });
+            assert.ok(red > 1000, 'the rose is drawn');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'no sideways scroll');
+            assert.deepEqual(calls.filter(c => c.startsWith('station:')).length, 3, 'one station request per airport, as before');
             assert.deepEqual(errors, []);
             await ctx.close();
         }

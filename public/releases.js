@@ -6,10 +6,36 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.47.0",
+ "title": "Wind Roses on the Dashboard",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "a58249b",
+ "summary": "v5.47.0: every Dashboard card shows a small wind rose for its best runway, with a ring that says whether the crosswind is within your limit",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🧭",
+   "title": "Mini wind roses on Dashboard cards",
+   "desc": "Each airport card on the Dashboard now shows a small wind rose for the runway with the most headwind, named under it. The ring is green when the crosswind in the gusts is within your crosswind limit, dashed amber when it is within 3 kt, and thick red when it is over. Near or over the limit, the caption adds the crosswind, for example 18 XW 16, so it reads in Cockpit Night too. It uses data the Dashboard already downloads."
+  }
+ ],
+ "notes": [
+  "app.js WindRose2.draw: mini option (thin bezel, 30° ticks, N only, plain runway strip, no numbers / bars / chevrons / centreline / pills / right-angle mark; stroke scale 1.7k).",
+  "app.js: _dashMiniRoseInfo picks the end with the most headwind from cached.stationRunways (true heading minus magnetic variation when within 15° of the ident, else ident × 10), state ok / near (within 3 kt) / over from max(speed, gust) against activeMinsProfile.maxXW; _dashMiniRoseText gives the caption and aria-label; _dashDrawMiniRoses draws 64 px (76 px from 768 px) and refreshes ring class, caption and label, so a limit that loads after the cards still applies.",
+  "app.js: fetchMultiAirportData and the local-cache hydrate keep stationRunways and stationMagVar from the station response they already fetch (no new request). Raw card: rose to the right of the METAR text; detailed card: between the columns.",
+  "Redraw hooks: redrawWindRoses (theme change, resize, orientation, arcs switch) and updateMinsDisplay (profile change or load) call _dashDrawMiniRoses.",
+  "styles.css: .dash-mini-wrap / .dash-mini-rose / .dash-mini-cap; near = dashed ring, over = 3 px ring, so the state does not rely on colour.",
+  "Help: Dashboard Card Style entry describes the mini wind rose.",
+  "Tests: new smoke test (ok / near / over rings and captions, limit loaded later, higher limit turns all green, 64 px, both card styles, one station request per airport). The WINDS re-render test now allows the browser to clamp the scroll when the table loses a column at the top of the hour (the CI failure on a58249b came at 06:00:00Z)."
+ ],
+ "stats": null
+},
+{
  "v": "5.46.1",
  "title": "Tidier Top Bar and Switches",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "a58249b",
  "prev": "c03795a",
  "summary": "v5.46.1: the search box works on the smallest phones, settings switches keep their size, and repeated weather warnings show their day",
  "commits": 2,
@@ -3923,6 +3949,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.47": {
+  "title": "Wind Roses on the Dashboard",
+  "highlights": [
+   "🧭 A small wind rose on every Dashboard card, with a ring for your crosswind limit"
+  ]
+ },
  "5.46": {
   "title": "Crosswind Limit Arcs",
   "highlights": [
