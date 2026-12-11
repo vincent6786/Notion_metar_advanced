@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.45.2",
+ "title": "Stay Signed In on Busy Wi-Fi",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "fc9f629",
+ "summary": "v5.45.2: a busy shared network no longer logs you out at launch",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📶",
+   "title": "Stay signed in on busy Wi-Fi",
+   "desc": "On a crowded network (airport, hotel, flight school) the app no longer forgets your access code when the server is briefly busy at launch. It opens with your saved code and checks again next time."
+  },
+  {
+   "icon": "⏳",
+   "title": "Clearer message when entering a code",
+   "desc": "If too many codes are tried from the same network, the access screen now says to wait a few minutes instead of calling your code invalid."
+  }
+ ],
+ "notes": [
+  "core.js checkAccessGate: the stored code is forgotten only on 403, 400 or a 2xx with valid === false; a 429 (validate rate limit per IP) or 5xx keeps it and the app loads as offline.",
+  "core.js submitAccessCode: a 429 shows a wait message and keeps the typed code instead of 'Invalid access code'.",
+  "Tests: smoke checks validate 429 and 500 keep the code, 403 forgets it and shows the access screen, and the gate's 429 message."
+ ],
+ "stats": null
+},
+{
  "v": "5.45.1",
  "title": "Wind Rose Help",
  "date": "2026-12-10",
- "sha": null,
+ "sha": "fc9f629",
  "prev": "fe448d5",
  "summary": "v5.45.1: the Help guide explains how to read the new wind rose",
  "commits": 1,

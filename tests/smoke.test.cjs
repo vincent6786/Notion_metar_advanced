@@ -6826,3 +6826,46 @@ test('wind rose v2: DPR-sharp canvas, HW/XW text, large view (Esc closes), VRB, 
         server.close();
     }
 });
+
+test('launch access check: 429 (shared Wi-Fi) or a server error keeps the code; 403 forgets it and shows the access screen; gate submit on 429 says wait', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const [status, json, expectGate] of [[429, { valid: false, error: 'Too many attempts' }, false], [500, { error: 'boom' }, false], [403, { valid: false }, true]]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/access') {
+                    let b = {}; try { b = route.request().postDataJSON() || {}; } catch (e) {}
+                    if (b.action === 'validate') return route.fulfill({ status, json });
+                    return route.fulfill({ json: { hidden_tools: [] } });
+                }
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+            await page.waitForTimeout(300);
+            const r = await page.evaluate(() => ({ code: localStorage.getItem('efb_access_code'), gate: (g => !!g && getComputedStyle(g).display !== 'none')(document.getElementById('accessGate')) }));
+            assert.deepEqual(r, expectGate ? { code: null, gate: true } : { code: 'TEST-01', gate: false }, `validate HTTP ${status}`);
+            if (status === 429) {
+                // the access screen itself: a 429 there is "wait", not "invalid", and the typed code stays in the box
+                await page.evaluate(() => { showAccessGate(); document.getElementById('accessCodeInput').value = 'ABCD-12'; return submitAccessCode(); });
+                const g = await page.evaluate(() => ({ msg: document.getElementById('accessGateMsg').innerText, val: document.getElementById('accessCodeInput').value }));
+                assert.match(g.msg, /Too many attempts/);
+                assert.equal(g.val, 'ABCD-12');
+            }
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

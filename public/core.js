@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.45.1',  // ← set once in index.html
-            title: 'METAR GO — v5.45.1'
+            version: window.APP_VERSION || '5.45.2',  // ← set once in index.html
+            title: 'METAR GO — v5.45.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2971,6 +2971,12 @@
                     saveAccessCodeCopy(code);   // existing phones get the copy too
                     return true;
                 }
+                // Forget only on a real rejection: 403 (unknown/revoked), 400 (bad format), or 2xx with valid === false.
+                // 429 (too many checks from this network, e.g. shared Wi-Fi) or a server error keeps the code: treated as offline.
+                if (!(res.status === 403 || res.status === 400 || (res.ok && data.valid === false))) {
+                    console.warn(`[Access] Validation inconclusive (HTTP ${res.status}), keeping the stored code`);
+                    return true;
+                }
             } catch(e) {
                 // Network error — allow app to load (offline tolerance)
                 console.warn('[Access] Validation failed (network), allowing offline load');
@@ -3031,6 +3037,10 @@
                         hideAccessGate();
                         initApp();
                     }, 700);
+                } else if (res.status === 429) {
+                    msg.innerText   = '⏳ Too many attempts from this network. Wait a few minutes and try again.';
+                    msg.style.color = 'var(--warn)';
+                    if (btn) { btn.disabled = false; btn.innerText = 'Enter →'; }
                 } else {
                     msg.innerText   = '❌ Invalid access code. Check it, or ask the admin to resend yours.';
                     msg.style.color = 'var(--danger)';
