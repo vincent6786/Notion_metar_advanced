@@ -6,10 +6,33 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.49.0",
+ "title": "TEMPO Wind on the Wind Rose",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "30d2d19",
+ "summary": "v5.49.0: at a forecast hour the large wind rose draws a TEMPO or PROB wind as a dashed arrow, orange or red against your crosswind limit",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌬️",
+   "title": "TEMPO wind drawn on the wind rose",
+   "desc": "When you pick a forecast hour in the large wind rose and a TEMPO or PROB group is in force, its wind now appears as a dashed arrow with an outlined marker on the ring, next to the solid arrow for the main forecast wind. It is red when its gusts would put the crosswind on your runway over your limit, orange otherwise, and the note below starts with the same dashed mark. The longer arrow is the stronger wind."
+  }
+ ],
+ "notes": [
+  "app.js: WindRose2.draw takes o.alt = [{dir (true), spd, gust, label}] (at most two): a dashed shaft and arrowhead plus an outlined bezel marker, drawn under the main arrow; colour pal.danger when |sin(dir − runway)| × max(spd, gust) > maxXW, else pal.warn. With alt winds, every arrow uses one speed scale (minimum 35% of full length); without, the main arrow is unchanged. The label placement treats the dashed shafts as obstacles.",
+  "app.js: only the large view passes alt (roseWind(true) → W.fc.temps with a numeric direction); _roseTempLabel shared with the note text. canvas.dataset.alts records what was drawn (e.g. 'TEMPO:over').",
+  "No text on the rose for the dashed arrow: a TEMPO pill had no free spot on crossing runways (tried at the arrow tail and from its middle). Instead each note line starts with a .rn-dash mark in the arrow colour.",
+  "Help: Wind Rose entry mentions the dashed arrow. Tests: smoke test for Now / +1h (none), +6h over the limit on 18 (red), within the limit on 27 (orange), the page rose untouched and back to Now."
+ ],
+ "stats": null
+},
+{
  "v": "5.48.1",
  "title": "Steadier Large Wind Rose",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "30d2d19",
  "prev": "ca1b577",
  "summary": "v5.48.1: a sideways swipe inside the large wind rose or any other open window no longer changes the tab behind it; the Close button's focus ring follows the theme",
  "commits": 1,
@@ -4003,6 +4026,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.49": {
+  "title": "TEMPO Wind on the Wind Rose",
+  "highlights": [
+   "🌬️ A dashed arrow for TEMPO or PROB wind in the large wind rose, red when over your crosswind limit"
+  ]
+ },
  "5.48": {
   "title": "Wind Rose at a Forecast Time",
   "highlights": [

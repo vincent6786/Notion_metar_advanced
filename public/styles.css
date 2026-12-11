@@ -5144,3 +5144,6 @@ body.cockpit-dark .rt-slider input[type=range] { background: transparent !import
 #windRoseModal .rose-note { width: 100%; font-size: 12px; line-height: 1.35; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 #windRoseModal .rose-note { font-family: inherit; display: flex; flex-direction: column; gap: 6px; }
 #windRoseModal .rose-note .bad { color: var(--danger); font-weight: 700; }
+/* 5.49.0: legend for the dashed TEMPO/PROB arrow on the large rose (same colour: orange, red over the limit) */
+#windRoseModal .rn-dash { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--warn); vertical-align: middle; margin: 0 6px 2px 0; }
+#windRoseModal .rn-dash.over { border-top-color: var(--danger); }

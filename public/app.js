@@ -130,6 +130,9 @@
                 const spd = Math.max(0, Number(o.spd) || 0), gust = Math.max(0, Number(o.gust) || 0);
                 const peak = Math.max(spd, gust);
                 const hasRwy = typeof o.rwyHdg === 'number' && isFinite(o.rwyHdg);
+                // 5.49.0: other winds to show as dashed arrows (TEMPO / PROB groups in the large view), at most two
+                const alts = (Array.isArray(o.alt) ? o.alt : []).filter(a => a && typeof a.dir === 'number' && isFinite(a.dir) && Math.max(Number(a.spd) || 0, Number(a.gust) || 0) > 0).slice(0, 2);
+                const scaleKt = Math.max(peak, ...alts.map(a => Math.max(Number(a.spd) || 0, Number(a.gust) || 0)));
                 const sans = '-apple-system,"SF Pro Text",system-ui,sans-serif';
                 const T = (base, min) => Math.max(min, base * k);   // text grows with the dial but never gets too small to read
 
@@ -217,6 +220,28 @@
                     ctx.restore();
                 }
 
+                // ── other winds (TEMPO / PROB): dashed arrow + outlined bezel marker, under the main arrow; no text on the
+                //    rose (it had no free spot on crossing runways): the note below starts with the same dashed line ──
+                const Lfull = Rd * 0.86, altDrawn = [];
+                if (!o.none) for (const a of alts) {
+                    const am = norm(a.dir - mv), ap = Math.max(Number(a.spd) || 0, Number(a.gust) || 0);
+                    const over = hasRwy && o.maxXW > 0 && Math.abs(Math.sin((am - o.rwyHdg) * D2R)) * ap > o.maxXW;
+                    const col = over ? pal.danger : pal.warn;
+                    const La = Math.max(Lfull * 0.35, Lfull * ap / scaleKt);
+                    const vx = Math.sin((am + 180) * D2R), vy = -Math.cos((am + 180) * D2R);
+                    const tx = cx - vx * La, ty = cy - vy * La;
+                    ctx.save();
+                    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx - vx * 8 * k, cy - vy * 8 * k);
+                    ctx.setLineDash([4 * k, 3 * k]); ctx.lineWidth = 2 * k; ctx.lineCap = 'round'; ctx.strokeStyle = hexA(col, 0.9); ctx.stroke(); ctx.setLineDash([]);
+                    arrowHead(ctx, tx, ty, cx - vx * 1 * k, cy - vy * 1 * k, 8 * k, 4 * k, hexA(col, 0.9));
+                    const [ix, iy] = pt(cx, cy, Ri - 1 * k, am), [ox1, oy1] = pt(cx, cy, R + 1 * k, am - 4.5), [ox2, oy2] = pt(cx, cy, R + 1 * k, am + 4.5);
+                    ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox1, oy1); ctx.lineTo(ox2, oy2); ctx.closePath();
+                    ctx.fillStyle = hexA(pal.bg, 0.7); ctx.fill(); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = col; ctx.stroke();
+                    ctx.restore();
+                    altDrawn.push({ tx, ty, col, label: String(a.label || 'TEMPO') });
+                }
+                canvas.dataset.alts = altDrawn.map(a => a.label + ':' + (a.col === pal.danger ? 'over' : 'ok')).join(',');   // what was drawn (tests)
+
                 // ── wind ──
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 if (o.none) {
@@ -247,7 +272,7 @@
                     ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.bg, 0.6); ctx.stroke();
                 }
 
-                const Lmax = Rd * 0.86;
+                const Lmax = alts.length ? Lfull * Math.max(0.35, peak / scaleKt) : Lfull;   // shared scale when other winds are drawn
                 const Ls = gust > spd ? Lmax * spd / peak : Lmax * 0.92;
                 const ux = Math.sin((wm + 180) * D2R), uy = -Math.cos((wm + 180) * D2R);   // downwind unit vector
                 const ax = cx - ux * Ls, ay = cy - uy * Ls;                                  // tail (upwind)
@@ -307,6 +332,7 @@
                                    [ax, ay, cx, cy, 2.5 * k], [ax, ay, L.bx, L.by, 2 * k], [L.bx, L.by, cx, cy, 2 * k],
                                    [ax, ay, ax, ay, 3.5 * k] ];                                            // tail dot
                     if (gust > spd) segs.push([cx - ux * Lmax, cy - uy * Lmax, ax, ay, 3.5 * k]);
+                    altDrawn.forEach(a => segs.push([a.tx, a.ty, cx, cy, 2.5 * k]));
                     const placed = [];
                     // distance from point (px, py) to an axis-aligned box centred (x, y), half-size (hw2, hh2)
                     const dBox = (px, py, x, y, hw2, hh2) => Math.hypot(Math.max(0, Math.abs(px - x) - hw2), Math.max(0, Math.abs(py - y) - hh2));
@@ -370,6 +396,7 @@
             const h = runwayHeadingFor(ident).magnetic, d = (dir - getMagVar().value - h) * Math.PI / 180;
             return { hw: Math.cos(d) * spd, xw: Math.sin(d) * spd };
         }
+        function _roseTempLabel(t) { return t.prob ? 'PROB' + t.prob + (/^PROB/.test(t.type) ? '' : ' ' + t.type) : t.type; }
         function _roseRange(s, e) { return fmtHH(s) + '–' + fmtHH(e) + tzSuffix(); }
         function _rose3(d) { return String(Math.round(d) % 360 || 360).padStart(3, '0'); }
         // Note lines for the selected forecast hour: TEMPO/PROB worst gust, better runway. [{cls, text}]
@@ -379,11 +406,11 @@
             const lim = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : 0;
             fc.temps.forEach(t => {
                 const w = t.wind; if (!w) return;
-                const peak = Math.max(w.spd || 0, w.gust || 0), lbl = t.prob ? 'PROB' + t.prob + (/^PROB/.test(t.type) ? '' : ' ' + t.type) : t.type;
+                const peak = Math.max(w.spd || 0, w.gust || 0), lbl = _roseTempLabel(t);
                 const ws = (typeof w.dir === 'number' ? _rose3(w.dir) : 'VRB') + '/' + w.spd + ((w.gust || 0) > w.spd ? 'G' + w.gust : '');
                 let tail = '', bad = false;
                 if (ident && typeof w.dir === 'number' && peak > 0) { const xw = Math.round(Math.abs(_roseComp(ident, w.dir, peak).xw)); tail = ' → crosswind in gusts ' + xw + ' kt'; bad = lim > 0 && xw > lim; }
-                out.push({ cls: bad ? 'bad' : '', text: lbl + ' ' + _roseRange(t.s, t.e) + ': ' + ws + tail });
+                out.push({ cls: bad ? 'bad' : '', text: lbl + ' ' + _roseRange(t.s, t.e) + ': ' + ws + tail, dash: typeof w.dir === 'number' && peak > 0 ? (bad ? 'over' : 'ok') : '' });
             });
             if (ident && typeof W.dir === 'number' && W.spd >= 3) {
                 const sel = _roseComp(ident, W.dir, W.spd).hw;
@@ -474,7 +501,8 @@
                 spd: W.spd, gust: W.gust, none: W.none,
                 varFrom: vg ? vg.from : undefined, varTo: vg ? vg.to : undefined,
                 magVar: mv, rwyHdg: rwyHdg, rwyIdent: ident || undefined, oppIdent: ident ? _roseOppIdent(ident) : undefined,
-                maxXW: mx, arcs: _roseArcsOn(), pal: _rosePalette()
+                maxXW: mx, arcs: _roseArcsOn(), pal: _rosePalette(),
+                alt: W.fc ? W.fc.temps.filter(t => t.wind && typeof t.wind.dir === 'number').map(t => ({ dir: t.wind.dir, spd: t.wind.spd, gust: t.wind.gust, label: _roseTempLabel(t) })) : undefined
             });
             if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }   // the stylesheet owns the on-screen size
         }
@@ -610,7 +638,7 @@
             document.getElementById('wrmTitle')?.classList.toggle('fc', !!W.fc);
             const wn = document.getElementById('wrmNote');
             try { roseTimeRender(); } catch (e) { console.warn('[rose time]', e); }
-            if (wn) { const ns = _roseNotes(ident, W); wn.style.display = ns.length ? '' : 'none'; wn.innerHTML = ns.map(n => '<div class="' + (n.cls === 'bad' ? 'bad' : '') + '">' + n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join(''); }
+            if (wn) { const ns = _roseNotes(ident, W); wn.style.display = ns.length ? '' : 'none'; wn.innerHTML = ns.map(n => '<div class="' + (n.cls === 'bad' ? 'bad' : '') + '">' + (n.dash ? '<span class="rn-dash ' + n.dash + '" aria-hidden="true"></span>' : '') + n.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join(''); }
         }
         function openWindRoseModal(opener) {
             const modal = document.getElementById('windRoseModal');
