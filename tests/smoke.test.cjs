@@ -3009,17 +3009,17 @@ test('INFO: official warnings card (HKO with text, NWS for US, none in force, no
         });
         assert.equal(r.hk.hidden, false);
         assert.equal(r.hkTitle, 'Thunderstorm Warning');
-        assert.match(r.hk.text, /from 20:00Z · until 08:15Z/);
+        assert.match(r.hk.text, /from (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 20:00Z · until (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 08:15Z/);   // 5.46.1: day name
         assert.equal(r.hk.imgs, 0, 'warning text is escaped');
         assert.match(r.hkBody, /Squally <img src=x onerror=alert\(1\)> thunderstorms\./);
         assert.match(r.hk.text, /Hong Kong Observatory · checked 06:00Z/);
-        assert.equal(r.hkLocal, 'from 04:00L · until 16:15L', 'times follow Settings → Times');
+        assert.match(r.hkLocal, /^from (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 04:00L · until (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 16:15L$/, 'times follow Settings → Times');
         assert.match(r.tw.text, /Taiwan Central Weather Administration are not switched on yet/);
         assert.match(r.tpe.text, /No warnings in force for this area\..*臺北市/);
         assert.match(r.kr.text, /unavailable right now/);
         assert.equal(r.us.hidden, false);
         assert.equal(r.usTitle, 'High Wind Warning');
-        assert.match(r.us.text, /Severe · from 16:00Z · until 13:00Z/);
+        assert.match(r.us.text, /Severe · from (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 16:00Z · until (Sun|Mon|Tue|Wed|Thu|Fri|Sat) 13:00Z/);
         assert.match(r.us.text, /US National Weather Service · checked 06:00Z/);
         assert.equal(r.uk.hidden, true);
         assert.equal(r.korea.hidden, true, 'Korea not offered');
@@ -7006,6 +7006,53 @@ test('crosswind limit arcs (5.46.0): Settings → Weather switch, off by default
         assert.ok(red.on > 0, 'red arcs drawn with arcs on');
         assert.match(await page.evaluate(() => document.getElementById('setRow-roseArcs').closest('[id^="setPage-"]').id), /setPage-weather/);
         assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('5.46.1: switches keep full width beside a long description (Settings → Weather, PC and phone); a two-night warning shows the day so the rows differ', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        for (const width of [1280, 390]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height: 900 } });
+            await ctx.route(`${base}/api/**`, route => {
+                const u = new URL(route.request().url());
+                if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+                if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+                if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+                return route.fulfill({ status: 503, json: { error: 'test' } });
+            });
+            await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+            await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_time_zone', 'utc'); });
+            const page = await ctx.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.goto(base + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+            await page.evaluate(() => { setTab('settings'); openSettingsPage('weather'); });
+            await page.waitForTimeout(500);
+            const widths = await page.evaluate(() => [...document.querySelectorAll('#setPage-weather .toggle-switch')].filter(t => t.offsetParent).map(t => Math.round(t.getBoundingClientRect().width)));
+            assert.ok(widths.length >= 2, 'NO-GO banner and arcs switches visible');
+            assert.ok(widths.every(w => w === 48), `every switch 48 px wide at ${width} px, got ${widths}`);
+            if (width === 390) {
+                // the NWS issues a two-night advisory as two alerts with the same clock times
+                const subs = await page.evaluate(() => {
+                    _owLast = { source: 'nws', supported: true, configured: true, icao: 'KSFO', fetched: '2026-12-11T10:00:00Z', warnings: [
+                        { title: 'Cold Weather Advisory', issued: '2026-12-12T07:00:00Z', expires: '2026-12-12T17:00:00Z', text: 'Night 1' },
+                        { title: 'Cold Weather Advisory', issued: '2026-12-13T07:00:00Z', expires: '2026-12-13T17:00:00Z', text: 'Night 2' }] };
+                    document.getElementById('offWarnWrap').hidden = false;
+                    renderOfficialWarnings();
+                    return [...document.querySelectorAll('#offWarn .pub-sub')].map(e => e.textContent);
+                });
+                assert.deepEqual(subs, ['from Sat 07:00Z · until Sat 17:00Z', 'from Sun 07:00Z · until Sun 17:00Z']);
+            }
+            assert.deepEqual(errors, []);
+            await ctx.close();
+        }
     } finally {
         await browser.close();
         server.close();

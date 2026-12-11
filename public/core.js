@@ -7574,9 +7574,8 @@
                 el.addEventListener('click', e => { if (e.target === el) owClosePopup(); });
                 document.body.appendChild(el);
             }
-            const t = v => { const ms = Date.parse(v); return isFinite(ms) ? fmtHM(ms) : ''; };
             const rows = list.slice(0, 5).map(w => {
-                const when = [w.issued ? 'from ' + t(w.issued) : '', w.expires ? 'until ' + t(w.expires) : ''].filter(Boolean).join(' · ');
+                const when = _owWhen(w);
                 return `<div class="ow-pop-row"><b>${escHtml(w.title || 'Warning')}</b>${[w.local, when].filter(Boolean).length ? `<span>${escHtml([w.local, when].filter(Boolean).join(' · '))}</span>` : ''}</div>`;
             }).join('') + (list.length > 5 ? `<div class="ow-pop-row"><span>+ ${list.length - 5} more</span></div>` : '');
             el.innerHTML = `<div class="ow-pop" onclick="event.stopPropagation()">
@@ -7607,6 +7606,13 @@
                 w.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }, 120);
         }
+        /** 5.46.1: "from Sat 07:00Z · until Sat 17:00Z". The day name tells apart an alert the source issues once per night
+         *  (e.g. a two-night NWS Cold Weather Advisory comes as two alerts with the same clock times). */
+        function _owWhen(w) {
+            const t = v => { const ms = Date.parse(v); return isFinite(ms) ? `${fmtDay(ms)} ${fmtHM(ms)}` : ''; };
+            const a = w && w.issued ? t(w.issued) : '', b = w && w.expires ? t(w.expires) : '';
+            return [a ? 'from ' + a : '', b ? 'until ' + b : ''].filter(Boolean).join(' · ');
+        }
         function renderOfficialWarnings() {
             const wrap = document.getElementById('offWarnWrap'), box = document.getElementById('offWarn'), d = _owLast;
             if (!wrap || !box || !d) return;
@@ -7620,7 +7626,7 @@
             const foot = `<div class="pub-note">${escHtml(src)}${d.area ? ' · ' + escHtml(d.area) : ''}${upd ? ' · checked ' + escHtml(upd) : ''}. Warning text as published by the source.</div>`;
             if (!list.length) { box.innerHTML = `<div class="ow-none">✅ No warnings in force for this area.</div>` + foot; return; }
             box.innerHTML = list.map(w => {
-                const when = [w.issued ? 'from ' + t(w.issued) : '', w.expires ? 'until ' + t(w.expires) : ''].filter(Boolean).join(' · ');
+                const when = _owWhen(w);
                 const sub = [w.local, when].filter(Boolean).join(' · ');
                 const body = w.text ? `<div class="ow-text">${escHtml(w.text)}</div>` : '';
                 return `<details class="ow-row"${body ? '' : ' open'}><summary><span class="pub-ico" aria-hidden="true">⚠️</span><span class="pub-txt"><span class="pub-title">${escHtml(w.title || 'Warning')}</span>${sub ? `<span class="pub-sub">${escHtml(sub)}</span>` : ''}</span></summary>${body}</details>`;

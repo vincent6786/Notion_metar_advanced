@@ -3677,6 +3677,7 @@
             display: inline-block;
             width: 48px;
             height: 28px;
+            flex-shrink: 0; /* 5.46.1: a long description beside it squeezed it */
         }
         .toggle-switch input {
             opacity: 0;
