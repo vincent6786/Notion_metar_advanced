@@ -6,10 +6,36 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.45.4",
+ "title": "Wind Rose Fits Every Screen",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "782d188",
+ "summary": "v5.45.4: a bigger wind rose on iPad in portrait, and a tidy runway panel on small phones",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📱",
+   "title": "Bigger on iPad in portrait",
+   "desc": "The wind rose now grows to its larger size from 768 px wide, so an iPad held upright gets the bigger rose too."
+  },
+  {
+   "icon": "🔍",
+   "title": "Fits small phones",
+   "desc": "On 320 px phones such as the first iPhone SE, the rose is a little smaller and the runway, headwind and crosswind text stays on one line."
+  }
+ ],
+ "notes": [
+  "styles.css: #windRose/#windRose2 188 px from min-width 768px (was 820, which missed the 810 px iPad); below 360px the rose is 124 px and the wind-controls label and stat rows use smaller nowrap text.",
+  "Tests: smoke checks 124 px with single-line label and rows at 320 px, and 188 / 188 / 156 / 156 px at 810 / 768 / 767 / 390 px."
+ ],
+ "stats": null
+},
+{
  "v": "5.45.3",
  "title": "Tidier Wind Labels",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "782d188",
  "prev": "33f5be2",
  "summary": "v5.45.3: wind rose labels keep clear of the runway and the wind arrow",
  "commits": 1,

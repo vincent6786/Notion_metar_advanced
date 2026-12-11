@@ -6919,3 +6919,44 @@ test('wind rose labels (5.45.3): headwind / crosswind labels stay off the runway
         server.close();
     }
 });
+
+test('wind rose sizes (5.45.4): 124 px on a 320 px phone with the runway panel on single lines; 188 px from 768 px (iPad portrait)', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { if (typeof setTab === 'function') setTab('metar'); document.getElementById('valHW').textContent = '12kt Head'; document.getElementById('valXW').textContent = '17kt L'; });
+        const small = await page.evaluate(() => {
+            const one = el => { const r = el.getBoundingClientRect(), lh = parseFloat(getComputedStyle(el).fontSize) * 1.7; return r.height <= lh; };
+            const ctl = document.querySelector('#tab-metar .wind-controls');
+            return { rose: document.getElementById('windRose').getBoundingClientRect().width, label: one(ctl.querySelector('.m-label')),
+                     rows: [...ctl.querySelectorAll('.stat-row')].map(r => r.getBoundingClientRect().height <= parseFloat(getComputedStyle(r).fontSize) * 2.2),
+                     overflow: document.documentElement.scrollWidth > innerWidth };
+        });
+        assert.deepEqual(small, { rose: 124, label: true, rows: [true, true], overflow: false });
+        for (const [w, px] of [[810, 188], [768, 188], [767, 156], [390, 156]]) {
+            await page.setViewportSize({ width: w, height: 900 });
+            await page.waitForTimeout(100);
+            assert.equal(await page.evaluate(() => document.getElementById('windRose').getBoundingClientRect().width), px, `rose at ${w} px`);
+        }
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

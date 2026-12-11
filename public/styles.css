@@ -5063,7 +5063,15 @@ body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #55
 #windRose, #windRose2 { width: 156px; height: 156px; flex: 0 0 auto; cursor: zoom-in; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
 #windRose:focus-visible, #windRose2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 379px) { #windRose, #windRose2 { width: 148px; height: 148px; } }
-@media (min-width: 820px)  { #windRose, #windRose2 { width: 188px; height: 188px; } }
+/* 5.45.4: 320 px phones (first-generation iPhone SE) — smaller rose and tighter text so the runway panel does not wrap */
+@media (max-width: 359px) {
+  #windRose, #windRose2 { width: 124px; height: 124px; }
+  .wind-vis-container .wind-controls .m-label { font-size: 10px; letter-spacing: 0.5px; white-space: nowrap; }
+  .wind-vis-container .wind-controls .stat-row { font-size: 12px; gap: 6px; }
+  .wind-vis-container .wind-controls .stat-row > span { white-space: nowrap; }
+}
+/* 5.45.4: from 768 px (iPad portrait) the rose grows; the old 820 px step missed the 810 px iPad */
+@media (min-width: 768px)  { #windRose, #windRose2 { width: 188px; height: 188px; } }
 @media (min-width: 1100px) { #windRose, #windRose2 { width: 208px; height: 208px; } }
 @media (min-width: 1400px) { #windRose, #windRose2 { width: 224px; height: 224px; } }
 #tab-metar .wind-controls, #weather-metar-pane .wind-controls { min-width: 0; }
