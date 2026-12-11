@@ -6,10 +6,44 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.46.1",
+ "title": "Tidier Top Bar and Switches",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "c03795a",
+ "summary": "v5.46.1: the search box works on the smallest phones, settings switches keep their size, and repeated weather warnings show their day",
+ "commits": 2,
+ "items": [
+  {
+   "icon": "🔍",
+   "title": "Search box on small phones",
+   "desc": "On the smallest phones the search box at the top was squeezed to almost nothing, so you could not see the airport code you typed. The top bar is now tighter on phones and the search box always has room. The refresh and charts buttons keep their size too."
+  },
+  {
+   "icon": "🔘",
+   "title": "Settings switches keep their size",
+   "desc": "The new Crosswind limit arcs switch in Settings → Weather was squashed by its long description, most visibly on a computer. Every switch is now full size."
+  },
+  {
+   "icon": "⚠️",
+   "title": "Official warnings show the day",
+   "desc": "Some warnings come as one alert per night, such as a two-night Cold Weather Advisory at San Francisco. They looked like the same warning listed twice. The times now include the day, for example from Sat 07:00Z until Sat 17:00Z."
+  }
+ ],
+ "notes": [
+  "styles.css: .toggle-switch flex-shrink: 0 (the arcs switch was 33 px wide at 1280 px and 17 px at 390 px beside its long description).",
+  "styles.css: top bar: .search-wrapper flex: 1 1 0 / min-width: 0 and the icon buttons and badges flex-shrink: 0, so only the search box gives up room (it was 2 px at 320 px and the charts button 24 px at 390 px). Under 430 px: gap 5 px, 34 px icon buttons, smaller badge padding and text.",
+  "index.html: Settings → Help & app: #aeroDefaultMode select flex-shrink: 0 (130 px, was 107 px at 320 px).",
+  "core.js: _owWhen() gives official warning times with the day name (fmtDay + fmtHM) on the Info card and in the pop-up. The NWS issues a multi-night advisory as separate alerts (separate VTEC events) with the same clock times.",
+  "Tests: smoke checks every Settings → Weather switch is 48 px at 1280 and 390 px, a two-night warning renders Sat / Sun rows, the search field is at least 40 px at 320 px with MVFR showing, and the top-bar buttons are 34 px under 430 px and 40 px above; existing warning tests accept the day name."
+ ],
+ "stats": null
+},
+{
  "v": "5.46.0",
  "title": "Crosswind Limit Arcs",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "c03795a",
  "prev": "57d0978",
  "summary": "v5.46.0: optional red arcs on the wind rose show which wind directions would put you over your crosswind limit",
  "commits": 1,

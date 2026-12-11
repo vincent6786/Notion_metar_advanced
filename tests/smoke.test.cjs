@@ -7012,12 +7012,12 @@ test('crosswind limit arcs (5.46.0): Settings → Weather switch, off by default
     }
 });
 
-test('5.46.1: switches keep full width beside a long description (Settings → Weather, PC and phone); a two-night warning shows the day so the rows differ', { timeout: 90000 }, async () => {
+test('5.46.1: switches keep full width beside a long description (Settings → Weather, PC and phone); a two-night warning shows the day so the rows differ; the top-bar search field stays usable on a 320 px phone and no top-bar button is squeezed', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
     try {
-        for (const width of [1280, 390]) {
+        for (const width of [1280, 390, 320]) {
             const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height: 900 } });
             await ctx.route(`${base}/api/**`, route => {
                 const u = new URL(route.request().url());
@@ -7033,6 +7033,11 @@ test('5.46.1: switches keep full width beside a long description (Settings → W
             page.on('pageerror', e => errors.push(e.message));
             await page.goto(base + '/', { waitUntil: 'load' });
             await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+            const bar = await page.evaluate(() => { document.getElementById('icao').value = 'KJFK'; document.getElementById('headerCat').textContent = 'MVFR';
+                return { icao: document.getElementById('icao').clientWidth, btns: [...document.querySelectorAll('.top-bar > .icon-btn')].map(e => Math.round(e.getBoundingClientRect().width)), sw: document.documentElement.scrollWidth }; });
+            assert.ok(bar.icao >= 40, `search field ${bar.icao} px at ${width} px (a 4-letter code needs about 40)`);
+            assert.deepEqual(bar.btns, width < 430 ? [34, 34] : [40, 40], `refresh and charts buttons at ${width} px`);
+            assert.ok(bar.sw <= width, 'no sideways scroll');
             await page.evaluate(() => { setTab('settings'); openSettingsPage('weather'); });
             await page.waitForTimeout(500);
             const widths = await page.evaluate(() => [...document.querySelectorAll('#setPage-weather .toggle-switch')].filter(t => t.offsetParent).map(t => Math.round(t.getBoundingClientRect().width)));

@@ -5076,6 +5076,21 @@ body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #55
 @media (min-width: 1100px) { #windRose, #windRose2 { width: 208px; height: 208px; } }
 @media (min-width: 1400px) { #windRose, #windRose2 { width: 224px; height: 224px; } }
 #tab-metar .wind-controls, #weather-metar-pane .wind-controls { min-width: 0; }
+/* 5.46.1: phones under 430 px — the search field got what was left of the top bar (2 px at 320 px) and the refresh / charts
+   buttons were squeezed (charts 24 px at 390 px). Fixed-size items keep their size; spacing and the badges get tighter instead. */
+.top-bar > .search-wrapper { flex: 1 1 0; min-width: 0; }
+.top-bar > .icon-btn, .top-bar > .badge { flex-shrink: 0; }
+@media (max-width: 429px) {
+  .top-bar { gap: 5px; }
+  .top-bar > .icon-btn { width: 34px; }
+  .top-bar .badge { padding: 0 6px; min-width: 44px; font-size: 13px; }
+  .top-bar .badge-time { padding: 4px 6px; }
+  .top-bar .badge-time-main { font-size: 13px; }
+  .top-bar .search-box { padding-left: 4px; }
+  .top-bar .search-box > span:first-child { padding-left: 0 !important; font-size: 13px; }
+  .top-bar .search-box > .icon-btn { width: 26px !important; font-size: 14px !important; }
+  #icao { padding: 8px 2px; }
+}
 #windRoseModal { z-index: 2100; }
 #windRoseModal .rose-modal-card { background: var(--card-bg) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; margin: auto; width: 92%; max-width: 380px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; max-height: 100%; overflow-y: auto; }
 #windRoseModal .rose-modal-title { align-self: flex-start; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--sub-text); }
