@@ -2343,9 +2343,10 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
             return { x: Math.round(sc.scrollLeft), more: sc.scrollWidth > sc.clientWidth, lDis: l.disabled, rDis: r.disabled, tab: document.getElementById('tab-weather').classList.contains('active'),
                      fadeR: sc.parentElement.classList.contains('wa-more-r') }; });
         // smooth scrolling takes longer on slow CI machines (WebKit): wait until the position stops changing, not a fixed time
-        const settle = () => page.evaluate(() => new Promise(res => { const sc = document.querySelector('#windsGrid .wa-scroll'); let last = -1, still = 0;
-            const t0 = Date.now(), tick = () => { const x = sc.scrollLeft; still = (x === last) ? still + 1 : 0; last = x;
-                if (still >= 4 || Date.now() - t0 > 4000) res(); else setTimeout(tick, 60); }; setTimeout(tick, 60); }));
+        // 5.48.0: WebKit on CI paused mid-scroll for over 240 ms (› read 70 px): wait for the scroll to start (up to 1 s), then ~0.5 s with no movement
+        const settle = () => page.evaluate(() => new Promise(res => { const sc = document.querySelector('#windsGrid .wa-scroll'), x0 = sc.scrollLeft; let last = -1, still = 0, moved = false;
+            const t0 = Date.now(), tick = () => { const x = sc.scrollLeft; if (x !== x0) moved = true; still = (x === last) ? still + 1 : 0; last = x;
+                if (((moved || Date.now() - t0 > 1000) && still >= 8) || Date.now() - t0 > 5000) res(); else setTimeout(tick, 60); }; setTimeout(tick, 60); }));
         const s0 = await st();
         assert.equal(s0.more, true, 'table wider than an iPhone screen');
         assert.deepEqual([s0.x, s0.lDis, s0.rDis, s0.fadeR], [0, true, false, true], 'at the start: ‹ greyed, › live, fade on the right');
