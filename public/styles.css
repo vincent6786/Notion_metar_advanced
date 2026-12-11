@@ -5123,3 +5123,29 @@ body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #55
   .rl-line { padding: 5px 6px; }
   .dash-taf-row.rl-row > .dash-taf-toggle { padding-left: 8px; padding-right: 8px; }
 }
+
+/* 5.48.0: wind rose at a forecast time — label, Now/+1h/+2h/+3h/+6h chips, a slider to the TAF end, TEMPO/PROB notes */
+.wind-vis-container { flex-wrap: wrap; }
+.rose-tlabel { flex: 0 0 100%; font-size: 12px; font-weight: 800; letter-spacing: .4px; color: var(--sub-text); text-transform: uppercase; }
+.rose-tlabel.fc { color: var(--accent); }
+.rose-time { flex: 0 0 100%; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.rt-chips { display: flex; gap: 6px; }
+.rt-chip { flex: 1 1 0; min-width: 0; padding: 8px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.rt-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rt-chip:disabled { opacity: .35; cursor: default; }
+.rt-slider { display: flex; align-items: center; gap: 10px; }
+.rt-slider input[type=range] { flex: 1; min-width: 0; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; }
+.rt-slider input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--border); }
+.rt-slider input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border); }
+.rt-slider input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: var(--accent); border: none; }
+.rt-slider input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: none; }
+.rt-slider input[type=range]:disabled { opacity: 0.35; }
+body.cockpit-dark .rt-slider input[type=range] { background: transparent !important; }
+.rt-slider span { font-size: 11px; font-weight: 700; color: var(--sub-text); white-space: nowrap; min-width: 62px; text-align: right; font-family: 'SF Mono', monospace; }
+.rt-note { font-size: 12px; line-height: 1.35; color: var(--text); padding: 6px 8px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); }
+.rt-note.bad { color: var(--danger); border-color: var(--danger); font-weight: 700; }
+.rt-note.hint { color: var(--sub-text); }
+#windRoseModal .rose-note { width: 100%; font-size: 12px; line-height: 1.35; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+#windRoseModal .rose-note { font-family: inherit; display: flex; flex-direction: column; gap: 6px; }
+#windRoseModal .rose-note .bad { color: var(--danger); font-weight: 700; }
+@media (min-width: 820px) { .rose-time { flex: 1 1 100%; max-width: 560px; } }

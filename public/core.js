@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.47.0',  // ← set once in index.html
-            title: 'METAR GO — v5.47.0'
+            version: window.APP_VERSION || '5.48.0',  // ← set once in index.html
+            title: 'METAR GO — v5.48.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -4732,6 +4732,36 @@
                 }
             });
             return { cat, vis: hit.vis, ceil: hit.ceil, wind: hit.wind, temp };
+        }
+
+        /** TAF wind at one instant, reusing _tafOwn/_tafMerge (same inheritance as tafStateAt).
+         *  Returns null outside the TAF validity; else { base:{dir,spd,gust}|null, baseType, temps:[{type,prob,s,e,wind}], validEnd }.
+         *  dir: degrees TRUE | null (VRB / not stated). temps = every TEMPO/INTER/PROB group overlapping t. */
+        function tafWindAt(tafData, units, date) {
+            const t = date instanceof Date ? date.getTime() : new Date(date).getTime();
+            if (!Array.isArray(tafData) || !isFinite(t)) return null;
+            const unit = units && units.visibility ? units.visibility : undefined;
+            const wUnit = units && typeof units === 'object' ? units.wind_speed : undefined;
+            const periods = tafData.filter(p => p && p.start_time && p.end_time && p.start_time.dt && p.end_time.dt)
+                .map(p => ({ p, s: new Date(p.start_time.dt).getTime(), e: new Date(p.end_time.dt).getTime(), ty: String(p.type || 'FROM').toUpperCase() }))
+                .filter(x => isFinite(x.s) && isFinite(x.e)).sort((a, b) => a.s - b.s);
+            if (!periods.length) return null;
+            const validStart = Math.min(...periods.map(x => x.s)), validEnd = Math.max(...periods.map(x => x.e));
+            if (t < validStart || t >= validEnd) return null;
+            let cur = { wind: null, vis: null, ceil: null }, hit = null, hitTy = '';
+            const tmp = [];
+            periods.forEach(x => {
+                if (/^(TEMPO|INTER|PROB)/.test(x.ty)) { tmp.push(x); return; }
+                cur = _tafMerge(cur, _tafOwn(x.p, x.ty === 'FROM' || x.ty === '', unit, wUnit));
+                if (x.s <= t) { hit = cur; hitTy = x.ty; }
+            });
+            if (!hit) return null;
+            const temps = tmp.filter(x => x.s <= t && t < x.e).map(x => {
+                const pr = x.p.probability && typeof x.p.probability === 'object' ? x.p.probability.value : x.p.probability;
+                const w = _tafOwn(x.p, false, unit, wUnit).wind || hit.wind;
+                return { type: x.ty, prob: pr != null && isFinite(Number(pr)) ? Number(pr) : null, s: x.s, e: x.e, wind: w };
+            });
+            return { base: hit.wind, baseType: hitTy, temps, validEnd, validStart };
         }
 
         // ── Likely runway (5.32.0) — situational awareness on the METAR runway wind card ───────────────

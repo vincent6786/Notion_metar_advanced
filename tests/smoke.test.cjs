@@ -7142,3 +7142,96 @@ test('5.47.0: Dashboard runway line beside a short Forecast button: preferred ru
         server.close();
     }
 });
+
+test('5.48.0: wind rose at a forecast time: Now / +1h / +2h / +3h / +6h and a slider to the TAF end; TAF wind on the rose, rows and large view; TEMPO note in red over the limit; better-runway hint; resets on a new airport; no TAF disables it', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const H = 3600000, hr = Math.floor(Date.now() / H) * H, Z = n => hr + n * H, dt = ms => ({ dt: new Date(ms).toISOString(), repr: '' });
+    const wnd = (d, s, g) => ({ wind_direction: { value: d }, wind_speed: { value: s }, wind_gust: g ? { value: g } : null });
+    // FM 180/10 until +3h, FM 270/20G30 until +10h with TEMPO +5..+8h 300/25G35, FM 200/08 to +12h (the TAF end). Runways 18/36 and 09/27, variation 0.
+    const forecast = [
+        { type: 'FROM', start_time: dt(Z(-2)), end_time: dt(Z(3)), ...wnd(180, 10), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'FROM', start_time: dt(Z(3)), end_time: dt(Z(10)), ...wnd(270, 20, 30), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'TEMPO', start_time: dt(Z(5)), end_time: dt(Z(8)), ...wnd(300, 25, 35), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'FROM', start_time: dt(Z(10)), end_time: dt(Z(12)), ...wnd(200, 8), visibility: { value: 6, repr: 'P6' }, clouds: [] }];
+    const taf = { raw: 'KTST TAF', station: 'KTST', time: dt(Z(-2)), start_time: dt(Z(-2)), end_time: dt(Z(12)), forecast, units: { visibility: 'sm', altitude: 'ft', wind_speed: 'kt' } };
+    const station = { icao: 'KTST', name: 'Test Field', latitude: 40, longitude: -100, elevation_ft: 500, magnetic_variation: 0,
+        runways: [{ ident1: '18', ident2: '36', true_heading1: 180, true_heading2: 360, length_ft: 8000, width_ft: 150 }, { ident1: '09', ident2: '27', true_heading1: 90, true_heading2: 270, length_ft: 6000, width_ft: 100 }] };
+    const raw = 'KTST 111753Z 18010KT 10SM FEW040 18/09 A3002';
+    const metar = { raw, sanitized: raw, station: 'KTST', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString(), repr: '111753Z' }, wind_direction: { value: 180, repr: '180' }, wind_speed: { value: 10 }, wind_gust: null,
+        visibility: { value: 10, repr: '10' }, temperature: { value: 18 }, dewpoint: { value: 9 }, altimeter: { value: 30.02 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 40 }], units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } };
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), t = u.searchParams.get('type');
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return route.fulfill({ json: station });
+            if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
+            if (u.pathname === '/api/weather' && t === 'taf') return route.fulfill({ json: taf });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_time_zone', 'utc'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { document.getElementById('icao').value = 'KTST'; loadData(); });
+        await page.waitForFunction(() => [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text)) && typeof tafDataCache !== 'undefined' && tafDataCache, null, { timeout: 15000 });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; const s = document.getElementById('rwySelect'); s.value = '18'; syncRwySelect('rwySelect'); drawWindRose(); });
+        const snap = () => page.evaluate(() => { const box = document.querySelector('#tab-metar .wind-vis-container'), tb = box.querySelector('.rose-time');
+            return { label: box.querySelector('.rose-tlabel').textContent, hw: document.getElementById('valHW').textContent, xw: document.getElementById('valXW').textContent, xwRed: document.getElementById('valXW').style.color === 'var(--danger)',
+                on: [...tb.querySelectorAll('.rt-chip.on')].map(b => b.textContent), dis: [...tb.querySelectorAll('.rt-chip')].filter(b => b.disabled).map(b => b.textContent),
+                max: +tb.querySelector('input').max, sliderOff: tb.querySelector('input').disabled, span: tb.querySelector('.rt-slider span').textContent,
+                notes: [...tb.querySelectorAll('.rt-note')].map(n => ({ cls: n.className.replace('rt-note', '').trim(), text: n.textContent })), h: _roseSel.h }; });
+        const now = await snap();
+        assert.match(now.label, /^Now \(METAR \d\d:\d\dZ\)$/);
+        assert.deepEqual([now.on, now.dis, now.hw, now.xw], [['Now'], [], '10kt Head', '0kt R']);
+        const hMax = await page.evaluate(() => Math.ceil((Date.UTC(0) + 0, (tafDataCache.reduce((m, f) => Math.max(m, new Date(f.end_time.dt).getTime()), 0) - _roseBaseMs()) / 3600000)) - 1);
+        assert.equal(now.max, hMax, 'slider stops at the last hour inside the TAF');
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#weather-metar-pane .rose-time .rt-chip').length), 5, 'the WEATHER tab rose has the same controls');
+        // +1h: still the first FM group
+        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="1"]').click());
+        const p1 = await snap();
+        assert.match(p1.label, /^Forecast \d\d:00Z \(TAF\)$/);
+        assert.deepEqual([p1.on, p1.hw, p1.xw, p1.notes], [['+1h'], '10kt Head', '0kt R', []]);
+        // +6h: FM 270/20G30 with TEMPO 300/25G35 → 20 kt crosswind on 18, TEMPO gusts 30 kt (over 15, red), and 27 is the better runway
+        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="6"]').click());
+        const p6 = await snap();
+        assert.deepEqual([p6.on, p6.hw, p6.xw, p6.xwRed], [['+6h'], '0kt Head', '20kt R', true]);
+        assert.equal(p6.notes.length, 2, JSON.stringify(p6.notes));
+        assert.equal(p6.notes[0].cls, 'bad');
+        assert.match(p6.notes[0].text, /^TEMPO \d\d–\d\dZ: 300\/25G35 → crosswind in gusts 30 kt$/);
+        assert.deepEqual(p6.notes[1], { cls: 'hint', text: 'Better runway then: RWY 27 (20 kt headwind; RWY 18 has 0 kt headwind)' });
+        // the large view follows the selected time
+        const big = await page.evaluate(async () => { document.getElementById('windRose').click(); await new Promise(r => setTimeout(r, 300));
+            const r = { title: document.getElementById('wrmTitle').textContent, note: document.getElementById('wrmNote').style.display !== 'none' && /TEMPO/.test(document.getElementById('wrmNote').textContent) };
+            closeWindRoseModal(); return r; });
+        assert.match(big.title, /^Wind rose · Forecast \d\d:00Z \(TAF\)$/);
+        assert.equal(big.note, true);
+        // the slider clamps at the TAF end; Now goes back to the METAR
+        await page.evaluate(() => roseTimeSet(99));
+        assert.equal((await snap()).h, hMax);
+        await page.evaluate(() => document.querySelector('#tab-metar .rt-chip[data-h="0"]').click());
+        const back = await snap();
+        assert.deepEqual([back.on, back.hw, back.xw, back.xwRed, back.notes], [['Now'], '10kt Head', '0kt R', false, []]);
+        // loading an airport starts at Now again
+        await page.evaluate(() => roseTimeSet(3));
+        await page.evaluate(() => { document.getElementById('icao').value = 'KTST'; loadData(); });
+        await page.waitForFunction(() => _roseSel.h === 0, null, { timeout: 15000 });
+        // no TAF: the forecast hours are off
+        await page.evaluate(() => { tafDataCache = null; roseTimeRender(); });
+        const none = await snap();
+        assert.deepEqual([none.sliderOff, none.span, none.dis], [true, 'no TAF', ['+1h', '+2h', '+3h', '+6h']]);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
