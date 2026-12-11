@@ -6869,3 +6869,53 @@ test('launch access check: 429 (shared Wi-Fi) or a server error keeps the code; 
         server.close();
     }
 });
+
+test('wind rose labels (5.45.3): headwind / crosswind labels stay off the runway in light, quartering, pure-cross and tail winds; no page errors', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => window.WindRose2 && typeof window.WindRose2.draw === 'function', null, { timeout: 20000 });
+        const bad = await page.evaluate(() => {
+            const pal = { bg: '#000000', card: '#1c1c1e', text: '#ffffff', sub: '#8e8e93', border: '#38383a', accent: '#0a84ff', danger: '#ff453a', warn: '#ff9f0a', success: '#32d74b', north: '#ff453a' };
+            const cases = [[170, 3, 0, 220, 13], [260, 18, 28, 330, 0], [310, 12, 0, 220, 0], [230, 6, 0, 220, 0], [40, 8, 0, 220, 0], [100, 10, 0, 220, 0], [225, 2, 0, 220, 0], [90, 25, 35, 360, 0]];
+            const out = [];
+            const orig = CanvasRenderingContext2D.prototype.fillText;
+            let calls = [];
+            CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { calls.push([String(t), x, y]); return orig.apply(this, arguments); };
+            try {
+                for (const size of [156, 340]) for (const [dir, spd, gust, hdg, mv] of cases) {
+                    calls = [];
+                    const c = document.createElement('canvas');
+                    window.WindRose2.draw(c, { size, dir, spd, gust, magVar: mv, rwyHdg: hdg, rwyIdent: 'A', oppIdent: 'B', maxXW: 15, pal });
+                    const k = size / 160, cxy = size / 2, Rd = size / 2 - 1.5 * k - 29 * k;
+                    const hx = Math.sin(hdg * Math.PI / 180), hy = -Math.cos(hdg * Math.PI / 180);
+                    for (const [t, x, y] of calls) if (/^\d+[HTLR]$/.test(t)) {
+                        const along = Math.abs((x - cxy) * hx + (y - cxy) * hy), cross = Math.abs((x - cxy) * -hy + (y - cxy) * hx);
+                        if (!(cross > 7.5 * k + 4 * k || along > 0.8 * Rd + 4 * k)) out.push({ size, dir, spd, hdg, t, cross: +cross.toFixed(1), along: +along.toFixed(1) });
+                    }
+                }
+            } finally { CanvasRenderingContext2D.prototype.fillText = orig; }
+            return out;
+        });
+        assert.deepEqual(bad, [], 'labels on the runway');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

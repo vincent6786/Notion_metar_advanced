@@ -293,21 +293,45 @@
                 arrowHead(ctx, ax, ay, cx, cy, 9 * k, 4.6 * k, pal.accent);
                 ctx.beginPath(); ctx.arc(ax, ay, 2.4 * k, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
 
-                // number pills: crosswind / head-tail wind, pushed off the lines
+                // number pills: crosswind / head-tail wind. Each label tries spots around its leg and takes the nearest
+                // one that touches nothing drawn (runway, wind arrow, legs, gust tail, the other label) and stays on the
+                // inner disc (5.45.3: in light wind the fixed offsets put labels on the runway or the arrow tail)
                 if (o._labels) {
-                    const off = (x, y, nx, ny) => [x + nx * 9 * k, y + ny * 9 * k];
-                    const L = o._labels;
-                    if (Math.abs(xwKt)) {   // offset away from the centre
-                        const nx = L.xw[0] - cx, ny = L.xw[1] - cy, d = Math.hypot(nx, ny) || 1;
-                        const [px, py] = off(L.xw[0], L.xw[1], nx / d, ny / d);
-                        pill(ctx, px, py, `${Math.abs(xwKt)}${xwKt >= 0 ? 'R' : 'L'}`, L.xw[2], pal, T(8, 8.5));
-                    }
-                    if (Math.abs(hwKt)) {   // offset away from the tail
-                        const nx = L.hw[0] - ax, ny = L.hw[1] - ay, vx = cx - L.bx, vy = cy - L.by, vd = Math.hypot(vx, vy) || 1;
-                        let px = -vy / vd, py = vx / vd; if (px * nx + py * ny < 0) { px = -px; py = -py; }
-                        const [qx, qy] = off(L.hw[0], L.hw[1], px, py);
-                        pill(ctx, qx, qy, `${Math.abs(hwKt)}${hwKt >= 0 ? 'H' : 'T'}`, L.hw[2], pal, T(8, 8.5));
-                    }
+                    const L = o._labels, fsP = T(8, 8.5);
+                    ctx.font = `700 ${fsP}px -apple-system,"SF Pro Text",system-ui,sans-serif`;
+                    const box = text => [ctx.measureText(text).width + fsP * 0.9, fsP * 1.45];
+                    const hx = Math.sin(o.rwyHdg * D2R), hy = -Math.cos(o.rwyHdg * D2R), RL = Rd * 0.8, RW = 7.5 * k;
+                    // obstacles as thick segments [x1, y1, x2, y2, half-width]
+                    const segs = [ [cx - hx * RL, cy - hy * RL, cx + hx * RL, cy + hy * RL, RW + 1 * k],   // runway
+                                   [ax, ay, cx, cy, 2.5 * k], [ax, ay, L.bx, L.by, 2 * k], [L.bx, L.by, cx, cy, 2 * k],
+                                   [ax, ay, ax, ay, 3.5 * k] ];                                            // tail dot
+                    if (gust > spd) segs.push([cx - ux * Lmax, cy - uy * Lmax, ax, ay, 3.5 * k]);
+                    const placed = [];
+                    // distance from point (px, py) to an axis-aligned box centred (x, y), half-size (hw2, hh2)
+                    const dBox = (px, py, x, y, hw2, hh2) => Math.hypot(Math.max(0, Math.abs(px - x) - hw2), Math.max(0, Math.abs(py - y) - hh2));
+                    const cost = (x, y, w, h) => {
+                        const hw2 = w / 2, hh2 = h / 2; let c = 0;
+                        for (const [x1, y1, x2, y2, r] of segs) {
+                            const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (1.5 * k)));
+                            for (let i = 0; i <= n; i++) { const t = i / n; if (dBox(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, x, y, hw2, hh2) < r + 1 * k) c++; }
+                        }
+                        for (const [bx2, by2, bw, bh] of placed) if (Math.abs(x - bx2) < (w + bw) / 2 + 2 * k && Math.abs(y - by2) < (h + bh) / 2 + 2 * k) c += 50;
+                        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (Math.hypot(x + sx * hw2 - cx, y + sy * hh2 - cy) > Rd - 1 * k) c += 20;
+                        return c;
+                    };
+                    const put = (text, col, axp, ayp) => {
+                        const [w, h] = box(text);
+                        let best = null;
+                        for (const r of [0, 6, 10, 14, 18, 23, 28, 34]) for (let i = 0; i < (r ? 16 : 1); i++) {
+                            const a = i * Math.PI / 8, x = axp + Math.cos(a) * r * k, y = ayp + Math.sin(a) * r * k;
+                            const sc = cost(x, y, w, h) * 1000 + r;
+                            if (!best || sc < best[0]) best = [sc, x, y];
+                        }
+                        placed.push([best[1], best[2], w, h]);
+                        pill(ctx, best[1], best[2], text, col, pal, fsP);
+                    };
+                    if (Math.abs(xwKt)) put(`${Math.abs(xwKt)}${xwKt >= 0 ? 'R' : 'L'}`, L.xw[2], L.xw[0], L.xw[1]);
+                    if (Math.abs(hwKt)) put(`${Math.abs(hwKt)}${hwKt >= 0 ? 'H' : 'T'}`, L.hw[2], L.hw[0], L.hw[1]);
                     delete o._labels;
                 }
             }

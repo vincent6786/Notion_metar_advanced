@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.45.3",
+ "title": "Tidier Wind Labels",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "33f5be2",
+ "summary": "v5.45.3: wind rose labels keep clear of the runway and the wind arrow",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🏷️",
+   "title": "Clearer headwind and crosswind labels",
+   "desc": "On the wind rose the small headwind and crosswind labels no longer sit on the runway or the wind arrow, even in light wind."
+  },
+  {
+   "icon": "🧭",
+   "title": "Magnetic card explained",
+   "desc": "Help now says the wind rose card is magnetic, like the runway numbers, so the arrow can sit a few degrees off the METAR's true wind direction."
+  }
+ ],
+ "notes": [
+  "app.js WindRose2 number pills: each label tries spots around its leg (rings of 16 angles out to 34 px at 160 px scale) and takes the nearest one that overlaps nothing drawn (runway, wind arrow, both legs, tail dot, gust tail, the other label) and stays on the inner disc.",
+  "index.html help: Wind Rose entry says the card is magnetic.",
+  "Tests: smoke draws six wind/runway cases at phone and large-view size with no page errors and checks the labels stay off the runway."
+ ],
+ "stats": null
+},
+{
  "v": "5.45.2",
  "title": "Stay Signed In on Busy Wi-Fi",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "33f5be2",
  "prev": "fc9f629",
  "summary": "v5.45.2: a busy shared network no longer logs you out at launch",
  "commits": 1,
