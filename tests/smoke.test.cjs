@@ -6436,6 +6436,9 @@ test('settings menu: deep links land on the right page; Back / popstate closes i
         assert.equal(await page.evaluate(() => history.length), start + 1);
         // Units ⚙ button
         await page.evaluate(() => { setTab('metar'); });
+        // leaving Settings closes the page with history.back(), which finishes later; wait for it so the next pushState
+        // is not raced (5.48.1: WebKit on CI navigated away mid-test, 'Execution context was destroyed')
+        await page.waitForFunction(() => !(history.state && history.state.setPage));
         assert.equal(await setOpenPage(page), null, 'leaving Settings closes the page');
         await page.evaluate(() => openUnitSettings());
         await page.waitForFunction(() => !document.getElementById('setPage-weather').hidden);
@@ -6444,6 +6447,9 @@ test('settings menu: deep links land on the right page; Back / popstate closes i
         await page.waitForFunction(() => !document.getElementById('setPage-look').hidden && document.getElementById('setPage-weather').hidden);
         // Christmas note → options
         await page.evaluate(() => { setTab('metar'); });
+        // leaving Settings closes the page with history.back(), which finishes later; wait for it so the next pushState
+        // is not raced (5.48.1: WebKit on CI navigated away mid-test, 'Execution context was destroyed')
+        await page.waitForFunction(() => !(history.state && history.state.setPage));
         await page.evaluate(() => openSettingsPage('look', '#xmasOptions'));
         assert.equal(await setOpenPage(page), 'look');
         // hardware / browser Back
