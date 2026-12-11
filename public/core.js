@@ -4750,6 +4750,7 @@
             _prefRunwaysAdmin = map;
             try { localStorage.setItem('efb_pref_runways_admin', JSON.stringify(map)); } catch (e) { /* storage full / private */ }
             try { renderLikelyRunway(); } catch (e) {}
+            try { if (typeof _dashRefreshRwyLines === 'function') _dashRefreshRwyLines(); } catch (e) {}   // 5.47.0: Dashboard runway lines
         }
 
         function _rwyPref(icao) {

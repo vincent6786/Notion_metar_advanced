@@ -68,7 +68,6 @@
         //   size (CSS px), dir (deg TRUE, or 'VRB' / null), spd, gust (kt), varFrom, varTo (deg TRUE, from a dddVddd group),
         //   magVar (deg, east +), rwyHdg (selected runway, deg MAGNETIC), rwyIdent, oppIdent, maxXW (kt, personal limit),
         //   arcs (boolean, default false: draw the red crosswind-limit warning arcs on the bezel),
-        //   mini (true = small card-ring variant for dashboard cards: N only, 30° ticks, thin bezel, no numbers/bars/chevrons/pills),
         //   none (true = wind not reported), pal: {bg, card, text, sub, border, accent, danger, warn, success, north} }
         // The card is magnetic (like the runway numbers): wind and the variable sector are turned by magVar.
         (function () {
@@ -121,11 +120,9 @@
                 const k = S / 160;                       // everything below is tuned at 160 px and scales with it
                 const cx = S / 2, cy = S / 2;
                 const R = S / 2 - 1.5 * k;               // bezel outer edge
-                const mini = o.mini === true;
-                const ks = mini ? k * 1.7 : k;           // stroke/arrow scale: mini dials need heavier lines than a pure 0.4x
-                const Ri = mini ? R - 0.12 * S : R - 15 * k;      // bezel inner edge (ticks live in the bezel)
-                const Rl = mini ? R - 0.06 * S : R - 21.5 * k;    // label radius
-                const Rd = mini ? R - 0.14 * S : R - 29 * k;      // inner disc
+                const Ri = R - 15 * k;                   // bezel inner edge (ticks live in the bezel)
+                const Rl = R - 21.5 * k;                 // label radius
+                const Rd = R - 29 * k;                   // inner disc
                 const mv = Number(o.magVar) || 0;
                 const numericDir = typeof o.dir === 'number' && isFinite(o.dir);
                 const wm = numericDir ? norm(o.dir - mv) : null;
@@ -140,7 +137,7 @@
                 bez.addColorStop(0, mix(pal.card, pal.text, 0.10));
                 bez.addColorStop(1, mix(pal.card, pal.bg, 0.25));
                 ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = bez; ctx.fill();
-                ctx.lineWidth = mini ? 0.8 : 1.2 * k; ctx.strokeStyle = hexA(pal.accent, mini ? 0.45 : 0.55); ctx.stroke();
+                ctx.lineWidth = 1.2 * k; ctx.strokeStyle = hexA(pal.accent, 0.55); ctx.stroke();
 
                 // crosswind-limit warning arcs: wind from these bearings would exceed the limit at today's peak speed
                 if (o.arcs === true && hasRwy && numericDir && peak > 0 && o.maxXW > 0 && o.maxXW < peak) {
@@ -156,13 +153,12 @@
 
                 // ticks every 5°, longer every 10° and 30°
                 ctx.lineCap = 'round';
-                for (let b = 0; b < 360; b += (mini ? 30 : S < 150 ? 10 : 5)) {   // small dials: skip the 5° ticks (mini: 30° only)
-                    if (mini && b === 0) continue;   // the N label sits here
+                for (let b = 0; b < 360; b += (S < 150 ? 10 : 5)) {   // small dials: skip the 5° ticks
                     const big = b % 30 === 0, mid = b % 10 === 0;
                     const len = (big ? 7.5 : mid ? 5 : 2.8) * k;
                     const [x1, y1] = pt(cx, cy, Ri + 9.5 * k, b), [x2, y2] = pt(cx, cy, Ri + 9.5 * k - len, b);
                     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-                    ctx.lineWidth = (big ? 1.6 : mid ? 1.1 : 0.8) * ks;
+                    ctx.lineWidth = (big ? 1.6 : mid ? 1.1 : 0.8) * k;
                     ctx.strokeStyle = big ? hexA(pal.text, 0.9) : hexA(pal.text, mid ? 0.55 : 0.32);
                     ctx.stroke();
                 }
@@ -178,10 +174,9 @@
                 // labels: cardinals + 3, 6, 12 … (tens of degrees, like a compass card)
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 for (let b = 0; b < 360; b += 30) {
-                    if (mini && b !== 0) continue;   // mini: N only
                     const card = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[b];
                     const [x, y] = pt(cx, cy, Rl, b);
-                    ctx.font = mini ? `800 ${Math.max(7.5, 0.125 * S)}px ${sans}` : card ? `800 ${T(11, 10)}px ${sans}` : `600 ${T(8.5, 8)}px ${sans}`;
+                    ctx.font = card ? `800 ${T(11, 10)}px ${sans}` : `600 ${T(8.5, 8)}px ${sans}`;
                     ctx.fillStyle = card === 'N' ? pal.north : card ? pal.text : hexA(pal.text, 0.6);
                     ctx.fillText(card || String(b / 10), x, y + 0.5 * k);
                 }
@@ -195,7 +190,7 @@
 
                 // ── runway (selected end's threshold at the bottom of the rotated frame: you fly "up" the page) ──
                 if (hasRwy) {
-                    const L = Rd * 1.6, W = (mini ? 9 : 15) * k * (mini ? 1.4 : 1);
+                    const L = Rd * 1.6, W = 15 * k;
                     ctx.save(); ctx.translate(cx, cy); ctx.rotate(o.rwyHdg * D2R);
                     const asphalt = ctx.createLinearGradient(-W / 2, 0, W / 2, 0);
                     asphalt.addColorStop(0, mix(pal.bg, pal.text, 0.10)); asphalt.addColorStop(0.5, mix(pal.bg, pal.text, 0.16)); asphalt.addColorStop(1, mix(pal.bg, pal.text, 0.10));
@@ -203,21 +198,21 @@
                     ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.text, 0.45); ctx.strokeRect(-W / 2, -L / 2, W, L);
                     // threshold bars (piano keys) at both ends
                     ctx.fillStyle = hexA(pal.text, 0.85);
-                    if (!mini) for (const end of [1, -1]) for (let i = 0; i < 4; i++) {
+                    for (const end of [1, -1]) for (let i = 0; i < 4; i++) {
                         const bx = -W / 2 + W * (0.12 + i * 0.22) + (i > 1 ? W * 0.04 : 0);
                         ctx.fillRect(bx, end * (L / 2 - 6 * k) - (end > 0 ? 0 : 4 * k), 1.6 * k, 4 * k);
                     }
                     // centreline
                     ctx.fillStyle = hexA(pal.text, 0.7);
                     const dz = L / 2 - 20 * k;
-                    if (!mini) for (let y = -dz; y < dz; y += 8 * k) ctx.fillRect(-0.6 * k, y, 1.2 * k, 4.5 * k);
+                    for (let y = -dz; y < dz; y += 8 * k) ctx.fillRect(-0.6 * k, y, 1.2 * k, 4.5 * k);
                     // runway numbers, each upright for a pilot landing on it
                     const num = (txt, y, rot, col, wt) => { if (!txt) return; ctx.save(); ctx.translate(0, y); ctx.rotate(rot); ctx.font = `${wt} ${T(7.5, 7.5)}px ${sans}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 0); ctx.restore(); };
-                    if (!mini) { num(o.rwyIdent, L / 2 - 14 * k, 0, pal.text, 800);
-                    num(o.oppIdent, -(L / 2 - 14 * k), Math.PI, hexA(pal.text, 0.55), 700); }
+                    num(o.rwyIdent, L / 2 - 14 * k, 0, pal.text, 800);
+                    num(o.oppIdent, -(L / 2 - 14 * k), Math.PI, hexA(pal.text, 0.55), 700);
                     // approach chevrons below the selected threshold
                     ctx.strokeStyle = pal.accent; ctx.lineWidth = 1.4 * k; ctx.lineJoin = 'round';
-                    for (let i = 0; i < (mini ? 0 : 2); i++) { const y0 = L / 2 + (3.5 + i * 4.2) * k; ctx.beginPath(); ctx.moveTo(-3.5 * k, y0 + 3 * k); ctx.lineTo(0, y0); ctx.lineTo(3.5 * k, y0 + 3 * k); ctx.stroke(); }
+                    for (let i = 0; i < 2; i++) { const y0 = L / 2 + (3.5 + i * 4.2) * k; ctx.beginPath(); ctx.moveTo(-3.5 * k, y0 + 3 * k); ctx.lineTo(0, y0); ctx.lineTo(3.5 * k, y0 + 3 * k); ctx.stroke(); }
                     ctx.restore();
                 }
 
@@ -228,17 +223,17 @@
                     return;
                 }
                 if (spd === 0 && !gust) {
-                    ctx.beginPath(); ctx.arc(cx, cy, (mini ? 0.2 * S : 15 * k), 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
-                    ctx.lineWidth = 1.4 * ks; ctx.strokeStyle = pal.success; ctx.stroke();
-                    ctx.font = `800 ${mini ? 0.11 * S : T(9, 9)}px ${sans}`; ctx.fillStyle = pal.success; ctx.fillText('CALM', cx, cy + 0.5 * k);
+                    ctx.beginPath(); ctx.arc(cx, cy, 15 * k, 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
+                    ctx.lineWidth = 1.4 * k; ctx.strokeStyle = pal.success; ctx.stroke();
+                    ctx.font = `800 ${T(9, 9)}px ${sans}`; ctx.fillStyle = pal.success; ctx.fillText('CALM', cx, cy + 0.5 * k);
                     return;
                 }
                 if (!numericDir) {   // VRB: no direction, so no components
                     ctx.beginPath(); ctx.arc(cx, cy, Rd * 0.55, 0, 2 * Math.PI);
                     ctx.setLineDash([3 * k, 3 * k]); ctx.lineWidth = 1.3 * k; ctx.strokeStyle = pal.warn; ctx.stroke(); ctx.setLineDash([]);
-                    ctx.beginPath(); ctx.arc(cx, cy, mini ? 0.22 * S : 17 * k, 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
-                    ctx.font = `800 ${mini ? 0.13 * S : T(10, 10)}px ${sans}`; ctx.fillStyle = pal.warn; ctx.fillText(o.dir === 'VRB' ? 'VRB' : 'N/A', cx, cy - (mini ? 0 : 4 * k));
-                    if (!mini) ctx.font = `700 ${T(8, 8)}px ${sans}`; if (!mini) ctx.fillText(`${spd}${gust ? 'G' + gust : ''} kt`, cx, cy + 6 * k);
+                    ctx.beginPath(); ctx.arc(cx, cy, 17 * k, 0, 2 * Math.PI); ctx.fillStyle = hexA(pal.bg, 0.85); ctx.fill();
+                    ctx.font = `800 ${T(10, 10)}px ${sans}`; ctx.fillStyle = pal.warn; ctx.fillText(o.dir === 'VRB' ? 'VRB' : 'N/A', cx, cy - 4 * k);
+                    ctx.font = `700 ${T(8, 8)}px ${sans}`; ctx.fillText(`${spd}${gust ? 'G' + gust : ''} kt`, cx, cy + 6 * k);
                     return;
                 }
 
@@ -259,8 +254,8 @@
                 if (gust > spd) {
                     const gx = cx - ux * Lmax, gy = cy - uy * Lmax;
                     ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(ax, ay);
-                    ctx.lineWidth = 6 * ks; ctx.lineCap = 'round'; ctx.strokeStyle = hexA(pal.accent, 0.22); ctx.stroke();
-                    ctx.lineWidth = 1.2 * ks; ctx.setLineDash([2 * ks, 2.5 * ks]); ctx.strokeStyle = hexA(pal.accent, 0.8); ctx.stroke(); ctx.setLineDash([]);
+                    ctx.lineWidth = 6 * k; ctx.lineCap = 'round'; ctx.strokeStyle = hexA(pal.accent, 0.22); ctx.stroke();
+                    ctx.lineWidth = 1.2 * k; ctx.setLineDash([2 * k, 2.5 * k]); ctx.strokeStyle = hexA(pal.accent, 0.8); ctx.stroke(); ctx.setLineDash([]);
                 }
                 // components: tail → B is crosswind, B → centre is head/tail wind (a right triangle under the wind arrow)
                 let hwKt = null, xwKt = null;
@@ -275,15 +270,15 @@
                     const hwCol = hwKt < 0 ? pal.danger : pal.success;
                     ctx.lineCap = 'round';
                     if (Math.hypot(bxp - ax, byp - ay) > 3 * k) {
-                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bxp, byp); ctx.lineWidth = 2.2 * ks; ctx.strokeStyle = xwCol; ctx.stroke();
-                        arrowHead(ctx, ax, ay, bxp, byp, 6 * ks, 3 * ks, xwCol);
+                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bxp, byp); ctx.lineWidth = 2.2 * k; ctx.strokeStyle = xwCol; ctx.stroke();
+                        arrowHead(ctx, ax, ay, bxp, byp, 6 * k, 3 * k, xwCol);
                     }
                     if (Math.hypot(cx - bxp, cy - byp) > 3 * k) {
-                        ctx.beginPath(); ctx.moveTo(bxp, byp); ctx.lineTo(cx, cy); ctx.lineWidth = 2.2 * ks; ctx.strokeStyle = hwCol; ctx.stroke();
-                        arrowHead(ctx, bxp, byp, cx, cy, 6 * ks, 3 * ks, hwCol);
+                        ctx.beginPath(); ctx.moveTo(bxp, byp); ctx.lineTo(cx, cy); ctx.lineWidth = 2.2 * k; ctx.strokeStyle = hwCol; ctx.stroke();
+                        arrowHead(ctx, bxp, byp, cx, cy, 6 * k, 3 * k, hwCol);
                     }
                     // right-angle mark at B
-                    if (!mini && Math.abs(xwKt) && Math.abs(hwKt)) {
+                    if (Math.abs(xwKt) && Math.abs(hwKt)) {
                         const s = 4 * k;
                         const ex = (ax - bxp) / (Math.hypot(ax - bxp, ay - byp) || 1), ey = (ay - byp) / (Math.hypot(ax - bxp, ay - byp) || 1);
                         const fx = (cx - bxp) / (Math.hypot(cx - bxp, cy - byp) || 1), fy = (cy - byp) / (Math.hypot(cx - bxp, cy - byp) || 1);
@@ -293,15 +288,14 @@
                     o._labels = { xw: [ (ax + bxp) / 2, (ay + byp) / 2, xwCol ], hw: [ (bxp + cx) / 2, (byp + cy) / 2, hwCol ], bx: bxp, by: byp };
                 }
                 // the wind arrow itself, on top
-                ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx - ux * 7 * ks, cy - uy * 7 * ks);
-                ctx.lineWidth = 3 * ks; ctx.lineCap = 'round'; ctx.strokeStyle = pal.accent; ctx.stroke();
-                arrowHead(ctx, ax, ay, cx, cy, 9 * ks, 4.6 * ks, pal.accent);
-                ctx.beginPath(); ctx.arc(ax, ay, 2.4 * ks, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
+                ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx - ux * 7 * k, cy - uy * 7 * k);
+                ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.strokeStyle = pal.accent; ctx.stroke();
+                arrowHead(ctx, ax, ay, cx, cy, 9 * k, 4.6 * k, pal.accent);
+                ctx.beginPath(); ctx.arc(ax, ay, 2.4 * k, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
 
                 // number pills: crosswind / head-tail wind. Each label tries spots around its leg and takes the nearest
                 // one that touches nothing drawn (runway, wind arrow, legs, gust tail, the other label) and stays on the
                 // inner disc (5.45.3: in light wind the fixed offsets put labels on the runway or the arrow tail)
-                if (o._labels && mini) delete o._labels;
                 if (o._labels) {
                     const L = o._labels, fsP = T(8, 8.5);
                     ctx.font = `700 ${fsP}px -apple-system,"SF Pro Text",system-ui,sans-serif`;
@@ -407,7 +401,6 @@
                 _drawRoseCanvas(document.getElementById('windRose2'), _roseIdentFor('windRose2'));
             }
             if (document.getElementById('windRoseModal')?.classList.contains('active')) renderWindRoseModal();
-            if (typeof _dashDrawMiniRoses === 'function') _dashDrawMiniRoses();   // 5.47.0: theme change / resize
         }
 
         function drawWindRose(forceCanvasId) {
@@ -1548,7 +1541,7 @@
 
         function updateMinsDisplay() {
             if (!activeMinsProfile) return;
-            if (typeof _dashDrawMiniRoses === 'function') _dashDrawMiniRoses();   // 5.47.0: the card rings follow the crosswind limit
+            if (typeof _dashRefreshRwyLines === 'function') _dashRefreshRwyLines();   // 5.47.0: the Dashboard runway lines follow the crosswind limit
             
             document.getElementById('activeMinsProfile').innerText = activeMinsProfile.name;
             document.getElementById('displayMinCeil').innerText = activeMinsProfile.minCeil;
@@ -4531,7 +4524,6 @@
             }
 
             _ensureDashboardDelegates(grid);
-            _dashDrawMiniRoses();
 
             // Arrange works in every grouping: cards move inside their group, groups move up/down
             if (multiAirports.length < 2 && _dashArrange) _dashArrange = false;
@@ -4633,7 +4625,8 @@
             const block = card.querySelector('.dash-taf-block');
             if (!block) return;
             const open = block.classList.toggle('is-open');
-            btn.innerText = open ? '📋 Hide forecast' : '📋 Show forecast';
+            const short = !!btn.closest('.rl-row');   // 5.47.0: beside the runway line the button is short
+            btn.innerText = open ? (short ? '📋 Hide' : '📋 Hide forecast') : (short ? '📋 Forecast' : '📋 Show forecast');
             if (!open) return;
 
             const content = block.querySelector('.dash-taf-content');
@@ -6299,84 +6292,100 @@
             if (cardEl) {
                 const box = cardEl.parentElement;
                 cardEl.outerHTML = renderMultiCardHTML(icao, cached);
-                _dashDrawMiniRoses();
                 if (_dashArrange && box) _dashArrangeDecorate(document.getElementById('multiGrid'), getDashGroupMode());
             } else {
                 renderMultiDashboard();
             }
         }
 
-
-        // ── Mini wind rose on dashboard cards (5.47.0) ──
-        // Best runway = highest headwind for the METAR wind (same logic as setupRunwaySelect), computed from the
-        // station runways the dashboard already fetches (no extra request). Ring: green solid = gust crosswind within
-        // the limit, amber dashed = within 3 kt of it, red thick = over it, neutral = no limit / no direction / no runway.
-        // The caption under it names the runway, and the crosswind when near or over the limit, so the state reads
-        // without colour too (Cockpit Night is all red).
-        function _dashMiniRoseInfo(cached) {
-            const m = cached.metar || {};
-            const unit = m.units?.wind_speed;
+        // ── Runway line on dashboard cards (5.47.0), in the Forecast row ──
+        // Which runway: your own preferred runway for the airport (Settings, as on the METAR tab: always used), else the
+        // Likely-runway rule (rwyPick in core.js: the admin's AIP preferred runway while its tailwind is ≤ 5 kt and its
+        // crosswind ≤ 15 kt, else the most headwind). Headings come from this airport's own station data (runwayHeadingFor
+        // reads the loaded airport). The coloured bar: green = crosswind in the gusts within your limit, amber = within
+        // 3 kt, red = over, grey = no limit set. The numbers carry the state too (Cockpit Night is all red).
+        function _dashRwyInfo(icao, cached) {
+            const m = (cached && cached.metar) || {}, unit = m.units?.wind_speed;
             const spd  = windToKt(m.wind_speed?.value ?? 0, unit) ?? 0;
             const gust = windToKt(m.wind_gust?.value ?? null, unit) || 0;
             const vrb  = m.wind_direction?.repr === 'VRB';
-            const dir  = (!vrb && m.wind_direction?.value != null) ? Number(m.wind_direction.value) : null;
-            const mv   = cached.stationMagVar != null ? cached.stationMagVar : 0;
-            const info = { spd, gust, dir: dir != null ? dir : (vrb ? 'VRB' : null), mv, hdg: undefined, ident: undefined, opp: undefined, state: 'neutral' };
-            const hdgOf = (r, n) => {   // magnetic heading of runway end n (1|2): station true heading if sane, else the ident estimate
-                const id = String(r['ident' + n] || ''), est = parseInt(id.replace(/\D/g, '')) * 10;
-                const t = r['true_heading' + n];
+            const dir  = (!vrb && m.wind_direction?.value != null && isFinite(Number(m.wind_direction.value))) ? Number(m.wind_direction.value) : null;
+            const mv   = cached && cached.stationMagVar != null ? cached.stationMagVar : 0;
+            const rws  = (cached && cached.stationRunways) || [];
+            const hdgOf = (r, n) => {   // magnetic heading: true heading − variation when it agrees with the ident (±15°), else ident × 10
+                const id = String(r['ident' + n] || ''), est = parseInt(id.replace(/\D/g, ''), 10) * 10, t = r['true_heading' + n];
                 if (t != null && t !== '' && isFinite(Number(t))) {
                     const th = ((Number(t) % 360) + 360) % 360; let d = Math.abs((th - mv) - est) % 360; if (d > 180) d = 360 - d;
                     if (d <= 15) return th - mv;
                 }
                 return est;
             };
-            const rws = cached.stationRunways || [];
-            let best = null, maxHW = -999;
-            for (const r of rws) for (const n of [1, 2]) {
-                if (!r['ident' + n]) continue;
-                const h = hdgOf(r, n);
-                if (!isFinite(h)) continue;
-                const hw = (dir != null) ? Math.cos(((dir - mv) - h) * Math.PI / 180) * spd : 0;
-                if (!best || hw > maxHW) { maxHW = hw; best = { ident: r['ident' + n], opp: r['ident' + (n === 1 ? 2 : 1)], h }; }
-            }
-            if (best) { info.hdg = best.h; info.ident = best.ident; info.opp = best.opp; }
+            const g = new Map();
+            rws.forEach(r => [1, 2].forEach(n => {
+                const mm = /^(\d{1,2})([LRC]?)$/.exec(String((r && r['ident' + n]) || '').trim().toUpperCase());
+                if (!mm || +mm[1] < 1 || +mm[1] > 36) return;
+                const key = mm[1].padStart(2, '0');
+                if (!g.has(key)) g.set(key, { key, idents: [], hdg: hdgOf(r, n) });
+                if (!g.get(key).idents.includes(key + mm[2])) g.get(key).idents.push(key + mm[2]);
+            }));
+            const groups = [...g.values()].filter(x => isFinite(x.hdg));
+            if (!groups.length || !m.wind_speed) return null;
+            const lbl = grp => { const ids = grp.idents.slice().sort(); return ids.length > 1 ? grp.key + ids.map(x => x.slice(2)).join('/') : ids[0]; };
+            let mine = null; try { mine = JSON.parse(localStorage.getItem('efb_pref_rwy_' + icao) || 'null'); } catch (e) { /* not JSON */ }
+            const mineKey = mine ? String(mine).toUpperCase().replace(/[LRC]$/, '').padStart(2, '0') : null;
+            const mineG = mineKey ? groups.find(x => x.key === mineKey) : null;
             const lim = (typeof activeMinsProfile !== 'undefined' && activeMinsProfile && activeMinsProfile.maxXW > 0) ? activeMinsProfile.maxXW : 0;
-            info.lim = lim;
-            if (best && dir != null && lim > 0) {
-                const xw = Math.abs(Math.sin(((dir - mv) - best.h) * Math.PI / 180)) * Math.max(spd, gust);
-                info.xw = Math.round(xw);
-                info.state = xw > lim ? 'over' : xw > lim - 3 ? 'near' : 'ok';
+            let grp = null, src = '', calm = false;
+            if (mineG) { grp = mineG; src = 'mine'; calm = spd < 3 && !gust; }
+            else {
+                const pick = typeof rwyPick === 'function' ? rwyPick({ dir: vrb ? 'VRB' : dir, spd, gust }, groups, typeof _rwyPref === 'function' ? _rwyPref(icao) : null, mv) : null;
+                if (!pick || pick.vrb) return { vrb: true, spd, gust };
+                if (pick.calm) { calm = true; grp = pick.group || null; src = pick.group ? 'pref' : ''; }
+                else { grp = pick.group; src = pick.source === 'pref' ? 'pref' : ''; }
             }
-            return info;
+            if (calm) return { calm: true, ident: grp ? lbl(grp) : '', src };
+            if (dir == null) return { vrb: true, spd, gust };
+            const a = ((dir - mv) - grp.hdg) * Math.PI / 180;
+            const out = { ident: lbl(grp), src, lim, hw: Math.round(Math.cos(a) * spd), xw: Math.round(Math.abs(Math.sin(a)) * spd),
+                xwG: gust > spd ? Math.round(Math.abs(Math.sin(a)) * gust) : null, state: 'neutral' };
+            if (lim > 0) { const pk = Math.abs(Math.sin(a)) * Math.max(spd, gust); out.state = pk > lim ? 'over' : pk > lim - 3 ? 'near' : 'ok'; }
+            return out;
         }
-        function _dashMiniRoseText(i) {
-            const cap = i.ident ? (i.state === 'over' || i.state === 'near' ? `${i.ident} XW ${i.xw}` : i.ident) : '';
-            const lbl = !i.ident ? 'Wind rose: no runway data'
-                : `Wind rose for runway ${i.ident}` + (i.state === 'over' ? `: crosswind in gusts ${i.xw} kt, over your ${i.lim} kt limit`
-                : i.state === 'near' ? `: crosswind in gusts ${i.xw} kt, close to your ${i.lim} kt limit`
-                : i.state === 'ok' ? ': crosswind within your limit' : '');
-            return { cap, lbl };
+        function _dashRwyLineHTML(icao, cached) {
+            const i = _dashRwyInfo(icao, cached);
+            if (!i) return '';
+            const tag = i.src === 'mine' ? '<span class="rl-tag">MY PREF</span>' : i.src === 'pref' ? '<span class="rl-tag">PREF</span>' : '';
+            let body, title, state = i.state || 'neutral';
+            if (i.vrb) { body = `<span class="rl-rwy">VRB</span> ${i.spd}${i.gust > i.spd ? 'G' + i.gust : ''} kt`; title = 'Variable wind: no runway estimate'; }
+            else if (i.calm) { body = `${i.ident ? `<span class="rl-rwy"><span class="rl-pre">RWY </span>${escHtml(i.ident)}</span> · ` : ''}CALM${i.ident ? ' ' + tag : ''}`; title = i.ident ? `Calm wind, runway ${i.ident}` : 'Calm wind'; }
+            else {
+                const xwT = `XW ${i.xw}${i.xwG != null && i.xwG > i.xw ? 'G' + i.xwG : ''}${state === 'over' ? ' ▲' : ''}`;
+                const hwT = i.hw < 0 ? `<span class="rl-tw">TW ${-i.hw}</span>` : `HW ${i.hw}`;
+                body = `<span class="rl-rwy"><span class="rl-pre">RWY </span>${escHtml(i.ident)}</span> · <span class="rl-xw">${xwT}</span> · ${hwT} ${tag}`;
+                title = `Runway ${i.ident}${i.src === 'mine' ? ' (your preferred runway)' : i.src === 'pref' ? ' (preferred runway)' : ' (most headwind)'}: crosswind ${i.xw} kt${i.xwG != null && i.xwG > i.xw ? ' (' + i.xwG + ' in gusts)' : ''}, ${i.hw < 0 ? 'tailwind ' + (-i.hw) : 'headwind ' + i.hw} kt`
+                    + (state === 'over' ? `, over your ${i.lim} kt crosswind limit` : state === 'near' ? `, close to your ${i.lim} kt crosswind limit` : state === 'ok' ? ', within your crosswind limit' : '');
+            }
+            return `<div class="rl-line is-${state}" data-rwy-line="${escHtml(icao)}" role="note" title="${escHtml(title)}" aria-label="${escHtml(title)}">${body}</div>`;
         }
-        function _dashMiniRoseHTML(icao, cached) {
-            const info = _dashMiniRoseInfo(cached), t = _dashMiniRoseText(info);
-            return `<div class="dash-mini-wrap" data-mini-rose="${escHtml(icao)}" role="img" aria-label="${escHtml(t.lbl)}" title="${escHtml(t.lbl)}"><div class="dash-mini-rose is-${info.state}"><canvas></canvas></div><div class="dash-mini-cap is-${info.state}">${escHtml(t.cap)}</div></div>`;
+        // The forecast row: runway line + a short Forecast button; the forecast itself opens below at full width.
+        function _dashTafRowHTML(icao, cached) {
+            const line = _dashRwyLineHTML(icao, cached);
+            return `<div class="dash-taf-row${line ? ' rl-row' : ''}" style="margin-top:8px;">
+                        ${line}
+                        <button class="dash-taf-toggle" type="button"
+                                onclick="event.stopPropagation();toggleCardTaf('${icao}', this)">${line ? '📋 Forecast' : '📋 Show forecast'}</button>
+                        <div class="dash-taf-block" onclick="event.stopPropagation();">
+                            <div class="dash-taf-content"></div>
+                        </div>
+                    </div>`;
         }
-        function _dashDrawMiniRoses() {
-            if (!window.WindRose2) return;
-            const size = window.innerWidth >= 768 ? 76 : 64;
-            const pal = _rosePalette();
-            document.querySelectorAll('#multiGrid [data-mini-rose]').forEach(el => {
-                const cached = multiDataCache[el.dataset.miniRose];
-                const cv = el.querySelector('canvas');
-                if (!cached || !cv) return;
-                const i = _dashMiniRoseInfo(cached), t = _dashMiniRoseText(i);
-                const ring = el.querySelector('.dash-mini-rose'), cap = el.querySelector('.dash-mini-cap');   // the limit may have loaded after the card HTML
-                if (ring) ring.className = 'dash-mini-rose is-' + i.state;
-                if (cap) { cap.className = 'dash-mini-cap is-' + i.state; cap.textContent = t.cap; }
-                el.setAttribute('aria-label', t.lbl); el.title = t.lbl;
-                WindRose2.draw(cv, { size, mini: true, dir: i.dir, spd: i.spd, gust: i.gust, magVar: i.mv, rwyHdg: i.hdg,
-                    rwyIdent: i.ident, oppIdent: i.opp, maxXW: i.lim || undefined, arcs: false, none: i.dir == null && !i.spd, pal });
+        // The limit (Personal Minimums) or the admin's preferred runways can arrive after the cards: refresh the lines in place.
+        function _dashRefreshRwyLines() {
+            document.querySelectorAll('#multiGrid [data-rwy-line]').forEach(el => {
+                const icao = el.dataset.rwyLine, c = (typeof multiDataCache !== 'undefined') ? multiDataCache[icao] : null;
+                if (!c) return;
+                const html = _dashRwyLineHTML(icao, c);
+                if (html) el.outerHTML = html;
             });
         }
 
@@ -6499,19 +6508,10 @@
                             <div class="multi-remove" onclick="event.stopPropagation();removeMultiAirport('${icao}')">×</div>
                         </div>
                     </div>
-                    <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;margin-top:6px;">
-                        <div style="flex:1;min-width:0;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:normal;overflow-wrap:anywhere;white-space:pre-wrap;">${formatRawMetar(rawMetar)}</div>
-                        ${_dashMiniRoseHTML(icao, cached)}
-                    </div>
+                    <div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px;font-family:'SF Mono',monospace;font-size:12px;color:#e0e0e0;line-height:1.6;word-break:normal;overflow-wrap:anywhere;white-space:pre-wrap;margin-top:6px;">${formatRawMetar(rawMetar)}</div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
-                    <div class="dash-taf-row" style="margin-top:8px;">
-                        <button class="dash-taf-toggle" type="button"
-                                onclick="event.stopPropagation();toggleCardTaf('${icao}', this)">📋 Show forecast</button>
-                        <div class="dash-taf-block" onclick="event.stopPropagation();">
-                            <div class="dash-taf-content"></div>
-                        </div>
-                    </div>
+                    ${_dashTafRowHTML(icao, cached)}
                 </div>`;
         }
 
@@ -6698,8 +6698,6 @@
 
                         </div>
         
-                        ${_dashMiniRoseHTML(icao, cached)}
-
                         <!-- RIGHT: two sub-columns -->
                         <div style="display:flex;gap:10px;align-items:flex-start;flex-shrink:0;">
         
@@ -6761,13 +6759,7 @@
                     </div>
 
                     <!-- Forecast (TAF) — collapsed by default; loads on first expand -->
-                    <div class="dash-taf-row" style="margin-top:8px;">
-                        <button class="dash-taf-toggle" type="button"
-                                onclick="event.stopPropagation();toggleCardTaf('${icao}', this)">📋 Show forecast</button>
-                        <div class="dash-taf-block" onclick="event.stopPropagation();">
-                            <div class="dash-taf-content"></div>
-                        </div>
-                    </div>
+                    ${_dashTafRowHTML(icao, cached)}
 
                 </div>`;
         }

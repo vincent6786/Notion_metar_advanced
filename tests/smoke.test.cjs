@@ -7067,22 +7067,23 @@ test('5.46.1: switches keep full width beside a long description (Settings → W
     }
 });
 
-test('5.47.0: Dashboard cards show a mini wind rose for the best runway; ring and caption say within / near / over the crosswind limit and follow a limit loaded later; both card styles; no extra requests', { timeout: 120000 }, async () => {
+test('5.47.0: Dashboard runway line beside a short Forecast button: preferred runways first (yours always, the admin AIP one up to 5 kt tailwind), crosswind with gusts, bar for the limit loaded later; both card styles; 320 px keeps the crosswind', { timeout: 150000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
-    // runway 18/36, magnetic variation 0, limit 15 kt: 18010KT → 0 kt (ok); 23016KT → 12 kt (near); 27014G16KT → 16 kt (over)
-    const A = { KAAA: [180, 10, null], KBBB: [230, 16, null], KCCC: [270, 14, 16] };
-    const station = k => ({ icao: k, name: k + ' Field', country: 'US', latitude: 38, longitude: -121, elevation_ft: 100, magnetic_variation: 0,
-        runways: [{ ident1: '18', ident2: '36', true_heading1: 180, true_heading2: 360, length_ft: 8000, width_ft: 150 }] });
+    // limit 15 kt. 18/36: 18010KT → 0 (ok); 23016KT → 12 (near); 27014G16KT → 14G16 (over).
+    // KDDD 04/22, wind 050/04: most headwind is 04, but the admin's preferred 22 stays (4 kt tailwind). KEEE: your preferred 36 even with a 10 kt tailwind.
+    const A = { KAAA: [180, 10, null, '18'], KBBB: [230, 16, null, '18'], KCCC: [270, 14, 16, '18'], KDDD: [50, 4, null, '04'], KEEE: [180, 10, null, '18'] };
+    const station = k => { const e1 = +A[k][3]; return { icao: k, name: k + ' Field', country: 'US', latitude: 38, longitude: -121, elevation_ft: 100, magnetic_variation: 0,
+        runways: [{ ident1: A[k][3], ident2: String(e1 + 18).padStart(2, '0'), true_heading1: e1 * 10, true_heading2: (e1 + 18) * 10, length_ft: 8000, width_ft: 150 }] }; };
     const metar = k => { const [d, s, g] = A[k], raw = `${k} 111753Z ${String(d).padStart(3, '0')}${String(s).padStart(2, '0')}${g ? 'G' + g : ''}KT 10SM FEW040 18/09 A3002`;
         return { raw, sanitized: raw, station: k, flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString(), repr: '111753Z' },
             wind_direction: { value: d, repr: String(d).padStart(3, '0') }, wind_speed: { value: s }, wind_gust: g ? { value: g } : null,
             visibility: { value: 10, repr: '10' }, temperature: { value: 18 }, dewpoint: { value: 9 }, altimeter: { value: 30.02 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 40 }],
             units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } }; };
     try {
-        for (const style of ['raw', 'detailed']) {
-            const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        for (const [style, width] of [['raw', 390], ['detailed', 390], ['raw', 320], ['detailed', 320]]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height: 844 } });
             const calls = [];
             await ctx.route(`${base}/api/**`, route => {
                 const u = new URL(route.request().url()), t = u.searchParams.get('type'), s = u.searchParams.get('station');
@@ -7094,29 +7095,42 @@ test('5.47.0: Dashboard cards show a mini wind rose for the best runway; ring an
             });
             await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
             await ctx.addInitScript(st => { const L = localStorage; L.setItem('efb_storage_mode', 'local'); L.setItem('efb_access_code', 'TEST-01'); L.setItem('efb_onboarded', '1'); L.setItem('efb_runway', 'off');
-                L.setItem('efb_multi_dashboard_enabled', 'true'); L.setItem('efb_multi_airports', JSON.stringify(['KAAA', 'KBBB', 'KCCC'])); L.setItem('efb_dash_card_style', st); }, style);
+                L.setItem('efb_multi_dashboard_enabled', 'true'); L.setItem('efb_multi_airports', JSON.stringify(['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE'])); L.setItem('efb_dash_card_style', st);
+                L.setItem('efb_pref_runways_admin', JSON.stringify({ KDDD: { rwy: '22' } })); L.setItem('efb_pref_rwy_KEEE', JSON.stringify('36')); }, style);
             const page = await ctx.newPage();
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
             await page.goto(base + '/', { waitUntil: 'load' });
             await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
-            await page.waitForFunction(() => document.querySelectorAll('#multiGrid [data-mini-rose]').length >= 3 && ['KAAA', 'KBBB', 'KCCC'].every(k => multiDataCache[k] && multiDataCache[k].metar), null, { timeout: 20000 });
-            const read = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#multiGrid [data-mini-rose]')].map(el => [el.dataset.miniRose, {
-                state: el.querySelector('.dash-mini-rose').className.replace('dash-mini-rose is-', ''), cap: el.querySelector('.dash-mini-cap').textContent,
-                cw: el.querySelector('canvas').getBoundingClientRect().width, label: el.getAttribute('aria-label') }])));
+            await page.waitForFunction(() => document.querySelectorAll('#multiGrid [data-rwy-line]').length >= 5, null, { timeout: 20000 });
+            const read = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#multiGrid [data-rwy-line]')].map(el => [el.dataset.rwyLine, {
+                state: [...el.classList].find(c => c.startsWith('is-')).slice(3), text: el.textContent.replace(/\s+/g, ' ').trim(), fits: el.scrollWidth <= el.clientWidth + 1,
+                label: el.getAttribute('aria-label'), btn: el.parentElement.querySelector('.dash-taf-toggle').textContent.trim() }])));
             // the limit arrives after the cards were drawn (the minimums profile loads on its own schedule)
             await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; updateMinsDisplay(); });
             const r = await read();
-            assert.deepEqual([r.KAAA.state, r.KBBB.state, r.KCCC.state], ['ok', 'near', 'over'], style + ' ring states');
-            assert.deepEqual([r.KAAA.cap, r.KBBB.cap, r.KCCC.cap], ['18', '18 XW 12', '18 XW 16'], style + ' captions name the runway, and the crosswind when near or over');
-            assert.match(r.KCCC.label, /runway 18: crosswind in gusts 16 kt, over your 15 kt limit/);
-            assert.ok(Object.values(r).every(v => v.cw === 64), style + ' 64 px roses on a phone');
+            const tag = `${style} ${width}`;
+            assert.deepEqual([r.KAAA.state, r.KBBB.state, r.KCCC.state], ['ok', 'near', 'over'], tag + ' bar states');
+            assert.equal(r.KAAA.text, 'RWY 18 · XW 0 · HW 10', tag);
+            assert.equal(r.KBBB.text, 'RWY 18 · XW 12 · HW 10', tag);
+            assert.equal(r.KCCC.text, 'RWY 18 · XW 14G16 ▲ · HW 0', tag + ' gust crosswind, over the limit');
+            assert.equal(r.KDDD.text, 'RWY 22 · XW 1 · TW 4 PREF', tag + ' the admin preferred runway is kept with a 4 kt tailwind');
+            assert.equal(r.KEEE.text, 'RWY 36 · XW 0 · TW 10 MY PREF', tag + ' your preferred runway is always used');
+            assert.match(r.KCCC.label, /crosswind 14 kt \(16 in gusts\), headwind 0 kt, over your 15 kt crosswind limit/);
+            assert.ok(Object.values(r).every(v => v.btn === '📋 Forecast'), tag + ' short Forecast button');
+            assert.ok(Object.values(r).every(v => v.fits), tag + ' every line fits (the crosswind is never cut)');
+            const vis = await page.evaluate(() => getComputedStyle(document.querySelector('#multiGrid .rl-pre')).display);
+            assert.equal(vis, width < 360 ? 'none' : 'inline', tag + ' the RWY word drops on a 320 px phone');
+            // the Forecast button opens the forecast below the line at full width
+            const open = await page.evaluate(async () => { const row = document.querySelector('#multiGrid [data-rwy-line="KAAA"]').parentElement, b = row.querySelector('.dash-taf-toggle');
+                await toggleCardTaf('KAAA', b); const blk = row.querySelector('.dash-taf-block');
+                return { label: b.textContent.trim(), full: Math.abs(blk.getBoundingClientRect().width - row.getBoundingClientRect().width) <= 1, below: blk.getBoundingClientRect().top >= b.getBoundingClientRect().bottom };
+            });
+            assert.deepEqual(open, { label: '📋 Hide', full: true, below: true }, tag);
             await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 30 }; updateMinsDisplay(); });
-            assert.ok(Object.values(await read()).every(v => v.state === 'ok'), 'a higher limit turns every ring green');
-            const red = await page.evaluate(() => { const c = document.querySelector('#multiGrid [data-mini-rose="KCCC"] canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) n++; return n; });
-            assert.ok(red > 1000, 'the rose is drawn');
-            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'no sideways scroll');
-            assert.deepEqual(calls.filter(c => c.startsWith('station:')).length, 3, 'one station request per airport, as before');
+            assert.ok(Object.values(await read()).every(v => v.state === 'ok'), 'a higher limit turns every bar green');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'no sideways scroll');
+            assert.equal(calls.filter(c => c.startsWith('station:')).length, 5, 'one station request per airport, as before');
             assert.deepEqual(errors, []);
             await ctx.close();
         }

@@ -7,27 +7,27 @@
 window.RELEASES = [
 {
  "v": "5.47.0",
- "title": "Wind Roses on the Dashboard",
+ "title": "Runway Wind on the Dashboard",
  "date": "2026-12-11",
  "sha": null,
  "prev": "a58249b",
- "summary": "v5.47.0: every Dashboard card shows a small wind rose for its best runway, with a ring that says whether the crosswind is within your limit",
- "commits": 1,
+ "summary": "v5.47.0: each Dashboard card shows the likely runway with its crosswind and headwind or tailwind, beside a shorter Forecast button",
+ "commits": 3,
  "items": [
   {
-   "icon": "🧭",
-   "title": "Mini wind roses on Dashboard cards",
-   "desc": "Each airport card on the Dashboard now shows a small wind rose for the runway with the most headwind, named under it. The ring is green when the crosswind in the gusts is within your crosswind limit, dashed amber when it is within 3 kt, and thick red when it is over. Near or over the limit, the caption adds the crosswind, for example 18 XW 16, so it reads in Cockpit Night too. It uses data the Dashboard already downloads."
+   "icon": "🛬",
+   "title": "Runway wind on Dashboard cards",
+   "desc": "Next to the Forecast button, every airport card now shows a runway and its wind, for example RWY 22L/R · XW 0 · TW 5. It uses your own preferred runway for that airport if you set one, then the airport's preferred runway (while the tailwind is 5 kt or less), then the runway with the most headwind. A bar on the left turns green, amber or red against your crosswind limit. It takes no extra space and no extra data."
   }
  ],
  "notes": [
-  "app.js WindRose2.draw: mini option (thin bezel, 30° ticks, N only, plain runway strip, no numbers / bars / chevrons / centreline / pills / right-angle mark; stroke scale 1.7k).",
-  "app.js: _dashMiniRoseInfo picks the end with the most headwind from cached.stationRunways (true heading minus magnetic variation when within 15° of the ident, else ident × 10), state ok / near (within 3 kt) / over from max(speed, gust) against activeMinsProfile.maxXW; _dashMiniRoseText gives the caption and aria-label; _dashDrawMiniRoses draws 64 px (76 px from 768 px) and refreshes ring class, caption and label, so a limit that loads after the cards still applies.",
-  "app.js: fetchMultiAirportData and the local-cache hydrate keep stationRunways and stationMagVar from the station response they already fetch (no new request). Raw card: rose to the right of the METAR text; detailed card: between the columns.",
-  "Redraw hooks: redrawWindRoses (theme change, resize, orientation, arcs switch) and updateMinsDisplay (profile change or load) call _dashDrawMiniRoses.",
-  "styles.css: .dash-mini-wrap / .dash-mini-rose / .dash-mini-cap; near = dashed ring, over = 3 px ring, so the state does not rely on colour.",
-  "Help: Dashboard Card Style entry describes the mini wind rose.",
-  "Tests: new smoke test (ok / near / over rings and captions, limit loaded later, higher limit turns all green, 64 px, both card styles, one station request per airport). The WINDS re-render test now allows the browser to clamp the scroll when the table loses a column at the top of the hour (the CI failure on a58249b came at 06:00:00Z)."
+  "app.js: _dashRwyInfo picks the runway from the station data the Dashboard already fetches (cached.stationRunways / stationMagVar, now kept by fetchMultiAirportData and the local-cache hydrate): efb_pref_rwy_<ICAO> always (as the METAR tab), else rwyPick (Likely-runway rule: admin AIP preferred runway while tailwind ≤ 5 kt and crosswind ≤ 15 kt, else most headwind). Headings from this airport's runways (true − variation when within 15° of the ident, else ident × 10); parallels as one direction (22L/R).",
+  "app.js: _dashRwyLineHTML: RWY · XW (steady, G for gusts, ▲ over the limit) · HW or TW (red), PREF / MY PREF tag; CALM and VRB lines; bar state from the peak crosswind against activeMinsProfile.maxXW (within, within 3 kt, over; grey with no limit). _dashTafRowHTML puts it beside a short Forecast button (📋 Forecast / 📋 Hide); the forecast opens below at full width. No runway data → the old full-width button.",
+  "Refresh in place: updateMinsDisplay and applyPrefRunways call _dashRefreshRwyLines, so a limit or admin preferred runways that load after the cards still apply.",
+  "styles.css: .rl-row / .rl-line / .rl-tag; under 360 px the RWY word and the tag drop so the crosswind is never cut.",
+  "Help: Dashboard Card Style entry describes the runway line and says it is an estimate, not the runway in use.",
+  "Tests: smoke test for within / near / over, gust crosswind, admin preferred runway kept with a 4 kt tailwind, your preferred runway with a 10 kt tailwind, limit loaded later, the button and the forecast opening below at full width, both card styles at 390 and 320 px, one station request per airport. The WINDS re-render test allows the scroll clamp when the table loses a column at the top of the hour (the a58249b CI failure came at 06:00:00Z).",
+  "An earlier build of 5.47.0 on the dev branch drew a mini wind rose on each card; replaced by this line before release because the rose took too much room."
  ],
  "stats": null
 },
@@ -3950,9 +3950,9 @@ window.RELEASES = [
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
  "5.47": {
-  "title": "Wind Roses on the Dashboard",
+  "title": "Runway Wind on the Dashboard",
   "highlights": [
-   "🧭 A small wind rose on every Dashboard card, with a ring for your crosswind limit"
+   "🛬 The likely runway and its crosswind on every Dashboard card, against your limit"
   ]
  },
  "5.46": {
