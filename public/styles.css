@@ -5101,6 +5101,7 @@ body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #55
 #windRoseModal .rose-row > span:last-child { text-align: right; font-weight: 700; }
 #windRoseModal .rose-modal-close { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
 #windRoseModal .rose-modal-close:active { background: var(--accent); color: #fff; }
+#windRoseModal .rose-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }   /* 5.48.1: was the browser's light ring, harsh in cockpit mode */
 
 /* 5.47.0: Dashboard cards — runway line beside a short Forecast button; the forecast opens below at full width.
    Bar on the left: green = crosswind in the gusts within the limit, amber = within 3 kt, red = over, grey = no limit. */

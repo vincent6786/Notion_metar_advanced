@@ -3766,6 +3766,7 @@
                        t.closest('.tabs') ||
                        t.closest('#tools-extension-panel') ||
                        t.closest('#windsAloftModal') ||        // modal content — don't swipe
+                       t.closest('.modal-overlay') ||          // 5.48.1: any open dialog (large wind rose and its slider, nearby, AWOS …) — the tab behind must not change
                        t.closest('.map-layer-bar') ||          // horizontally scrollable map controls
                        t.closest('.map-level-bar') ||
                        t.closest('.wa-scroll') ||              // WINDS table scrolls sideways

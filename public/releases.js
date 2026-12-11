@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.48.1",
+ "title": "Steadier Large Wind Rose",
+ "date": "2026-12-11",
+ "sha": null,
+ "prev": "ca1b577",
+ "summary": "v5.48.1: a sideways swipe inside the large wind rose or any other open window no longer changes the tab behind it; the Close button's focus ring follows the theme",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "👆",
+   "title": "No tab change behind open windows",
+   "desc": "Swiping sideways inside the large wind rose, for example when your finger slips off the time slider, no longer changes the tab behind it. The same now holds for every pop-up window, such as Nearby airports and AWOS."
+  },
+  {
+   "icon": "🔴",
+   "title": "Close button ring in cockpit mode",
+   "desc": "The outline around the large wind rose's Close button is now red in cockpit mode (blue otherwise) instead of a bright browser ring."
+  }
+ ],
+ "notes": [
+  "app.js: the tab-swipe handler's blocked() also ignores touches inside any .modal-overlay (windRoseModal, nearbyModal, awosModal, apiStatsModal, legendModal, cardGroupPickerModal, usLinkModal, printPreviewModal). Before, a horizontal swipe on the large wind rose switched METAR → TAF behind the open view (reproduced in Chromium).",
+  "styles.css: #windRoseModal .rose-modal-close:focus-visible uses a 2 px var(--accent) outline; the browser default (outline: auto) was a light ring, harsh in cockpit mode. The view focuses Close on open.",
+  "Tests: smoke test for the swipe inside the large view (where the browser can construct Touch; WebKit cannot) and the focus ring colour in cockpit mode."
+ ],
+ "stats": null
+},
+{
  "v": "5.48.0",
  "title": "Wind Rose at a Forecast Time",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "ca1b577",
  "prev": "ca86a9a",
  "summary": "v5.48.0: tap the wind rose to see the TAF wind at +1, +2, +3 or +6 hours or any hour on a slider, with TEMPO gust crosswind and a better-runway hint",
  "commits": 2,

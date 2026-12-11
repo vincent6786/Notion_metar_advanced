@@ -7235,3 +7235,53 @@ test('5.48.0: large wind rose view at a forecast time: Now / +1h / +2h / +3h / +
         server.close();
     }
 });
+
+test('5.48.1: a sideways swipe inside the large wind rose (or any open window) does not change the tab behind it; the Close focus ring follows the theme', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: ENGINE !== 'webkit' });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof openWindRoseModal === 'function', null, { timeout: 30000 });
+        const swipe = (sel) => page.evaluate(async (sel) => {
+            if (typeof Touch !== 'function') return 'no-touch-api';
+            const el = document.querySelector(sel), r = el.getBoundingClientRect();
+            try { new Touch({ identifier: 0, target: el, clientX: 0, clientY: 0 }); } catch (e) { return 'no-touch-api'; }   // WebKit: Touch is not constructible
+            const y = r.top + Math.min(50, r.height / 2), pt = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+            const fire = (type, x) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [pt(x)], changedTouches: [pt(x)] }));
+            fire('touchstart', 330); for (let x = 310; x >= 60; x -= 25) { fire('touchmove', x); await new Promise(res => setTimeout(res, 10)); } fire('touchend', 60);
+            await new Promise(res => setTimeout(res, 500));
+            return document.querySelector('.view-section.active')?.id;
+        }, sel);
+        await page.evaluate(() => { document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active')); setTab('metar'); });
+        // control: the same swipe on the page does change tab, so the check below means something
+        const control = await swipe('#tab-metar .wind-vis-container');
+        if (control !== 'no-touch-api') assert.notEqual(control, 'tab-metar', 'a swipe on the page changes tab (control)');
+        await page.evaluate(() => { document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active')); setTab('metar'); document.body.classList.add('cockpit-dark'); openWindRoseModal(); });
+        await page.waitForTimeout(300);
+        // focus ring on Close: the accent colour (red in cockpit mode), not the browser default
+        const ring = await page.evaluate(() => { const b = document.getElementById('windRoseClose'), cs = getComputedStyle(b);
+            return { focused: document.activeElement === b, fv: b.matches(':focus-visible'), style: cs.outlineStyle, w: cs.outlineWidth, color: cs.outlineColor,
+                     rule: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.selectorText === '#windRoseModal .rose-modal-close:focus-visible' && /outline: 2px solid var\(--accent\)/.test(r.cssText)); } catch (e) { return false; } }) }; });
+        assert.equal(ring.focused, true, 'Close has focus when the view opens');
+        assert.equal(ring.rule, true, 'focus-visible rule for Close is in the stylesheet');
+        if (ring.fv) assert.deepEqual([ring.style, ring.w, ring.color], ['solid', '2px', 'rgb(255, 0, 0)'], JSON.stringify(ring));
+        for (const sel of ['#windRoseBig', '#wrmTime', '#windRoseModal .rose-modal-rows']) {
+            const tab = await swipe(sel);
+            assert.ok(tab === 'tab-metar' || tab === 'no-touch-api', `swipe on ${sel} inside the large view changed the tab (${tab})`);
+        }
+        assert.equal(await page.evaluate(() => document.getElementById('windRoseModal').classList.contains('active')), true);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
