@@ -7498,6 +7498,8 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
             const st = document.createElement('style'); st.id = 'glassTest';
             st.textContent = css.split('@media all and (display-mode: standalone)').join('@media all');
             document.head.appendChild(st);
+            const nt = document.createElement('style'); nt.textContent = 'body { transition: none !important; }';   // the page colour fades over 0.3 s; read it settled
+            document.head.appendChild(nt);
         });
         const glass = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
         assert.match(glass, /^rgba\(.*, 0\.\d+\)$/, `default card is the translucent home-screen glass (${glass})`);
@@ -7505,7 +7507,6 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         const hex = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return '#' + m.slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join(''); };
         for (const [t, bg] of Object.entries(want)) {
             await page.evaluate(n => setTheme(n), t);
-            await page.waitForTimeout(450);   // body background-color fades over 0.3 s
             const r = await page.evaluate(n => {
                 const cs = getComputedStyle(document.body), card = getComputedStyle(document.querySelector('.metar-card'));
                 const chip = getComputedStyle(document.querySelector('.copy-btn'));
