@@ -2274,7 +2274,7 @@
             aurora:     'theme-aurora',
             sunset:     'theme-sunset',
             graphite:   'theme-graphite',
-            daylight:   'theme-daylight',
+            daylight:   'theme-daylight',   // used by the Light appearance; not in the theme menu
             christmas:  'theme-christmas',
             newyear:    'theme-newyear',
         };
@@ -2289,7 +2289,6 @@
             aurora:    'linear-gradient(135deg, #20c4b0, #6f62ff 55%, #b44fe0)',
             sunset:    'linear-gradient(135deg, #ffb347, #ff7a59 55%, #e84a78)',
             graphite:  '#ededef',
-            daylight:  'linear-gradient(135deg, #ffffff, #cfe0f7)',
             christmas: '#d9b45a',
             newyear:   '#d4af37',
         };
@@ -2359,7 +2358,41 @@
         window.themeHidden = themeHidden;
         window.applyThemeVisibility = applyThemeVisibility;
 
+        // Appearance (5.51.0): Dark = the theme as picked; Light = the Daylight look on every screen (the picked theme is
+        // kept and comes back in Dark); Auto = follows the phone's light/dark setting. Seasonal themes keep their own look.
+        const APPEARANCE_KEY = 'efb_appearance';
+        const SEASONAL_THEMES = ['christmas', 'newyear'];
+        function getAppearance() {
+            let a = null;
+            try { a = localStorage.getItem(APPEARANCE_KEY); } catch (e) {}
+            return (a === 'light' || a === 'auto') ? a : 'dark';
+        }
+        function _systemLight() { try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); } catch (e) { return false; } }
+        function appearanceIsLight() { const a = getAppearance(); return a === 'light' || (a === 'auto' && _systemLight()); }
+        function _pickedTheme() { let t = null; try { t = JSON.parse(localStorage.getItem('efb_theme')); } catch (e) {} return typeof t === 'string' ? t : 'default'; }
+        function setAppearance(a) {
+            if (a !== 'light' && a !== 'auto') a = 'dark';
+            try { localStorage.setItem(APPEARANCE_KEY, a); } catch (e) {}
+            if (typeof syncPref === 'function') syncPref(APPEARANCE_KEY, a);
+            setTheme(_pickedTheme());
+        }
+        function renderAppearance() {
+            const a = getAppearance(), light = appearanceIsLight(), seasonal = SEASONAL_THEMES.includes(_pickedTheme());
+            document.querySelectorAll('#appearanceSeg button').forEach(b => { const on = b.dataset.a === a; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+            const note = document.getElementById('appearanceNote');
+            if (note) note.textContent = a === 'dark' ? 'Dark uses the theme you pick below.'
+                : (a === 'auto' ? 'Auto follows your phone\'s light or dark setting (now ' + (light ? 'light' : 'dark') + '). ' : '')
+                  + (light ? (seasonal ? 'Seasonal themes keep their own look.' : 'Light mode shows the Daylight look; the theme below is used in Dark.') : 'Dark uses the theme you pick below.');
+        }
+        window.setAppearance = setAppearance;
+        window.appearanceIsLight = appearanceIsLight;
+        try { window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getAppearance() === 'auto') setTheme(_pickedTheme()); }); } catch (e) {}
+
         function setTheme(name, byUser) {
+            if (name === 'daylight') {   // Daylight is the Light appearance, not a theme (an older choice or a synced value)
+                if (typeof syncPref === 'function') syncPref(APPEARANCE_KEY, 'light'); else { try { localStorage.setItem(APPEARANCE_KEY, 'light'); } catch (e) {} }
+                name = 'default';
+            }
             if (!THEME_CLASSES.hasOwnProperty(name) || themeHidden(name)) name = 'default';
             if (byUser) { try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {} }   // the user picked a theme: forget the hidden one
 
@@ -2368,8 +2401,8 @@
                 if (cls) document.body.classList.remove(cls);
             });
 
-            // Apply selected theme class
-            const cls = THEME_CLASSES[name];
+            // Apply the theme class (the Daylight look instead while the appearance is Light, except for seasonal themes)
+            const cls = (appearanceIsLight() && !SEASONAL_THEMES.includes(name)) ? THEME_CLASSES.daylight : THEME_CLASSES[name];
             if (cls) document.body.classList.add(cls);
 
             // Update dropdown & swatch
@@ -2393,6 +2426,7 @@
             // New Year extras (2027 mark, confetti, options panel; a short fireworks burst when newly picked after launch)
             if (window.NY) { try { window.NY.onThemePicked(name === 'newyear' && was !== JSON.stringify('newyear') && document.getElementById('launchScreen')?.style.display === 'none'); } catch (e) { console.warn('[newyear]', e); } }
 
+            try { renderAppearance(); } catch (e) {}
             // Redraw wind rose if active (the card colours follow the theme)
             try { redrawWindRoses(); } catch (e) { console.warn('[rose]', e); }
         }
@@ -7006,7 +7040,8 @@
             const opt = sel && sel.options[sel.selectedIndex];
             const theme = (opt ? (opt.dataset.label || opt.textContent) : 'Default').replace(/^[^A-Za-z]+/, '').trim() || 'Default';
             const rw = ls('efb_runway');
-            sum('look', theme + ' · runway ' + (rw === 'off' ? 'off' : 'on'));
+            const ap = (typeof getAppearance === 'function') ? getAppearance() : 'dark';
+            sum('look', (ap === 'light' ? 'Light' : ap === 'auto' ? 'Auto' : theme) + ' · runway ' + (rw === 'off' ? 'off' : 'on'));
             // Dashboard
             const dash = _setEl('toggleMultiDashboard');
             const dashOn = !!(dash && dash.checked);

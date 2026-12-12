@@ -745,7 +745,7 @@
         // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_route_last, efb_coords_v1, efb_launch_next, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
-            efb_fuel_type: 'str', efb_gng_duration: 'str',
+            efb_fuel_type: 'str', efb_gng_duration: 'str', efb_appearance: 'str',
             efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str', efb_map_stations: 'str', efb_map_hazards: 'str',
             cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',

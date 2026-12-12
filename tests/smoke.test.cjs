@@ -4396,7 +4396,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         assert.equal(await page.locator('body > .rw-scene').count(), 1, 'scene stays after the plane leaves');
         // Every theme shows it; Cockpit Night removes it
-        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'daylight', 'christmas', 'default']) {
+        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'christmas', 'default']) {
             await page.evaluate(n => setTheme(n), t);
             assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on') && getComputedStyle(document.querySelector('.rw-scene')).display !== 'none'), `visible in ${t}`);
         }
@@ -7491,7 +7491,8 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
         const opts = await page.evaluate(() => [...document.querySelectorAll('#themeSelect option')].map(o => o.value));
-        for (const v of ['aurora', 'sunset', 'graphite', 'daylight']) assert.ok(opts.includes(v), `${v} in the theme menu (${opts})`);
+        for (const v of ['aurora', 'sunset', 'graphite']) assert.ok(opts.includes(v), `${v} in the theme menu (${opts})`);
+        assert.ok(!opts.includes('daylight'), 'Daylight is the Light appearance, not a menu theme');
         // The home-screen (standalone) glass style, applied unconditionally so it can be tested in a normal tab
         await page.evaluate(async () => {
             const css = await (await fetch('/styles.css')).text();
@@ -7503,7 +7504,7 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         });
         const glass = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
         assert.match(glass, /^rgba\(.*, 0\.\d+\)$/, `default card is the translucent home-screen glass (${glass})`);
-        const want = { cockpit: '#030000', sectional: '#15120d', ifr: '#07101d', phosphor: '#020a04', contrast: '#000000', aurora: '#070818', sunset: '#140b16', graphite: '#0e0f11', daylight: '#eef1f5' };
+        const want = { cockpit: '#030000', sectional: '#15120d', ifr: '#07101d', phosphor: '#020a04', contrast: '#000000', aurora: '#070818', sunset: '#140b16', graphite: '#0e0f11' };
         const hex = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return '#' + m.slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join(''); };
         for (const [t, bg] of Object.entries(want)) {
             await page.evaluate(n => setTheme(n), t);
@@ -7534,6 +7535,64 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
     }
 });
 
+test('5.51.0 Appearance: Light shows the Daylight look over any theme and keeps the pick; seasonal themes keep their look; Auto follows the phone; old daylight choice migrates', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); localStorage.setItem('efb_theme', JSON.stringify('daylight')); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        const st = () => page.evaluate(() => ({ cls: document.body.className, ap: localStorage.getItem('efb_appearance'), theme: JSON.parse(localStorage.getItem('efb_theme')), sel: document.getElementById('themeSelect').value,
+            on: [...document.querySelectorAll('#appearanceSeg button.on')].map(b => b.dataset.a).join(), note: document.getElementById('appearanceNote').textContent }));
+        let s = await st();
+        assert.equal(s.ap, 'light', 'a saved daylight theme becomes the Light appearance');
+        assert.equal(s.theme, 'default', '...with the default theme kept for Dark');
+        assert.match(s.cls, /theme-daylight/); assert.equal(s.on, 'light');
+        await page.evaluate(() => setTheme('aurora', true));
+        s = await st();
+        assert.match(s.cls, /theme-daylight/, 'Light stays light when another theme is picked'); assert.doesNotMatch(s.cls, /theme-aurora/);
+        assert.equal(s.theme, 'aurora'); assert.equal(s.sel, 'aurora', 'the menu shows the picked theme');
+        await page.evaluate(() => setAppearance('dark'));
+        s = await st();
+        assert.match(s.cls, /theme-aurora/, 'Dark brings the picked theme back'); assert.doesNotMatch(s.cls, /theme-daylight/);
+        assert.equal(s.ap, 'dark'); assert.equal(s.on, 'dark'); assert.match(s.note, /theme you pick/);
+        await page.evaluate(() => { setAppearance('light'); setTheme('christmas', true); });
+        s = await st();
+        assert.match(s.cls, /theme-christmas/, 'seasonal theme keeps its own look in Light'); assert.doesNotMatch(s.cls, /theme-daylight/);
+        assert.match(s.note, /Seasonal themes keep their own look/);
+        await page.evaluate(() => { setTheme('graphite', true); setAppearance('auto'); });
+        s = await st();
+        assert.match(s.cls, /theme-graphite/, 'Auto with the phone in dark mode uses the theme'); assert.match(s.note, /now dark/);
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.waitForFunction(() => document.body.classList.contains('theme-daylight'), null, { timeout: 5000 });
+        assert.match((await st()).note, /now light/, 'Auto follows the phone switching to light');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.waitForFunction(() => document.body.classList.contains('theme-graphite'), null, { timeout: 5000 });
+        await page.evaluate(() => openSettingsPage('look'));
+        assert.ok(await page.evaluate(() => document.querySelector('#appearanceSeg').getBoundingClientRect().height) >= 36, 'Appearance control shows in Look & feel');
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        s = await st();
+        assert.equal(s.ap, 'auto', 'appearance survives a reload'); assert.match(s.cls, /theme-graphite/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INFO, CLOCK, TOOLS and HELP tabs; dark inline panels turn light', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -7554,7 +7613,7 @@ test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INF
             if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); localStorage.setItem('efb_theme', JSON.stringify('daylight')); });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); localStorage.setItem('efb_appearance', 'light'); });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));

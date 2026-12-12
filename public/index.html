@@ -1913,7 +1913,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🎨 App Theme</div>
-                        <div class="help-a">Found in <b>Settings → Look &amp; feel → App Theme</b>. Choose from 11 themes: Default dark; ☀️ Daylight (a light theme for bright sun: white cards, dark text, darker flight-category colours so they read on white; the map stays dark); Cockpit Night (dim reds for night vision); Sectional Chart (warm umber with faint terrain contours, chart magenta and blue); IFR Enroute (navy with a faint grid and cyan lines); Phosphor CRT (green terminal with scan lines); High Contrast (black and white with yellow selection); three design themes, Aurora Glass (indigo with teal and violet light and frosted cards), Golden Hour (plum dusk with an amber sky glow) and Graphite (minimal charcoal with a teal accent); and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. <span data-ny>🎆 New Year 2027 (midnight navy and gold) shows fireworks on the launch screen and when you pick it, light gold confetti (Off / Light / More in its options below the theme), and a gold 2027 mark; flight-category colours are unchanged, and nothing moves when Reduce Motion is on. </span>Selection syncs to cloud backup.</div>
+                        <div class="help-a">Found in <b>Settings → Look &amp; feel → App Theme</b>. Appearance (top of that page): 🌙 Dark uses the theme you pick; ☀️ Light shows the Daylight look on every screen, for bright sun (white cards, dark text, darker flight-category colours so they read on white; the map stays dark; your theme is kept for Dark; seasonal themes keep their own look); 🌗 Auto follows your phone's light or dark setting. Themes (used in Dark): Default dark; Cockpit Night (dim reds for night vision); Sectional Chart (warm umber with faint terrain contours, chart magenta and blue); IFR Enroute (navy with a faint grid and cyan lines); Phosphor CRT (green terminal with scan lines); High Contrast (black and white with yellow selection); three design themes, Aurora Glass (indigo with teal and violet light and frosted cards), Golden Hour (plum dusk with an amber sky glow) and Graphite (minimal charcoal with a teal accent); and 🎄 Christmas (evergreen and gold, snow on the launch screen and on top of each box; flight-category colours stay standard; no falling snow when Reduce Motion is on). With Christmas selected, extra options appear below the theme: snow amount (Off/Light/Medium/Heavy), how long it snows (launch only, 15 s after launch, or always (the default)), decorations (trees, snowmen with a snowball fight on the launch screen and a snowy ground along the bottom of the app (by default the in-app snowmen fight one round, then both get hit, topple over and melt, and are rebuilt 3 minutes later; choose “Keep going” under Snowball fight for the endless fight), a Santa hat on the logo, bells &amp; mistletoe, string lights along the header) and a Preview button. The snowy ground can overlap the very bottom of the page a little; turn off trees and snowmen to remove it. These options are saved on this device only. <span data-ny>🎆 New Year 2027 (midnight navy and gold) shows fireworks on the launch screen and when you pick it, light gold confetti (Off / Light / More in its options below the theme), and a gold 2027 mark; flight-category colours are unchanged, and nothing moves when Reduce Motion is on. </span>Selection syncs to cloud backup.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Cloud Backup</div>
@@ -2786,6 +2786,13 @@
             <div class="set-page-body">
         <div class="section-title">Appearance</div>
         <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
+            <div style="font-weight:700;margin-bottom:8px;">Appearance</div>
+            <div id="appearanceSeg" class="appearance-seg" role="group" aria-label="Appearance">
+                <button type="button" data-a="dark" onclick="setAppearance('dark')" aria-pressed="true">🌙 Dark</button>
+                <button type="button" data-a="light" onclick="setAppearance('light')" aria-pressed="false">☀️ Light</button>
+                <button type="button" data-a="auto" onclick="setAppearance('auto')" aria-pressed="false">🌗 Auto</button>
+            </div>
+            <div id="appearanceNote" style="font-size:11px;color:var(--sub-text);margin:8px 0 14px;line-height:1.5;">Dark uses the theme you pick below.</div>
             <div style="font-weight:700;margin-bottom:8px;">App Theme</div>
             <div class="theme-select-wrap">
                 <span class="theme-swatch" id="themeSwatch"></span>
@@ -2799,7 +2806,6 @@
                     <option value="aurora">🌌 Aurora Glass</option>
                     <option value="sunset">🌅 Golden Hour</option>
                     <option value="graphite">◼️ Graphite</option>
-                    <option value="daylight">☀️ Daylight</option>
                     <option value="christmas">🎄 Christmas (Winter)</option>
                     <option value="newyear" data-ny>🎆 New Year 2027</option>
                 </select>
@@ -2807,7 +2813,7 @@
             <div id="xmasOptions" class="xm-options" hidden></div>
             <div id="nyOptions" class="ny-options" hidden></div>
             <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
-                Cockpit Night uses dim reds to preserve night vision. Sectional and IFR Enroute take their colours from the charts. Phosphor emulates a vintage CRT terminal. Aurora Glass, Golden Hour and Graphite are design themes. Daylight is a light theme for bright sun. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
+                Cockpit Night uses dim reds to preserve night vision. Sectional and IFR Enroute take their colours from the charts. Phosphor emulates a vintage CRT terminal. Aurora Glass, Golden Hour and Graphite are design themes. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
             </div>
             <div id="launchAircraftRow" class="la-row" hidden>
                 <details class="set-fold" id="launchAircraftFold">

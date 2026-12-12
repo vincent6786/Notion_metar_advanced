@@ -5673,3 +5673,11 @@ body.theme-daylight .region-badge { color: var(--sub-text); }
 body.theme-daylight .aero-pill { background: #f4f6f9 !important; }   /* source pills: dark tinted fills → light; border and text keep the source colour (darkened above) */
 body.theme-daylight #riLocalWarn { color: var(--warn) !important; }
 body.theme-daylight #printPreviewContent .pp-footer { color: #6b7280; }
+
+/* Appearance control (Settings → Look & feel, 5.51.0) */
+.appearance-seg { display: flex; gap: 2px; background: rgba(127,127,127,0.12); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+.appearance-seg button { flex: 1; min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.appearance-seg button.on { background: var(--accent); color: #fff; }
+body.theme-graphite .appearance-seg button.on { background: #ededef; color: #0e0f11; }
+body.theme-contrast .appearance-seg button.on { background: #ffd60a; color: #000; }
+body.cockpit-dark .appearance-seg button.on { color: #000; }
