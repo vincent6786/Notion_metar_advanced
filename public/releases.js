@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.50.0",
+ "title": "Redesigned Themes",
+ "date": "2026-12-12",
+ "sha": null,
+ "prev": "98b4c2d",
+ "summary": "v5.50.0: Cockpit Night, Sectional, IFR Enroute, Phosphor and High Contrast redesigned, and three new design themes: Aurora Glass, Golden Hour and Graphite",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎨",
+   "title": "Five themes redesigned",
+   "desc": "Cockpit Night, Sectional Chart, IFR Enroute, Phosphor CRT and High Contrast each have their own page background, card style, buttons and headings instead of a few swapped colours. Sectional has faint terrain contours with chart magenta and blue; IFR Enroute a faint grid and cyan lines; Phosphor scan lines and a soft glow; High Contrast yellow selection with black text; Cockpit Night layered dim reds with easier-to-read grey text."
+  },
+  {
+   "icon": "🌌",
+   "title": "Three new design themes",
+   "desc": "Aurora Glass (deep indigo with teal and violet light and frosted glass cards), Golden Hour (plum dusk under an amber sky glow) and Graphite (minimal charcoal with one teal accent). Pick one in Settings → Look & feel → App Theme. Flight-category colours stay green, blue, red and magenta in all of them."
+  },
+  {
+   "icon": "📱",
+   "title": "Themes hold on the Home Screen",
+   "desc": "When the app is added to the Home Screen, the theme's own cards and background now show; before, every theme except the seasonal ones had the same grey glass cards there."
+  }
+ ],
+ "notes": [
+  "styles.css: theme blocks 5b–5h rewritten (sectional, ifr, phosphor, contrast; new aurora, sunset, graphite); cockpit variables retuned (sub-text #c8443a, 4.2:1 on cards, was 2.1:1). Each theme sets --th-* (title, glow, card, card-border, card-shadow, card-blur, line, chip, chip-border, chip-text, input, on-accent, pill, atmos); shared skin 5i paints page atmosphere, html colour, cards, sky panel, inputs, search box, tabs, chips, top bar, active pills, raw METAR text.",
+  "Cause of the flat look in the installed app: the standalone 'liquid glass' block set every card to rgba grey with !important and the body to a navy gradient; only Christmas and New Year overrode it. The skin uses :is(body.<theme>) :is(cards) with !important, which outranks it. Default keeps the glass.",
+  "Accents chosen so white text on them is at least 3.7:1 (40+ places use white on var(--accent)); Graphite and High Contrast use a light selection colour through their own pill rules. Rose palette reads the 6-digit --accent as before.",
+  "app.js THEME_CLASSES and swatches (gradients for Aurora and Golden Hour); index.html menu, help text; admin.html ADMIN_THEMES; api/access.js preset allowlist; runway scene and settings icon colours per theme. Smoke test checks the eight themes under the home-screen glass style."
+ ],
+ "stats": null
+},
+{
  "v": "5.49.1",
  "title": "Forecast Wind and Small-Screen Fixes",
  "date": "2026-12-12",
- "sha": null,
+ "sha": "98b4c2d",
  "prev": "1faf452",
  "summary": "v5.49.1: a TEMPO or PROB group that only forecasts weather no longer borrows the main wind; the large wind rose keeps its note and Close button in view on small phones; easier tab taps",
  "commits": 2,
@@ -4058,6 +4091,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.50": {
+  "title": "Redesigned Themes",
+  "highlights": [
+   "🎨 Five themes redesigned and three new ones: Aurora Glass, Golden Hour and Graphite"
+  ]
+ },
  "5.49": {
   "title": "TEMPO Wind on the Wind Rose",
   "highlights": [

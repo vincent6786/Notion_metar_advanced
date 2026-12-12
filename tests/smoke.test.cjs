@@ -7278,7 +7278,8 @@ test('5.48.1: a sideways swipe inside the large wind rose (or any open window) d
                      rule: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.selectorText === '#windRoseModal .rose-modal-close:focus-visible' && /outline: 2px solid var\(--accent\)/.test(r.cssText)); } catch (e) { return false; } }) }; });
         assert.equal(ring.focused, true, 'Close has focus when the view opens');
         assert.equal(ring.rule, true, 'focus-visible rule for Close is in the stylesheet');
-        if (ring.fv) assert.deepEqual([ring.style, ring.w, ring.color], ['solid', '2px', 'rgb(255, 0, 0)'], JSON.stringify(ring));
+        const acc = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--accent)'; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });   // cockpit accent (5.50.0: #ff2a1f)
+        if (ring.fv) assert.deepEqual([ring.style, ring.w, ring.color], ['solid', '2px', acc], JSON.stringify(ring));
         for (const sel of ['#windRoseBig', '#wrmTime', '#windRoseModal .rose-modal-rows']) {
             const tab = await swipe(sel);
             assert.ok(tab === 'tab-metar' || tab === 'no-touch-api', `swipe on ${sel} inside the large view changed the tab (${tab})`);
