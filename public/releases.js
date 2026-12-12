@@ -7,17 +7,17 @@
 window.RELEASES = [
 {
  "v": "5.52.0",
- "title": "Holiday Themes Wrap Up",
+ "title": "Themes Update",
  "date": "2026-12-12",
  "sha": null,
  "prev": "99c6b01",
- "summary": "v5.52.0: after the holidays, your usual theme comes back on its own",
+ "summary": "v5.52.0: themes update",
  "commits": 1,
  "items": [
   {
    "icon": "🎨",
-   "title": "Your theme comes back after the holidays",
-   "desc": "From 15 January, if the app moved you to a holiday theme, it switches you back to the theme you had before (Default if there wasn't one) and shows a short message. If you picked a holiday theme yourself in Settings → Look & feel, it stays. Holiday themes stay in the menu, and the Dark / Light setting is not changed."
+   "title": "Themes update",
+   "desc": "Small improvements to the app themes."
   }
  ],
  "notes": [
@@ -4142,9 +4142,9 @@ window.RELEASES = [
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
  "5.52": {
-  "title": "Holiday Themes Wrap Up",
+  "title": "Themes Update",
   "highlights": [
-   "🎨 Your usual theme comes back after the holidays"
+   "🎨 Themes update"
   ]
  },
  "5.51": {
