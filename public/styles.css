@@ -212,25 +212,38 @@
            5. COCKPIT NIGHT MODE
         ============================================================ */
         body.cockpit-dark {
-            --bg:       #000000 !important;
-            --card-bg:  #000000 !important;
-            --text:     #ff3333 !important;
-            --sub-text: #881111 !important;
-            --border:   #550000 !important;
-            --accent:   #ff0000 !important;
-            --success:  #ff0000 !important;
-            --warn:     #cc3300 !important;
-            --danger:   #ff0000 !important;
-            --mvfr:     #aa0000 !important;
-            --lifr:     #770000 !important;
-            --sky-bg:   #000000 !important;
-            --strip-bg: #220000 !important;
+            --bg:       #030000 !important;
+            --card-bg:  #110303 !important;
+            --text:     #ff4b3e !important;
+            --sub-text: #c8443a !important;
+            --border:   #3f0d09 !important;
+            --accent:   #ff2a1f !important;
+            --success:  #ff2a1f !important;
+            --warn:     #e0502a !important;
+            --danger:   #ff2a1f !important;
+            --mvfr:     #c4291f !important;
+            --lifr:     #8f1c14 !important;
+            --sky-bg:   #050000 !important;
+            --strip-bg: #2a0604 !important;
+            /* 5.50.0 skin: layered dark reds, a thin red line on each card, no glow (night vision) */
+            --th-title: #ff6a5c;
+            --th-glow:  rgba(0,0,0,0);
+            --th-card:  linear-gradient(180deg, #150404 0%, #0c0202 100%);
+            --th-card-border: #3f0d09;
+            --th-card-shadow: none;
+            --th-line:  linear-gradient(90deg, rgba(255,42,31,0) 0%, rgba(255,42,31,0.55) 50%, rgba(255,42,31,0) 100%);
+            --th-chip:  rgba(255,42,31,0.08);
+            --th-chip-border: #5a140e;
+            --th-chip-text: #ff6a5c;
+            --th-input: #0a0101;
+            --th-on-accent: #000000;
+            --th-atmos: radial-gradient(ellipse 110% 50% at 50% -10%, rgba(255,42,31,0.07), transparent 60%);
         }
         body.cockpit-dark * {
             backdrop-filter: none !important;
             box-shadow: none !important;
             text-shadow: none !important;
-            border-color: #440000 !important;
+            border-color: #3f0d09 !important;
         }
         body.cockpit-dark .sky-section,
         body.cockpit-dark canvas,
@@ -260,77 +273,75 @@
 
 
         /* ============================================================
-           5b. THEME: SECTIONAL (VFR Chart)
-           Warm parchment tones inspired by FAA Sectional Charts
+           5b. THEME: SECTIONAL (VFR Chart) — 5.50.0 redesign
+           Night chart table: warm umber, faint terrain contour lines,
+           chart magenta accent and chart blue headings.
         ============================================================ */
         body.theme-sectional {
-            --bg:       #1e1a14;
-            --card-bg:  #2c261d;
-            --text:     #e8d9be;
-            --sub-text: #9a8b6f;
-            --border:   #4a3f30;
-            --accent:   #c49a3c;
-            --danger:   #c44230;
-            --warn:     #d4943a;
-            --success:  #5a8a3a;
-            --mvfr:     #5a9acc;
-            --lifr:     #9a6abf;
-            --sky-bg:   #1a1810;
-            --strip-bg: #3a3228;
-        }
-        body.theme-sectional input,
-        body.theme-sectional select,
-        body.theme-sectional textarea {
-            background: #252015 !important;
-            color: #e8d9be !important;
-            border-color: #4a3f30 !important;
-        }
-        body.theme-sectional .tab.active {
-            border-bottom-color: #c49a3c;
-            color: #c49a3c;
-        }
-        body.theme-sectional .pill-btn.active,
-        body.theme-sectional .unit-pill.active-unit {
-            background: #c49a3c;
-            box-shadow: 0 2px 8px rgba(196,154,60,0.3);
+            --bg:       #15120d;
+            --card-bg:  #221c14;
+            --text:     #f3e8d2;
+            --sub-text: #b8a888;
+            --border:   #3e3426;
+            --accent:   #c8407f;
+            --danger:   #ff5a4a;
+            --warn:     #f0a030;
+            --success:  #4cc764;
+            --mvfr:     #4a9bf0;
+            --lifr:     #c26df0;
+            --sky-bg:   #1a160f;
+            --strip-bg: #3a3122;
+            --th-title: #84b4ea;
+            --th-glow:  rgba(200,64,127,0.35);
+            --th-card:  linear-gradient(180deg, #262017 0%, #1f1912 100%);
+            --th-card-border: #40362a;
+            --th-card-shadow: 0 6px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(243,232,210,0.05);
+            --th-line:  linear-gradient(90deg, rgba(200,64,127,0) 0%, rgba(200,64,127,0.75) 50%, rgba(200,64,127,0) 100%);
+            --th-chip:  rgba(200,64,127,0.10);
+            --th-chip-border: rgba(200,64,127,0.45);
+            --th-chip-text: #f6c6dc;
+            --th-input: #1b1610;
+            --th-on-accent: #ffffff;
+            --th-atmos:
+                radial-gradient(ellipse 110% 50% at 50% -10%, rgba(240,160,48,0.10), transparent 60%),
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23d9c39a' stroke-opacity='0.07' stroke-width='1'%3E%3Cpath d='M-10 60c40-30 80 10 120-10s70-40 140-5'/%3E%3Cpath d='M-10 90c45-28 85 14 125-6s70-38 135-2'/%3E%3Cpath d='M-10 120c50-25 90 18 130-2s65-35 130 2'/%3E%3Cpath d='M-10 150c55-22 95 22 135 2s60-32 125 6'/%3E%3Cpath d='M-10 180c60-20 100 26 140 6s55-28 120 10'/%3E%3Cpath d='M60 210c20-18 50-14 60 4s-10 28-34 22-40-12-26-26z'/%3E%3C/g%3E%3C/svg%3E");
         }
 
         /* ============================================================
-           5c. THEME: IFR ENROUTE
-           Deep navy inspired by IFR Low Altitude Enroute Charts
+           5c. THEME: IFR ENROUTE — 5.50.0 redesign
+           Deep navy with a faint lat/long grid, a cyan "airway" line
+           on top of each card and cyan headings.
         ============================================================ */
         body.theme-ifr {
-            --bg:       #080e1a;
-            --card-bg:  #111d30;
-            --text:     #c8d6e5;
-            --sub-text: #6b8299;
-            --border:   #1e3350;
-            --accent:   #4a9eff;
-            --danger:   #ff5555;
-            --warn:     #ffaa44;
-            --success:  #44cc88;
-            --mvfr:     #4a9eff;
-            --lifr:     #a06ad4;
-            --sky-bg:   #0a1525;
-            --strip-bg: #1a2d48;
+            --bg:       #07101d;
+            --card-bg:  #0e1a2b;
+            --text:     #dbe7f5;
+            --sub-text: #8ea6c1;
+            --border:   #1f3452;
+            --accent:   #1f86e0;
+            --danger:   #ff5d5d;
+            --warn:     #ffb03b;
+            --success:  #3ddc84;
+            --mvfr:     #4c8dff;
+            --lifr:     #c77dff;
+            --sky-bg:   #0a1626;
+            --strip-bg: #1b2e4a;
+            --th-title: #6fcbff;
+            --th-glow:  rgba(63,182,255,0.35);
+            --th-card:  linear-gradient(180deg, #102036 0%, #0c1828 100%);
+            --th-card-border: #1d3150;
+            --th-card-shadow: 0 8px 22px rgba(0,0,0,0.40), inset 0 1px 0 rgba(219,231,245,0.04);
+            --th-line:  linear-gradient(90deg, rgba(63,182,255,0) 0%, rgba(111,203,255,0.9) 50%, rgba(63,182,255,0) 100%);
+            --th-chip:  rgba(63,182,255,0.08);
+            --th-chip-border: rgba(63,182,255,0.40);
+            --th-chip-text: #bfe6ff;
+            --th-input: #0a1524;
+            --th-on-accent: #ffffff;
+            --th-atmos:
+                radial-gradient(ellipse 80% 45% at 85% -5%, rgba(63,182,255,0.14), transparent 65%),
+                linear-gradient(rgba(111,203,255,0.035) 1px, transparent 1px) 0 0 / 48px 48px,
+                linear-gradient(90deg, rgba(111,203,255,0.035) 1px, transparent 1px) 0 0 / 48px 48px;
         }
-        body.theme-ifr input,
-        body.theme-ifr select,
-        body.theme-ifr textarea {
-            background: #0d1828 !important;
-            color: #c8d6e5 !important;
-            border-color: #1e3350 !important;
-        }
-        body.theme-ifr .tab.active {
-            border-bottom-color: #4a9eff;
-            color: #4a9eff;
-        }
-        body.theme-ifr .pill-btn.active,
-        body.theme-ifr .unit-pill.active-unit {
-            background: #4a9eff;
-            box-shadow: 0 2px 8px rgba(74,158,255,0.3);
-        }
-
 
         /* ============================================================
            5c2. THEME: CHRISTMAS (WINTER)
@@ -722,93 +733,276 @@
         body:not(.ny-open) [data-ny] { display: none; }
 
         /* ============================================================
-           5d. THEME: PHOSPHOR
-           Green-on-black retro CRT terminal
+           5d. THEME: PHOSPHOR (CRT) — 5.50.0 redesign
+           Green phosphor terminal: soft glow, scan lines, vignette,
+           monospace headings and values.
         ============================================================ */
         body.theme-phosphor {
-            --bg:       #000a00;
-            --card-bg:  #001a00;
-            --text:     #00ff41;
-            --sub-text: #008822;
-            --border:   #003300;
-            --accent:   #00ff41;
-            --danger:   #ff2222;
-            --warn:     #ccaa00;
-            --success:  #00ff41;
-            --mvfr:     #00aaff;
-            --lifr:     #aa44ff;
-            --sky-bg:   #000d00;
-            --strip-bg: #002200;
+            --bg:       #020a04;
+            --card-bg:  #061a0b;
+            --text:     #66ff94;
+            --sub-text: #35b862;
+            --border:   #124722;
+            --accent:   #139a48;
+            --danger:   #ff5050;
+            --warn:     #e6c229;
+            --success:  #39ff7a;
+            --mvfr:     #3ab4ff;
+            --lifr:     #c06bff;
+            --sky-bg:   #031006;
+            --strip-bg: #0b2a14;
+            --th-title: #9dffb9;
+            --th-glow:  rgba(57,255,122,0.45);
+            --th-card:  radial-gradient(ellipse 120% 90% at 50% 0%, #08240f 0%, #051609 100%);
+            --th-card-border: #155a2a;
+            --th-card-shadow: 0 0 0 1px rgba(57,255,122,0.04), inset 0 0 22px rgba(57,255,122,0.06);
+            --th-line:  linear-gradient(90deg, rgba(57,255,122,0) 0%, rgba(157,255,185,0.7) 50%, rgba(57,255,122,0) 100%);
+            --th-chip:  rgba(57,255,122,0.07);
+            --th-chip-border: rgba(57,255,122,0.45);
+            --th-chip-text: #8dffae;
+            --th-input: #031007;
+            --th-on-accent: #001a08;
+            --th-atmos: radial-gradient(ellipse 120% 90% at 50% 40%, rgba(20,80,36,0.30) 0%, rgba(2,10,4,0) 60%, rgba(0,0,0,0.6) 100%);
         }
         body.theme-phosphor * {
-            text-shadow: 0 0 4px rgba(0,255,65,0.25);
+            text-shadow: 0 0 5px rgba(57,255,122,0.28);
         }
-        body.theme-phosphor input,
-        body.theme-phosphor select,
-        body.theme-phosphor textarea {
-            background: #001100 !important;
-            color: #00ff41 !important;
-            border-color: #003300 !important;
-            caret-color: #00ff41;
+        /* Scan lines over the whole screen (never takes taps) */
+        body.theme-phosphor::after {
+            content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px);
         }
-        body.theme-phosphor .tab.active {
-            border-bottom-color: #00ff41;
-            color: #00ff41;
-        }
+        body.theme-phosphor .section-title,
+        body.theme-phosphor .tab,
+        body.theme-phosphor .m-value,
+        body.theme-phosphor .m-label,
+        body.theme-phosphor .badge-cat { font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace; }
         body.theme-phosphor .pill-btn.active,
-        body.theme-phosphor .unit-pill.active-unit {
-            background: #00cc33;
-            color: #000;
-            box-shadow: 0 0 8px rgba(0,255,65,0.4);
-        }
-        body.theme-phosphor .badge-cat {
-            color: #000 !important;
-            background: #00ff41 !important;
-        }
+        body.theme-phosphor .unit-pill.active-unit { background: #39ff7a; color: #001a08; box-shadow: 0 0 10px rgba(57,255,122,0.45); }
+        body.theme-phosphor .badge-cat { color: #001a08 !important; background: #39ff7a !important; box-shadow: 0 0 10px rgba(57,255,122,0.5); }
 
         /* ============================================================
-           5e. THEME: HIGH CONTRAST
-           Maximum readability — white on black, bold borders
+           5e. THEME: HIGH CONTRAST — 5.50.0 redesign
+           Pure black, white type, solid 2 px outlines, signal-yellow
+           selection with black text, thick yellow focus rings.
         ============================================================ */
         body.theme-contrast {
             --bg:       #000000;
-            --card-bg:  #111111;
+            --card-bg:  #0b0b0b;
             --text:     #ffffff;
-            --sub-text: #bbbbbb;
-            --border:   #555555;
-            --accent:   #00aaff;
-            --danger:   #ff3333;
-            --warn:     #ffcc00;
-            --success:  #00ff00;
-            --mvfr:     #00aaff;
-            --lifr:     #cc55ff;
-            --sky-bg:   #0a0a0a;
+            --sub-text: #d6d6d6;
+            --border:   #9a9a9a;
+            --accent:   #2f7dff;
+            --danger:   #ff5252;
+            --warn:     #ffb020;
+            --success:  #3dff6e;
+            --mvfr:     #4aa8ff;
+            --lifr:     #e070ff;
+            --sky-bg:   #000000;
             --strip-bg: #2a2a2a;
+            --th-title: #ffd60a;
+            --th-glow:  rgba(255,214,10,0.0);
+            --th-card:  #0b0b0b;
+            --th-card-border: #ffffff;
+            --th-card-shadow: none;
+            --th-line:  none;
+            --th-chip:  #000000;
+            --th-chip-border: #ffffff;
+            --th-chip-text: #ffffff;
+            --th-input: #000000;
+            --th-on-accent: #ffffff;
+            --th-atmos: none;
         }
-        body.theme-contrast * {
-            border-width: 2px !important;
-        }
-        body.theme-contrast input,
-        body.theme-contrast select,
-        body.theme-contrast textarea {
-            background: #0a0a0a !important;
-            color: #ffffff !important;
-            border-color: #666 !important;
-        }
-        body.theme-contrast .tab.active {
-            border-bottom-color: #00aaff;
-            color: #ffffff;
-        }
+        body.theme-contrast * { border-width: 2px !important; }
+        body.theme-contrast .tab.active { color: #000 !important; background: #ffd60a; border-radius: 6px; border-bottom-color: #ffd60a !important; }
         body.theme-contrast .pill-btn.active,
-        body.theme-contrast .unit-pill.active-unit {
-            background: #00aaff;
-            color: #000;
-            box-shadow: none;
-            font-weight: 800;
+        body.theme-contrast .unit-pill.active-unit { background: #ffd60a !important; color: #000 !important; border-color: #ffd60a !important; box-shadow: none; font-weight: 800; }
+        body.theme-contrast .badge-cat { font-weight: 900; border: 2px solid #fff !important; }
+        body.theme-contrast :focus-visible { outline: 3px solid #ffd60a !important; outline-offset: 2px; }
+        body.theme-contrast .m-label { color: #ffffff; letter-spacing: 0.4px; }
+
+        /* ============================================================
+           5f. THEME: AURORA GLASS (5.50.0)
+           Deep indigo night with teal / violet / rose light, frosted
+           glass cards and gradient selection.
+        ============================================================ */
+        body.theme-aurora {
+            --bg:       #070818;
+            --card-bg:  #12132b;
+            --text:     #eef0ff;
+            --sub-text: #a7acd9;
+            --border:   #2b2e5c;
+            --accent:   #6f62ff;
+            --danger:   #ff5470;
+            --warn:     #ffb547;
+            --success:  #3ee08f;
+            --mvfr:     #4ea8ff;
+            --lifr:     #d77bff;
+            --sky-bg:   #0b0c22;
+            --strip-bg: #252857;
+            --th-title: #9ee8dc;
+            --th-glow:  rgba(143,140,255,0.45);
+            --th-card:  linear-gradient(160deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.035) 100%);
+            --th-card-border: rgba(255,255,255,0.11);
+            --th-card-shadow: 0 10px 30px rgba(3,4,20,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+            --th-card-blur: blur(18px) saturate(140%);
+            --th-line:  none;
+            --th-chip:  rgba(255,255,255,0.06);
+            --th-chip-border: rgba(158,232,220,0.35);
+            --th-chip-text: #d9f7f2;
+            --th-input: rgba(255,255,255,0.05);
+            --th-on-accent: #ffffff;
+            --th-pill: linear-gradient(135deg, #20c4b0 0%, #6f62ff 55%, #b44fe0 100%);
+            --th-atmos:
+                radial-gradient(ellipse 70% 45% at 10% -5%, rgba(45,212,191,0.30), transparent 70%),
+                radial-gradient(ellipse 60% 45% at 95% 5%, rgba(139,92,246,0.34), transparent 70%),
+                radial-gradient(ellipse 80% 45% at 50% 105%, rgba(236,72,153,0.16), transparent 70%);
         }
-        body.theme-contrast .badge-cat {
-            font-weight: 900;
-            border: 2px solid #fff !important;
+
+        /* ============================================================
+           5g. THEME: GOLDEN HOUR (5.50.0)
+           Dusk: plum night under an amber-to-rose sky glow, warm
+           cards with a sunset line on top.
+        ============================================================ */
+        body.theme-sunset {
+            --bg:       #140b16;
+            --card-bg:  #22131f;
+            --text:     #fff1e6;
+            --sub-text: #cfaeab;
+            --border:   #432636;
+            --accent:   #e0583a;
+            --danger:   #ff4f64;
+            --warn:     #ffc94a;
+            --success:  #4fd88a;
+            --mvfr:     #5aa9ff;
+            --lifr:     #d27dff;
+            --sky-bg:   #1b0e1a;
+            --strip-bg: #3b2030;
+            --th-title: #ffbf7a;
+            --th-glow:  rgba(255,154,98,0.45);
+            --th-card:  linear-gradient(180deg, rgba(44,23,37,0.94) 0%, rgba(31,17,29,0.94) 100%);
+            --th-card-border: #432636;
+            --th-card-shadow: 0 8px 24px rgba(10,3,10,0.45), inset 0 1px 0 rgba(255,241,230,0.04);
+            --th-line:  linear-gradient(90deg, rgba(255,183,77,0) 0%, #ffb74d 30%, #ff7a59 60%, rgba(255,94,138,0) 100%);
+            --th-chip:  rgba(255,154,98,0.10);
+            --th-chip-border: rgba(255,154,98,0.45);
+            --th-chip-text: #ffd9c2;
+            --th-input: #1a0e18;
+            --th-on-accent: #ffffff;
+            --th-pill: linear-gradient(135deg, #ffb347 0%, #ff7a59 55%, #e84a78 100%);
+            --th-atmos:
+                radial-gradient(ellipse 90% 40% at 50% -8%, rgba(255,183,77,0.32), transparent 70%),
+                linear-gradient(180deg, rgba(255,122,89,0.16) 0%, rgba(232,74,120,0.07) 28%, rgba(20,11,22,0) 55%);
+        }
+
+        /* ============================================================
+           5h. THEME: GRAPHITE (5.50.0)
+           Minimal: neutral charcoal, hairline borders, no glow, one
+           teal accent; selection is solid white with dark text.
+        ============================================================ */
+        body.theme-graphite {
+            --bg:       #0e0f11;
+            --card-bg:  #17181b;
+            --text:     #ededef;
+            --sub-text: #9b9da5;
+            --border:   #2a2b30;
+            --accent:   #0d9488;
+            --danger:   #ff5b4f;
+            --warn:     #ffad33;
+            --success:  #3fd36b;
+            --mvfr:     #4c9bff;
+            --lifr:     #c27cff;
+            --sky-bg:   #121316;
+            --strip-bg: #2a2b30;
+            --th-title: #c9cacf;
+            --th-glow:  rgba(0,0,0,0);
+            --th-card:  #17181b;
+            --th-card-border: #26272c;
+            --th-card-shadow: none;
+            --th-line:  none;
+            --th-chip:  transparent;
+            --th-chip-border: #34353b;
+            --th-chip-text: #d8d9dc;
+            --th-input: #121315;
+            --th-on-accent: #ffffff;
+            --th-atmos: none;
+        }
+        body.theme-graphite .pill-btn.active,
+        body.theme-graphite .unit-pill.active-unit { background: #ededef !important; color: #0e0f11 !important; box-shadow: none !important; }
+        body.theme-graphite .tab.active { color: #ffffff; border-bottom-color: #ededef; }
+        body.theme-graphite .section-title { letter-spacing: 1.2px; }
+
+        /* ============================================================
+           5i. SHARED SKIN (5.50.0) for the eight designed themes:
+           page atmosphere, cards, chips, inputs, tabs, selection.
+           Each theme above sets the --th-* values. !important where
+           the home-screen "glass" style (section 4) also uses it.
+        ============================================================ */
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) {
+            background: var(--bg) !important;
+            background-image: var(--th-atmos, none) !important;
+            background-attachment: fixed !important;
+        }
+        html:has(> body.cockpit-dark) { background: #030000; }
+        html:has(> body.theme-sectional) { background: #15120d; }
+        html:has(> body.theme-ifr) { background: #07101d; }
+        html:has(> body.theme-phosphor) { background: #020a04; }
+        html:has(> body.theme-contrast) { background: #000000; }
+        html:has(> body.theme-aurora) { background: #070818; }
+        html:has(> body.theme-sunset) { background: #140b16; }
+        html:has(> body.theme-graphite) { background: #0e0f11; }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite)
+            :is(.metar-card, .info-card, .freq-card, .multi-card, .taf-detail-card, .meteogram-container, .wind-vis-container, .crosscheck-panel, .route-panel, .phone-card, .fr-bar-container, .pub-row, .craft-pad, .atc-btn) {
+            background: var(--th-line, none) top center / 100% 1px no-repeat border-box, var(--th-card) !important;
+            border: 1px solid var(--th-card-border) !important;
+            box-shadow: var(--th-card-shadow) !important;
+            backdrop-filter: var(--th-card-blur, none) !important;
+            -webkit-backdrop-filter: var(--th-card-blur, none) !important;
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .sky-section { background: var(--sky-bg) !important; border: 1px solid var(--th-card-border) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .section-title { color: var(--th-title); }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .raw-text { color: var(--text); }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(input, select, textarea) {
+            background: var(--th-input) !important;
+            color: var(--text) !important;
+            border-color: var(--th-card-border) !important;
+            caret-color: var(--accent);
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .search-box {
+            background: var(--th-input) !important;
+            border: 1px solid var(--th-card-border) !important;
+            box-shadow: none !important;
+            backdrop-filter: var(--th-card-blur, none) !important;
+            -webkit-backdrop-filter: var(--th-card-blur, none) !important;
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(.tabs, .quick-select-row) {
+            background: transparent !important;
+            border-color: var(--th-card-border) !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-aurora, body.theme-sunset) .tab.active {
+            color: var(--th-title);
+            border-bottom-color: var(--th-title);
+            text-shadow: 0 0 10px var(--th-glow);
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .top-bar {
+            border-bottom: 1px solid var(--th-card-border);
+        }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(.copy-btn, .quick-chip, .nearby-btn) {
+            background: var(--th-chip) !important;
+            border: 1px solid var(--th-chip-border) !important;
+            color: var(--th-chip-text) !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        :is(body.theme-sectional, body.theme-ifr, body.theme-aurora, body.theme-sunset) :is(.pill-btn.active, .unit-pill.active-unit) {
+            background: var(--th-pill, var(--accent)) !important;
+            color: var(--th-on-accent) !important;
+            border-color: transparent !important;
+            box-shadow: 0 2px 12px var(--th-glow) !important;
         }
 
         /* ── Theme selector dropdown ── */
@@ -4542,11 +4736,14 @@
 @keyframes rwPuff { from { transform: scale(0.4); opacity: 0.9; } to { transform: translateX(-14px) scale(2.4, 1.6); opacity: 0; } }
 @media (min-width: 820px) { .rw-scene { --rw-w: 120px; --rw-base: 15px; } }   /* 5.17.1 set fixed heights here and lost the iPad home-bar space: planes floated */
 /* themes */
-body.theme-sectional .rw-scene { --rw-asph: #2e281f; --rw-edge: rgba(232,217,190,0.35); --rw-mark: rgba(232,217,190,0.6); --rw-light: #c49a3c; }
-body.theme-ifr .rw-scene { --rw-asph: #0e1a2c; --rw-edge: rgba(74,158,255,0.35); --rw-mark: rgba(200,214,229,0.55); --rw-light: #4a9eff; }
-body.theme-phosphor .rw-scene { --rw-asph: #001400; --rw-edge: rgba(0,255,65,0.35); --rw-mark: rgba(0,255,65,0.6); --rw-light: #00ff41; }
+body.theme-sectional .rw-scene { --rw-asph: #2a2319; --rw-edge: rgba(243,232,210,0.35); --rw-mark: rgba(243,232,210,0.6); --rw-light: #f0a030; }
+body.theme-ifr .rw-scene { --rw-asph: #0e1a2c; --rw-edge: rgba(111,203,255,0.35); --rw-mark: rgba(219,231,245,0.55); --rw-light: #6fcbff; }
+body.theme-phosphor .rw-scene { --rw-asph: #041607; --rw-edge: rgba(57,255,122,0.35); --rw-mark: rgba(57,255,122,0.6); --rw-light: #39ff7a; }
 body.theme-phosphor .rw-plane { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(5) brightness(0.9); }
-body.theme-contrast .rw-scene { --rw-asph: #000; --rw-edge: #fff; --rw-mark: #fff; --rw-light: #fff; }
+body.theme-contrast .rw-scene { --rw-asph: #000; --rw-edge: #fff; --rw-mark: #fff; --rw-light: #ffd60a; }
+body.theme-aurora .rw-scene { --rw-asph: #15163a; --rw-edge: rgba(158,232,220,0.35); --rw-mark: rgba(238,240,255,0.55); --rw-light: #9ee8dc; --rw-tower: #2a2c5e; --rw-tower-dk: #1c1d45; --rw-glass: rgba(158,232,220,0.75); }
+body.theme-sunset .rw-scene { --rw-asph: #2a1626; --rw-edge: rgba(255,191,122,0.35); --rw-mark: rgba(255,241,230,0.55); --rw-light: #ffbf7a; --rw-tower: #4a2a3c; --rw-tower-dk: #33192a; --rw-glass: rgba(255,191,122,0.75); }
+body.theme-graphite .rw-scene { --rw-asph: #1d1e22; --rw-edge: rgba(237,237,239,0.25); --rw-mark: rgba(237,237,239,0.5); --rw-light: #ededef; --rw-tower: #34353b; --rw-tower-dk: #26272c; --rw-glass: rgba(237,237,239,0.6); }
 body.theme-christmas .rw-scene { --rw-asph: #2a2f33; --rw-light: #f6d77a; }
 body.theme-christmas .rw-strip { border-top: 3px solid #eef4f7; box-shadow: 0 -2px 4px rgba(255,255,255,0.25); }   /* snow banks along the runway */
 /* Christmas + runway: trees and snowmen stand on a snow bank on the far side of the runway, and the aircraft
@@ -4629,7 +4826,7 @@ body.cockpit-dark .wx-fx, body.cockpit-dark .wx-fog, body.theme-christmas .wx-fo
 @keyframes rwFlap { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
 @media (min-width: 820px) { .rw-scene { --rw-tw: 32px; } }
 body.theme-sectional .rw-scene { --rw-tower: #6b5d48; --rw-tower-dk: #4d4334; --rw-glass: rgba(240,220,170,0.7); }
-body.theme-ifr .rw-scene { --rw-tower: #2c3e57; --rw-tower-dk: #1d2b3e; --rw-glass: rgba(74,158,255,0.8); }
+body.theme-ifr .rw-scene { --rw-tower: #2c3e57; --rw-tower-dk: #1d2b3e; --rw-glass: rgba(111,203,255,0.8); }
 body.theme-phosphor .rw-tower, body.theme-phosphor .rw-sock { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(5) brightness(0.9); }
 body.theme-contrast .rw-scene { --rw-tower: #fff; --rw-tower-dk: #000; --rw-glass: #fff; --rw-sock-a: #fff; --rw-sock-b: #000; }
 @media (prefers-reduced-motion: reduce) { .rw-tower .t-bcn, .rw-sock .s-flap { animation: none !important; } .rw-sock .s-seg { transition: none; } }
@@ -5032,14 +5229,17 @@ body.cockpit-dark .set-ic { filter: grayscale(1) sepia(1) hue-rotate(-50deg) sat
 body.cockpit-dark .set-row:active { background: rgba(255,0,0,0.12); }
 body.cockpit-dark .set-rbadge, body.cockpit-dark .set-back { color: #ff3333; }
 body.cockpit-dark .set-rbadge { color: #000; }
-body.theme-phosphor .set-ic { --ic: 0,255,65; }
-body.theme-sectional .set-ic { --ic: 196,154,60; }
-body.theme-contrast .set-ic { --ic: 255,255,255; }
+body.theme-phosphor .set-ic { --ic: 57,255,122; }
+body.theme-sectional .set-ic { --ic: 224,85,154; }
+body.theme-contrast .set-ic { --ic: 255,214,10; }
+body.theme-aurora .set-ic { --ic: 158,232,220; }
+body.theme-sunset .set-ic { --ic: 255,154,98; }
+body.theme-graphite .set-ic { --ic: 200,201,207; }
 body.theme-contrast .set-list { border-color: #fff; }
 body.theme-christmas .set-ic.ic-blue, body.theme-christmas .set-ic.ic-teal, body.theme-christmas .set-ic.ic-purple { --ic: 217,180,90; }
 body.theme-newyear .set-ic.ic-blue, body.theme-newyear .set-ic.ic-teal, body.theme-newyear .set-ic.ic-purple { --ic: 212,175,55; }
 body.theme-newyear .set-h1 { color: #f1e5c0; }
-body.theme-ifr .set-ic.ic-teal { --ic: 74,158,255; }
+body.theme-ifr .set-ic.ic-teal { --ic: 111,203,255; }
 
 /* ── Help search (5.44.0) ── */
 #tab-help [hidden] { display: none !important; }

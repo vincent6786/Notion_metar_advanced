@@ -2271,17 +2271,23 @@
             ifr:        'theme-ifr',
             phosphor:   'theme-phosphor',
             contrast:   'theme-contrast',
+            aurora:     'theme-aurora',
+            sunset:     'theme-sunset',
+            graphite:   'theme-graphite',
             christmas:  'theme-christmas',
             newyear:    'theme-newyear',
         };
 
         const THEME_SWATCH_COLORS = {
             default:   '#0a84ff',
-            cockpit:   '#ff0000',
-            sectional: '#c49a3c',
-            ifr:       '#4a9eff',
-            phosphor:  '#00ff41',
-            contrast:  '#ffffff',
+            cockpit:   '#ff2a1f',
+            sectional: '#c8407f',
+            ifr:       '#3fb6ff',
+            phosphor:  '#39ff7a',
+            contrast:  '#ffd60a',
+            aurora:    'linear-gradient(135deg, #20c4b0, #6f62ff 55%, #b44fe0)',
+            sunset:    'linear-gradient(135deg, #ffb347, #ff7a59 55%, #e84a78)',
+            graphite:  '#ededef',
             christmas: '#d9b45a',
             newyear:   '#d4af37',
         };

@@ -2792,10 +2792,13 @@
                 <select id="themeSelect" onchange="setTheme(this.value, true)">
                     <option value="default">Default (Dark)</option>
                     <option value="cockpit">🔴 Cockpit Night</option>
-                    <option value="sectional">🗺️ Sectional (VFR)</option>
+                    <option value="sectional">🗺️ Sectional Chart</option>
                     <option value="ifr">📘 IFR Enroute</option>
-                    <option value="phosphor">💚 Phosphor (CRT)</option>
+                    <option value="phosphor">💚 Phosphor CRT</option>
                     <option value="contrast">⚪ High Contrast</option>
+                    <option value="aurora">🌌 Aurora Glass</option>
+                    <option value="sunset">🌅 Golden Hour</option>
+                    <option value="graphite">◼️ Graphite</option>
                     <option value="christmas">🎄 Christmas (Winter)</option>
                     <option value="newyear" data-ny>🎆 New Year 2027</option>
                 </select>
@@ -2803,7 +2806,7 @@
             <div id="xmasOptions" class="xm-options" hidden></div>
             <div id="nyOptions" class="ny-options" hidden></div>
             <div style="font-size:11px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
-                Cockpit Night uses monochrome red to preserve night vision. Phosphor emulates a vintage CRT terminal. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
+                Cockpit Night uses dim reds to preserve night vision. Sectional and IFR Enroute take their colours from the charts. Phosphor emulates a vintage CRT terminal. Aurora Glass, Golden Hour and Graphite are design themes. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
             </div>
             <div id="launchAircraftRow" class="la-row" hidden>
                 <details class="set-fold" id="launchAircraftFold">

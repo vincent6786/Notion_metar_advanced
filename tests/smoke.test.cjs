@@ -4396,7 +4396,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         assert.equal(await page.locator('body > .rw-scene').count(), 1, 'scene stays after the plane leaves');
         // Every theme shows it; Cockpit Night removes it
-        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'christmas', 'default']) {
+        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'christmas', 'default']) {
             await page.evaluate(n => setTheme(n), t);
             assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on') && getComputedStyle(document.querySelector('.rw-scene')).display !== 'none'), `visible in ${t}`);
         }
@@ -7464,6 +7464,68 @@ test('5.49.1 layout: large wind rose on a 320×640 phone keeps the TEMPO note an
         assert.equal(chip, 'rgb(17, 0, 0)');
         assert.deepEqual(errors, []);
         await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('5.50.0 themes: the eight designed themes paint their own page, cards, chips and rose colours, also under the home-screen glass style; three new themes in the menu', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        const opts = await page.evaluate(() => [...document.querySelectorAll('#themeSelect option')].map(o => o.value));
+        for (const v of ['aurora', 'sunset', 'graphite']) assert.ok(opts.includes(v), `${v} in the theme menu (${opts})`);
+        // The home-screen (standalone) glass style, applied unconditionally so it can be tested in a normal tab
+        await page.evaluate(async () => {
+            const css = await (await fetch('/styles.css')).text();
+            const st = document.createElement('style'); st.id = 'glassTest';
+            st.textContent = css.split('@media all and (display-mode: standalone)').join('@media all');
+            document.head.appendChild(st);
+        });
+        const glass = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
+        assert.match(glass, /^rgba\(.*, 0\.\d+\)$/, `default card is the translucent home-screen glass (${glass})`);
+        const want = { cockpit: '#030000', sectional: '#15120d', ifr: '#07101d', phosphor: '#020a04', contrast: '#000000', aurora: '#070818', sunset: '#140b16', graphite: '#0e0f11' };
+        const hex = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return '#' + m.slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join(''); };
+        for (const [t, bg] of Object.entries(want)) {
+            await page.evaluate(n => setTheme(n), t);
+            await page.waitForTimeout(450);   // body background-color fades over 0.3 s
+            const r = await page.evaluate(n => {
+                const cs = getComputedStyle(document.body), card = getComputedStyle(document.querySelector('.metar-card'));
+                const chip = getComputedStyle(document.querySelector('.copy-btn'));
+                return { cls: document.body.className, bodyBg: cs.backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor,
+                    cardBg: card.backgroundColor, cardImg: card.backgroundImage, cardBorder: card.borderTopColor, blur: card.backdropFilter || card.webkitBackdropFilter || '',
+                    chipBg: chip.backgroundColor, chipBorder: chip.borderTopColor, pal: _rosePalette(), accent: cs.getPropertyValue('--accent').trim(), swatch: document.getElementById('themeSwatch').style.background };
+            }, t);
+            assert.equal(hex(r.bodyBg), bg, `${t}: page colour (${r.bodyBg})`);
+            assert.equal(hex(r.html), bg, `${t}: html colour behind the page (${r.html})`);
+            assert.notEqual(r.cardBg, glass, `${t}: card is not the grey glass (${r.cardBg} ${r.cardImg})`);
+            assert.ok(r.cardImg !== 'none' || r.cardBg !== 'rgba(0, 0, 0, 0)', `${t}: card has the theme's surface`);
+            assert.notEqual(r.chipBorder, 'rgb(10, 132, 255)', `${t}: chips take the theme's colours (${r.chipBorder})`);
+            assert.equal(r.pal.accent.toLowerCase(), r.accent.replace(/\s*!important/, '').toLowerCase(), `${t}: wind rose uses the theme accent (${r.pal.accent})`);
+            assert.ok(r.swatch, `${t}: swatch set`);
+            if (t === 'aurora') assert.match(r.blur, /blur/, 'aurora cards are frosted glass');
+            if (t === 'graphite') assert.equal(r.blur === 'none' || r.blur === '', true, 'graphite cards are flat');
+        }
+        // Default is untouched by the skins: the glass card still applies there
+        const def = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
+        assert.equal(def, glass, 'default keeps the home-screen glass');
+        assert.deepEqual(errors, []);
     } finally {
         await browser.close();
         server.close();
