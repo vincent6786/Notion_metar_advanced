@@ -2283,6 +2283,10 @@ function cwDraw() {
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // safe to call repeatedly
 
+    // 5.51.0: light dial in the Daylight theme (K = this dial's colours)
+    const DL = document.body.classList.contains('theme-daylight');
+    const K = DL ? { face: '#f5f7fa', rim: '#cfd6df', tMaj: '#7a8594', tMed: '#b5bec9', tMin: '#d5dbe3', lblCard: '#3b4a5e', lbl: '#8a94a3', ring: '#dfe4eb', rwy: '#e3e8ee', rwyEdge: '#b9c2cd', rwyNum: '#111827', inner: '#d5dbe3', mark: '#556070', knob: '#c5cdd7' }
+                 : { face: '#0d0d12', rim: '#252525', tMaj: '#5a5a5a', tMed: '#333', tMin: '#222', lblCard: '#888', lbl: '#444', ring: '#1e1e1e', rwy: '#1c1c1e', rwyEdge: '#3a3a3a', rwyNum: 'rgba(255,255,255,0.85)', inner: '#2e2e2e', mark: '#ccc', knob: '#333' };
     const S  = _cw.canvasSize;
     const cx = S / 2, cy = S / 2;
     const R  = S / 2 - 5;
@@ -2292,9 +2296,9 @@ function cwDraw() {
     // ── Background circle ──
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fillStyle = '#0d0d12';
+    ctx.fillStyle = K.face;
     ctx.fill();
-    ctx.strokeStyle = '#252525';
+    ctx.strokeStyle = K.rim;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -2324,7 +2328,7 @@ function cwDraw() {
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
-        ctx.strokeStyle = isMajor ? '#5a5a5a' : isMed ? '#333' : '#222';
+        ctx.strokeStyle = isMajor ? K.tMaj : isMed ? K.tMed : K.tMin;
         ctx.lineWidth   = isMajor ? 1.5 : 1;
         ctx.stroke();
     }
@@ -2341,14 +2345,14 @@ function cwDraw() {
         const ly  = cy + Math.sin(rad) * lr;
         const isCard = deg % 90 === 0;
         const lbl = deg === 0 ? 'N' : deg === 90 ? 'E' : deg === 180 ? 'S' : deg === 270 ? 'W' : String(deg);
-        ctx.fillStyle = isCard ? '#888' : '#444';
+        ctx.fillStyle = isCard ? K.lblCard : K.lbl;
         ctx.fillText(lbl, lx, ly);
     }
 
     // ── Inner ring separator ──
     ctx.beginPath();
     ctx.arc(cx, cy, R * 0.58, 0, Math.PI * 2);
-    ctx.strokeStyle = '#1e1e1e';
+    ctx.strokeStyle = K.ring;
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -2361,8 +2365,8 @@ function cwDraw() {
     const rwH = Math.round(S * 0.44);
 
     // Runway body
-    ctx.fillStyle = '#1c1c1e';
-    ctx.strokeStyle = '#3a3a3a';
+    ctx.fillStyle = K.rwy;
+    ctx.strokeStyle = K.rwyEdge;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(-rwW / 2, -rwH / 2, rwW, rwH, 4);
@@ -2371,7 +2375,7 @@ function cwDraw() {
     ctx.stroke();
 
     // Threshold piano keys
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = K.rwyNum;
     const sk = 3, sh = 6, sg = 3;
     const total = 4 * sk + 3 * sg;
     for (let i = 0; i < 4; i++) {
@@ -2386,7 +2390,7 @@ function cwDraw() {
     ctx.beginPath();
     ctx.moveTo(0, -rwH / 2 + 20);
     ctx.lineTo(0,  rwH / 2 - 20);
-    ctx.strokeStyle = '#2e2e2e';
+    ctx.strokeStyle = K.inner;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -2395,7 +2399,7 @@ function cwDraw() {
     // Runway numbers
     const rn1 = (Math.round(((((_cw.rwyHdg % 360) + 360) % 360)) / 10) || 36);
     const rn2 = rn1 <= 18 ? rn1 + 18 : rn1 - 18;
-    ctx.fillStyle = '#ccc';
+    ctx.fillStyle = K.mark;
     ctx.font = `bold ${Math.round(S * 0.05)}px 'SF Mono', monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2412,8 +2416,8 @@ function cwDraw() {
         const xw   = _cw.wspd * Math.sin(aRad);
         const xwAbs = Math.abs(xw);
         const limit = _cw.limit;
-        const xwColor = (limit > 0 && xwAbs > limit) ? '#ff453a' : '#ff9f0a';
-        const hwColor = hw < 0 ? '#ff453a' : '#ff9f0a';
+        const xwColor = (limit > 0 && xwAbs > limit) ? '#ff453a' : (DL ? '#d97706' : '#ff9f0a');
+        const hwColor = hw < 0 ? '#ff453a' : (DL ? '#d97706' : '#ff9f0a');
 
         // Headwind / tailwind triangle at active (top) threshold
         const hwSz = Math.max(5, Math.min(13, 3 + Math.abs(hw) * 0.55));
@@ -2474,7 +2478,7 @@ function cwDraw() {
     // ── Center dot ──
     ctx.beginPath();
     ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#333';
+    ctx.fillStyle = K.knob;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(cx, cy, 2, 0, Math.PI * 2);
@@ -2999,7 +3003,7 @@ function amRender() {
                 <div style="padding:14px 16px; background:${c}18; display:flex; align-items:center; gap:12px;">
                     <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; flex-shrink:0;">A</div>
                     <div>
-                        <div style="font-size:13px; font-weight:800; color:#fff; margin-bottom:2px;">Class A</div>
+                        <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class A</div>
                         <div style="font-size:11px; color:var(--sub-text);">${d.altitude}</div>
                     </div>
                 </div>
@@ -3040,7 +3044,7 @@ function amRender() {
             <div style="padding:14px 16px; background:${c}18; display:flex; align-items:center; gap:12px;">
                 <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:${textColor}; flex-shrink:0;">${d.cls}</div>
                 <div style="flex:1; min-width:0;">
-                    <div style="font-size:13px; font-weight:800; color:#fff; margin-bottom:2px;">Class ${d.cls}</div>
+                    <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class ${d.cls}</div>
                     <div style="font-size:11px; color:var(--sub-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.altitude}</div>
                 </div>
                 ${allSame ? `<div style="font-size:10px; color:var(--sub-text); background:#2a2a2c; border-radius:4px; padding:3px 8px; font-weight:700; flex-shrink:0; white-space:nowrap;">DAY = NIGHT</div>` : ''}

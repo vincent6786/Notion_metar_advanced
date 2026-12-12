@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.51.0",
+ "title": "Daylight Theme",
+ "date": "2026-12-12",
+ "sha": null,
+ "prev": "d1353a2",
+ "summary": "v5.51.0: Daylight, a light theme for bright sun, across every tab, tool and window",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "☀️",
+   "title": "Daylight theme",
+   "desc": "A light theme for reading in bright sun: a pale page, white cards, dark text and a deep blue accent. Flight-category colours use darker shades of green, blue, red and magenta so they read on white. Every tab, tool, settings page and window was checked; the map stays dark. Pick it in Settings → Look & feel → App Theme."
+  },
+  {
+   "icon": "🎨",
+   "title": "Small fixes for every theme",
+   "desc": "Some titles in the Tools pages and the Go/No-Go day label now follow the theme's text colour instead of always being white."
+  }
+ ],
+ "notes": [
+  "styles.css: body.theme-daylight (variables, joins the 5i skin) and a DAYLIGHT OVERRIDES block at the end: hand-picked rules for dark base panels (modal header, sheets, setup card, help sections, clock cards, strips); generated rules turning faint white fills and hairlines into faint ink; attribute selectors for inline dark backgrounds (#000–#1c1c1e → #f5f7fa, #222–#444 → #e8ecf1), white text inside them, light-grey text, dark borders; inline text colours remapped at a 'color:' boundary (amber → --warn, green → --success, #0a84ff → --accent, #8e8e93 → --sub-text, light blue/pink darker).",
+  "tools-extension.js cwDraw: light dial colours under Daylight. index.html / tools-extension.js / app.js: card titles and the Go/No-Go midnight label use var(--text) instead of #fff.",
+  "Checked with a contrast scan (visible text under 3:1) over 42 states: 11 tabs, 11 tools, 7 settings pages, 12 windows and the setup screens: none left except the dark map overlay, a gradient header (scan false positive) and TAF bar blocks without a flight category in mocked data. Smoke test runs the scan on six tabs."
+ ],
+ "stats": null
+},
+{
  "v": "5.50.0",
  "title": "Redesigned Themes",
  "date": "2026-12-12",
- "sha": null,
+ "sha": "d1353a2",
  "prev": "98b4c2d",
  "summary": "v5.50.0: Cockpit Night, Sectional, IFR Enroute, Phosphor and High Contrast redesigned, and three new design themes: Aurora Glass, Golden Hour and Graphite",
  "commits": 1,
@@ -4091,6 +4118,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.51": {
+  "title": "Daylight Theme",
+  "highlights": [
+   "☀️ Daylight, a light theme for bright sun"
+  ]
+ },
  "5.50": {
   "title": "Redesigned Themes",
   "highlights": [
