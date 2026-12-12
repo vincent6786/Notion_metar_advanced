@@ -933,12 +933,49 @@
         body.theme-graphite .section-title { letter-spacing: 1.2px; }
 
         /* ============================================================
-           5i. SHARED SKIN (5.50.0) for the eight designed themes:
+           5h2. THEME: DAYLIGHT (5.51.0)
+           Light theme for bright sun: cool paper-white page, white
+           cards with soft shadows, dark ink, deep blue accent.
+           Flight-category colours are darker shades so they read on white.
+           The "Daylight overrides" block (end of file) fixes parts that
+           were drawn for a dark page.
+        ============================================================ */
+        body.theme-daylight {
+            --bg:       #eef1f5;
+            --card-bg:  #ffffff;
+            --text:     #111827;
+            --sub-text: #556070;
+            --border:   #d8dee7;
+            --accent:   #0a62d0;
+            --danger:   #d92d20;
+            --warn:     #b45309;
+            --success:  #15803d;
+            --mvfr:     #1d5fd6;
+            --lifr:     #9b2fc9;
+            --sky-bg:   #e6eef8;
+            --strip-bg: #d3dbe6;
+            --th-title: #3b4a5e;
+            --th-glow:  rgba(10,98,208,0.0);
+            --th-card:  #ffffff;
+            --th-card-border: #dfe4eb;
+            --th-card-shadow: 0 1px 2px rgba(17,24,39,0.06), 0 6px 16px rgba(17,24,39,0.05);
+            --th-line:  none;
+            --th-chip:  #f4f7fb;
+            --th-chip-border: #cfd8e3;
+            --th-chip-text: #1f3a5f;
+            --th-input: #f7f9fc;
+            --th-on-accent: #ffffff;
+            --th-atmos: radial-gradient(ellipse 120% 45% at 50% -12%, rgba(120,170,235,0.22), transparent 65%);
+            color-scheme: light;
+        }
+
+        /* ============================================================
+           5i. SHARED SKIN (5.50.0) for the nine designed themes:
            page atmosphere, cards, chips, inputs, tabs, selection.
            Each theme above sets the --th-* values. !important where
            the home-screen "glass" style (section 4) also uses it.
         ============================================================ */
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) {
             background: var(--bg) !important;
             background-image: var(--th-atmos, none) !important;
             background-attachment: fixed !important;
@@ -951,7 +988,8 @@
         html:has(> body.theme-aurora) { background: #070818; }
         html:has(> body.theme-sunset) { background: #140b16; }
         html:has(> body.theme-graphite) { background: #0e0f11; }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite)
+        html:has(> body.theme-daylight) { background: #eef1f5; }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight)
             :is(.metar-card, .info-card, .freq-card, .multi-card, .taf-detail-card, .meteogram-container, .wind-vis-container, .crosscheck-panel, .route-panel, .phone-card, .fr-bar-container, .pub-row, .craft-pad, .atc-btn) {
             background: var(--th-line, none) top center / 100% 1px no-repeat border-box, var(--th-card) !important;
             border: 1px solid var(--th-card-border) !important;
@@ -959,38 +997,38 @@
             backdrop-filter: var(--th-card-blur, none) !important;
             -webkit-backdrop-filter: var(--th-card-blur, none) !important;
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .sky-section { background: var(--sky-bg) !important; border: 1px solid var(--th-card-border) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .section-title { color: var(--th-title); }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .raw-text { color: var(--text); }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(input, select, textarea) {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) .sky-section { background: var(--sky-bg) !important; border: 1px solid var(--th-card-border) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) .section-title { color: var(--th-title); }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) .raw-text { color: var(--text); }
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) :is(input, select, textarea) {
             background: var(--th-input) !important;
             color: var(--text) !important;
             border-color: var(--th-card-border) !important;
             caret-color: var(--accent);
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .search-box {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) .search-box {
             background: var(--th-input) !important;
             border: 1px solid var(--th-card-border) !important;
             box-shadow: none !important;
             backdrop-filter: var(--th-card-blur, none) !important;
             -webkit-backdrop-filter: var(--th-card-blur, none) !important;
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(.tabs, .quick-select-row) {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) :is(.tabs, .quick-select-row) {
             background: transparent !important;
             border-color: var(--th-card-border) !important;
             box-shadow: none !important;
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-aurora, body.theme-sunset) .tab.active {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-aurora, body.theme-sunset, body.theme-daylight) .tab.active {
             color: var(--th-title);
             border-bottom-color: var(--th-title);
             text-shadow: 0 0 10px var(--th-glow);
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) .top-bar {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) .top-bar {
             border-bottom: 1px solid var(--th-card-border);
         }
-        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite) :is(.copy-btn, .quick-chip, .nearby-btn) {
+        :is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight) :is(.copy-btn, .quick-chip, .nearby-btn) {
             background: var(--th-chip) !important;
             border: 1px solid var(--th-chip-border) !important;
             color: var(--th-chip-text) !important;
@@ -998,7 +1036,7 @@
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
         }
-        :is(body.theme-sectional, body.theme-ifr, body.theme-aurora, body.theme-sunset) :is(.pill-btn.active, .unit-pill.active-unit) {
+        :is(body.theme-sectional, body.theme-ifr, body.theme-aurora, body.theme-sunset, body.theme-daylight) :is(.pill-btn.active, .unit-pill.active-unit) {
             background: var(--th-pill, var(--accent)) !important;
             color: var(--th-on-accent) !important;
             border-color: transparent !important;
@@ -5356,3 +5394,257 @@ body.cockpit-dark .rt-slider input[type=range] { background: transparent !import
 .tab::before { content: ''; position: absolute; top: 0; bottom: 0; left: -8px; right: -8px; }   /* gap is 15 px; labels were 25–31 px wide */
 /* 5.49.1: nearby-station chips kept a grey background in cockpit mode (red #881111 on grey: 1.4:1) */
 body.cockpit-dark .nearby-btn { background: #110000 !important; color: var(--text) !important; border-color: var(--border) !important; }
+
+/* ============================================================
+   DAYLIGHT OVERRIDES (5.51.0)
+   The base styles, index.html and the scripts were written for a dark page.
+   Under body.theme-daylight: dark panels become light, white text becomes ink,
+   faint white fills and hairlines become faint ink. Map overlays, tooltips and
+   toasts stay dark on purpose.
+   ============================================================ */
+/* panels, sheets and controls drawn dark in the base styles */
+body.theme-daylight :is(.modal-content, .whatsnew-card, .setup-card, .rp-sheet, .help-section, .skeleton-card, .clock-card) { background: var(--card-bg) !important; color: var(--text); border-color: var(--th-card-border) !important; box-shadow: var(--th-card-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.theme-daylight #tab-world { background: transparent !important; }
+body.theme-daylight .setup-overlay { background: var(--bg); }
+body.theme-daylight .modal-header { background: #f3f5f8; color: var(--text); border-color: var(--th-card-border); }
+body.theme-daylight :is(.modal-close, .rp-x) { background: #e6eaf0; color: var(--text); }
+body.theme-daylight :is(.tool-btn, .pin-btn, .rp-chip, .multi-map-locate) { background: #eef1f5; color: var(--text); border-color: var(--th-card-border); }
+body.theme-daylight .pin-btn:active { background: #dfe4ea; }
+body.theme-daylight :is(select.stealth-select, .conv-inp, .rp-ta, .rp-card) { background: var(--th-input); color: var(--text); }
+body.theme-daylight :is(.taf-bar, .fr-track-modern, .taf-sky-strip) { background: #dde3ea; }
+body.theme-daylight .toggle-slider { background-color: #c9d1dc; }
+body.theme-daylight .mos-bg-NA { background: #dde2e8; }
+body.theme-daylight .atis-body { background: rgba(17,24,39,0.04); }
+body.theme-daylight :is(.wa-table thead th, .wa-table th.wa-alt) { background: #eef1f5; color: var(--text); }
+/* text drawn white for a dark page */
+body.theme-daylight :is(.mk-v, .metar-decode-toggle, .taf-decode-toggle, .rc-id-v, .clock-city, .clock-time, .whatsnew-title, .whatsnew-item-title, .atis-open-source-title, .atis-voice-freq, .sky-header, .sky-layer-text, .guide-q, .wa-z, .wa-w, .wa-nav-btn, .mos-p-cat) { color: var(--text); }
+body.theme-daylight .sky-no-data { color: var(--sub-text); }
+body.theme-daylight .wind-comp[style*="#0a84ff"] { color: #0a62d0 !important; }   /* crosswind blue, darker on white */
+body.theme-daylight .raw-text { color: var(--text); }
+/* the What's New and version-history lists */
+body.theme-daylight :is(.vh-group-ver, .whatsnew-badge) { background: rgba(10,98,208,0.10); }
+/* the page behind the content: a light top bar under the status bar */
+body.theme-daylight .top-bar { border-bottom-color: #dfe4eb; }
+/* runway strips (INFO), timeline bars: light asphalt reads as a light theme */
+body.theme-daylight .rc-strip { background: #dfe5ec; }
+/* map tab stays dark (dark base map); its controls keep their dark styles */
+/* generated: faint white fills → faint ink fills */
+body.theme-daylight .atis-card { background: rgba(17,24,39,0.047); }
+body.theme-daylight .atis-card.is-empty .atis-letter-badge { background: rgba(17,24,39,0.047); }
+body.theme-daylight .atis-retry-btn { background: rgba(17,24,39,0.063); }
+body.theme-daylight .atis-retry-btn:hover { background: rgba(17,24,39,0.095); }
+body.theme-daylight .atis-block { background: rgba(17,24,39,0.039); }
+body.theme-daylight .raw-text { background: rgba(17,24,39,0.055); }
+body.theme-daylight .fr-sec { background: rgba(17,24,39,0.031); }
+body.theme-daylight .tab:hover:not(.active) { background: rgba(17,24,39,0.063); }
+body.theme-daylight .usage-chip { background: rgba(17,24,39,0.047); }
+body.theme-daylight .usage-chip:hover { background: rgba(17,24,39,0.079); }
+body.theme-daylight .usage-chip-bar { background: rgba(17,24,39,0.079); }
+body.theme-daylight .guide-q { background: rgba(17,24,39,0.095); }
+body.theme-daylight .route-mini-actions button { background: rgba(17,24,39,0.079); }
+body.theme-daylight .route-head button, body.theme-daylight .route-btns button { background: rgba(17,24,39,0.079); }
+body.theme-daylight .route-overall { background: rgba(17,24,39,0.063); }
+body.theme-daylight .awc-link { background: rgba(17,24,39,0.055); }
+body.theme-daylight .multi-group-header:hover { background: rgba(17,24,39,0.039); }
+body.theme-daylight .multi-group-code { background: rgba(17,24,39,0.063); }
+body.theme-daylight .multi-group-count { background: rgba(17,24,39,0.047); }
+body.theme-daylight .cg-list .cg-row:hover { background: rgba(17,24,39,0.047); }
+body.theme-daylight .cg-row-count { background: rgba(17,24,39,0.047); }
+body.theme-daylight .cg-edit, body.theme-daylight .cg-del { background: rgba(17,24,39,0.055); }
+body.theme-daylight .dash-taf-block { background: rgba(17,24,39,0.047); }
+body.theme-daylight .multi-data-item { background: rgba(17,24,39,0.039); }
+body.theme-daylight .weather-pill-row { background: rgba(17,24,39,0.063); }
+body.theme-daylight .whatsnew-item { background: rgba(17,24,39,0.047); }
+body.theme-daylight .region-badge { background: rgba(17,24,39,0.063); }
+body.theme-daylight .whatsnew-compact { background: rgba(17,24,39,0.039); }
+body.theme-daylight .vh-search { background: rgba(17,24,39,0.055); }
+body.theme-daylight .vh-card { background: rgba(17,24,39,0.039); }
+body.theme-daylight .vh-bar { background: rgba(17,24,39,0.063); }
+body.theme-daylight .vh-group { background: rgba(17,24,39,0.031); }
+body.theme-daylight .vh-more { background: rgba(17,24,39,0.055); }
+body.theme-daylight .wa-nav-btn { background: rgba(17,24,39,0.079); }
+body.theme-daylight .pub-row:active { background: rgba(17,24,39,0.079); }
+body.theme-daylight .wa-model-btn { background: rgba(17,24,39,0.063); }
+body.theme-daylight .mos-period { background: rgba(17,24,39,0.031); }
+body.theme-daylight .mos-p-head { background: rgba(17,24,39,0.055); }
+body.theme-daylight .cmp-now { background: rgba(17,24,39,0.055); }
+body.theme-daylight .cmp-row:nth-child(even) { background: rgba(17,24,39,0.043); }
+body.theme-daylight .ann-x { background: rgba(17,24,39,0.079); }
+body.theme-daylight .rp-ctx { background: rgba(17,24,39,0.047); }
+body.theme-daylight .rp-mono { background: rgba(17,24,39,0.055); }
+body.theme-daylight .metar-keyrow { background: rgba(17,24,39,0.055); }
+body.theme-daylight .la-mode { background: rgba(17,24,39,0.047); }
+body.theme-daylight .la-chip.on { background: rgba(17,24,39,0.1); }
+body.theme-daylight .la-more.on { background: rgba(17,24,39,0.1); }
+body.theme-daylight .la-grp-panel { background: rgba(17,24,39,0.039); }
+body.theme-daylight .la-card { background: rgba(17,24,39,0.047); }
+body.theme-daylight .tt-det { background: rgba(17,24,39,0.047); }
+body.theme-daylight .set-row:active { background: rgba(17,24,39,0.063); }
+body.theme-daylight .rl-line { background: rgba(17,24,39,0.047); }
+/* generated: faint white hairlines → faint ink hairlines */
+body.theme-daylight .metar-card, body.theme-daylight .info-card, body.theme-daylight .freq-card, body.theme-daylight .search-box, body.theme-daylight .wind-vis-container, body.theme-daylight .taf-detail-card, body.theme-daylight .fr-bar-container, body.theme-daylight .atc-btn, body.theme-daylight .nearby-btn, body.theme-daylight .tabs, body.theme-daylight .sky-section, body.theme-daylight .meteogram-container, body.theme-daylight .quick-chip, body.theme-daylight .craft-pad { border-color: rgba(17,24,39,0.128); }
+body.theme-daylight .tabs { border-color: rgba(17,24,39,0.095); }
+body.theme-daylight .atis-letter-badge { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .metar-card, body.theme-daylight .info-card, body.theme-daylight .freq-card, body.theme-daylight .taf-detail-card, body.theme-daylight .fr-bar-container, body.theme-daylight .wind-vis-container, body.theme-daylight .meteogram-container { border-color: rgba(17,24,39,0.106); }
+body.theme-daylight .help-section { border-color: rgba(17,24,39,0.106); }
+body.theme-daylight .skeleton-card { border-color: rgba(17,24,39,0.106); }
+body.theme-daylight .guide-q { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .multi-fav-btn { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .multi-folder-btn { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .whatsnew-card { border-color: rgba(17,24,39,0.15); }
+body.theme-daylight .region-badge { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .wa-unc-key { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight #reinstallCard .ri-row { border-top-color: rgba(17,24,39,0.106); }
+body.theme-daylight .la-chip.on { border-color: rgba(17,24,39,0.18); }
+body.theme-daylight .la-more.on { border-color: rgba(17,24,39,0.18); }
+/* inline styles written for a dark page (index.html and the scripts): matched by attribute */
+body.theme-daylight :is(
+            [style*="background:#000"],
+            [style*="background: #000"],
+            [style*="background: rgb(0, 0, 0)"],
+            [style*="background:#000000"],
+            [style*="background: #000000"],
+            [style*="background: rgb(0, 0, 0)"],
+            [style*="background:#0a0a0a"],
+            [style*="background: #0a0a0a"],
+            [style*="background: rgb(10, 10, 10)"],
+            [style*="background:#0a0a0c"],
+            [style*="background: #0a0a0c"],
+            [style*="background: rgb(10, 10, 12)"],
+            [style*="background:#111"],
+            [style*="background: #111"],
+            [style*="background: rgb(17, 17, 17)"],
+            [style*="background:#111111"],
+            [style*="background: #111111"],
+            [style*="background: rgb(17, 17, 17)"],
+            [style*="background:#151515"],
+            [style*="background: #151515"],
+            [style*="background: rgb(21, 21, 21)"],
+            [style*="background:#161618"],
+            [style*="background: #161618"],
+            [style*="background: rgb(22, 22, 24)"],
+            [style*="background:#1a1a1a"],
+            [style*="background: #1a1a1a"],
+            [style*="background: rgb(26, 26, 26)"],
+            [style*="background:#1a1a1c"],
+            [style*="background: #1a1a1c"],
+            [style*="background: rgb(26, 26, 28)"],
+            [style*="background:#1c1c1e"],
+            [style*="background: #1c1c1e"],
+            [style*="background: rgb(28, 28, 30)"],
+            [style*="background-color:#000"],
+            [style*="background-color: #000"],
+            [style*="background-color: rgb(0, 0, 0)"],
+            [style*="background-color:#000000"],
+            [style*="background-color: #000000"],
+            [style*="background-color: rgb(0, 0, 0)"],
+            [style*="background-color:#0a0a0a"],
+            [style*="background-color: #0a0a0a"],
+            [style*="background-color: rgb(10, 10, 10)"],
+            [style*="background-color:#0a0a0c"],
+            [style*="background-color: #0a0a0c"],
+            [style*="background-color: rgb(10, 10, 12)"],
+            [style*="background-color:#111"],
+            [style*="background-color: #111"],
+            [style*="background-color: rgb(17, 17, 17)"],
+            [style*="background-color:#111111"],
+            [style*="background-color: #111111"],
+            [style*="background-color: rgb(17, 17, 17)"],
+            [style*="background-color:#151515"],
+            [style*="background-color: #151515"],
+            [style*="background-color: rgb(21, 21, 21)"],
+            [style*="background-color:#161618"],
+            [style*="background-color: #161618"],
+            [style*="background-color: rgb(22, 22, 24)"],
+            [style*="background-color:#1a1a1a"],
+            [style*="background-color: #1a1a1a"],
+            [style*="background-color: rgb(26, 26, 26)"],
+            [style*="background-color:#1a1a1c"],
+            [style*="background-color: #1a1a1c"],
+            [style*="background-color: rgb(26, 26, 28)"],
+            [style*="background-color:#1c1c1e"],
+            [style*="background-color: #1c1c1e"],
+            [style*="background-color: rgb(28, 28, 30)"]) { background: #f5f7fa !important; }
+body.theme-daylight :is(
+            [style*="background:#222"],
+            [style*="background: #222"],
+            [style*="background: rgb(34, 34, 34)"],
+            [style*="background:#2a2a2a"],
+            [style*="background: #2a2a2a"],
+            [style*="background: rgb(42, 42, 42)"],
+            [style*="background:#2c2c2e"],
+            [style*="background: #2c2c2e"],
+            [style*="background: rgb(44, 44, 46)"],
+            [style*="background:#333"],
+            [style*="background: #333"],
+            [style*="background: rgb(51, 51, 51)"],
+            [style*="background:#444"],
+            [style*="background: #444"],
+            [style*="background: rgb(68, 68, 68)"],
+            [style*="background-color:#222"],
+            [style*="background-color: #222"],
+            [style*="background-color: rgb(34, 34, 34)"],
+            [style*="background-color:#2a2a2a"],
+            [style*="background-color: #2a2a2a"],
+            [style*="background-color: rgb(42, 42, 42)"],
+            [style*="background-color:#2c2c2e"],
+            [style*="background-color: #2c2c2e"],
+            [style*="background-color: rgb(44, 44, 46)"],
+            [style*="background-color:#333"],
+            [style*="background-color: #333"],
+            [style*="background-color: rgb(51, 51, 51)"],
+            [style*="background-color:#444"],
+            [style*="background-color: #444"],
+            [style*="background-color: rgb(68, 68, 68)"]) { background: #e8ecf1 !important; }
+body.theme-daylight :is(
+            [style*="background:rgba(255,255,255,0.03)"],
+            [style*="background: rgba(255,255,255,0.03)"],
+            [style*="background:rgba(255,255,255,0.04)"],
+            [style*="background: rgba(255,255,255,0.04)"],
+            [style*="background:rgba(255,255,255,0.05)"],
+            [style*="background: rgba(255,255,255,0.05)"],
+            [style*="background:rgba(255,255,255,0.06)"],
+            [style*="background: rgba(255,255,255,0.06)"],
+            [style*="background:rgba(255,255,255,0.08)"],
+            [style*="background: rgba(255,255,255,0.08)"],
+            [style*="background:rgba(255,255,255,0.1)"],
+            [style*="background: rgba(255,255,255,0.1)"]) { background: rgba(17,24,39,0.05) !important; }
+/* white text in (or on) one of those panels, with no colour fill of its own → ink */
+body.theme-daylight :is([style*="background:#000"], [style*="background: #000"], [style*="background: rgb(0, 0, 0)"], [style*="background:#000000"], [style*="background: #000000"], [style*="background: rgb(0, 0, 0)"], [style*="background:#0a0a0a"], [style*="background: #0a0a0a"], [style*="background: rgb(10, 10, 10)"], [style*="background:#0a0a0c"], [style*="background: #0a0a0c"], [style*="background: rgb(10, 10, 12)"], [style*="background:#111"], [style*="background: #111"], [style*="background: rgb(17, 17, 17)"], [style*="background:#111111"], [style*="background: #111111"], [style*="background: rgb(17, 17, 17)"], [style*="background:#151515"], [style*="background: #151515"], [style*="background: rgb(21, 21, 21)"], [style*="background:#161618"], [style*="background: #161618"], [style*="background: rgb(22, 22, 24)"], [style*="background:#1a1a1a"], [style*="background: #1a1a1a"], [style*="background: rgb(26, 26, 26)"], [style*="background:#1a1a1c"], [style*="background: #1a1a1c"], [style*="background: rgb(26, 26, 28)"], [style*="background:#1c1c1e"], [style*="background: #1c1c1e"], [style*="background: rgb(28, 28, 30)"], [style*="background-color:#000"], [style*="background-color: #000"], [style*="background-color: rgb(0, 0, 0)"], [style*="background-color:#000000"], [style*="background-color: #000000"], [style*="background-color: rgb(0, 0, 0)"], [style*="background-color:#0a0a0a"], [style*="background-color: #0a0a0a"], [style*="background-color: rgb(10, 10, 10)"], [style*="background-color:#0a0a0c"], [style*="background-color: #0a0a0c"], [style*="background-color: rgb(10, 10, 12)"], [style*="background-color:#111"], [style*="background-color: #111"], [style*="background-color: rgb(17, 17, 17)"], [style*="background-color:#111111"], [style*="background-color: #111111"], [style*="background-color: rgb(17, 17, 17)"], [style*="background-color:#151515"], [style*="background-color: #151515"], [style*="background-color: rgb(21, 21, 21)"], [style*="background-color:#161618"], [style*="background-color: #161618"], [style*="background-color: rgb(22, 22, 24)"], [style*="background-color:#1a1a1a"], [style*="background-color: #1a1a1a"], [style*="background-color: rgb(26, 26, 26)"], [style*="background-color:#1a1a1c"], [style*="background-color: #1a1a1c"], [style*="background-color: rgb(26, 26, 28)"], [style*="background-color:#1c1c1e"], [style*="background-color: #1c1c1e"], [style*="background-color: rgb(28, 28, 30)"], [style*="background:#222"], [style*="background: #222"], [style*="background: rgb(34, 34, 34)"], [style*="background:#2a2a2a"], [style*="background: #2a2a2a"], [style*="background: rgb(42, 42, 42)"], [style*="background:#2c2c2e"], [style*="background: #2c2c2e"], [style*="background: rgb(44, 44, 46)"], [style*="background:#333"], [style*="background: #333"], [style*="background: rgb(51, 51, 51)"], [style*="background:#444"], [style*="background: #444"], [style*="background: rgb(68, 68, 68)"], [style*="background-color:#222"], [style*="background-color: #222"], [style*="background-color: rgb(34, 34, 34)"], [style*="background-color:#2a2a2a"], [style*="background-color: #2a2a2a"], [style*="background-color: rgb(42, 42, 42)"], [style*="background-color:#2c2c2e"], [style*="background-color: #2c2c2e"], [style*="background-color: rgb(44, 44, 46)"], [style*="background-color:#333"], [style*="background-color: #333"], [style*="background-color: rgb(51, 51, 51)"], [style*="background-color:#444"], [style*="background-color: #444"], [style*="background-color: rgb(68, 68, 68)"], [style*="background:rgba(255,255,255,0.03)"], [style*="background: rgba(255,255,255,0.03)"], [style*="background:rgba(255,255,255,0.04)"], [style*="background: rgba(255,255,255,0.04)"], [style*="background:rgba(255,255,255,0.05)"], [style*="background: rgba(255,255,255,0.05)"], [style*="background:rgba(255,255,255,0.06)"], [style*="background: rgba(255,255,255,0.06)"], [style*="background:rgba(255,255,255,0.08)"], [style*="background: rgba(255,255,255,0.08)"], [style*="background:rgba(255,255,255,0.1)"], [style*="background: rgba(255,255,255,0.1)"]):is([style*="color:#fff"], [style*="color: #fff"], [style*="color: rgb(255, 255, 255)"], [style*="color:white"]),
+body.theme-daylight :is([style*="background:#000"], [style*="background: #000"], [style*="background: rgb(0, 0, 0)"], [style*="background:#000000"], [style*="background: #000000"], [style*="background: rgb(0, 0, 0)"], [style*="background:#0a0a0a"], [style*="background: #0a0a0a"], [style*="background: rgb(10, 10, 10)"], [style*="background:#0a0a0c"], [style*="background: #0a0a0c"], [style*="background: rgb(10, 10, 12)"], [style*="background:#111"], [style*="background: #111"], [style*="background: rgb(17, 17, 17)"], [style*="background:#111111"], [style*="background: #111111"], [style*="background: rgb(17, 17, 17)"], [style*="background:#151515"], [style*="background: #151515"], [style*="background: rgb(21, 21, 21)"], [style*="background:#161618"], [style*="background: #161618"], [style*="background: rgb(22, 22, 24)"], [style*="background:#1a1a1a"], [style*="background: #1a1a1a"], [style*="background: rgb(26, 26, 26)"], [style*="background:#1a1a1c"], [style*="background: #1a1a1c"], [style*="background: rgb(26, 26, 28)"], [style*="background:#1c1c1e"], [style*="background: #1c1c1e"], [style*="background: rgb(28, 28, 30)"], [style*="background-color:#000"], [style*="background-color: #000"], [style*="background-color: rgb(0, 0, 0)"], [style*="background-color:#000000"], [style*="background-color: #000000"], [style*="background-color: rgb(0, 0, 0)"], [style*="background-color:#0a0a0a"], [style*="background-color: #0a0a0a"], [style*="background-color: rgb(10, 10, 10)"], [style*="background-color:#0a0a0c"], [style*="background-color: #0a0a0c"], [style*="background-color: rgb(10, 10, 12)"], [style*="background-color:#111"], [style*="background-color: #111"], [style*="background-color: rgb(17, 17, 17)"], [style*="background-color:#111111"], [style*="background-color: #111111"], [style*="background-color: rgb(17, 17, 17)"], [style*="background-color:#151515"], [style*="background-color: #151515"], [style*="background-color: rgb(21, 21, 21)"], [style*="background-color:#161618"], [style*="background-color: #161618"], [style*="background-color: rgb(22, 22, 24)"], [style*="background-color:#1a1a1a"], [style*="background-color: #1a1a1a"], [style*="background-color: rgb(26, 26, 26)"], [style*="background-color:#1a1a1c"], [style*="background-color: #1a1a1c"], [style*="background-color: rgb(26, 26, 28)"], [style*="background-color:#1c1c1e"], [style*="background-color: #1c1c1e"], [style*="background-color: rgb(28, 28, 30)"], [style*="background:#222"], [style*="background: #222"], [style*="background: rgb(34, 34, 34)"], [style*="background:#2a2a2a"], [style*="background: #2a2a2a"], [style*="background: rgb(42, 42, 42)"], [style*="background:#2c2c2e"], [style*="background: #2c2c2e"], [style*="background: rgb(44, 44, 46)"], [style*="background:#333"], [style*="background: #333"], [style*="background: rgb(51, 51, 51)"], [style*="background:#444"], [style*="background: #444"], [style*="background: rgb(68, 68, 68)"], [style*="background-color:#222"], [style*="background-color: #222"], [style*="background-color: rgb(34, 34, 34)"], [style*="background-color:#2a2a2a"], [style*="background-color: #2a2a2a"], [style*="background-color: rgb(42, 42, 42)"], [style*="background-color:#2c2c2e"], [style*="background-color: #2c2c2e"], [style*="background-color: rgb(44, 44, 46)"], [style*="background-color:#333"], [style*="background-color: #333"], [style*="background-color: rgb(51, 51, 51)"], [style*="background-color:#444"], [style*="background-color: #444"], [style*="background-color: rgb(68, 68, 68)"], [style*="background:rgba(255,255,255,0.03)"], [style*="background: rgba(255,255,255,0.03)"], [style*="background:rgba(255,255,255,0.04)"], [style*="background: rgba(255,255,255,0.04)"], [style*="background:rgba(255,255,255,0.05)"], [style*="background: rgba(255,255,255,0.05)"], [style*="background:rgba(255,255,255,0.06)"], [style*="background: rgba(255,255,255,0.06)"], [style*="background:rgba(255,255,255,0.08)"], [style*="background: rgba(255,255,255,0.08)"], [style*="background:rgba(255,255,255,0.1)"], [style*="background: rgba(255,255,255,0.1)"]) :is([style*="color:#fff"], [style*="color: #fff"], [style*="color: rgb(255, 255, 255)"], [style*="color:white"]):not([style*="background"]) { color: var(--text) !important; }
+/* light-grey text (secondary text on a dark page) → secondary ink */
+body.theme-daylight :is(
+            [style*="color:#ddd"],
+            [style*="color: #ddd"],
+            [style*="color: rgb(221, 221, 221)"],
+            [style*="color:#ccc"],
+            [style*="color: #ccc"],
+            [style*="color: rgb(204, 204, 204)"],
+            [style*="color:#bbb"],
+            [style*="color: #bbb"],
+            [style*="color: rgb(187, 187, 187)"],
+            [style*="color:#aaa"],
+            [style*="color: #aaa"],
+            [style*="color: rgb(170, 170, 170)"],
+            [style*="color:#e0e0e0"],
+            [style*="color: #e0e0e0"],
+            [style*="color: rgb(224, 224, 224)"],
+            [style*="color:rgba(255,255,255,0.5)"],
+            [style*="color: rgba(255,255,255,0.5)"],
+            [style*="color:rgba(255,255,255,0.6)"],
+            [style*="color: rgba(255,255,255,0.6)"],
+            [style*="color:rgba(255,255,255,0.8)"],
+            [style*="color: rgba(255,255,255,0.8)"]) { color: var(--sub-text) !important; }
+/* dark hairlines → light hairlines */
+body.theme-daylight :is(
+            [style*="solid #1a1a1a"],
+            [style*="solid #1e1e1e"],
+            [style*="solid #222"],
+            [style*="solid #2a2a2a"],
+            [style*="solid #333"],
+            [style*="solid #38383a"],
+            [style*="solid #3a3a3c"],
+            [style*="solid #444"],
+            [style*="solid #555"],
+            [style*="solid rgba(255,255,255,0.2)"],
+            [style*="solid rgba(255,255,255,0.1)"]) { border-color: var(--border) !important; }

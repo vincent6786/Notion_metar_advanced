@@ -4396,7 +4396,7 @@ test('runway scene: on (calm, all aircraft) by default in every theme; off in Co
         await page.waitForFunction(() => !document.querySelector('.rw-plane'));
         assert.equal(await page.locator('body > .rw-scene').count(), 1, 'scene stays after the plane leaves');
         // Every theme shows it; Cockpit Night removes it
-        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'christmas', 'default']) {
+        for (const t of ['sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'daylight', 'christmas', 'default']) {
             await page.evaluate(n => setTheme(n), t);
             assert.ok(await page.evaluate(() => document.body.classList.contains('rw-on') && getComputedStyle(document.querySelector('.rw-scene')).display !== 'none'), `visible in ${t}`);
         }
@@ -7491,7 +7491,7 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
         const opts = await page.evaluate(() => [...document.querySelectorAll('#themeSelect option')].map(o => o.value));
-        for (const v of ['aurora', 'sunset', 'graphite']) assert.ok(opts.includes(v), `${v} in the theme menu (${opts})`);
+        for (const v of ['aurora', 'sunset', 'graphite', 'daylight']) assert.ok(opts.includes(v), `${v} in the theme menu (${opts})`);
         // The home-screen (standalone) glass style, applied unconditionally so it can be tested in a normal tab
         await page.evaluate(async () => {
             const css = await (await fetch('/styles.css')).text();
@@ -7503,7 +7503,7 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         });
         const glass = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
         assert.match(glass, /^rgba\(.*, 0\.\d+\)$/, `default card is the translucent home-screen glass (${glass})`);
-        const want = { cockpit: '#030000', sectional: '#15120d', ifr: '#07101d', phosphor: '#020a04', contrast: '#000000', aurora: '#070818', sunset: '#140b16', graphite: '#0e0f11' };
+        const want = { cockpit: '#030000', sectional: '#15120d', ifr: '#07101d', phosphor: '#020a04', contrast: '#000000', aurora: '#070818', sunset: '#140b16', graphite: '#0e0f11', daylight: '#eef1f5' };
         const hex = c => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return '#' + m.slice(0, 3).map(x => x.toString(16).padStart(2, '0')).join(''); };
         for (const [t, bg] of Object.entries(want)) {
             await page.evaluate(n => setTheme(n), t);
@@ -7527,6 +7527,71 @@ test('5.50.0 themes: the eight designed themes paint their own page, cards, chip
         // Default is untouched by the skins: the glass card still applies there
         const def = await page.evaluate(() => { setTheme('default'); return getComputedStyle(document.querySelector('.metar-card')).backgroundColor; });
         assert.equal(def, glass, 'default keeps the home-screen glass');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INFO, CLOCK, TOOLS and HELP tabs; dark inline panels turn light', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const raw = 'KSFO 121753Z 29018G28KT 10SM FEW015 15/08 A3002 RMK AO2';
+    const metar = { raw, sanitized: raw, station: 'KSFO', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 300000).toISOString(), repr: '121753Z' }, wind_direction: { value: 290, repr: '290' }, wind_speed: { value: 18 }, wind_gust: { value: 28 },
+        visibility: { value: 10, repr: '10' }, temperature: { value: 15 }, dewpoint: { value: 8 }, altimeter: { value: 30.02 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 15 }], units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } };
+    const station = { icao: 'KSFO', name: 'San Francisco Intl', latitude: 37.6, longitude: -122.4, elevation_ft: 13, magnetic_variation: 13,
+        runways: [{ ident1: '10L', ident2: '28R', bearing1: 100, bearing2: 280, length_ft: 11870, width_ft: 200 }, { ident1: '01L', ident2: '19R', bearing1: 10, bearing2: 190, length_ft: 7650, width_ft: 200 }] };
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), t = u.searchParams.get('type');
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return route.fulfill({ json: station });
+            if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); localStorage.setItem('efb_theme', JSON.stringify('daylight')); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay, #staging-banner { display: none !important; } body { transition: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        assert.ok(await page.evaluate(() => document.body.classList.contains('theme-daylight')), 'daylight applied');
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; loadData(); });
+        await page.waitForFunction(() => /KSFO/.test(document.getElementById('rawMetar').textContent), null, { timeout: 15000 });
+        // A dark inline panel (as written in index.html / the scripts) turns light
+        const panel = await page.evaluate(() => { const d = document.createElement('div'); d.setAttribute('style', 'background:#1c1c1e;color:#fff;padding:4px'); d.innerHTML = '<span style="color:#fff">x</span>'; document.body.appendChild(d);
+            const r = [getComputedStyle(d).backgroundColor, getComputedStyle(d.firstChild).color]; d.remove(); return r; });
+        assert.equal(panel[0], 'rgb(245, 247, 250)', 'inline #1c1c1e panel is light');
+        assert.equal(panel[1], 'rgb(17, 24, 39)', 'white text inside it is ink');
+        const SCAN = () => {
+            const parse = c => { const m = c.match(/[\d.]+/g); if (!m) return null; return [+m[0], +m[1], +m[2], m.length > 3 ? +m[3] : 1]; };
+            const lum = ([r, g, b]) => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+            const blend = (t, b) => [t[0] * t[3] + b[0] * (1 - t[3]), t[1] * t[3] + b[1] * (1 - t[3]), t[2] * t[3] + b[2] * (1 - t[3]), 1];
+            const bgOf = el => { const st = []; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { st.push(c); if (c[3] >= 0.99) break; } }
+                let col = parse(getComputedStyle(document.documentElement).backgroundColor); if (!col || col[3] < 1) col = [255, 255, 255, 1]; for (let k = st.length - 1; k >= 0; k--) col = blend(st[k], col); return col; };
+            const bad = [];
+            for (const el of document.querySelectorAll('.view-section.active *')) {
+                if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1)) continue;
+                const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+                let hid = false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.2) { hid = true; break; } } if (hid) continue;
+                const fg = parse(getComputedStyle(el).color), bg = bgOf(el), f = blend(fg, bg);
+                const L1 = lum(f), L2 = lum(bg), cr = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+                if (cr < 3) bad.push(cr.toFixed(1) + ' ' + (el.id || el.className || el.tagName) + ' "' + el.textContent.trim().slice(0, 24) + '"');
+            }
+            return bad;
+        };
+        for (const t of ['metar', 'taf', 'info', 'world', 'tools', 'help']) {
+            await page.evaluate(n => { setTab(n); window.scrollTo(0, 0); }, t);
+            await page.waitForTimeout(400);
+            const bad = await page.evaluate(SCAN);
+            assert.deepEqual(bad, [], `${t}: text under 3:1 in Daylight`);
+        }
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

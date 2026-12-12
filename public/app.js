@@ -2021,7 +2021,7 @@
                 const pp = i > 0 ? tzParts(slots[i - 1].start.getTime()) : null;
                 const midnight = !!pp && (pp.d !== tp.d || pp.mo !== tp.mo);
                 const lbl = midnight ? dayFmt(s.start) : (i % step === 0 ? gngPad(h) : '');
-                hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? '#fff' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
+                hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? 'var(--text, #fff)' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
                 bars += `<div onclick="gngSelect(${ms})" title="${fmtHM(ms)} ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;
                 bracket += `<div style="height:4px;margin-top:3px;background:${inW ? 'var(--accent, #0a84ff)' : 'transparent'};"></div>`;
             });
@@ -2274,6 +2274,7 @@
             aurora:     'theme-aurora',
             sunset:     'theme-sunset',
             graphite:   'theme-graphite',
+            daylight:   'theme-daylight',
             christmas:  'theme-christmas',
             newyear:    'theme-newyear',
         };
@@ -2288,6 +2289,7 @@
             aurora:    'linear-gradient(135deg, #20c4b0, #6f62ff 55%, #b44fe0)',
             sunset:    'linear-gradient(135deg, #ffb347, #ff7a59 55%, #e84a78)',
             graphite:  '#ededef',
+            daylight:  'linear-gradient(135deg, #ffffff, #cfe0f7)',
             christmas: '#d9b45a',
             newyear:   '#d4af37',
         };
