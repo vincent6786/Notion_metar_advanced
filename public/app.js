@@ -2362,6 +2362,13 @@
         // kept and comes back in Dark); Auto = follows the phone's light/dark setting. Seasonal themes keep their own look.
         const APPEARANCE_KEY = 'efb_appearance';
         const SEASONAL_THEMES = ['christmas', 'newyear'];
+        const SEASONAL_PICK_KEY = 'efb_seasonal_pick';   // a seasonal theme the user picked from the menu ('' = none)
+        // End of season (5.52.0): from 15 Jan 2027 (the phone's local date) the seasonal switches are over.
+        const SEASON_END_YMD = 20270115;
+        const SEASON_END_KEY = 'efb_season_end_2027';
+        function _todayYmd() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+        function seasonOver() { return _todayYmd() >= SEASON_END_YMD; }
+        window.seasonOver = seasonOver;
         function getAppearance() {
             let a = null;
             try { a = localStorage.getItem(APPEARANCE_KEY); } catch (e) {}
@@ -2395,6 +2402,8 @@
             }
             if (!THEME_CLASSES.hasOwnProperty(name) || themeHidden(name)) name = 'default';
             if (byUser) { try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {} }   // the user picked a theme: forget the hidden one
+            // A seasonal theme picked from the menu is the user's own choice: the end-of-season switch leaves it alone
+            if (byUser && typeof syncPref === 'function') syncPref(SEASONAL_PICK_KEY, SEASONAL_THEMES.includes(name) ? name : '');
 
             // Remove all theme classes
             Object.values(THEME_CLASSES).forEach(cls => {
@@ -2453,9 +2462,25 @@
             // If both switches are due on one launch, only New Year applies its theme; the Christmas flag is still written.
             const NY_SWITCH = 'efb_ny_switch_2027';
             const nyDue = !!(window.NY && window.NY.inWindow()) && !themeHidden('newyear') && !(await Storage.get(NY_SWITCH));
-            const xmasDue = !themeHidden('christmas') && !(await Storage.get(XMAS_SWITCH));
+            const xmasDue = !seasonOver() && !themeHidden('christmas') && !(await Storage.get(XMAS_SWITCH));
             const from = (saved && THEME_CLASSES.hasOwnProperty(saved)) ? saved : 'default';
             const brandNew = !saved && !localStorage.getItem('efb_onboarded');
+            // End-of-season switch: once per user, on the first launch from 15 Jan 2027. Anyone still on a seasonal theme
+            // the app switched them to goes back to the theme they had before the Christmas switch (Default if unknown),
+            // with a short message. A seasonal theme they picked from the menu themselves is left alone. The flag syncs.
+            if (seasonOver() && !(await Storage.get(SEASON_END_KEY))) {
+                let picked = null; try { picked = localStorage.getItem(SEASONAL_PICK_KEY); } catch (e) {}
+                if (SEASONAL_THEMES.includes(saved) && picked !== saved) {
+                    const xf = await Storage.get(XMAS_SWITCH), nf = await Storage.get(NY_SWITCH);
+                    const ok = t => typeof t === 'string' && THEME_CLASSES.hasOwnProperty(t) && t !== 'daylight' && !SEASONAL_THEMES.includes(t) && !themeHidden(t);
+                    const to = ok(xf && xf.from) ? xf.from : ok(nf && nf.from) ? nf.from : 'default';
+                    Storage.set(SEASON_END_KEY, { from: saved, to, at: Date.now() });
+                    setTheme(to);
+                    _seasonEndNote(to);
+                    return;
+                }
+                Storage.set(SEASON_END_KEY, { from: saved || null, to: null, at: Date.now() });   // nothing to switch; never check again
+            }
             if (nyDue) {
                 if (xmasDue) Storage.set(XMAS_SWITCH, { from, at: Date.now() });
                 Storage.set(NY_SWITCH, { from, at: Date.now() });
@@ -2471,6 +2496,19 @@
             }
 
             setTheme(saved || 'default');
+        }
+
+        // Message after the end-of-season switch, once the launch screen has gone
+        function _seasonEndNote(to) {
+            const opt = document.querySelector('#themeSelect option[value="' + to + '"]');
+            const name = opt ? opt.textContent.replace(/^[^A-Za-z]+/, '').trim() : 'Default';
+            let tries = 0;
+            const show = () => {
+                const ls = document.getElementById('launchScreen');
+                if (ls && ls.style.display !== 'none' && tries++ < 60) return setTimeout(show, 300);
+                if (typeof showToast === 'function') showToast('The holiday season is over: your theme is back to ' + name + '. Pick any theme in Settings → Look & feel.', 6000);
+            };
+            setTimeout(show, 300);
         }
 
         // ================================================================

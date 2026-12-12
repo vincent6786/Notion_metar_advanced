@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.52.0",
+ "title": "Holiday Themes Wrap Up",
+ "date": "2026-12-12",
+ "sha": null,
+ "prev": "99c6b01",
+ "summary": "v5.52.0: after the holidays, your usual theme comes back on its own",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎨",
+   "title": "Your theme comes back after the holidays",
+   "desc": "From 15 January, if the app moved you to a holiday theme, it switches you back to the theme you had before (Default if there wasn't one) and shows a short message. If you picked a holiday theme yourself in Settings → Look & feel, it stays. Holiday themes stay in the menu, and the Dark / Light setting is not changed."
+  }
+ ],
+ "notes": [
+  "app.js initThemeInner: end-of-season switch, once per user from 15 January (the phone's local date), with a synced once-only flag {from, to, at}. Applies when the saved theme is a seasonal one and the user did not pick it from the menu; it goes back to the theme saved by the earlier seasonal switch when that is a valid, non-seasonal, non-hidden theme, else Default. Toast after the launch screen. Nothing to switch: the flag is still written so it never checks again.",
+  "setTheme(name, byUser): a menu pick records the seasonal theme picked (synced; empty for any other theme). The one-time Christmas switch no longer runs after the season, and the seasonal launch screens are skipped for users about to be switched back (index.html).",
+  "Limitation: seasonal themes picked from the menu before 5.52.0 were not recorded, so those users are switched back too."
+ ],
+ "stats": null
+},
+{
  "v": "5.51.0",
  "title": "Light Mode",
  "date": "2026-12-12",
- "sha": null,
+ "sha": "99c6b01",
  "prev": "d1353a2",
  "summary": "v5.51.0: Light mode for bright sun, with a Dark / Light / Auto switch in Look & feel",
  "commits": 1,
@@ -4119,6 +4141,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.52": {
+  "title": "Holiday Themes Wrap Up",
+  "highlights": [
+   "🎨 Your usual theme comes back after the holidays"
+  ]
+ },
  "5.51": {
   "title": "Light Mode",
   "highlights": [

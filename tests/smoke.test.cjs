@@ -2536,6 +2536,11 @@ test('data honesty: 0 °C kept, missing temp/QNH shown as —, wind units conver
     }
 });
 
+// Pins the page's clock (Date / Date.now) to a local time; also keeps the season tests in season after it ends
+const FAKE_NOW = iso => `(() => { const R = Date, off = new R(${JSON.stringify(iso)}).getTime() - R.now();
+    class FD extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }
+    window.Date = FD; })();`;
+
 test('Christmas theme: splash snow, snow caps on cards, flight-category colours unchanged, no snow with reduced motion', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -2543,6 +2548,7 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
     try {
         for (const reduced of [false, true]) {
             const ctx = await browser.newContext({ ...DEVICE, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+            await ctx.addInitScript(FAKE_NOW('2026-12-20T12:00:00'));
             await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_theme', JSON.stringify('christmas')); } catch (e) {} });
             await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
                 if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
@@ -2607,6 +2613,7 @@ test('Christmas theme: splash snow, snow caps on cards, flight-category colours 
         }
         // Options are read by the launch screen: light snow, no decorations
         const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(FAKE_NOW('2026-12-20T12:00:00'));
         await ctx.addInitScript(() => { try { localStorage.setItem('efb_theme', JSON.stringify('christmas'));
             localStorage.setItem('efb_xmas', JSON.stringify({ snow: 'light', dur: 'launch', trees: false, snowman: false, bells: false, lights: false, hat: false })); } catch (e) {} });
         await ctx.route(`${base}/**`, route => new URL(route.request().url()).pathname.startsWith('/api/') ? route.fulfill({ status: 503, json: {} }) : route.continue());
@@ -2633,6 +2640,7 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
     try {
         // Existing user on Cockpit Night
         let ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(FAKE_NOW('2026-12-20T12:00:00'));
         await ctx.addInitScript(`(${base0})(); if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t','1'); localStorage.setItem('efb_onboarded','1'); localStorage.setItem('efb_theme', JSON.stringify('cockpit')); }`);
         await routes(ctx);
         let page = await ctx.newPage();
@@ -2655,6 +2663,7 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
         await ctx.close();
         // Brand-new install: Christmas, no note
         ctx = await browser.newContext({ ...DEVICE });
+        await ctx.addInitScript(FAKE_NOW('2026-12-20T12:00:00'));
         await ctx.addInitScript(`(${base0})();`);
         await routes(ctx);
         page = await ctx.newPage();
@@ -2670,10 +2679,6 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
 });
 
 // Pretend the phone's local clock reads `iso` (local time, no zone) while time keeps moving.
-const FAKE_NOW = iso => `(() => { const R = Date, off = new R(${JSON.stringify(iso)}).getTime() - R.now();
-    class FD extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }
-    window.Date = FD; })();`;
-
 test('New Year theme: midnight gold, 2027 mark, fireworks + confetti, flight-category colours unchanged, nothing moves with reduced motion', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -2815,6 +2820,95 @@ test('New Year runway fireworks: tiny burst on a canvas inside the runway scene 
             await page.waitForFunction(() => !document.querySelector('canvas.ny-fw'), null, { timeout: 9000 });
             assert.equal(await page.evaluate(() => NY.rwEvent('takeoff', 5000)), true);
             assert.equal(await count(page), 1);
+        });
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('5.52.0 end of season: from 15 Jan 2027 seasonal themes the app switched to go back once (to the theme before, else Default) with a message; menu picks and other themes stay', { timeout: 180000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const run = async (iso, init, check, opts = {}) => {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, ...opts });
+        await ctx.addInitScript(FAKE_NOW(iso));
+        await ctx.addInitScript(`try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); try { ${init} } catch (e) {} }`);
+        await ctx.route(`${base}/api/**`, route => { const pth = new URL(route.request().url()).pathname;
+            if (pth === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (pth === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        try { await check(page); } finally { await ctx.close(); }
+        assert.deepEqual(errors, []);
+    };
+    const settled = page => page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return (!el || el.style.display === 'none') && window.__xmThemeSet !== undefined; }, null, { timeout: 30000 }).catch(() => {});
+    const state = page => page.evaluate(() => ({ body: [...document.body.classList].filter(c => c.startsWith('theme-') || c === 'cockpit-dark'), theme: JSON.parse(localStorage.getItem('efb_theme')),
+        end: JSON.parse(localStorage.getItem('efb_season_end_2027')), xmas: localStorage.getItem('efb_xmas_switch_2026'), toast: [...document.querySelectorAll('.toast-msg')].map(t => t.innerText).join(' | ') }));
+    const seed = (theme, extra = '') => `localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_theme', JSON.stringify('${theme}')); ${extra}`;
+    const XF = from => `localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: '${from}', at: 1 }));`;
+    const NF = from => `localStorage.setItem('efb_ny_switch_2027', JSON.stringify({ from: '${from}', at: 1 }));`;
+    try {
+        // Switched to Christmas, then New Year: back to the theme before Christmas, with a message; no holiday launch screen
+        await run('2027-01-15T08:00:00', seed('newyear', XF('aurora') + NF('christmas')), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            assert.deepEqual(await page.evaluate(() => [document.getElementById('launchScreen').classList.contains('ny'), document.getElementById('launchScreen').classList.contains('xmas')]), [false, false], 'no holiday launch screen');
+            await page.waitForFunction(() => document.body.classList.contains('theme-aurora'), null, { timeout: 30000 });
+            await page.waitForFunction(() => /holiday season is over/.test([...document.querySelectorAll('.toast-msg')].map(t => t.innerText).join(' ')), null, { timeout: 30000 });
+            const st = await state(page);
+            assert.deepEqual(st.body, ['theme-aurora']); assert.equal(st.theme, 'aurora');
+            assert.equal(st.end.from, 'newyear'); assert.equal(st.end.to, 'aurora');
+            assert.match(st.toast, /your theme is back to Aurora Glass/);
+            // Once only: picking Christmas from the menu afterwards sticks
+            await page.evaluate(() => setTheme('christmas', true));
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+            await page.waitForTimeout(800);
+            assert.equal((await state(page)).theme, 'christmas', 'switched back only once');
+        });
+        // Christmas with no saved theme from before: Default. Light appearance: the light look
+        await run('2027-02-03T10:00:00', seed('christmas', "localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_appearance', 'light');"), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-daylight'), null, { timeout: 30000 });
+            await page.waitForFunction(() => /back to Default/.test([...document.querySelectorAll('.toast-msg')].map(t => t.innerText).join(' ')), null, { timeout: 30000 });
+            const st = await state(page);
+            assert.equal(st.theme, 'default'); assert.equal(st.end.to, 'default'); assert.deepEqual(st.body, ['theme-daylight']);
+        });
+        // Picked Christmas from the menu: left alone
+        await run('2027-01-20T10:00:00', seed('christmas', XF('ifr') + "localStorage.setItem('efb_seasonal_pick', 'christmas');"), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
+            await settled(page); await page.waitForTimeout(1500);
+            const st = await state(page);
+            assert.equal(st.theme, 'christmas'); assert.equal(st.end.to, null); assert.doesNotMatch(st.toast, /holiday season/);
+        });
+        // Already on another theme: nothing changes, no message
+        await run('2027-01-20T10:00:00', seed('ifr', XF('default')), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-ifr'), null, { timeout: 30000 });
+            await settled(page); await page.waitForTimeout(1500);
+            const st = await state(page);
+            assert.equal(st.theme, 'ifr'); assert.equal(st.end.to, null); assert.doesNotMatch(st.toast, /holiday season/);
+        });
+        // A user the Christmas switch never reached: no Christmas after the season
+        await run('2027-01-20T10:00:00', seed('graphite'), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('xmas')), false, 'no Christmas launch screen');
+            await page.waitForFunction(() => document.body.classList.contains('theme-graphite'), null, { timeout: 30000 });
+            await settled(page); await page.waitForTimeout(1500);
+            const st = await state(page);
+            assert.equal(st.theme, 'graphite'); assert.equal(st.xmas, null, 'Christmas switch not run after the season');
+        });
+        // 14 Jan: still the season
+        await run('2027-01-14T22:00:00', seed('newyear', XF('default') + NF('christmas')), async page => {
+            await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(() => document.body.classList.contains('theme-newyear'), null, { timeout: 30000 });
+            await settled(page); await page.waitForTimeout(1500);
+            const st = await state(page);
+            assert.equal(st.theme, 'newyear'); assert.equal(st.end, null);
         });
     } finally {
         await browser.close();
