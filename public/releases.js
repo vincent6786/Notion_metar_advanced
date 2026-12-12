@@ -7,17 +7,17 @@
 window.RELEASES = [
 {
  "v": "5.51.0",
- "title": "Daylight Theme",
+ "title": "Light Mode",
  "date": "2026-12-12",
  "sha": null,
  "prev": "d1353a2",
- "summary": "v5.51.0: Daylight, a light theme for bright sun, across every tab, tool and window",
+ "summary": "v5.51.0: Light mode for bright sun, with a Dark / Light / Auto switch in Look & feel",
  "commits": 1,
  "items": [
   {
    "icon": "☀️",
-   "title": "Daylight theme",
-   "desc": "A light theme for reading in bright sun: a pale page, white cards, dark text and a deep blue accent. Flight-category colours use darker shades of green, blue, red and magenta so they read on white. Every tab, tool, settings page and window was checked; the map stays dark. Pick it in Settings → Look & feel → App Theme."
+   "title": "Light mode",
+   "desc": "A light look for reading in bright sun: a pale page, white cards, dark text and a deep blue accent. Flight-category colours use darker shades of green, blue, red and magenta so they read on white. Every tab, tool, settings page and window was checked; the map stays dark. Switch it in Settings → Look & feel → Appearance: Dark, Light, or Auto to follow your phone. Your theme is kept and comes back in Dark; seasonal themes keep their own look."
   },
   {
    "icon": "🎨",
@@ -26,6 +26,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
+  "app.js: Appearance setting efb_appearance ('dark' | 'light' | 'auto', synced 'str'; not in admin presets). setTheme applies theme-daylight instead of the theme class when appearanceIsLight() and the theme is not seasonal (christmas/newyear); efb_theme keeps the picked theme. Auto listens to matchMedia('(prefers-color-scheme: light)') changes. setTheme('daylight') (an older choice, sync or preset) migrates to appearance light + default theme. index.html: #appearanceSeg above App Theme, Daylight removed from the menu, admin theme lists and access.js PRESET_RULES.",
   "styles.css: body.theme-daylight (variables, joins the 5i skin) and a DAYLIGHT OVERRIDES block at the end: hand-picked rules for dark base panels (modal header, sheets, setup card, help sections, clock cards, strips); generated rules turning faint white fills and hairlines into faint ink; attribute selectors for inline dark backgrounds (#000–#1c1c1e → #f5f7fa, #222–#444 → #e8ecf1), white text inside them, light-grey text, dark borders; inline text colours remapped at a 'color:' boundary (amber → --warn, green → --success, #0a84ff → --accent, #8e8e93 → --sub-text, light blue/pink darker).",
   "tools-extension.js cwDraw: light dial colours under Daylight. index.html / tools-extension.js / app.js: card titles and the Go/No-Go midnight label use var(--text) instead of #fff.",
   "Checked with a contrast scan (visible text under 3:1) over 42 states: 11 tabs, 11 tools, 7 settings pages, 12 windows and the setup screens: none left except the dark map overlay, a gradient header (scan false positive) and TAF bar blocks without a flight category in mocked data. Smoke test runs the scan on six tabs."
@@ -4119,9 +4120,9 @@ window.RELEASES = [
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
  "5.51": {
-  "title": "Daylight Theme",
+  "title": "Light Mode",
   "highlights": [
-   "☀️ Daylight, a light theme for bright sun"
+   "☀️ Light mode for bright sun: Dark / Light / Auto in Look & feel"
   ]
  },
  "5.50": {
