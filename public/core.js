@@ -4735,7 +4735,7 @@
         }
 
         /** TAF wind at one instant, reusing _tafOwn/_tafMerge (same inheritance as tafStateAt).
-         *  Returns null outside the TAF validity; else { base:{dir,spd,gust}|null, baseType, temps:[{type,prob,s,e,wind}], validEnd }.
+         *  Returns null outside the TAF validity; else { base:{dir,spd,gust}|null, baseType, temps:[{type,prob,s,e,wind}], validEnd } (a TEMPO/PROB that states no wind has wind null).
          *  dir: degrees TRUE | null (VRB / not stated). temps = every TEMPO/INTER/PROB group overlapping t. */
         function tafWindAt(tafData, units, date) {
             const t = date instanceof Date ? date.getTime() : new Date(date).getTime();
@@ -4758,7 +4758,7 @@
             if (!hit) return null;
             const temps = tmp.filter(x => x.s <= t && t < x.e).map(x => {
                 const pr = x.p.probability && typeof x.p.probability === 'object' ? x.p.probability.value : x.p.probability;
-                const w = _tafOwn(x.p, false, unit, wUnit).wind || hit.wind;
+                const w = _tafOwn(x.p, false, unit, wUnit).wind || null;   // 5.49.1: no wind stated → none (was the base wind: notes and dashed arrows for weather-only TEMPOs)
                 return { type: x.ty, prob: pr != null && isFinite(Number(pr)) ? Number(pr) : null, s: x.s, e: x.e, wind: w };
             });
             return { base: hit.wind, baseType: hitTy, temps, validEnd, validStart };

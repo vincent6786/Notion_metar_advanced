@@ -7360,3 +7360,41 @@ test('5.49.0: large wind rose draws a dashed arrow for a TEMPO/PROB wind at a fo
         server.close();
     }
 });
+
+test('5.49.1: a TEMPO/PROB group that states no wind (weather only) has no wind in tafWindAt, so the large rose shows no note or dashed arrow for it', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
+            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof tafWindAt === 'function', null, { timeout: 30000 });
+        const r = await page.evaluate(() => {
+            const H = 3600000, t0 = Date.UTC(2026, 11, 12, 6), d = n => ({ dt: new Date(t0 + n * H).toISOString() });
+            const w = (dir, spd, gust) => ({ wind_direction: { value: dir }, wind_speed: { value: spd }, wind_gust: gust ? { value: gust } : null });
+            const none = { wind_direction: null, wind_speed: null, wind_gust: null };
+            // AVWX shape, as in EIDW 2026-12-12: TEMPO 1206/1217 -RADZ BKN010, PROB40 TEMPO 1206/1210 3000 BR BKN005, PROB40 TEMPO 1215/1220 27015G27KT
+            const f = [
+                { type: 'FROM', start_time: d(0), end_time: d(24), ...w(220, 12) },
+                { type: 'TEMPO', start_time: d(0), end_time: d(11), ...none },
+                { type: 'TEMPO', probability: { value: 40 }, start_time: d(0), end_time: d(4), ...none },
+                { type: 'TEMPO', probability: { value: 40 }, start_time: d(9), end_time: d(14), ...w(270, 15, 27) }];
+            const at = n => tafWindAt(f, { wind_speed: 'kt' }, t0 + n * H);
+            return { h3: at(3).temps.map(x => [x.type, x.prob, x.wind]), h10: at(10).temps.map(x => [x.type, x.prob, x.wind && [x.wind.dir, x.wind.spd, x.wind.gust]]), base: at(3).base && [at(3).base.dir, at(3).base.spd] };
+        });
+        assert.deepEqual(r.base, [220, 12]);
+        assert.deepEqual(r.h3, [['TEMPO', null, null], ['TEMPO', 40, null]], 'weather-only groups carry no wind');
+        assert.deepEqual(r.h10, [['TEMPO', null, null], ['TEMPO', 40, [270, 15, 27]]], 'a group that states wind keeps it');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
