@@ -7,22 +7,17 @@
 window.RELEASES = [
 {
  "v": "5.53.0",
- "title": "Launch Scenes",
+ "title": "Theme Startup Update",
  "date": "2026-12-12",
  "sha": null,
  "prev": "004429c",
- "summary": "v5.53.0: every theme gets its own launch screen, tinted by the time of day",
+ "summary": "v5.53.0: theme startup update",
  "commits": 1,
  "items": [
   {
    "icon": "🛫",
-   "title": "A launch screen for every theme",
-   "desc": "The start-up screen now matches your theme: dim reds in Cockpit Night, a chart with a compass rose in Sectional Chart and IFR Enroute, a green radar sweep in Phosphor CRT, aurora ribbons in Aurora Glass, a low sun in Golden Hour, clean grey lines in Graphite, plain black and yellow in High Contrast, and a daytime sky with clouds in Light mode."
-  },
-  {
-   "icon": "🌅",
-   "title": "Follows the time of day",
-   "desc": "The scene is tinted by your phone's clock: warm at dawn and dusk, stars at night. Cockpit Night and High Contrast stay as they are, and nothing moves with Reduce Motion on."
+   "title": "Theme startup update",
+   "desc": "The start-up screen now matches your theme."
   }
  ],
  "notes": [
@@ -4168,9 +4163,9 @@ window.RELEASES = [
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
  "5.53": {
-  "title": "Launch Scenes",
+  "title": "Theme Startup Update",
   "highlights": [
-   "🛫 A launch screen for every theme, tinted by the time of day"
+   "🛫 Theme startup update"
   ]
  },
  "5.52": {
