@@ -3627,6 +3627,7 @@
         }
         .multi-add-input {
             flex: 1;
+            min-width: 0;   /* 5.49.1: at 320 px the input's own width pushed + Add 13 px past the margin */
             background: var(--card-bg);
             border: 1px solid var(--border);
             color: var(--text);
@@ -5101,6 +5102,9 @@ body.cockpit-dark .help-search-status button { color: #ff3333; border-color: #55
 #windRoseModal .rose-row > span:last-child { text-align: right; font-weight: 700; }
 #windRoseModal .rose-modal-close { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
 #windRoseModal .rose-modal-close:active { background: var(--accent); color: #fff; }
+/* 5.49.1: Close stays visible at the bottom of the card when the content scrolls (short phones: it was below the fold) */
+#windRoseModal .rose-modal-close { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 24px 0 var(--card-bg), 0 -12px 12px var(--card-bg); }   /* solid below: covers the card's 16 px padding (+ border) so rows never show under it; fade above */
+body.cockpit-dark #windRoseModal .rose-modal-close { box-shadow: 0 24px 0 var(--card-bg), 0 -12px 12px var(--card-bg) !important; }   /* cockpit mode removes shadows from everything else */
 #windRoseModal .rose-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }   /* 5.48.1: was the browser's light ring, harsh in cockpit mode */
 
 /* 5.47.0: Dashboard cards — runway line beside a short Forecast button; the forecast opens below at full width.
@@ -5147,3 +5151,8 @@ body.cockpit-dark .rt-slider input[type=range] { background: transparent !import
 /* 5.49.0: legend for the dashed TEMPO/PROB arrow on the large rose (same colour: orange, red over the limit) */
 #windRoseModal .rn-dash { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--warn); vertical-align: middle; margin: 0 6px 2px 0; }
 #windRoseModal .rn-dash.over { border-top-color: var(--danger); }
+
+/* 5.49.1: tab tap area covers half the gap on each side; nothing visible changes */
+.tab::before { content: ''; position: absolute; top: 0; bottom: 0; left: -8px; right: -8px; }   /* gap is 15 px; labels were 25–31 px wide */
+/* 5.49.1: nearby-station chips kept a grey background in cockpit mode (red #881111 on grey: 1.4:1) */
+body.cockpit-dark .nearby-btn { background: #110000 !important; color: var(--text) !important; border-color: var(--border) !important; }

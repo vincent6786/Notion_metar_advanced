@@ -6,10 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.49.1",
+ "title": "Forecast Wind and Small-Screen Fixes",
+ "date": "2026-12-12",
+ "sha": null,
+ "prev": "1faf452",
+ "summary": "v5.49.1: a TEMPO or PROB group that only forecasts weather no longer borrows the main wind; the large wind rose keeps its note and Close button in view on small phones; easier tab taps",
+ "commits": 2,
+ "items": [
+  {
+   "icon": "🌬️",
+   "title": "Weather-only TEMPO groups show no wind",
+   "desc": "A TEMPO or PROB group that forecasts only showers or low cloud, with no wind of its own, used to be shown with the main forecast wind, as if a second wind were expected. It now shows no wind and draws no dashed arrow; only groups that state a wind do."
+  },
+  {
+   "icon": "📱",
+   "title": "Large wind rose on small phones",
+   "desc": "On short screens such as a 320×640 phone, the TEMPO note now sits right under the hour controls and the Close button stays pinned at the bottom of the window, so you no longer scroll to find either."
+  },
+  {
+   "icon": "👆",
+   "title": "Easier taps",
+   "desc": "The tab bar's tap areas now cover the gaps between labels, the Dashboard's + Add button fits on the narrowest phones, and the Nearby airport chips are dark in cockpit mode."
+  }
+ ],
+ "notes": [
+  "core.js tafWindAt: a TEMPO/PROB temp's wind is _tafOwn(p).wind || null; it was the base wind when the group stated none. Found by checking tafWindAt against 32 real TAFs (about 936 airport-hours): no wrong prevailing winds; only weather-only TEMPO/PROB groups were wrong. Smoke test with an AVWX-shaped TAF fails without the fix.",
+  "AVWX BECMG periods: from avwx-engine taf.py, transition_start is the window start and start_time the window end, so a BECMG wind applies from the end of its window; validEnd = max(period end) is correct for AVWX data.",
+  "Layout sweep (742 screenshots, 6 widths, light/dark/cockpit): index.html #wrmNote moved right after #wrmTime; app.js large rose capped at 40% of the window height (was 45%); styles.css: sticky Close with a solid downward card-coloured shadow (cockpit override), .multi-add-input min-width 0, .tab::before extends 8 px each side, cockpit .nearby-btn dark. Smoke test at 320×640."
+ ],
+ "stats": null
+},
+{
  "v": "5.49.0",
  "title": "TEMPO Wind on the Wind Rose",
  "date": "2026-12-11",
- "sha": null,
+ "sha": "1faf452",
  "prev": "30d2d19",
  "summary": "v5.49.0: at a forecast hour the large wind rose draws a TEMPO or PROB wind as a dashed arrow, orange or red against your crosswind limit",
  "commits": 1,

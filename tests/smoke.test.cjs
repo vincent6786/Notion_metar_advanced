@@ -7398,3 +7398,74 @@ test('5.49.1: a TEMPO/PROB group that states no wind (weather only) has no wind 
         server.close();
     }
 });
+
+test('5.49.1 layout: large wind rose on a 320×640 phone keeps the TEMPO note and Close in view; + Add fits at 320 px; tab tap areas cover the gaps; cockpit nearby chips are dark', { timeout: 120000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const H = 3600000, hr = Math.floor(Date.now() / H) * H, Z = n => hr + n * H, dt = ms => ({ dt: new Date(ms).toISOString(), repr: '' });
+    const wnd = (d, s, g) => ({ wind_direction: { value: d }, wind_speed: { value: s }, wind_gust: g ? { value: g } : null });
+    // FM 180/10 until +3h, FM 270/20G30 until +10h with TEMPO +5..+8h 300/25G35, FM 200/08 to +12h (the TAF end). Runways 18/36 and 09/27, variation 0.
+    const forecast = [
+        { type: 'FROM', start_time: dt(Z(-2)), end_time: dt(Z(3)), ...wnd(180, 10), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'FROM', start_time: dt(Z(3)), end_time: dt(Z(10)), ...wnd(270, 20, 30), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'TEMPO', start_time: dt(Z(5)), end_time: dt(Z(8)), ...wnd(300, 25, 35), visibility: { value: 6, repr: 'P6' }, clouds: [] },
+        { type: 'FROM', start_time: dt(Z(10)), end_time: dt(Z(12)), ...wnd(200, 8), visibility: { value: 6, repr: 'P6' }, clouds: [] }];
+    const taf = { raw: 'KTST TAF', station: 'KTST', time: dt(Z(-2)), start_time: dt(Z(-2)), end_time: dt(Z(12)), forecast, units: { visibility: 'sm', altitude: 'ft', wind_speed: 'kt' } };
+    const station = { icao: 'KTST', name: 'Test Field', latitude: 40, longitude: -100, elevation_ft: 500, magnetic_variation: 0,
+        runways: [{ ident1: '18', ident2: '36', true_heading1: 180, true_heading2: 360, length_ft: 8000, width_ft: 150 }, { ident1: '09', ident2: '27', true_heading1: 90, true_heading2: 270, length_ft: 6000, width_ft: 100 }] };
+    const raw = 'KTST 111753Z 18010KT 10SM FEW040 18/09 A3002';
+    const metar = { raw, sanitized: raw, station: 'KTST', flight_rules: 'VFR', time: { dt: new Date(Date.now() - 600000).toISOString(), repr: '111753Z' }, wind_direction: { value: 180, repr: '180' }, wind_speed: { value: 10 }, wind_gust: null,
+        visibility: { value: 10, repr: '10' }, temperature: { value: 18 }, dewpoint: { value: 9 }, altimeter: { value: 30.02 }, wx_codes: [], remarks: '', clouds: [{ type: 'FEW', altitude: 40 }], units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } };
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 320, height: 640 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), t = u.searchParams.get('type');
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/weather' && t === 'station') return route.fulfill({ json: station });
+            if (u.pathname === '/api/weather' && t === 'metar') return route.fulfill({ json: metar });
+            if (u.pathname === '/api/weather' && t === 'taf') return route.fulfill({ json: taf });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_time_zone', 'utc'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { document.getElementById('icao').value = 'KTST'; loadData(); });
+        await page.waitForFunction(() => [...document.getElementById('rwySelect').options].some(o => /^RWY/.test(o.text)) && typeof tafDataCache !== 'undefined' && tafDataCache, null, { timeout: 15000 });
+        await page.waitForTimeout(400);
+        await page.evaluate(() => { activeMinsProfile = { name: 'T', maxXW: 15 }; const s = document.getElementById('rwySelect'); s.value = '18'; syncRwySelect('rwySelect'); drawWindRose(); });
+        await page.evaluate(async () => { document.getElementById('windRose').click(); await new Promise(r => setTimeout(r, 300)); roseTimeSet(6); await new Promise(r => setTimeout(r, 150)); });
+        const m = await page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), card = document.querySelector('#windRoseModal .rose-modal-card');
+            return { vh: innerHeight, close: r('windRoseClose'), note: r('wrmNote'), noteShown: document.getElementById('wrmNote').style.display !== 'none', scrolls: card.scrollHeight > card.clientHeight, cardTop: card.scrollTop }; });
+        assert.equal(m.noteShown, true, 'TEMPO note shown at +6h');
+        assert.ok(m.close.top >= 0 && m.close.bottom <= m.vh, `Close in view (${Math.round(m.close.top)}–${Math.round(m.close.bottom)} of ${m.vh})`);
+        assert.ok(m.note.top >= 0 && m.note.bottom <= m.close.top + 1, `TEMPO note in view above Close (${Math.round(m.note.top)}–${Math.round(m.note.bottom)}, Close at ${Math.round(m.close.top)})`);
+        // scrolled to the end, Close still sits at the bottom and the rows are reachable
+        const end = await page.evaluate(() => { const card = document.querySelector('#windRoseModal .rose-modal-card'); card.scrollTop = card.scrollHeight; const c = document.getElementById('windRoseClose').getBoundingClientRect(), lim = document.getElementById('wrmLimit').getBoundingClientRect(); return { cb: c.bottom, ct: c.top, lb: lim.bottom, vh: innerHeight }; });
+        assert.ok(end.cb <= end.vh && end.lb <= end.ct + 1, JSON.stringify(end));
+        await page.evaluate(() => closeWindRoseModal());
+        // tabs: the gap between two tab labels belongs to a tab
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        const gap = await page.evaluate(() => { const t = [...document.querySelectorAll('.tabs .tab')].filter(e => e.offsetParent); const a = t[0].getBoundingClientRect(), b = t[1].getBoundingClientRect();
+            const x = (a.right + b.left) / 2, y = (a.top + a.bottom) / 2, el = document.elementFromPoint(x, y); return { hit: !!(el && el.closest('.tab')), gapPx: Math.round(b.left - a.right), dbg: el ? el.tagName + '.' + el.className : 'none' }; });
+        assert.equal(gap.hit, true, `tap in the ${gap.gapPx} px gap between tabs reaches a tab ${gap.dbg}`);
+        // + Add at 320 px stays inside its form
+        const add = await page.evaluate(() => { const f = document.querySelector('.multi-add-form'); f.closest('[hidden]')?.removeAttribute('hidden'); let p = f; while (p && p !== document.body) { if (getComputedStyle(p).display === 'none') p.style.display = 'block'; p = p.parentElement; }
+            const fr = f.getBoundingClientRect(), br = f.querySelector('.multi-add-btn').getBoundingClientRect(); return { f: fr.right, b: br.right, vw: innerWidth }; });
+        assert.ok(add.b <= add.f + 0.5 && add.b <= add.vw, JSON.stringify(add));
+        // cockpit: nearby chip background is not the grey #2c2c2e
+        const chip = await page.evaluate(() => { document.body.classList.add('cockpit-dark'); const b = document.createElement('button'); b.className = 'nearby-btn'; b.textContent = 'KXXX'; document.body.appendChild(b); const c = getComputedStyle(b).backgroundColor; b.remove(); return c; });
+        assert.equal(chip, 'rgb(17, 0, 0)');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});

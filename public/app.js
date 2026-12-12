@@ -598,7 +598,7 @@
             const ident = _roseIdentFor('windRoseBig');
             const card = modal.querySelector('.rose-modal-card');
             const inner = card ? card.clientWidth - 32 : 0;
-            const S = Math.max(180, Math.min(340, Math.floor(inner > 0 ? inner : window.innerWidth - 72), Math.floor(window.innerHeight * 0.45)));   // short screens: smaller rose so the hour controls stay in view
+            const S = Math.max(180, Math.min(340, Math.floor(inner > 0 ? inner : window.innerWidth - 72), Math.floor(window.innerHeight * 0.40)));   // short screens: smaller rose so the hour controls and the TEMPO note stay in view (5.49.1: was 45%)
             big.style.width = S + 'px'; big.style.height = S + 'px';
             _drawRoseCanvas(big, ident, S);
 
