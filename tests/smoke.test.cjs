@@ -5520,7 +5520,9 @@ test('themes: the app theme list, the Settings menu and the admin console list n
     const fs = require('fs'), path = require('path');
     const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
     const app = read('app.js').match(/const THEME_CLASSES = \{([\s\S]*?)\};/)[1];
-    const appIds = [...app.matchAll(/^\s*([a-z0-9_-]+)\s*:/gm)].map(m => m[1]).sort();
+    // 'daylight' is the class behind the Light appearance (5.51.0), not a menu theme
+    const appIds = [...app.matchAll(/^\s*([a-z0-9_-]+)\s*:/gm)].map(m => m[1]).filter(id => id !== 'daylight').sort();
+    assert.match(app, /^\s*daylight\s*:\s*'theme-daylight'/m, 'the Light appearance class is still defined');
     const sel = read('index.html').match(/<select id="themeSelect"[\s\S]*?<\/select>/)[0];
     const menuIds = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]).sort();
     const adm = read('admin.html').match(/const ADMIN_THEMES = \[([\s\S]*?)\];/)[1];
