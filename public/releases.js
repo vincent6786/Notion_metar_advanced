@@ -6,10 +6,36 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.53.0",
+ "title": "Launch Scenes",
+ "date": "2026-12-12",
+ "sha": null,
+ "prev": "004429c",
+ "summary": "v5.53.0: every theme gets its own launch screen, tinted by the time of day",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛫",
+   "title": "A launch screen for every theme",
+   "desc": "The start-up screen now matches your theme: dim reds in Cockpit Night, a chart with a compass rose in Sectional Chart and IFR Enroute, a green radar sweep in Phosphor CRT, aurora ribbons in Aurora Glass, a low sun in Golden Hour, clean grey lines in Graphite, plain black and yellow in High Contrast, and a daytime sky with clouds in Light mode."
+  },
+  {
+   "icon": "🌅",
+   "title": "Follows the time of day",
+   "desc": "The scene is tinted by your phone's clock: warm at dawn and dusk, stars at night. Cockpit Night and High Contrast stay as they are, and nothing moves with Reduce Motion on."
+  }
+ ],
+ "notes": [
+  "index.html: .launch-scene (ls-a, ls-b) and .launch-tod layers in #launchScreen; an inline script after it reads efb_theme, efb_hidden_themes_last and efb_appearance (Light / Auto via prefers-color-scheme) and adds ls-<theme> (default, cockpit, sectional, ifr, phosphor, contrast, aurora, sunset, graphite, light) plus data-tod from the local hour (dawn 5–8, day 8–17, dusk 17–20, night 20–5; not cockpit or contrast). Seasonal themes add no class. window.__launchScene holds the choice.",
+  "styles.css LAUNCH SCENES block: CSS gradients only (no images); scene layers z-index 0 under the aircraft and title; every rule skips .xmas / .ny; animations (radar sweep, aurora drift, clouds) stop with prefers-reduced-motion."
+ ],
+ "stats": null
+},
+{
  "v": "5.52.0",
  "title": "Themes Update",
  "date": "2026-12-12",
- "sha": null,
+ "sha": "004429c",
  "prev": "99c6b01",
  "summary": "v5.52.0: themes update",
  "commits": 1,
@@ -4141,6 +4167,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.53": {
+  "title": "Launch Scenes",
+  "highlights": [
+   "🛫 A launch screen for every theme, tinted by the time of day"
+  ]
+ },
  "5.52": {
   "title": "Themes Update",
   "highlights": [

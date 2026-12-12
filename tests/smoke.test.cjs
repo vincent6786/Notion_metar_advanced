@@ -2916,6 +2916,59 @@ test('5.52.0 end of season: from 15 Jan 2027 seasonal themes the app switched to
     }
 });
 
+test('5.53.0 launch scenes: each theme tags the launch screen (ls-<theme>), Light / Auto give the light scene, seasonal and hidden themes are handled, time-of-day tint from the clock (not Cockpit Night / High Contrast)', { timeout: 180000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const look = async (iso, store, opts = {}) => {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, ...opts });
+        await ctx.addInitScript(FAKE_NOW(iso));
+        await ctx.addInitScript(st => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); for (const k in st) localStorage.setItem(k, st[k]); } catch (e) {} }, store);
+        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status' ? undefined : route.fulfill({ status: 503, json: { error: 'test' } }));   // status never answers: the splash stays up
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(300);
+        const r = await page.evaluate(() => { const ls = document.getElementById('launchScreen'), t = ls.querySelector('.launch-title');
+            return { cls: [...ls.classList].filter(c => /^ls-|^xmas$|^ny$/.test(c)).join(' '), tod: ls.dataset.tod || null, bg: getComputedStyle(ls).backgroundImage !== 'none' ? 'img' : getComputedStyle(ls).backgroundColor,
+                title: getComputedStyle(t).color, z: getComputedStyle(t).zIndex, scene: getComputedStyle(ls.querySelector('.launch-scene')).display, anim: getComputedStyle(ls.querySelector('.ls-b')).animationName };
+        });
+        await ctx.close();
+        assert.deepEqual(errors, []);
+        return r;
+    };
+    const J = v => JSON.stringify(v);
+    try {
+        const night = '2026-12-12T22:00:00';
+        for (const t of ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite']) {
+            const r = await look(night, { efb_theme: J(t) });
+            assert.equal(r.cls, 'ls-' + t, `${t}: scene class`);
+            assert.equal(r.tod, t === 'cockpit' || t === 'contrast' ? null : 'night', `${t}: time-of-day`);
+            assert.equal(r.z, '1', `${t}: title above the scene`);
+        }
+        assert.equal((await look(night, { efb_theme: J('cockpit') })).title, 'rgb(210, 58, 46)', 'Cockpit Night title is dim red');
+        assert.equal((await look(night, { efb_theme: J('phosphor') })).anim, 'lsSweep', 'radar sweep turns');
+        assert.equal((await look(night, { efb_theme: J('phosphor') }, { reducedMotion: 'reduce' })).anim, 'none', 'nothing moves with Reduce Motion');
+        // Light / Auto
+        const lt = await look('2026-12-12T12:00:00', { efb_theme: J('aurora'), efb_appearance: 'light' });
+        assert.equal(lt.cls, 'ls-light'); assert.equal(lt.tod, 'day'); assert.equal(lt.title, 'rgb(17, 24, 39)', 'dark title on the light sky');
+        assert.equal((await look(night, { efb_theme: J('graphite'), efb_appearance: 'auto' }, { colorScheme: 'light' })).cls, 'ls-light', 'Auto with the phone in light mode');
+        assert.equal((await look(night, { efb_theme: J('graphite'), efb_appearance: 'auto' }, { colorScheme: 'dark' })).cls, 'ls-graphite', 'Auto with the phone in dark mode');
+        // Seasonal: their own launch screens, no scene; hidden theme: default scene
+        const xm = await look('2026-12-20T09:00:00', { efb_theme: J('christmas') });
+        assert.equal(xm.cls, 'xmas'); assert.equal(xm.scene, 'none');
+        assert.equal((await look(night, { efb_theme: J('sunset'), efb_hidden_themes_last: J(['sunset']) })).cls, 'ls-default');
+        // Clock: dawn, dusk
+        assert.equal((await look('2026-12-12T06:30:00', { efb_theme: J('ifr') })).tod, 'dawn');
+        assert.equal((await look('2026-12-12T18:30:00', { efb_theme: J('ifr') })).tod, 'dusk');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), with a note; skipped when admin-hidden', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

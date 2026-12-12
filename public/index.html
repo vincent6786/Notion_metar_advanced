@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.52.0">
+    <link rel="stylesheet" href="/styles.css?v=5.53.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.52.0';</script>
+    <script>window.APP_VERSION = '5.53.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.52.0"></script>
+<script src="/init.js?v=5.53.0"></script>
 
     
 
@@ -113,6 +113,8 @@
          LAUNCH SCREEN
     ================================================================ -->
     <div id="launchScreen">
+        <div class="launch-scene" aria-hidden="true"><div class="ls-a"></div><div class="ls-b"></div></div>
+        <div class="launch-tod" aria-hidden="true"></div>
         <div class="launch-aircraft-wrap">
             <div class="launch-glow"></div>
             <div class="launch-ground"></div>
@@ -131,7 +133,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.52.0"></script>
+            <script src="/aircraft/list.js?v=5.53.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -180,9 +182,34 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.52.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.53.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
+    <script>
+    // Launch scene per theme (5.53.0): read before the app starts (the saved theme, the Light / Auto appearance and the
+    // phone's clock) and tag the splash: class ls-<theme> picks the scene in styles.css "LAUNCH SCENES", data-tod the
+    // dawn / day / dusk / night tint (not in Cockpit Night or High Contrast). Seasonal themes keep their own launch screens.
+    (function () {
+        var ls = document.getElementById('launchScreen'); if (!ls) return;
+        function g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+        var raw = g('efb_theme'), t = 'default';
+        try { t = JSON.parse(raw) || 'default'; } catch (e) {}
+        var hidden = []; try { hidden = JSON.parse(g('efb_hidden_themes_last') || '[]') || []; } catch (e) {}
+        if (hidden.indexOf(t) !== -1) t = 'default';
+        if (t === 'christmas' || t === 'newyear') return;
+        var ap = g('efb_appearance'), sysLight = false;
+        try { sysLight = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); } catch (e) {}
+        var light = t === 'daylight' || ap === 'light' || (ap === 'auto' && sysLight);
+        var known = { cockpit: 1, sectional: 1, ifr: 1, phosphor: 1, contrast: 1, aurora: 1, sunset: 1, graphite: 1 };
+        var cls = light ? 'light' : (known[t] ? t : 'default');
+        ls.classList.add('ls-' + cls);
+        if (cls !== 'cockpit' && cls !== 'contrast') {
+            var h = new Date().getHours();
+            ls.setAttribute('data-tod', h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night');
+        }
+        window.__launchScene = cls;
+    })();
+    </script>
     <script>
     // New Year theme engine: a fireworks burst (launch screen, and when the theme is picked), light gold confetti,
     // and a gold "2027" mark. Options live in localStorage 'efb_newyear' (this device only). All effects are
@@ -5016,14 +5043,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.52.0"></script>
-<script src="/core.js?v=5.52.0"></script>
-<script src="/app.js?v=5.52.0"></script>
+<script src="/releases.js?v=5.53.0"></script>
+<script src="/core.js?v=5.53.0"></script>
+<script src="/app.js?v=5.53.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.52.0"></script>
-<script src="/airportfrequencies.js?v=5.52.0"></script>
-<script src="/metar-db.js?v=5.52.0"></script>
-<script src="/tools-extension.js?v=5.52.0"></script>
+<script src="/airport-db.js?v=5.53.0"></script>
+<script src="/airportfrequencies.js?v=5.53.0"></script>
+<script src="/metar-db.js?v=5.53.0"></script>
+<script src="/tools-extension.js?v=5.53.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

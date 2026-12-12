@@ -5681,3 +5681,180 @@ body.theme-daylight #printPreviewContent .pp-footer { color: #6b7280; }
 body.theme-graphite .appearance-seg button.on { background: #ededef; color: #0e0f11; }
 body.theme-contrast .appearance-seg button.on { background: #ffd60a; color: #000; }
 body.cockpit-dark .appearance-seg button.on { color: #000; }
+
+/* ============================================================
+   LAUNCH SCENES (5.53.0) — one scene per theme on the launch screen
+   index.html tags #launchScreen with ls-<theme> and data-tod (dawn/day/dusk/night) before the app starts.
+   Christmas / New Year keep their own launch screens (.xmas / .ny), so every rule here skips them.
+   Layers: .launch-scene (ls-a, ls-b) and .launch-tod sit behind the aircraft and the title (z-index 0 / 1).
+============================================================ */
+#launchScreen .launch-scene, #launchScreen .launch-tod { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+#launchScreen .launch-scene > div { position: absolute; inset: 0; }
+#launchScreen .launch-aircraft-wrap, #launchScreen .launch-title, #launchScreen .launch-sub, #launchScreen .launch-version { position: relative; z-index: 1; }
+#launchScreen.xmas .launch-scene, #launchScreen.ny .launch-scene, #launchScreen.xmas .launch-tod, #launchScreen.ny .launch-tod { display: none; }
+
+/* Time-of-day tint (from the phone's clock) */
+#launchScreen[data-tod="dawn"] .launch-tod  { background: linear-gradient(to top, rgba(255,150,120,0.16), rgba(255,190,150,0.06) 40%, transparent 70%); }
+#launchScreen[data-tod="day"] .launch-tod   { background: linear-gradient(to bottom, rgba(120,180,255,0.10), transparent 60%); }
+#launchScreen[data-tod="dusk"] .launch-tod  { background: linear-gradient(to top, rgba(255,110,60,0.18), rgba(160,70,140,0.10) 45%, transparent 75%); }
+#launchScreen[data-tod="night"] .launch-tod {
+    background:
+        radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,0.7), transparent 60%),
+        radial-gradient(1px 1px at 27% 9%, rgba(255,255,255,0.5), transparent 60%),
+        radial-gradient(1.5px 1.5px at 44% 22%, rgba(255,255,255,0.6), transparent 60%),
+        radial-gradient(1px 1px at 63% 12%, rgba(255,255,255,0.55), transparent 60%),
+        radial-gradient(1px 1px at 78% 26%, rgba(255,255,255,0.5), transparent 60%),
+        radial-gradient(1.5px 1.5px at 90% 7%, rgba(255,255,255,0.65), transparent 60%),
+        radial-gradient(1px 1px at 8% 34%, rgba(255,255,255,0.4), transparent 60%),
+        radial-gradient(1px 1px at 55% 31%, rgba(255,255,255,0.35), transparent 60%),
+        linear-gradient(to bottom, rgba(0,0,30,0.30), transparent 55%);
+}
+#launchScreen.ls-graphite .launch-tod { opacity: 0.5; }
+#launchScreen.ls-phosphor .launch-tod { opacity: 0.35; filter: hue-rotate(80deg) saturate(0.4); }
+
+/* Default: deep blue night sky over the runway */
+#launchScreen.ls-default { background: radial-gradient(ellipse 90% 70% at 50% 40%, #0c1a33 0%, #050a16 60%, #000 100%); }
+
+/* Cockpit Night: dim reds only, no white (night vision); an attitude-indicator ring behind the aircraft */
+#launchScreen.ls-cockpit { background: radial-gradient(ellipse 90% 70% at 50% 40%, #1c0202 0%, #070000 60%, #000 100%); }
+#launchScreen.ls-cockpit .ls-a { background:
+    radial-gradient(circle at 50% 45%, transparent 118px, rgba(190,30,20,0.22) 119px, rgba(190,30,20,0.22) 120px, transparent 121px),
+    radial-gradient(circle at 50% 45%, transparent 150px, rgba(190,30,20,0.10) 151px, transparent 153px),
+    linear-gradient(to bottom, transparent calc(45% - 0.5px), rgba(190,30,20,0.16) calc(45% - 0.5px), rgba(190,30,20,0.16) calc(45% + 0.5px), transparent calc(45% + 0.5px)); }
+#launchScreen.ls-cockpit .launch-aircraft-img { filter: brightness(0.55) sepia(1) hue-rotate(-40deg) saturate(2.2); }
+#launchScreen.ls-cockpit .launch-title { color: #d23a2e; text-shadow: 0 0 14px rgba(210,40,30,0.35); }
+#launchScreen.ls-cockpit .launch-sub { color: #9a2a20; }
+#launchScreen.ls-cockpit .launch-version { color: #c8443a; border-color: rgba(200,50,40,0.35); background: rgba(200,50,40,0.08); }
+#launchScreen.ls-cockpit .launch-light { background: #b3261e; box-shadow: 0 0 6px #b3261e, 0 0 12px rgba(179,38,30,0.35); }
+#launchScreen.ls-cockpit .launch-dashes { background: repeating-linear-gradient(to right, rgba(200,50,40,0.45) 0 28px, transparent 28px 46px); }
+#launchScreen.ls-cockpit .launch-ground { background: linear-gradient(to right, transparent, rgba(200,50,40,0.25) 50%, transparent); }
+#launchScreen.ls-cockpit .launch-glow { background: radial-gradient(ellipse at 50% 100%, rgba(200,30,20,0.10) 0%, transparent 70%); }
+
+/* Sectional Chart: dark chart paper, lat/long grid, a compass rose and a magenta course line */
+#launchScreen.ls-sectional { background: radial-gradient(ellipse 90% 70% at 50% 40%, #2a2216 0%, #17120c 60%, #0d0a06 100%); }
+#launchScreen.ls-sectional .ls-a { background:
+    repeating-linear-gradient(to right, rgba(230,205,150,0.06) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(to bottom, rgba(230,205,150,0.06) 0 1px, transparent 1px 64px); }
+#launchScreen.ls-sectional .ls-b { background:
+    linear-gradient(152deg, transparent calc(50% - 1.5px), rgba(214,64,159,0.55) calc(50% - 1.5px), rgba(214,64,159,0.55) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+    radial-gradient(circle at 76% 22%, transparent 55px, rgba(60,140,210,0.45) 56px, rgba(60,140,210,0.45) 57px, transparent 58px),
+    radial-gradient(circle at 76% 22%, rgba(60,140,210,0.6) 0 2.5px, transparent 3.5px); }
+#launchScreen.ls-sectional .ls-b::after { content: ''; position: absolute; inset: 0;
+    background: repeating-conic-gradient(from 0deg at 76% 22%, rgba(60,140,210,0.45) 0 1deg, transparent 1deg 10deg);
+    -webkit-mask: radial-gradient(circle at 76% 22%, transparent 47px, #000 48px, #000 55px, transparent 56px);
+            mask: radial-gradient(circle at 76% 22%, transparent 47px, #000 48px, #000 55px, transparent 56px); }
+#launchScreen.ls-sectional .ls-b, #launchScreen.ls-ifr .ls-a {
+    -webkit-mask: linear-gradient(to bottom, #000 0 49%, transparent 54%, transparent 80%, #000 88%);
+            mask: linear-gradient(to bottom, #000 0 49%, transparent 54%, transparent 80%, #000 88%); }
+#launchScreen.ls-sectional .launch-title { color: #f3e6c8; }
+#launchScreen.ls-sectional .launch-sub { color: #e05aa8; }
+#launchScreen.ls-sectional .launch-version { color: #e8d9b5; border-color: rgba(230,205,150,0.35); background: rgba(230,205,150,0.08); }
+
+/* IFR Enroute: navy chart, airway lines between fixes and a VOR compass rose */
+#launchScreen.ls-ifr { background: radial-gradient(ellipse 90% 70% at 50% 40%, #0d2240 0%, #07101d 60%, #03070d 100%); }
+#launchScreen.ls-ifr .ls-a { background:
+    linear-gradient(28deg, transparent calc(50% - 0.75px), rgba(140,190,240,0.35) calc(50% - 0.75px), rgba(140,190,240,0.35) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    linear-gradient(-34deg, transparent calc(50% - 0.75px), rgba(140,190,240,0.30) calc(50% - 0.75px), rgba(140,190,240,0.30) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    linear-gradient(95deg, transparent calc(30% - 0.75px), rgba(140,190,240,0.22) calc(30% - 0.75px), rgba(140,190,240,0.22) calc(30% + 0.75px), transparent calc(30% + 0.75px)); }
+#launchScreen.ls-ifr .ls-b { background:
+    radial-gradient(circle at 24% 22%, transparent 58px, rgba(110,170,230,0.45) 59px, rgba(110,170,230,0.45) 60px, transparent 61px),
+    radial-gradient(circle at 24% 22%, rgba(110,170,230,0.6) 0 3px, transparent 4px); }
+#launchScreen.ls-ifr .ls-b::after { content: ''; position: absolute; inset: 0;
+    background: repeating-conic-gradient(from 0deg at 24% 22%, rgba(110,170,230,0.45) 0 1deg, transparent 1deg 10deg);
+    -webkit-mask: radial-gradient(circle at 24% 22%, transparent 50px, #000 51px, #000 59px, transparent 60px);
+            mask: radial-gradient(circle at 24% 22%, transparent 50px, #000 51px, #000 59px, transparent 60px); }
+#launchScreen.ls-ifr .launch-title { color: #e6f0ff; }
+#launchScreen.ls-ifr .launch-sub { color: #5fb4ff; }
+#launchScreen.ls-ifr .launch-version { color: #cfe2ff; border-color: rgba(110,170,230,0.4); background: rgba(110,170,230,0.08); }
+
+/* Phosphor CRT: green radar sweep and scan lines */
+#launchScreen.ls-phosphor { background: radial-gradient(ellipse 90% 70% at 50% 40%, #04200c 0%, #020a04 65%, #010402 100%); }
+#launchScreen.ls-phosphor .ls-a { background:
+    radial-gradient(circle at 50% 45%, transparent 79px, rgba(51,255,102,0.18) 80px, transparent 81px),
+    radial-gradient(circle at 50% 45%, transparent 139px, rgba(51,255,102,0.14) 140px, transparent 141px),
+    radial-gradient(circle at 50% 45%, transparent 199px, rgba(51,255,102,0.10) 200px, transparent 201px); }
+#launchScreen.ls-phosphor .ls-b { inset: auto; left: 50%; top: 45%; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(51,255,102,0.18), rgba(51,255,102,0) 70deg, transparent 360deg);
+    animation: lsSweep 3.2s linear infinite; }
+#launchScreen.ls-phosphor .launch-scene::after { content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.28) 0 1px, transparent 1px 3px); }
+@keyframes lsSweep { to { transform: rotate(360deg); } }
+#launchScreen.ls-phosphor .launch-aircraft-img { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3.5) brightness(0.95); }
+#launchScreen.ls-phosphor .launch-title { color: #33ff66; text-shadow: 0 0 12px rgba(51,255,102,0.6); font-family: 'SF Mono', Menlo, monospace; }
+#launchScreen.ls-phosphor .launch-sub { color: #1fcf50; font-family: 'SF Mono', Menlo, monospace; }
+#launchScreen.ls-phosphor .launch-version { color: #33ff66; border-color: rgba(51,255,102,0.45); background: rgba(51,255,102,0.06); }
+#launchScreen.ls-phosphor .launch-light { background: #33ff66; box-shadow: 0 0 6px #33ff66, 0 0 12px rgba(51,255,102,0.4); }
+#launchScreen.ls-phosphor .launch-dashes { background: repeating-linear-gradient(to right, rgba(51,255,102,0.55) 0 28px, transparent 28px 46px); }
+
+/* High Contrast: black and yellow, nothing moves */
+#launchScreen.ls-contrast { background: #000; }
+#launchScreen.ls-contrast .launch-title { color: #fff; }
+#launchScreen.ls-contrast .launch-sub { color: #ffd60a; }
+#launchScreen.ls-contrast .launch-version { color: #fff; border-color: #fff; background: #000; }
+#launchScreen.ls-contrast .launch-light { background: #ffd60a; box-shadow: none; animation: none; }
+#launchScreen.ls-contrast .launch-dashes { background: repeating-linear-gradient(to right, #fff 0 28px, transparent 28px 46px); }
+#launchScreen.ls-contrast .launch-glow { display: none; }
+
+/* Aurora Glass: aurora ribbons drifting over a starry sky */
+#launchScreen.ls-aurora { background: radial-gradient(ellipse 100% 80% at 50% 20%, #10123a 0%, #070818 60%, #030310 100%); }
+#launchScreen.ls-aurora .ls-a, #launchScreen.ls-aurora .ls-b { inset: -20% -30% auto -30%; height: 60%; filter: blur(28px); opacity: 0.75; }
+#launchScreen.ls-aurora .ls-a { background: linear-gradient(100deg, transparent 10%, rgba(45,226,200,0.55) 35%, rgba(120,90,255,0.45) 60%, transparent 85%);
+    transform: skewY(-8deg); animation: lsAurora 9s ease-in-out infinite alternate; }
+#launchScreen.ls-aurora .ls-b { top: 0; background: linear-gradient(80deg, transparent 15%, rgba(190,90,242,0.40) 45%, rgba(45,226,200,0.30) 70%, transparent 90%);
+    transform: skewY(6deg); animation: lsAurora 12s ease-in-out -4s infinite alternate-reverse; }
+@keyframes lsAurora { from { translate: -8% 0; } to { translate: 8% 3%; } }
+#launchScreen.ls-aurora .launch-title { background: linear-gradient(90deg, #7ff5e0, #b9a6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#launchScreen.ls-aurora .launch-sub { color: #8fd8ff; }
+#launchScreen.ls-aurora .launch-version { color: #e4e6ff; border-color: rgba(160,150,255,0.4); background: rgba(160,150,255,0.10); }
+
+/* Golden Hour: low sun behind the aircraft and warm haze */
+#launchScreen.ls-sunset { background: linear-gradient(to bottom, #140b16 0%, #2a1224 22%, #6a2a2e 38%, #b8582c 50%, #2a1214 62%, #120709 100%); }
+#launchScreen.ls-sunset .ls-a { background: radial-gradient(circle at 50% 49%, rgba(255,214,140,0.95) 0 34px, rgba(255,160,80,0.55) 36px, rgba(255,120,60,0.18) 90px, transparent 170px); }
+#launchScreen.ls-sunset .ls-b { background:
+    linear-gradient(to bottom, transparent 47%, rgba(255,190,120,0.12) 49.5%, transparent 51%),
+    linear-gradient(to bottom, transparent 51%, rgba(20,8,12,0.65) 53%, rgba(14,6,10,0.92) 100%); }
+#launchScreen.ls-sunset .launch-title { color: #ffe2b8; text-shadow: 0 0 18px rgba(255,170,90,0.45); }
+#launchScreen.ls-sunset .launch-sub { color: #ffab66; }
+#launchScreen.ls-sunset .launch-version { color: #ffe9cc; border-color: rgba(255,180,110,0.45); background: rgba(255,180,110,0.10); }
+#launchScreen.ls-sunset .launch-glow { background: radial-gradient(ellipse at 50% 100%, rgba(255,150,80,0.18) 0%, transparent 70%); }
+
+/* Graphite: flat grey, thin lines, no glow */
+#launchScreen.ls-graphite { background: #0e0f11; }
+#launchScreen.ls-graphite .launch-aircraft-img { filter: grayscale(1) contrast(1.05); }
+#launchScreen.ls-graphite .launch-title { color: #ededef; font-weight: 600; letter-spacing: 8px; }
+#launchScreen.ls-graphite .launch-sub { color: #8e9099; }
+#launchScreen.ls-graphite .launch-version { color: #cfd0d4; border-color: rgba(237,237,239,0.22); background: transparent; }
+#launchScreen.ls-graphite .launch-light { width: 3px; height: 3px; background: #8e9099; box-shadow: none; animation: none; }
+#launchScreen.ls-graphite .launch-dashes { background: repeating-linear-gradient(to right, rgba(237,237,239,0.35) 0 28px, transparent 28px 46px); height: 1px; }
+#launchScreen.ls-graphite .launch-glow { display: none; }
+
+/* Light: daytime sky with drifting clouds */
+#launchScreen.ls-light { background: linear-gradient(to bottom, #9cc6f0 0%, #cfe3f7 45%, #eef4fb 100%); }
+#launchScreen.ls-light .ls-a, #launchScreen.ls-light .ls-b { inset: 0 -40%; }
+#launchScreen.ls-light .ls-a { background:
+    radial-gradient(ellipse 90px 26px at 18% 18%, rgba(255,255,255,0.95), transparent 70%),
+    radial-gradient(ellipse 60px 20px at 24% 16%, rgba(255,255,255,0.9), transparent 70%),
+    radial-gradient(ellipse 120px 30px at 62% 12%, rgba(255,255,255,0.85), transparent 70%),
+    radial-gradient(ellipse 70px 22px at 70% 10%, rgba(255,255,255,0.85), transparent 70%);
+    animation: lsClouds 40s linear infinite; }
+#launchScreen.ls-light .ls-b { background:
+    radial-gradient(ellipse 140px 34px at 40% 30%, rgba(255,255,255,0.6), transparent 70%),
+    radial-gradient(ellipse 100px 26px at 85% 26%, rgba(255,255,255,0.55), transparent 70%);
+    animation: lsClouds 60s linear infinite; }
+@keyframes lsClouds { from { translate: 0 0; } to { translate: 12% 0; } }
+#launchScreen.ls-light .launch-title { color: #111827; }
+#launchScreen.ls-light .launch-sub { color: #0a62d0; }
+#launchScreen.ls-light .launch-version { color: #334155; border-color: rgba(17,24,39,0.22); background: rgba(255,255,255,0.6); }
+#launchScreen.ls-light .launch-ground { background: linear-gradient(to right, transparent, rgba(17,24,39,0.25) 50%, transparent); }
+#launchScreen.ls-light .launch-dashes { background: repeating-linear-gradient(to right, rgba(17,24,39,0.45) 0 28px, transparent 28px 46px); }
+#launchScreen.ls-light .launch-light { background: #e08a00; box-shadow: 0 0 4px rgba(224,138,0,0.6); }
+#launchScreen.ls-light .launch-glow { display: none; }
+#launchScreen.ls-light[data-tod="dawn"] .launch-tod { background: linear-gradient(to top, rgba(255,170,140,0.35), rgba(255,210,180,0.15) 45%, transparent 75%); }
+#launchScreen.ls-light[data-tod="day"] .launch-tod { background: none; }
+#launchScreen.ls-light[data-tod="dusk"] .launch-tod { background: linear-gradient(to top, rgba(255,130,80,0.38), rgba(190,110,170,0.22) 50%, transparent 80%); }
+#launchScreen.ls-light[data-tod="night"] .launch-tod { background: linear-gradient(to bottom, rgba(40,52,120,0.30), rgba(40,52,120,0.10) 60%, transparent); }
+
+/* Reduce Motion: scenes stay still */
+@media (prefers-reduced-motion: reduce) {
+    #launchScreen .launch-scene > div, #launchScreen .launch-scene > div::after { animation: none !important; }
+}
