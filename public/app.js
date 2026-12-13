@@ -3889,40 +3889,104 @@
                        window._sortMode?.active;
             }
 
+            // 5.54.0: the page follows the finger. Release past a quarter of the screen (or a quick flick) slides it
+            // out and the next tab slides in from the other side; otherwise it springs back. Reduce Motion: no movement.
+            let dragEl = null, lastX = 0, lastT = 0, vel = 0, raf = 0, curDx = 0, baseY = 0;
+            // The page's resting offset (.view-section is translateY(8px)); kept while it moves sideways so nothing jumps
+            const restY = el => { try { const m = getComputedStyle(el).transform.match(/matrix\(([^)]+)\)/); return m ? parseFloat(m[1].split(',')[5]) || 0 : 0; } catch (e) { return 0; } };
+            const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+            function paint() {
+                raf = 0;
+                if (!dragEl) return;
+                const w = window.innerWidth || 390;
+                dragEl.style.transform = 'translate3d(' + (curDx * 0.92).toFixed(1) + 'px,' + baseY + 'px,0)';
+                dragEl.style.opacity = String(1 - Math.min(Math.abs(curDx) / w, 1) * 0.45);
+            }
+            function clearDrag(el) {
+                if (!el) return;
+                el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = '';
+            }
+            function springBack(el) {
+                if (!el) return;
+                el.style.transition = 'transform 0.22s ' + EASE + ', opacity 0.22s ' + EASE;
+                el.style.transform = 'translate3d(0,' + baseY + 'px,0)'; el.style.opacity = '1';
+                setTimeout(() => clearDrag(el), 240);
+            }
+            function slideTo(next, dir) {   // dir = -1: finger moved left (next tab comes from the right); +1: from the left
+                const out = dragEl, w = window.innerWidth || 390;
+                dragEl = null;
+                const go = () => {
+                    clearDrag(out);
+                    setTab(next);
+                    const inc = document.getElementById('tab-' + next);
+                    if (!inc || reduced()) return;
+                    inc.style.setProperty('--swipe-from', (-dir * Math.round(w * 0.22)) + 'px');
+                    inc.style.setProperty('--swipe-y', restY(inc) + 'px');
+                    inc.classList.remove('swipe-in'); void inc.offsetWidth; inc.classList.add('swipe-in');
+                    setTimeout(() => inc.classList.remove('swipe-in'), 360);
+                };
+                if (!out || reduced()) return go();
+                out.style.transition = 'transform 0.12s ease-in, opacity 0.12s ease-in';
+                out.style.transform = 'translate3d(' + Math.round(dir * w * 0.32) + 'px,' + baseY + 'px,0)';
+                out.style.opacity = '0';
+                setTimeout(go, 120);
+            }
+
             document.addEventListener('touchstart', e => {
                 // Always reset state on new touch
                 settled = false;
                 isHoriz = false;
                 locked  = false;
+                if (dragEl) { clearDrag(dragEl); dragEl = null; }
                 if (blocked(e.target)) {
                     locked = true;   // prevent any gesture from this touch
                     return;
                 }
                 sx = e.touches[0].clientX;
                 sy = e.touches[0].clientY;
+                lastX = sx; lastT = Date.now(); vel = 0; curDx = 0;
             }, { passive: true });
 
             document.addEventListener('touchmove', e => {
                 if (locked) return;
-                if (settled) { if (isHoriz) e.preventDefault(); return; }
-                const dx = e.touches[0].clientX - sx;
+                const x = e.touches[0].clientX, now = Date.now();
+                if (settled) {
+                    if (!isHoriz) return;
+                    e.preventDefault();
+                    const dt = Math.max(now - lastT, 1); vel = 0.8 * ((x - lastX) / dt) + 0.2 * vel; lastX = x; lastT = now;
+                    if (dragEl) { curDx = x - sx; if (!raf) raf = requestAnimationFrame(paint); }
+                    return;
+                }
+                const dx = x - sx;
                 const dy = e.touches[0].clientY - sy;
                 if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
                 settled = true;
                 isHoriz = Math.abs(dx) > Math.abs(dy) * ANGLE;
-                if (!isHoriz) locked = true;
-                else e.preventDefault();
+                if (!isHoriz) { locked = true; return; }
+                e.preventDefault();
+                lastX = x; lastT = now;
+                // Follow the finger (not inside a Settings sub-page, where a swipe only goes back)
+                let subPage = null; try { subPage = _setPage; } catch (err) {}
+                const cur = document.querySelector('.view-section.active');
+                if (cur && !reduced() && !(cur.id === 'tab-settings' && subPage)) {
+                    baseY = restY(cur); dragEl = cur; dragEl.style.transition = 'none'; dragEl.style.willChange = 'transform, opacity';
+                    curDx = dx; raf = raf || requestAnimationFrame(paint);
+                }
             }, { passive: false });
 
             document.addEventListener('touchend', e => {
-                if (!isHoriz || locked) return;
+                if (!isHoriz || locked) { if (dragEl) { springBack(dragEl); dragEl = null; } return; }
                 const dx = e.changedTouches[0].clientX - sx;
-                if (Math.abs(dx) < MIN_DIST) return;
+                const w = window.innerWidth || 390;
+                const flick = Math.abs(vel) > 0.35 && Math.sign(vel) === Math.sign(dx) && Math.abs(dx) >= MIN_DIST;
+                const commit = Math.abs(dx) >= Math.max(MIN_DIST, w * 0.25) || flick || (!dragEl && Math.abs(dx) >= MIN_DIST);
+                if (!commit) { springBack(dragEl); dragEl = null; return; }
 
                 const order = getTabOrder();
                 const cur   = document.querySelector('.view-section.active')?.id.replace('tab-', '');
                 const idx   = order.indexOf(cur);
-                if (idx === -1) return;
+                if (idx === -1) { springBack(dragEl); dragEl = null; return; }
 
                 // 5.44.1: inside a Settings sub-page a swipe never changes tab. Swipe right goes back to the
                 // Settings list (like the ‹ Settings button); swipe left does nothing.
@@ -3934,8 +3998,9 @@
                     ? order[(idx - 1 + order.length) % order.length]
                     : order[(idx + 1) % order.length];
 
-                setTab(next);
+                slideTo(next, dx > 0 ? 1 : -1);
             }, { passive: true });
+            document.addEventListener('touchcancel', () => { if (dragEl) { springBack(dragEl); dragEl = null; } }, { passive: true });
 
         })();
 

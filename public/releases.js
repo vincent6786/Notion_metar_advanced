@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.54.0",
+ "title": "Smoother Swiping",
+ "date": "2026-12-13",
+ "sha": null,
+ "prev": "ac8cc24",
+ "summary": "v5.54.0: smoother swiping between tabs",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "👆",
+   "title": "Smoother swiping",
+   "desc": "Swiping between tabs now follows your finger and slides the next tab in."
+  }
+ ],
+ "notes": [
+  "app.js swipe navigation: once a touch is judged horizontal the active .view-section follows the finger (translate3d at 0.92x, opacity down to 0.55, rAF). Release past 25% of the width, or a flick (velocity > 0.35 px/ms in the swipe direction, at least 40 px), slides it out (120 ms) and setTab(next); the new section gets .swipe-in (300 ms slide from 22% of the width on the side the finger came from). Otherwise it springs back (220 ms). The resting translateY(8px) of .view-section is kept throughout (no jump). Settings sub-pages keep 5.44.1 behaviour (no follow; right = back). Reduce Motion: no movement. touchcancel springs back.",
+  "styles.css: .view-section.active.swipe-in + @keyframes swipeIn (vars --swipe-from, --swipe-y); children's slideUpFade suppressed during it."
+ ],
+ "stats": null
+},
+{
  "v": "5.53.0",
  "title": "Theme Startup Update",
  "date": "2026-12-12",
- "sha": null,
+ "sha": "ac8cc24",
  "prev": "004429c",
  "summary": "v5.53.0: theme startup update",
  "commits": 1,
@@ -4162,6 +4183,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.54": {
+  "title": "Smoother Swiping",
+  "highlights": [
+   "👆 Smoother swiping between tabs"
+  ]
+ },
  "5.53": {
   "title": "Theme Startup Update",
   "highlights": [

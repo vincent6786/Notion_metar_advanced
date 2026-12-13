@@ -5858,3 +5858,9 @@ body.cockpit-dark .appearance-seg button.on { color: #000; }
 @media (prefers-reduced-motion: reduce) {
     #launchScreen .launch-scene > div, #launchScreen .launch-scene > div::after { animation: none !important; }
 }
+
+/* Swipe between tabs (5.54.0): the next tab slides in from the side the finger came from (app.js swipe navigation) */
+.view-section.active.swipe-in { animation: swipeIn 0.30s cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.view-section.active.swipe-in > * { animation: none !important; }
+@keyframes swipeIn { from { opacity: 0; transform: translate3d(var(--swipe-from, 0px), var(--swipe-y, 0px), 0); } to { opacity: 1; transform: translate3d(0, var(--swipe-y, 0px), 0); } }
+@media (prefers-reduced-motion: reduce) { .view-section.active.swipe-in { animation: none !important; } }

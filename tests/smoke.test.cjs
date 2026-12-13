@@ -6756,6 +6756,80 @@ test('help search: filters items, hides empty sections and Version History, mark
     });
 });
 
+test('5.54.0 swipe: the page follows the finger, a short drag springs back, a long drag or a flick slides to the next tab without a jump; Reduce Motion switches without movement', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const open = async (opts = {}) => {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, hasTouch: true, ...opts });
+        await ctx.route(`${base}/api/**`, route => { const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        await page.evaluate(() => setTab('info'));
+        await page.waitForTimeout(700);
+        return { ctx, page, errors };
+    };
+    // A swipe from x0 to x1 in `steps` moves `gap` ms apart; returns what the page looked like mid-drag
+    const swipe = (page, x0, x1, steps, gap) => page.evaluate(async ([x0, x1, steps, gap]) => {
+        const el = document.querySelector('.view-section.active'), y = 500;
+        const fire = (type, x) => { const ev = new Event(type, { bubbles: true, cancelable: true }); const t = [{ clientX: x, clientY: y }];
+            Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : t }); Object.defineProperty(ev, 'changedTouches', { value: t }); el.dispatchEvent(ev); };
+        fire('touchstart', x0);
+        for (let i = 1; i <= steps; i++) { fire('touchmove', x0 + (x1 - x0) * i / steps); await new Promise(r => setTimeout(r, gap)); }
+        await new Promise(r => requestAnimationFrame(() => r()));
+        const mid = { tf: el.style.transform, op: el.style.opacity };
+        fire('touchend', x1);
+        return mid;
+    }, [x0, x1, steps, gap]);
+    const st = page => page.evaluate(() => { const a = document.querySelector('.view-section.active'); return { id: a.id, swipeIn: a.classList.contains('swipe-in'), inline: a.style.transform, tf: getComputedStyle(a).transform }; });
+    try {
+        let { ctx, page, errors } = await open();
+        const rest = (await st(page)).tf;
+        // short, slow drag: follows the finger, then springs back to where it was
+        const mid = await swipe(page, 320, 250, 6, 40);
+        assert.match(mid.tf, /^translate3d\(-\d+(\.\d+)?px, ?\d+(\.\d+)?px/, `follows the finger (${mid.tf})`);
+        assert.ok(+mid.op < 1, 'fades a little while dragged');
+        await page.waitForTimeout(350);
+        let s = await st(page);
+        assert.equal(s.id, 'tab-info', 'a short drag does not change tab'); assert.equal(s.inline, '', 'springs back'); assert.equal(s.tf, rest);
+        // long drag left: next tab slides in, ends exactly where pages rest (no jump)
+        await swipe(page, 350, 60, 8, 16);
+        await page.waitForTimeout(200);
+        s = await st(page);
+        assert.equal(s.id, 'tab-atc', 'next tab'); assert.equal(s.swipeIn, true, 'slides in');
+        await page.waitForTimeout(450);
+        s = await st(page);
+        assert.equal(s.swipeIn, false); assert.equal(s.tf, rest, 'rests where every page rests');
+        // quick flick right (short distance, fast): previous tab
+        await swipe(page, 150, 230, 3, 8);
+        await page.waitForTimeout(600);
+        assert.equal((await st(page)).id, 'tab-info', 'a flick changes tab');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+        // Reduce Motion: no movement, still changes tab
+        ({ ctx, page, errors } = await open({ reducedMotion: 'reduce' }));
+        const m2 = await swipe(page, 350, 60, 8, 16);
+        assert.equal(m2.tf, '', 'nothing moves with Reduce Motion');
+        await page.waitForTimeout(300);
+        s = await st(page);
+        assert.equal(s.id, 'tab-atc'); assert.equal(s.swipeIn, false);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('swipes: inside a Settings page a swipe never changes tab (right = back to the list, left = nothing); the list still swipes to HELP', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
