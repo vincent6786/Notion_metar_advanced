@@ -4121,6 +4121,21 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         assert.match(rows[2], /never/);
         await page.selectOption('#userSort', 'seen');
         assert.match(await page.locator('#userList .user-row').first().textContent(), /ALPHA-01/);
+        // 5.58.0: sort column + direction; never-used and empty values stay last both ways; choice remembered
+        const order = async () => (await page.locator('#userList .user-code').allTextContents()).join(',');
+        assert.equal(await order(), 'ALPHA-01,BRAVO-02,CHARLIE-03');
+        assert.match(await page.textContent('#userSortDir'), /Most recent first/);
+        await page.click('#userSortDir');
+        assert.equal(await order(), 'BRAVO-02,ALPHA-01,CHARLIE-03');
+        assert.match(await page.textContent('#userSortDir'), /Longest ago first/);
+        await page.selectOption('#userSort', 'name');
+        assert.equal(await order(), 'ALPHA-01,BRAVO-02,CHARLIE-03');
+        await page.click('#userSortDir');
+        assert.equal(await order(), 'CHARLIE-03,BRAVO-02,ALPHA-01');
+        await page.selectOption('#userSort', 'added');
+        assert.equal(await order(), 'CHARLIE-03,BRAVO-02,ALPHA-01');
+        assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('efb_admin_user_sort'))), { key: 'added', dir: 'desc' });
+        await page.selectOption('#userSort', 'seen');
 
         await page.click('#userList .user-row >> nth=0');
         await page.waitForSelector('#usageDaily');

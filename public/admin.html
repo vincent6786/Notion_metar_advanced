@@ -263,6 +263,7 @@
     background-position: right 10px center;
     padding-right: 28px;
   }
+  .sort-select.sort-dir { flex: 0 0 auto; min-width: 0; white-space: nowrap; }
 
   /* ── Progress bar ── */
   .progress-wrap { height: 5px; background: #222; border-radius: 3px; overflow: hidden; margin-top: 8px; }
@@ -753,13 +754,14 @@
             <button class="filter-chip"        id="filterRevoked" onclick="setFilter('revoked')">🔴 Revoked</button>
             <button class="filter-chip"        id="filterTesters" onclick="setFilter('testers')">🧪 Testers</button>
           </div>
-          <select class="sort-select" id="userSort" onchange="applyFilters()">
-            <option value="code">A→Z Code</option>
-            <option value="name">A→Z Name</option>
-            <option value="calls">Most Calls</option>
-            <option value="newest">Newest</option>
-            <option value="seen">Last seen</option>
+          <select class="sort-select" id="userSort" onchange="setUserSort(this.value)" aria-label="Sort by">
+            <option value="code">Sort: Code</option>
+            <option value="name">Sort: Name</option>
+            <option value="added">Sort: Date added</option>
+            <option value="seen">Sort: Last used</option>
+            <option value="calls">Sort: Served today</option>
           </select>
+          <button type="button" class="sort-select sort-dir" id="userSortDir" onclick="flipUserSort()" aria-label="Reverse sort order">↑ A → Z</button>
         </div>
       </div>
 
@@ -1206,10 +1208,58 @@ function setFilter(f) {
   applyFilters();
 }
 
+// Sort: a column plus a direction, remembered on this browser. Empty values (never used, no name)
+// stay at the bottom in both directions; ties fall back to the code A→Z.
+const USER_SORTS = {
+  code:  { def: 'asc',  up: 'A → Z',             down: 'Z → A',             text: true, val: u => String(u.code || '').toLowerCase() || null },
+  name:  { def: 'asc',  up: 'A → Z',             down: 'Z → A',             text: true, val: u => String(u.name || '').trim().toLowerCase() || null },
+  added: { def: 'desc', up: 'Oldest first',      down: 'Newest first',      val: u => Date.parse(u.created) || null },
+  seen:  { def: 'desc', up: 'Longest ago first', down: 'Most recent first', val: u => (u.seen && Date.parse(u.seen.at)) || null },
+  calls: { def: 'desc', up: 'Fewest first',      down: 'Most first',        val: u => Number(u.calls_today) || 0 },
+};
+const USER_SORT_KEY = 'efb_admin_user_sort';
+let _userSort = { key: 'code', dir: 'asc' };
+try {
+  const saved = JSON.parse(localStorage.getItem(USER_SORT_KEY) || 'null');
+  if (saved && USER_SORTS[saved.key] && (saved.dir === 'asc' || saved.dir === 'desc')) _userSort = { key: saved.key, dir: saved.dir };
+} catch (e) { /* private mode or bad value: keep the default */ }
+
+function saveUserSort() {
+  try { localStorage.setItem(USER_SORT_KEY, JSON.stringify(_userSort)); } catch (e) { /* private mode */ }
+}
+function setUserSort(key) {
+  if (!USER_SORTS[key]) key = 'code';
+  _userSort = { key, dir: USER_SORTS[key].def };   // a new column starts in its natural order
+  saveUserSort();
+  applyFilters();
+}
+function flipUserSort() {
+  _userSort.dir = _userSort.dir === 'asc' ? 'desc' : 'asc';
+  saveUserSort();
+  applyFilters();
+}
+function sortUsers(list) {
+  const s = USER_SORTS[_userSort.key] || USER_SORTS.code, m = _userSort.dir === 'desc' ? -1 : 1;
+  const byCode = (a, b) => String(a.code || '').localeCompare(String(b.code || ''));
+  return list.sort((a, b) => {
+    const va = s.val(a), vb = s.val(b);
+    if (va == null || vb == null) return va == null && vb == null ? byCode(a, b) : (va == null ? 1 : -1);
+    const c = s.text ? va.localeCompare(vb) : va - vb;
+    return c ? c * m : byCode(a, b);
+  });
+}
+
 function applyFilters() {
   const users = window._allUsers || [];
   const q     = (document.getElementById('userSearch')?.value || '').toLowerCase().trim();
-  const sort  = document.getElementById('userSort')?.value || 'code';
+  const sel   = document.getElementById('userSort'), dirBtn = document.getElementById('userSortDir');
+  const so    = USER_SORTS[_userSort.key] || USER_SORTS.code;
+  if (sel && sel.value !== _userSort.key) sel.value = _userSort.key;
+  if (dirBtn) {
+    const label = _userSort.dir === 'asc' ? so.up : so.down;
+    dirBtn.textContent = (_userSort.dir === 'asc' ? '↑ ' : '↓ ') + label;
+    dirBtn.title = `Showing ${label.toLowerCase()} · tap to reverse`;
+  }
 
   let filtered = users.filter(u => {
     if (_currentFilter === 'active'  && !u.active) return false;
@@ -1219,13 +1269,7 @@ function applyFilters() {
     return true;
   });
 
-  filtered.sort((a, b) => {
-    if (sort === 'name')   return (a.name || '').localeCompare(b.name || '');
-    if (sort === 'calls')  return (b.calls_today || 0) - (a.calls_today || 0);
-    if (sort === 'newest') return new Date(b.created || 0) - new Date(a.created || 0);
-    if (sort === 'seen')   return (b.seen ? Date.parse(b.seen.at) || 0 : 0) - (a.seen ? Date.parse(a.seen.at) || 0 : 0);
-    return a.code.localeCompare(b.code); // default: code A→Z
-  });
+  sortUsers(filtered);
 
   renderFilteredUsers(filtered, q);
 }
