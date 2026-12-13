@@ -1783,6 +1783,56 @@ test('wishing pond for chosen people: only listed codes get it and may answer; a
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 
+test('wishing pond replies (5.57.0): admin replies to a named wish → idea report in the user\'s My reports with badge; editing keeps one report; anonymous cannot be replied to', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, n = 94) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
+    const user = (code, body) => call('access', { method: 'POST', headers: ip(95), body: { code, ...body } });
+    try {
+        addUser('REPLY-01', { name: 'Ann' }); addUser('REPLY-02', { name: 'Bo' });
+        assert.equal((await admin({ action: 'wish_start' })).code, 200);
+        const id = (await admin({ action: 'wish_state' })).body.wish.id;
+        await user('REPLY-01', { action: 'wish_answer', id, mood: 4, wish: 'Winds aloft', bug: 'Slow map' });
+        await user('REPLY-02', { action: 'wish_answer', id, wish: 'Secret idea', anon: true });
+        let st = (await admin({ action: 'wish_state' })).body;
+        const ann = st.answers.find(a => a.name === 'Ann'), anon = st.answers.find(a => a.anon);
+        assert.match(ann.key, /^[a-f0-9]{16}$/); assert.equal(ann.reply, null); assert.equal(anon.key, null);
+        assert.equal((await admin({ action: 'wish_reply', key: ann.key, status: 'bogus' })).code, 400);
+        assert.equal((await admin({ action: 'wish_reply', key: 'ffffffffffffffff', status: 'seen' })).code, 404);
+        let r = await admin({ action: 'wish_reply', key: ann.key, status: 'planned', reply: 'On the list for January!' });
+        assert.equal(r.code, 200); assert.equal(r.body.reply.status, 'planned');
+        // the user sees it as an idea report with a reply badge
+        assert.equal((await user('REPLY-01', { action: 'get_config' })).body.report_replies, 1);
+        let mine = (await user('REPLY-01', { action: 'report_mine' })).body.reports;
+        assert.equal(mine.length, 1);
+        assert.equal(mine[0].cat, 'idea'); assert.equal(mine[0].status, 'planned'); assert.equal(mine[0].reply, 'On the list for January!'); assert.equal(mine[0].unread, true);
+        assert.match(mine[0].msg, /Winds aloft/); assert.match(mine[0].msg, /Bugs me: Slow map/);
+        assert.equal((await user('REPLY-02', { action: 'report_mine' })).body.reports.length, 0, 'nobody else gets it');
+        // the admin's reports list has it too, with the new status counted
+        const list = (await admin({ action: 'report_list' })).body;
+        assert.equal(list.reports.find(x => x.id === r.body.report_id).ctx.screen, 'Wishing pond'); assert.ok(list.counts.planned >= 1);
+        // change: same report, badge not counted twice while unread
+        r = await admin({ action: 'wish_reply', key: ann.key, status: 'fixed', reply: 'Done in 5.57!' });
+        mine = (await user('REPLY-01', { action: 'report_mine' })).body.reports;
+        assert.equal(mine.length, 1); assert.equal(mine[0].status, 'fixed'); assert.equal(mine[0].reply, 'Done in 5.57!');
+        assert.equal((await user('REPLY-01', { action: 'get_config' })).body.report_replies, 1, 'still one unread');
+        // after reading, a new reply counts again
+        await user('REPLY-01', { action: 'report_read' });
+        await admin({ action: 'wish_reply', key: ann.key, status: 'fixed', reply: 'Try it now' });
+        assert.equal((await user('REPLY-01', { action: 'get_config' })).body.report_replies, 1);
+        // the console shows the reply on the answer
+        st = (await admin({ action: 'wish_state' })).body;
+        assert.deepEqual({ s: st.answers.find(a => a.name === 'Ann').reply.status, t: st.answers.find(a => a.name === 'Ann').reply.text }, { s: 'fixed', t: 'Try it now' });
+        // status only (no message) on a second named wish: a report without a reply, no badge
+        addUser('REPLY-03', { name: 'Cy' });
+        await user('REPLY-03', { action: 'wish_answer', id, mood: 2 });
+        const cy = (await admin({ action: 'wish_state' })).body.answers.find(a => a.name === 'Cy');
+        assert.equal((await admin({ action: 'wish_reply', key: cy.key, status: 'seen' })).code, 200);
+        const cyr = (await user('REPLY-03', { action: 'report_mine' })).body.reports[0];
+        assert.equal(cyr.status, 'seen'); assert.equal(cyr.reply, null); assert.match(cyr.msg, /face only/);
+        assert.equal((await user('REPLY-03', { action: 'get_config' })).body.report_replies, 0);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 test('admin: announcement shown through get_config until cleared or expired; maintenance switch drives /api/status; per-user hidden tools', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';
     const admin = (body, n = 84) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });

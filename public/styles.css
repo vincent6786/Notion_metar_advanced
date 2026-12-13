@@ -4636,6 +4636,7 @@
 .rp-pill.fixed { background: rgba(50,215,75,.15); color: var(--success); border: 1px solid rgba(50,215,75,.35); }
 .rp-pill.seen { background: rgba(10,132,255,.15); color: var(--accent); border: 1px solid rgba(10,132,255,.4); }
 .rp-pill.new { background: rgba(255,159,10,.15); color: #ff9f0a; border: 1px solid rgba(255,159,10,.4); }
+.rp-pill.planned { background: rgba(191,90,242,.15); color: #bf5af2; border: 1px solid rgba(191,90,242,.4); }
 .rp-msg { font-size: 14px; line-height: 1.45; margin-top: 8px; color: #e0e0e0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-reply { margin-top: 10px; background: rgba(10,132,255,.12); border: 1px solid rgba(10,132,255,.3); border-radius: 12px 12px 12px 3px; padding: 9px 11px; font-size: 13px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-reply small { display: block; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; margin-bottom: 3px; white-space: normal; }

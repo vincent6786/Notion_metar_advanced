@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.57.0",
+ "title": "Wish Replies",
+ "date": "2026-12-13",
+ "sha": null,
+ "prev": "1066a59",
+ "summary": "v5.57.0: replies to wishes",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "💬",
+   "title": "Replies to your wish",
+   "desc": "The admin can answer your wish; it shows in My reports."
+  }
+ ],
+ "notes": [
+  "Wishing pond replies: admin console → Control → Wishing pond → 💬 Reply on a named answer (status Noted / Planned / Done / Not now + optional message ≤500). api/access wish_reply creates an 'idea' report for that user (ctx.screen 'Wishing pond'; msg = wish + 'Bugs me: …') or edits the one made before (efb:wish:<round>:r:<key>, key = sha1(code|at) since answers have no id); a message raises the My reports badge like a report reply. wish_state adds key and reply to each answer. Anonymous answers cannot be replied to. New report status 'planned' (app pill, admin filter chip)."
+ ],
+ "stats": null
+},
+{
  "v": "5.56.1",
  "title": "Wishing Pond",
  "date": "2026-12-13",
- "sha": null,
+ "sha": "1066a59",
  "prev": "c801532",
  "summary": "v5.56.1: wishing pond",
  "commits": 1,
@@ -4241,6 +4261,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.57": {
+  "title": "Wish Replies",
+  "highlights": [
+   "💬 Replies to your wish"
+  ]
+ },
  "5.56": {
   "title": "Wishing Pond",
   "highlights": [

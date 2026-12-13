@@ -3816,9 +3816,10 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
                 if (b.action === 'wish_answer') { posts.push(b); return route.fulfill({ json: { success: true } }); }
                 if (b.action === 'wish_state') return route.fulfill({ json: wishState });
                 if (b.action === 'wish_start') { posts.push(b); wishState = { wish: { id: 'w2', note: b.note || 'default', open: true, at: new Date().toISOString(), expires: new Date(Date.now() + b.days * 86400e3).toISOString() }, live: true, answers: [
-                    { at: new Date().toISOString(), mood: 5, wish: 'Winds aloft\n<img src=x onerror=alert(1)>', bug: 'Slow map', code: 'ALPHA-01', name: 'Ann' },
-                    { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true }], skips: 3,
+                    { at: new Date().toISOString(), mood: 5, wish: 'Winds aloft\n<img src=x onerror=alert(1)>', bug: 'Slow map', code: 'ALPHA-01', name: 'Ann', key: 'abc123abc123abc1', reply: null },
+                    { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true, key: null, reply: null }], skips: 3,
                     people: b.to ? b.to.map((c, i) => ({ code: c, name: c === 'ALPHA-01' ? 'Ann' : 'Cy', status: ['sent', 'waiting'][i] })) : null }; return route.fulfill({ json: { success: true, wish: wishState.wish } }); }
+                if (b.action === 'wish_reply') { posts.push(b); return route.fulfill({ json: { success: true, reply: { status: b.status, text: b.reply, at: new Date().toISOString() } } }); }
                 if (b.action === 'wish_stop') { posts.push(b); wishState = { ...wishState, live: false, wish: { ...wishState.wish, open: false } }; return route.fulfill({ json: wishState }); }
                 if (b.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
                 if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [
@@ -3910,6 +3911,17 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
         assert.match(adm.live, /2 wishes · 3 skipped/);
         assert.equal(adm.n, 2); assert.match(adm.list, /Ann/); assert.match(adm.list, /Anonymous/); assert.match(adm.list, /Slow map/); assert.match(adm.list, /<img src=x/);
         assert.equal(adm.img, false, 'answers are text, not HTML'); assert.ok(adm.noScroll, 'no horizontal scroll (control tab)');
+        // reply to Ann: Planned + a short message; anonymous has no reply button
+        assert.match(await page.textContent('.wish-a >> nth=1'), /Anonymous — no reply possible/);
+        await page.click('.wish-a >> nth=0 >> text=💬 Reply');
+        await page.click('.wish-r [data-st="planned"]');
+        await page.fill('.wish-r textarea', 'On the list for January!');
+        await page.click('.wish-r >> text=Send');
+        await page.waitForSelector('.wish-a >> nth=0 >> .wish-done');
+        assert.deepEqual(posts.find(p => p.action === 'wish_reply') && (({ key, status, reply }) => ({ key, status, reply }))(posts.find(p => p.action === 'wish_reply')),
+            { key: 'abc123abc123abc1', status: 'planned', reply: 'On the list for January!' });
+        assert.match(await page.textContent('.wish-a >> nth=0 >> .wish-done'), /Planned\s+On the list for January!/);
+        assert.match(await page.textContent('.wish-a >> nth=0'), /Change reply/);
         await page.click('#wishStopBtn');
         await page.waitForFunction(() => /Closed/.test(document.getElementById('wishLive').textContent));
         assert.ok(posts.some(p => p.action === 'wish_stop'));

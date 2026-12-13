@@ -88,7 +88,7 @@ const ACTION_PERM = {
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
     control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
-    wish_start: 'control', wish_stop: 'control', wish_state: 'control',
+    wish_start: 'control', wish_stop: 'control', wish_state: 'control', wish_reply: 'control',
     report_list: 'reports', report_update: 'reports',
 };
 function adminMay(who, action) {
@@ -99,7 +99,7 @@ function adminMay(who, action) {
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
 const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features',
-    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'report_update', 'set_pref_runways',
+    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'wish_reply', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
     const target = body?.code ?? body?.id ?? body?.name ?? null;
@@ -179,7 +179,7 @@ function parseDataSource(v) {
 const REPORT_TTL = 180 * 86400;             // kept 180 days
 const REPORT_DAILY_LIMIT = 10;              // per access code per UTC day
 const REPORT_CATS = ['data', 'broken', 'idea'];
-const REPORT_STATUSES = ['new', 'seen', 'fixed', 'wontfix'];
+const REPORT_STATUSES = ['new', 'seen', 'planned', 'fixed', 'wontfix'];   // planned: 5.57.0 (wish replies)
 
 // Plain text only: drop control characters (keep newlines in the message), trim, cap length.
 function cleanText(v, max, keepNewlines) {
@@ -235,6 +235,10 @@ function wishLive(w) {
 }
 function wishFor(w, code) {   // a round for chosen people only (w.to) or for everyone
     return !Array.isArray(w.to) || !w.to.length || w.to.includes(code);
+}
+// An answer has no id of its own (5.56.x stored none): it is found by who sent it and when. Anonymous answers cannot be replied to.
+function wishAnswerKey(a) {
+    return a && a.code && a.at ? crypto.createHash('sha1').update(a.code + '|' + a.at).digest('hex').slice(0, 16) : null;
 }
 function wishParse(list) {
     return (Array.isArray(list) ? list : []).map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { return null; } }).filter(r => r && typeof r === 'object');
@@ -797,6 +801,46 @@ export default async function handler(req, res) {
         await kv.set('efb:config:wish', w);
         return res.json({ success: true, wish: w });
     }
+    // Reply to one named answer: it becomes an 'idea' report in that user's My reports (badge + toast on their next launch).
+    // Replying again edits the same report. Status: seen (Noted) | planned | fixed (Done) | wontfix (Not now).
+    if (action === 'wish_reply') {
+        const w = await kv.get('efb:config:wish');
+        if (!w || typeof w !== 'object' || !w.id) return res.status(404).json({ error: 'No wishing pond round' });
+        const key = String(body.key || '').replace(/[^a-f0-9]/g, '').slice(0, 16);
+        const status = ['seen', 'planned', 'fixed', 'wontfix'].includes(body.status) ? body.status : null;
+        const reply = cleanText(body.reply, 500, true);
+        if (!status) return res.status(400).json({ error: 'Pick a status' });
+        const a = key ? wishParse(await kv.lrange(`efb:wish:${w.id}:answers`, 0, 999)).find(x => wishAnswerKey(x) === key) : null;
+        if (!a) return res.status(404).json({ error: 'Wish not found (anonymous wishes cannot be replied to)' });
+        const user = await kv.get(`efb:users:${a.code}`);
+        if (!user) return res.status(404).json({ error: 'That access code no longer exists' });
+        const rkey = `efb:wish:${w.id}:r:${key}`;
+        const prev = await kv.get(rkey);
+        let report = prev && prev.report ? await kv.get(`efb:reports:${prev.report}`) : null;
+        const p = kv.pipeline();
+        let newReply = false;
+        if (report) {
+            newReply = !!reply && reply !== (report.reply || '') && report.user_read !== false;
+            if (reply !== (report.reply || '')) { report.reply = reply || null; report.replied_at = reply ? new Date().toISOString() : null; report.user_read = !reply; }
+            report.status = status;
+        } else {
+            const msg = cleanText([a.wish, a.bug ? 'Bugs me: ' + a.bug : ''].filter(Boolean).join('\n\n'), 1000, true) || '(a face only, no text)';
+            report = { id: Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), code: a.code, name: user.name || a.name || '', at: a.at, cat: 'idea', msg,
+                       ctx: { screen: 'Wishing pond', ver: a.ver || '', dev: a.dev || '' }, status, reply: reply || null, replied_at: reply ? new Date().toISOString() : null, user_read: !reply };
+            newReply = !!reply;
+            p.lpush('efb:reports:index', report.id);
+            p.ltrim('efb:reports:index', 0, 999);
+            p.lpush(`efb:reports:user:${a.code}`, report.id);
+            p.ltrim(`efb:reports:user:${a.code}`, 0, 49);
+            p.expire(`efb:reports:user:${a.code}`, REPORT_TTL);
+        }
+        p.set(`efb:reports:${report.id}`, report, { ex: REPORT_TTL });
+        if (newReply) { p.incr(`efb:reports:unread:${a.code}`); p.expire(`efb:reports:unread:${a.code}`, REPORT_TTL); }
+        const rec = { report: report.id, status, reply: reply || '', at: new Date().toISOString() };
+        p.set(rkey, rec, { ex: WISH_TTL });
+        await p.exec();
+        return res.json({ success: true, reply: { status, text: rec.reply, at: rec.at }, report_id: report.id });
+    }
     if (action === 'wish_stop' || action === 'wish_state') {
         let w = await kv.get('efb:config:wish');
         if (!w || typeof w !== 'object' || !w.id) return res.json({ wish: null, live: false, answers: [], skips: 0 });
@@ -811,7 +855,13 @@ export default async function handler(req, res) {
             const st = await kv.mget(...w.to.map(c => `efb:wish:${w.id}:u:${c}`));
             people = w.to.map((c, i) => ({ code: c, name: (w.to_names && w.to_names[c]) || '', status: st[i] === 'sent' || st[i] === 'skip' ? st[i] : 'waiting' }));
         }
-        return res.json({ wish: w, live: wishLive(w), answers: wishParse(raw), skips: parseInt(skips, 10) || 0, people });
+        const answers = wishParse(raw);
+        const keys = answers.map(wishAnswerKey);
+        const withKey = keys.filter(Boolean);
+        const replies = withKey.length ? await kv.mget(...withKey.map(k => `efb:wish:${w.id}:r:${k}`)) : [];
+        const byKey = Object.fromEntries(withKey.map((k, i) => [k, replies[i]]));
+        answers.forEach((a, i) => { a.key = keys[i]; const r = keys[i] && byKey[keys[i]]; a.reply = r && typeof r === 'object' ? { status: r.status, text: r.reply || '', at: r.at } : null; });
+        return res.json({ wish: w, live: wishLive(w), answers, skips: parseInt(skips, 10) || 0, people });
     }
 
     // ── MAINTENANCE — switch maintenance mode on/off (api/status.js reads it; MAINTENANCE_MODE env still works) ──
@@ -835,7 +885,7 @@ export default async function handler(req, res) {
     if (action === 'report_list') {
         const ids = await kv.lrange('efb:reports:index', 0, 499);
         const list = ids && ids.length ? (await kv.mget(...ids.map(i => `efb:reports:${i}`))).filter(Boolean) : [];
-        const counts = { all: list.length, new: 0, seen: 0, fixed: 0, wontfix: 0 };
+        const counts = { all: list.length, new: 0, seen: 0, planned: 0, fixed: 0, wontfix: 0 };
         for (const r of list) if (counts[r.status] !== undefined) counts[r.status]++;
         return res.json({ reports: list, counts });
     }

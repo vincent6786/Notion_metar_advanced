@@ -347,6 +347,7 @@
   .rp-a-pill.new { color: #ff9f0a; border-color: rgba(255,159,10,0.45); background: rgba(255,159,10,0.1); }
   .rp-a-pill.fixed { color: var(--success); border-color: rgba(50,215,75,0.4); background: rgba(50,215,75,0.1); }
   .rp-a-pill.seen { color: var(--accent); border-color: rgba(10,132,255,0.4); background: rgba(10,132,255,0.1); }
+  .rp-a-pill.planned { color: #bf5af2; border-color: rgba(191,90,242,0.4); background: rgba(191,90,242,0.1); }
   .rp-a-who { font-size: 13px; margin-top: 6px; color: var(--sub); overflow-wrap: anywhere; }
   .rp-a-who b { font-family: var(--mono); color: var(--text); }
   .rp-a-msg { font-size: 14px; line-height: 1.45; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -460,6 +461,10 @@
   .wish-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
   .wish-t { white-space: pre-wrap; word-break: break-word; line-height: 1.45; margin-top: 2px; }
   .wish-bug { color: var(--sub); }
+  .wish-r { margin-top: 6px; }
+  .wish-r textarea { width: 100%; box-sizing: border-box; resize: vertical; margin: 6px 0; }
+  .wish-r .u-seg button { font-size: 11px; padding: 6px 2px; }
+  .wish-done { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(10,132,255,0.08); border: 1px solid rgba(10,132,255,0.25); white-space: pre-wrap; word-break: break-word; }
   .wish-pick { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; }
   .wish-pick label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; border-bottom: 1px solid var(--border); }
   .wish-pick label:last-child { border-bottom: none; }
@@ -867,6 +872,7 @@
         <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
         <button class="filter-chip" data-f="new" onclick="setReportFilter('new')">New</button>
         <button class="filter-chip" data-f="seen" onclick="setReportFilter('seen')">Seen</button>
+        <button class="filter-chip" data-f="planned" onclick="setReportFilter('planned')">Planned</button>
         <button class="filter-chip" data-f="fixed" onclick="setReportFilter('fixed')">Fixed</button>
         <button class="filter-chip" data-f="wontfix" onclick="setReportFilter('wontfix')">Won't fix</button>
       </div>
@@ -1972,7 +1978,7 @@ async function acSave() {
 let _reports = [];
 let _reportFilter = 'all';
 const RP_CAT_NAME = { data: 'Wrong weather data', broken: 'Something broken', idea: 'Idea' };
-const RP_STATUS_NAME = { new: 'New', seen: 'Seen', fixed: 'Fixed', wontfix: "Won't fix" };
+const RP_STATUS_NAME = { new: 'New', seen: 'Seen', planned: 'Planned', fixed: 'Fixed', wontfix: "Won't fix" };
 
 async function loadReports(badgeOnly) {
   const el = document.getElementById('reportsList');
@@ -1987,7 +1993,7 @@ async function loadReports(badgeOnly) {
   }
 }
 function updateReportCounts() {
-  const c = { all: _reports.length, new: 0, seen: 0, fixed: 0, wontfix: 0 };
+  const c = { all: _reports.length, new: 0, seen: 0, planned: 0, fixed: 0, wontfix: 0 };
   _reports.forEach(r => { if (c[r.status] !== undefined) c[r.status]++; });
   const b = document.getElementById('reportsBadge');
   if (b) { b.textContent = c.new; b.hidden = c.new === 0; }
@@ -2652,6 +2658,8 @@ function wishPickRender() {
   wishPickCount();
 }
 const WISH_FACES = ['', '😣', '😕', '😐', '🙂', '😍'];
+const WISH_REPLY_ST = [['seen', '👀 Noted'], ['planned', '🛠 Planned'], ['fixed', '✅ Done'], ['wontfix', 'Not now']];
+const _wishOpenReply = new Set();   // answer keys whose reply form is open
 async function loadWish() {
   try { _wish = await adminCall({ action: 'wish_state' }); renderWish(); }
   catch (e) { document.getElementById('wishLive').textContent = '⚠️ ' + (e.message || 'Failed to load'); }
@@ -2680,7 +2688,35 @@ function renderWish() {
       <div class="wish-h"><span>${a.mood ? WISH_FACES[a.mood] + ' ' : ''}<b>${a.anon ? 'Anonymous' : esc(a.name || a.code || '?')}</b>${a.anon || !a.code ? '' : ` <span style="color:var(--sub)">(${esc(a.code)})</span>`}</span><span style="color:var(--sub)">${esc(wishDate(a.at).slice(0, 10))}</span></div>
       ${a.wish ? `<div class="wish-t">✨ ${esc(a.wish)}</div>` : ''}
       ${a.bug ? `<div class="wish-t wish-bug">🐞 ${esc(a.bug)}</div>` : ''}
+      ${wishReplyHtml(a)}
     </div>`).join('');
+}
+function wishReplyHtml(a) {
+  if (!a.key) return a.anon ? '<div class="u-sub" style="margin-top:4px;">Anonymous — no reply possible</div>' : '';
+  const r = a.reply, k = esc(a.key);
+  const done = r ? `<div class="wish-done"><span class="rp-a-pill ${esc(r.status)}">${esc(RP_STATUS_NAME[r.status] || r.status)}</span> ${r.text ? esc(r.text) : '<span style="color:var(--sub)">(status only)</span>'}</div>` : '';
+  if (!_wishOpenReply.has(a.key)) return done + `<button class="btn" style="margin-top:6px;" data-key="${k}" onclick="wishReplyOpen(this.dataset.key)">${r ? '✏️ Change reply' : '💬 Reply'}</button>`;
+  const cur = (r && r.status) || 'seen';
+  return done + `<div class="wish-r" data-key="${k}">
+    <div class="u-seg">${WISH_REPLY_ST.map(([v, l]) => `<button type="button" data-st="${v}" class="${v === cur ? 'active' : ''}" onclick="wishReplySt(this)">${l}</button>`).join('')}</div>
+    <textarea maxlength="500" rows="2" placeholder="Short message to ${esc(a.name || a.code)} (optional)">${esc((r && r.text) || '')}</textarea>
+    <div style="display:flex;gap:8px;"><button class="btn btn-primary" style="flex:1;" onclick="wishReplySend(this)">Send</button><button class="btn" data-key="${k}" onclick="wishReplyOpen(this.dataset.key, true)">Cancel</button></div>
+    <div class="msg"></div></div>`;
+}
+function wishReplyOpen(key, close) { if (close) _wishOpenReply.delete(key); else _wishOpenReply.add(key); renderWish(); }
+function wishReplySt(btn) { btn.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn)); }
+async function wishReplySend(btn) {
+  const box = btn.closest('.wish-r'), key = box.dataset.key, msg = box.querySelector('.msg');
+  const status = (box.querySelector('.u-seg button.active') || {}).dataset?.st || 'seen';
+  btn.disabled = true;
+  try {
+    const d = await adminCall({ action: 'wish_reply', key, status, reply: box.querySelector('textarea').value.trim() });
+    const a = ((_wish && _wish.answers) || []).find(x => x.key === key);
+    if (a) a.reply = d.reply;
+    _wishOpenReply.delete(key);
+    toast('💬 Sent — they see it in My reports');
+    renderWish();
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; btn.disabled = false; }
 }
 function wishCopy() {
   const list = (_wish && _wish.answers) || [];
