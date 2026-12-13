@@ -5897,3 +5897,10 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 .cam-s { color: #8e8e93; margin-top: 2px; }
 .cam-l { display: inline-block; margin-top: 6px; font-weight: 600; }
 .cam-c { margin-top: 6px; font-size: 10px; color: #8e8e93; }
+/* AviationWX airport cameras (5.55.0) */
+.cam-pin.cam-awx span { border-color: #4aa3ff; box-shadow: 0 0 0 2px rgba(74,163,255,0.35), 0 2px 6px rgba(0,0,0,0.45); }
+.cam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.cam-v { display: block; text-decoration: none; color: inherit; }
+.cam-v .cam-img { aspect-ratio: 4 / 3; }
+.cam-vl { font-size: 11px; color: #8e8e93; margin-top: 2px; }
+.cam-vl.cam-old { color: #ff9f0a; }

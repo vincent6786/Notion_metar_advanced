@@ -3865,13 +3865,14 @@
         const SWIPE_FEEL_KEY = 'efb_swipe_feel';
         const SWIPE_EASES = {
             natural: 'cubic-bezier(0.25, 0.8, 0.25, 1)',
+            iphone:  'cubic-bezier(0.25, 1, 0.5, 1)',   // 5.55.0: fast start, long gentle stop, like the iPhone home screen
             snappy:  'cubic-bezier(0.2, 0.9, 0.3, 1)',
             soft:    'cubic-bezier(0.22, 1, 0.36, 1)',
             easeOut: 'ease-out',
             linear:  'linear'
         };
         const SWIPE_PRESETS = {
-            natural: { label: 'Natural', style: 'slide', follow: 1,    fade: 0.3,  threshold: 0.30, flick: 0.40, dur: 280, ease: 'natural', inFrom: 0.20 },   // 5.54.2: slide in by default
+            natural: { label: 'Natural', style: 'pager', follow: 1,    fade: 0,    threshold: 0.40, flick: 0.30, dur: 340, ease: 'iphone',  inFrom: 0.20 },   // 5.55.0: like paging the iPhone home screen
             snappy:  { label: 'Snappy',  style: 'pager', follow: 1,    fade: 0,    threshold: 0.22, flick: 0.30, dur: 190, ease: 'snappy',  inFrom: 0.22 },
             minimal: { label: 'Minimal', style: 'slide', follow: 1,    fade: 0.15, threshold: 0.25, flick: 0.35, dur: 180, ease: 'easeOut', inFrom: 0.12 },
             gentle:  { label: 'Gentle',  style: 'slide', follow: 0.92, fade: 0.45, threshold: 0.25, flick: 0.35, dur: 300, ease: 'soft',    inFrom: 0.22 },
@@ -3933,7 +3934,7 @@
             }
             body.innerHTML = '<div class="sw-chips">' + chips + '</div>'
                 + '<div class="sw-row"><span>Style</span>' + sel('style', [['pager', 'Pager: next page attached'], ['slide', 'Slide in'], ['instant', 'Instant (no movement)']], f.style) + '</div>'
-                + '<div class="sw-row"><span>Curve</span>' + sel('ease', [['natural', 'Natural'], ['snappy', 'Snappy'], ['soft', 'Soft (long tail)'], ['easeOut', 'Ease out'], ['linear', 'Linear']], f.easeKey) + '</div>'
+                + '<div class="sw-row"><span>Curve</span>' + sel('ease', [['iphone', 'iPhone'], ['natural', 'Natural'], ['snappy', 'Snappy'], ['soft', 'Soft (long tail)'], ['easeOut', 'Ease out'], ['linear', 'Linear']], f.easeKey) + '</div>'
                 + '<div class="sw-sliders">' + SWIPE_SLIDERS.map(s => '<label class="sw-sl"><span>' + s.label + ' <b data-swv="' + s.k + '">' + s.fmt(f[s.k]) + '</b></span>'
                     + '<input type="range" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + f[s.k] + '" oninput="setSwipeValue(\'' + s.k + '\', this.value)"></label>').join('') + '</div>'
                 + '<div class="sw-code">' + swipeFeelCode() + '</div>'
@@ -4057,11 +4058,15 @@
                 dragEl = null;
                 if (!out || reduced() || F.style === 'instant') { clearDrag(out); dropNeighbour(); meterStop(); return setTab(next); }
                 if (pagerOn && nb && nb.id === 'tab-' + next) {
-                    const tr = 'transform ' + F.dur + 'ms ' + F.ease;
+                    // 5.55.0: the pages carry on at the finger's speed: this curve starts at about 4× its average speed,
+                    // so time = 4 × distance left / finger speed (a hard flick settles fast, a slow drag takes the full time)
+                    const left = Math.max(0, w - Math.abs(curDx * F.follow)), v = Math.abs(vel);
+                    const dur = v > 0.2 ? Math.round(Math.min(F.dur, Math.max(160, 4 * left / v))) : F.dur;
+                    const tr = 'transform ' + dur + 'ms ' + F.ease;
                     out.style.transition = tr; nb.style.transition = tr;
                     out.style.transform = 'translate3d(' + Math.round(dir * w) + 'px,' + baseY + 'px,0)';
                     nb.style.transform = 'translate3d(0,' + nbBaseY + 'px,0)';
-                    setTimeout(() => { clearDrag(out); dropNeighbour(); finishTo(next, document.getElementById('tab-' + next)); requestAnimationFrame(meterStop); }, F.dur + 10);
+                    setTimeout(() => { clearDrag(out); dropNeighbour(); finishTo(next, document.getElementById('tab-' + next)); requestAnimationFrame(meterStop); }, dur + 10);
                     return;
                 }
                 dropNeighbour();
@@ -5722,6 +5727,7 @@
             return !!(f && f[id] === true);
         }
         window.featureOn = featureOn;
+        const camsAllowed = () => featureOn('webcams') || featureOn('aviationwx');   // 5.55.0: Windy and/or AviationWX
         function mapLayerOn(k) { try { const v = localStorage.getItem(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards); return k === 'webcams' ? v === 'on' : v !== 'off'; } catch (e) { return k !== 'webcams'; } }
         function mapLayerSet(k, on) {
             syncPref(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards, on ? 'on' : 'off');
@@ -5777,8 +5783,8 @@
                 + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
-                + (!featureOn('webcams') ? '' : `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`)
-                + (featureOn('webcams') && mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note"><a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Webcams provided by windy.com</a></div>` : '')
+                + (!camsAllowed() ? '' : `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`)
+                + (camsAllowed() && mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note">${_mapCamCredits()}</div>` : '')
                 + `<div class="ml-src">From aviationweather.gov · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
         }
         // Layers are extras: an error in them must never break the pins, the forecast slider or Route.
@@ -5800,9 +5806,16 @@
         const MAP_CAM_MIN_ZOOM = 6, MAP_CAM_TTL = 5 * 60e3;
         let _mapCamLayer = null;
         const _mapCam = { key: '', at: 0, cams: null, loading: false, status: '' };
+        // Credits for the sources switched on for this user (AviationWX's terms require "Weather data from AviationWX.org")
+        function _mapCamCredits() {
+            const c = [];
+            if (featureOn('webcams')) c.push('<a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Webcams provided by windy.com</a>');
+            if (featureOn('aviationwx')) c.push('<a href="https://aviationwx.org/" target="_blank" rel="noopener">Weather data from AviationWX.org</a>');
+            return c.join(' · ');
+        }
         function _mapCamUpdate() {
             if (!_mapCamLayer) return;
-            if (!mapLayerOn('webcams') || !featureOn('webcams')) { _mapCamLayer.clearLayers(); _mapCam.key = ''; return; }
+            if (!mapLayerOn('webcams') || !camsAllowed()) { _mapCamLayer.clearLayers(); _mapCam.key = ''; return; }
             const m = _multiMapInstance;
             if (m.getZoom() < MAP_CAM_MIN_ZOOM) { _mapCamLayer.clearLayers(); _mapCam.key = ''; _mapCam.status = 'Zoom in to see webcams'; return; }
             const c = m.getCenter(), ne = m.getBounds().getNorthEast();
@@ -5821,7 +5834,13 @@
                 const d = await res.json().catch(() => null);
                 if (res.ok && d && Array.isArray(d.cams)) {
                     _mapCam.cams = d.cams; _mapCam.key = key; _mapCam.at = Date.now();
-                    _mapCam.status = d.cams.length ? d.cams.length + ' webcam' + (d.cams.length === 1 ? '' : 's') + ' around here. Tap one for its latest picture.' : 'No webcams around here';
+                    const nA = d.cams.filter(c => c.src === 'awx').length, nW = d.cams.length - nA, src = d.sources || {};
+                    const parts = [];
+                    if (nA) parts.push(nA + ' airport' + (nA === 1 ? '' : 's') + ' with aviation cameras');
+                    if (nW) parts.push(nW + ' webcam' + (nW === 1 ? '' : 's'));
+                    _mapCam.status = (parts.length ? parts.join(' and ') + ' around here. Tap one for its latest pictures.' : 'No webcams around here')
+                        + (src.windy === 'no_key' ? ' Windy webcams are not set up yet.' : src.windy === 'refused' ? ' Windy refused the webcams key.' : (src.windy === 'error' || src.windy === 'busy') ? ' Windy is not answering right now.' : '')
+                        + ((src.aviationwx === 'error' || src.aviationwx === 'busy') ? ' AviationWX is not answering right now.' : '');
                     _mapCamDraw();
                 } else {
                     _mapCam.status = res.status === 503 && d && d.error === 'Webcams key refused' ? 'Windy refused the webcams key (check WINDY_WEBCAMS_KEY)' : res.status === 503 ? 'Webcams are not set up yet' : (res.status === 403 && d && d.feature === 'off') ? 'Webcams are not switched on for you' : 'Webcams not available right now';
@@ -5833,13 +5852,36 @@
         }
         function _mapCamDraw() {
             _mapCamLayer.clearLayers();
-            if (!mapLayerOn('webcams') || !featureOn('webcams') || !_mapCam.cams) return;
+            if (!mapLayerOn('webcams') || !camsAllowed() || !_mapCam.cams) return;
             const icon = L.divIcon({ className: 'cam-pin', html: '<span>📷</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
+            const iconAwx = L.divIcon({ className: 'cam-pin cam-awx', html: '<span>📷</span>', iconSize: [28, 28], iconAnchor: [14, 14] });   // aviation camera: blue ring
             _mapCam.cams.forEach(c => {
-                const mk = L.marker([c.lat, c.lon], { icon, pane: 'mapCam', title: c.title || 'Webcam', keyboard: true });
-                mk.on('click', () => _mapCamOpen(c, mk));
+                const mk = L.marker([c.lat, c.lon], { icon: c.src === 'awx' ? iconAwx : icon, pane: 'mapCam', title: c.title || 'Webcam', keyboard: true });
+                mk.on('click', () => c.src === 'awx' ? _mapCamOpenAwx(c, mk) : _mapCamOpen(c, mk));
                 _mapCamLayer.addLayer(mk);
             });
+        }
+        function _camAgo(iso) {
+            const t = iso ? Date.parse(iso) : NaN;
+            if (!isFinite(t)) return '';
+            const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+            return m < 1 ? 'just now' : m < 120 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+        }
+        // AviationWX airport (5.55.0): every camera direction, each with its age; old pictures (over 2 h) are marked
+        function _mapCamOpenAwx(c, mk) {
+            const dir = h => (h == null || !isFinite(h)) ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((h % 360) + 360) % 360) / 45) % 8] + ' ' + Math.round(h) + '°';
+            const views = (c.views || []).map(v => {
+                const old = v.updated && Date.now() - Date.parse(v.updated) > 2 * 3600e3;
+                return '<a class="cam-v" href="' + escHtml(v.big || v.img) + '" target="_blank" rel="noopener"><div class="cam-img"><img src="' + escHtml(v.img) + '" alt="' + escHtml(v.name || 'Camera') + '" loading="lazy" referrerpolicy="no-referrer" '
+                    + 'onerror="this.parentNode.innerHTML=\'<div class=&quot;cam-err&quot;>Picture not available</div>\'"></div>'
+                    + '<div class="cam-vl' + (old ? ' cam-old' : '') + '">' + escHtml([dir(v.heading) || v.name, _camAgo(v.updated)].filter(Boolean).join(' · ')) + '</div></a>';
+            }).join('');
+            const html = '<div class="cam-pop cam-pop-awx"><div class="cam-t">' + escHtml(c.title || 'Airport') + '</div>'
+                + '<div class="cam-s">' + escHtml(c.place || '') + '</div>'
+                + '<div class="cam-grid">' + views + '</div>'
+                + '<a class="cam-l" href="' + escHtml(c.link) + '" target="_blank" rel="noopener">Open on AviationWX ↗</a>'
+                + '<div class="cam-c">Weather data from AviationWX.org · advisory only</div></div>';
+            mk.bindPopup(html, { maxWidth: 320, minWidth: 260, className: 'cam-popup', autoPanPadding: [16, 60] }).openPopup();
         }
         function _mapCamOpen(c, mk) {
             const ago = c.updated && isFinite(Date.parse(c.updated)) ? Math.max(0, Math.round((Date.now() - Date.parse(c.updated)) / 60000)) : null;

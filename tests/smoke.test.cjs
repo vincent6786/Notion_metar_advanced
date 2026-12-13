@@ -5258,7 +5258,11 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
             if (mode === 'refused') return r.fulfill({ status: 503, json: { error: 'Webcams key refused' } });
             r.fulfill({ json: { cams: [
                 { id: '1', title: 'Harbour <b>cam</b>', place: 'Keelung', lat: 25.1, lon: 121.7, img: 'https://images.example/1.jpg', updated: new Date(Date.now() - 5 * 60e3).toISOString(), link: 'https://www.windy.com/webcams/1' },
-                { id: '2', title: 'Hill', place: '', lat: 25.0, lon: 121.5, img: 'https://images.example/2.jpg', updated: null, link: 'https://www.windy.com/webcams/2' }],
+                { id: '2', title: 'Hill', place: '', lat: 25.0, lon: 121.5, img: 'https://images.example/2.jpg', updated: null, link: 'https://www.windy.com/webcams/2' },
+                { id: 'awx:kspb', src: 'awx', title: 'Scappoose <i>(KSPB)', place: 'Oregon, US', lat: 25.05, lon: 121.6, img: 'https://api.aviationwx.org/a.jpg', link: 'https://kspb.aviationwx.org/', updated: new Date().toISOString(),
+                  views: [{ name: 'East', heading: 90, img: 'https://api.aviationwx.org/a.jpg', big: 'https://api.aviationwx.org/a720.jpg', updated: new Date(Date.now() - 3 * 60e3).toISOString() },
+                          { name: 'West', heading: 270, img: 'https://api.aviationwx.org/b.jpg', big: null, updated: new Date(Date.now() - 5 * 3600e3).toISOString() }] }],
+                sources: { windy: 'ok', aviationwx: 'ok' },
                 credit: 'Webcams provided by windy.com' } });
         });
         const r = await page.evaluate(async () => {
@@ -5286,6 +5290,8 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
             out.added = added.length; out.status = _mapCam.status; out.pane = added[0] && added[0].o.pane;
             added[0].h.click();
             out.pop = popups[0][0];
+            const aw = added.find(m => m.o.icon && /cam-awx/.test(m.o.icon.className));
+            out.awxPin = !!aw; aw.h.click(); out.awxPop = popups[1][0];
             _mapCamUpdate(); out.cachedAdded = added.length;   // same area within 5 min: no refetch
             localStorage.setItem('efb_map_webcams', 'off'); _mapCamUpdate(); out.afterOff = added.length;
             _multiMapInstance = save;
@@ -5299,12 +5305,15 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
         assert.equal(r.zoomAdded, 0);
         assert.equal(calls.length, 1, 'one fetch, then cached: ' + calls.join(' '));
         assert.match(calls[0], /lat=25\.030&lon=121\.520&r=80/);
-        assert.equal(r.added, 2);
+        assert.equal(r.added, 3);
+        assert.ok(r.awxPin, 'aviation camera pin has its own look');
+        assert.ok(r.awxPop.includes('Scappoose &lt;i&gt;(KSPB)') && r.awxPop.includes('E 90° · 3 min ago') && r.awxPop.includes('W 270° · 5 h ago') && r.awxPop.includes('cam-old'), r.awxPop);
+        assert.ok(r.awxPop.includes('Weather data from AviationWX.org') && r.awxPop.includes('https://api.aviationwx.org/a720.jpg') && r.awxPop.includes('Open on AviationWX'), 'credit and bigger picture link');
         assert.equal(r.pane, 'mapCam');
-        assert.match(r.status, /^2 webcams around here/);
+        assert.match(r.status, /^1 airport with aviation cameras and 2 webcams around here/);
         assert.ok(r.pop.includes('Harbour &lt;b&gt;cam&lt;/b&gt;') && !r.pop.includes('<b>cam'), 'title escaped');
         assert.ok(r.pop.includes('Webcams provided by windy.com') && r.pop.includes('https://www.windy.com/webcams/1') && /updated [45] min ago/.test(r.pop), r.pop);
-        assert.equal(r.cachedAdded, 2);
+        assert.equal(r.cachedAdded, 3);
         assert.equal(r.afterOff, 0);
         mode = 'none';
         const msg = await page.evaluate(async () => {
@@ -5914,7 +5923,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         // the user list: tester badge and the 🧪 Testers filter
         await page.waitForFunction(() => /FEA-N1/.test(document.getElementById('userList').textContent));
         assert.equal(await page.textContent('#filterTesters'), '🧪 Testers (1)');
-        assert.match(await page.textContent('.user-row:has-text("FEA-A1")'), /🧪 Tester: 📷 Webcams on the map/);
+        assert.match(await page.textContent('.user-row:has-text("FEA-A1")'), /🧪 Tester: 📷 Webcams on the map \(Windy\)/);
         assert.doesNotMatch(await page.textContent('.user-row:has-text("FEA-N1")'), /Tester/);
         await page.click('#filterTesters');
         assert.equal(await page.locator('.user-row').count(), 1);
@@ -5922,7 +5931,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.click('#tabBtnTools');
         await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
         assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(1\): Andy <b> \(FEA-A1\)$/);
-        assert.match(await page.textContent('#featureToggles'), /Webcams on the map[\s\S]*Off for everyone/);
+        assert.match(await page.textContent('#featureToggles'), /Webcams on the map \(Windy\)[\s\S]*Off for everyone[\s\S]*Airport cameras \(AviationWX\)/);
         await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
         await page.waitForSelector('#featureToggles [data-mode="testers"].active');
         assert.deepEqual(sent[0], { webcams: 'testers' });
@@ -5930,7 +5939,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         // the user's page: tick as a tester and save
         await page.evaluate(() => { _drawerCode = 'FEA-T1'; loadUsage('FEA-T1', 30); });
         await page.waitForSelector('#drawerUsage input[data-feature="webcams"]', { state: 'attached' });
-        assert.match(await page.textContent('#drawerUsage'), /Webcams on the map tester \(testers only\)/);
+        assert.match(await page.textContent('#drawerUsage'), /Webcams on the map \(Windy\) tester \(testers only\)[\s\S]*Airport cameras \(AviationWX\) tester \(off for everyone/);
         await page.evaluate(() => { const c = document.querySelector('#drawerUsage input[data-feature="webcams"]'); c.checked = true; c.dispatchEvent(new Event('change')); usageSaveFeatures(); });
         await page.waitForFunction(() => /Saved/.test(document.getElementById('usageFeaturesMsg').textContent));
         assert.deepEqual(sent[1], { update: 'FEA-T1', features: ['webcams'] });
@@ -6946,7 +6955,7 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
         return { id: a.id, swipeIn: a.classList.contains('swipe-in'), inline: a.style.transform, tf: getComputedStyle(a).transform, op: getComputedStyle(a).opacity,
             leftover: [...document.querySelectorAll('.view-section')].filter(s => s.style.position || s.style.transform).map(s => s.id) }; });
     try {
-        // Snappy: pager (Natural is a slide since 5.54.2)
+        // Snappy: pager (Natural is the pager too, with the iPhone curve, since 5.55.0)
         let { ctx, page, errors } = await open({}, 'snappy');
         const rest = (await st(page)).tf;
         let mid = await swipe(page, 330, 260, 6, 40);
@@ -6972,7 +6981,7 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
         // tuner
         await page.evaluate(() => { openSettingsPage('look'); document.getElementById('swipeFeelFold').open = true; renderSwipeFeel(); });
         assert.equal(await page.textContent('#swipeFeelCur'), 'Snappy');
-        assert.equal(await page.evaluate(() => { localStorage.removeItem('efb_swipe_feel'); renderSwipeFeel(); return swipeFeel().style; }), 'slide', 'Natural (default) slides in');
+        assert.equal(await page.evaluate(() => { localStorage.removeItem('efb_swipe_feel'); renderSwipeFeel(); return [swipeFeel().style, swipeFeel().easeKey].join(); }), 'pager,iphone', 'Natural (default) pages like the iPhone home screen');
         assert.equal(await page.textContent('#swipeFeelCur'), 'Natural');
         assert.match(await page.textContent('.sw-perf'), /^Last swipe on this device: \d+ fps, slowest frame \d+ ms/);
         await page.evaluate(() => setSwipeValue('dur', 400));

@@ -90,25 +90,31 @@ export function trimCams(d) {
     }
     return out;
 }
-// Admin switch (5.54.3): efb:config:features.webcams = 'off' (default) | 'testers' (users with 'webcams' in features) | 'all'
-async function webcamsAllowed(code) {
+// Admin switches (5.54.3, 5.55.0): efb:config:features.<id> = 'off' (default) | 'testers' (users with <id> in features) | 'all'.
+// 'webcams' = Windy, 'aviationwx' = AviationWX.org airport webcams. Returns { webcams: bool, aviationwx: bool }.
+async function camSourcesAllowed(code) {
+    const out = { webcams: false, aviationwx: false };
     try {
         const f = await kv.get('efb:config:features');
-        const mode = f && typeof f === 'object' ? f.webcams : null;
-        if (mode === 'all') return true;
-        if (mode !== 'testers') return false;
-        const key = String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
-        if (key.length < 4) return false;
-        const u = await kv.get(`efb:users:${key}`);
-        return !!(u && u.active && Array.isArray(u.features) && u.features.includes('webcams'));
-    } catch (e) { console.error('[Webcams] feature check failed:', e.message); return false; }   // fail closed: it only costs a hobby layer
+        const modes = f && typeof f === 'object' ? f : {};
+        let user;
+        for (const id of Object.keys(out)) {
+            if (modes[id] === 'all') { out[id] = true; continue; }
+            if (modes[id] !== 'testers') continue;
+            if (user === undefined) {
+                const key = String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+                user = key.length >= 4 ? await kv.get(`efb:users:${key}`) : null;
+            }
+            out[id] = !!(user && user.active && Array.isArray(user.features) && user.features.includes(id));
+        }
+    } catch (e) { console.error('[Webcams] feature check failed:', e.message); }   // fail closed: it only costs a hobby layer
+    return out;
 }
-async function webcams(req, res) {
-    if (!(await webcamsAllowed(req.headers['x-access-code']))) return res.status(403).json({ error: 'Webcams are not switched on for you', feature: 'off' });
+
+// Windy part: { status: 'ok', cams, credit } | { status: 'no_key' | 'refused' | 'busy' | 'error' }
+async function windyCams(lat, lon, r) {
     const key = process.env.WINDY_WEBCAMS_KEY;
-    if (!key || !/^[A-Za-z0-9_-]{8,200}$/.test(key)) return res.status(503).json({ error: 'Webcams not configured' });
-    const lat = fin(req.query.lat), lon = fin(req.query.lon), r = fin(req.query.r);
-    if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: 'lat and lon required' });
+    if (!key || !/^[A-Za-z0-9_-]{8,200}$/.test(key)) return { status: 'no_key' };
     // Round so nearby map views share one cached answer: 0.25° (about 25 km) and 25 km steps, radius 10–250 km (Windy's limit)
     const rl = Math.round(lat * 4) / 4, ro = Math.round(lon * 4) / 4;
     const rr = Math.min(250, Math.max(10, Math.ceil((r == null ? 50 : r) / 25) * 25));
@@ -116,7 +122,7 @@ async function webcams(req, res) {
     try {
         const hit = await kv.get(cacheKey);
         const v = typeof hit === 'string' ? JSON.parse(hit) : hit;
-        if (v && Array.isArray(v.cams)) return res.status(200).json(v);
+        if (v && Array.isArray(v.cams)) return { status: 'ok', ...v };
     } catch (e) { console.error('[Webcams] Redis read failed:', e.message); }
     let out;
     try {
@@ -125,14 +131,98 @@ async function webcams(req, res) {
         let up;
         try { up = await fetch(url, { headers: { 'x-windy-api-key': key, accept: 'application/json' }, signal: ctl.signal }); }
         finally { clearTimeout(t); }
-        if (up.status === 401 || up.status === 403) { console.error('[Webcams] key refused', up.status); return res.status(503).json({ error: 'Webcams key refused' }); }
-        if (up.status === 429) return res.status(429).json({ error: 'Webcams busy, try again shortly' });
+        if (up.status === 401 || up.status === 403) { console.error('[Webcams] key refused', up.status); return { status: 'refused' }; }
+        if (up.status === 429) return { status: 'busy' };
         if (!up.ok) throw new Error('HTTP ' + up.status);
         out = { cams: trimCams(await up.json()), at: new Date().toISOString(), credit: 'Webcams provided by windy.com', creditUrl: 'https://www.windy.com/webcams' };
     } catch (e) {
         console.error('[Webcams] upstream failed:', e.message);
-        return res.status(502).json({ error: 'Webcams unavailable' });
+        return { status: 'error' };
     }
     try { await kv.set(cacheKey, out, { ex: CAMS_TTL }); } catch (e) { console.error('[Webcams] Redis write failed:', e.message); }
-    return res.status(200).json(out);
+    return { status: 'ok', ...out };
+}
+
+// ── AviationWX.org airport webcams (5.55.0): free public API, no key (anonymous: 50 requests/min per IP).
+// One bulk call lists every airport and camera; it is trimmed and cached 5 min in Redis for all users, then filtered
+// by distance. Pictures load straight from api.aviationwx.org (360 px, about 11 KB). Their terms require the
+// attribution "Weather data from AviationWX.org". One map pin per airport, with every camera direction inside.
+const AWX_BULK = 'https://api.aviationwx.org/v1/weathercam/bulk';
+const AWX_TTL = 300;
+const awxUrl = u => (typeof u === 'string' && /^https:\/\/([a-z0-9-]+\.)*aviationwx\.org\//.test(u)) ? u : null;
+const awxImg = (cam, h) => {
+    const v = Array.isArray(cam.images) ? cam.images.find(i => i && i.height === h && i.format === 'jpg') : null;
+    return awxUrl(v && v.url) || awxUrl(cam.image_url);
+};
+export function trimAwx(d) {
+    const list = Array.isArray(d && d.airports) ? d.airports : [];
+    const out = [];
+    for (const a of list) {
+        if (!a || typeof a !== 'object' || a.maintenance) continue;
+        const lat = fin(a.lat), lon = fin(a.lon);
+        if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        const views = (Array.isArray(a.webcams) ? a.webcams : []).map(c => ({
+            name: String(c.name || '').slice(0, 80),
+            heading: fin(c.approximate_heading),
+            img: awxImg(c, 360), big: awxImg(c, 720),
+            updated: typeof c.captured_at_iso === 'string' ? c.captured_at_iso : null,
+        })).filter(v => v.img).slice(0, 8);
+        if (!views.length) continue;
+        const ident = String(a.icao || a.faa || a.id || '').toUpperCase().slice(0, 10);
+        const newest = views.map(v => v.updated).filter(Boolean).sort().pop() || null;
+        out.push({
+            id: 'awx:' + String(a.id || ident).slice(0, 30), src: 'awx',
+            title: (String(a.name || ident).slice(0, 100) + (ident ? ' (' + ident + ')' : '')),
+            place: [a.region_name, a.country].filter(Boolean).join(', ').slice(0, 80),
+            lat, lon, img: views[0].img, thumb: views[0].img, updated: newest,
+            link: awxUrl(a.url) || 'https://aviationwx.org/', views,
+        });
+    }
+    return out;
+}
+async function awxCams(lat, lon, r) {
+    let all = null;
+    try {
+        const hit = await kv.get('efb:cams:awx');
+        const v = typeof hit === 'string' ? JSON.parse(hit) : hit;
+        if (v && Array.isArray(v.cams)) all = v.cams;
+    } catch (e) { console.error('[Webcams] Redis read failed (AviationWX):', e.message); }
+    if (!all) {
+        try {
+            const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+            let up;
+            try { up = await fetch(AWX_BULK, { headers: { accept: 'application/json' }, signal: ctl.signal }); }
+            finally { clearTimeout(t); }
+            if (up.status === 429) return { status: 'busy' };
+            if (!up.ok) throw new Error('HTTP ' + up.status);
+            all = trimAwx(await up.json());
+        } catch (e) { console.error('[Webcams] AviationWX failed:', e.message); return { status: 'error' }; }
+        try { await kv.set('efb:cams:awx', { cams: all, at: new Date().toISOString() }, { ex: AWX_TTL }); } catch (e) { console.error('[Webcams] Redis write failed (AviationWX):', e.message); }
+    }
+    const rad = Math.PI / 180, R = 6371;
+    const km = c => { const dLa = (c.lat - lat) * rad, dLo = (c.lon - lon) * rad;
+        const h = Math.sin(dLa / 2) ** 2 + Math.cos(lat * rad) * Math.cos(c.lat * rad) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); };
+    const rr = Math.min(250, Math.max(10, r == null ? 50 : r));
+    return { status: 'ok', cams: all.filter(c => km(c) <= rr).slice(0, CAMS_MAX), credit: 'Weather data from AviationWX.org', creditUrl: 'https://aviationwx.org/' };
+}
+
+async function webcams(req, res) {
+    const allow = await camSourcesAllowed(req.headers['x-access-code']);
+    if (!allow.webcams && !allow.aviationwx) return res.status(403).json({ error: 'Webcams are not switched on for you', feature: 'off' });
+    const lat = fin(req.query.lat), lon = fin(req.query.lon), r = fin(req.query.r);
+    if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.status(400).json({ error: 'lat and lon required' });
+    const [w, a] = await Promise.all([allow.webcams ? windyCams(lat, lon, r) : null, allow.aviationwx ? awxCams(lat, lon, r) : null]);
+    const sources = { windy: w ? w.status : 'off', aviationwx: a ? a.status : 'off' };
+    if (!(w && w.status === 'ok') && !(a && a.status === 'ok')) {   // nothing to show: the reason, as before 5.55.0
+        const st = (w || a).status;
+        if (st === 'no_key') return res.status(503).json({ error: 'Webcams not configured', sources });
+        if (st === 'refused') return res.status(503).json({ error: 'Webcams key refused', sources });
+        if (st === 'busy') return res.status(429).json({ error: 'Webcams busy, try again shortly', sources });
+        return res.status(502).json({ error: 'Webcams unavailable', sources });
+    }
+    const ok = [w, a].filter(x => x && x.status === 'ok');
+    return res.status(200).json({
+        cams: [].concat(...ok.map(x => x.cams)), at: new Date().toISOString(), sources,
+        credit: ok.map(x => x.credit).join(' · '), credits: ok.map(x => ({ text: x.credit, url: x.creditUrl })),
+    });
 }

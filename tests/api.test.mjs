@@ -471,6 +471,64 @@ test('map-config webcams: 503 without key, 400 without position, trimmed Windy l
     } finally { globalThis.fetch = origFetch; delete process.env.WINDY_WEBCAMS_KEY; delete process.env.ACCESS_GATE_ENABLED; redis.store.delete('efb:config:features'); }
 });
 
+test('map-config webcams (5.55.0): AviationWX source — own switch, no key, bulk list trimmed and cached 5 min, nearby airports only, merged with Windy', async () => {
+    delete process.env.WINDY_WEBCAMS_KEY;
+    const origFetch = globalThis.fetch;
+    const seen = [];
+    const cam = (i, h, ts) => ({ index: i, name: 'Cam ' + i, image_url: `https://api.aviationwx.org/v1/airports/x/webcams/${i}/image`, captured_at_iso: ts, approximate_heading: h, operator: 'aviationwx',
+        images: [{ variant: 'original', height: null, format: 'jpg', url: `https://api.aviationwx.org/v1/airports/x/webcams/${i}/image` },
+                 { variant: '360', height: 360, format: 'webp', url: `https://api.aviationwx.org/v1/airports/x/webcams/${i}/image?fmt=webp&size=360` },
+                 { variant: '360', height: 360, format: 'jpg', url: `https://api.aviationwx.org/v1/airports/x/webcams/${i}/image?size=360` }] });
+    const bulk = { success: true, meta: { attribution: 'Weather data from AviationWX.org' }, airports: [
+        { id: 'kspb', name: 'Scappoose Industrial Airpark', icao: 'KSPB', faa: 'SPB', lat: 45.7704, lon: -122.8618, region_name: 'Oregon', country: 'US', url: 'https://kspb.aviationwx.org/',
+          webcams: [cam(0, 90, '2026-12-13T05:50:00+00:00'), cam(1, 270, '2026-12-13T05:52:00+00:00')] },
+        { id: '4s9', name: 'Mulino', icao: null, faa: '4S9', lat: 45.2163, lon: -122.5900, region_name: 'Oregon', country: 'US', url: 'https://evil.example/', webcams: [cam(0, 315, '2026-12-13T05:40:00+00:00')] },
+        { id: '02id', name: 'Morgan Ranch', faa: '02ID', lat: 44.55, lon: -115.31, webcams: [cam(0, 0, '2026-12-13T05:00:00+00:00')] },
+        { id: 'mnt', name: 'In maintenance', lat: 45.7, lon: -122.8, maintenance: true, webcams: [cam(0, 0, null)] },
+        { id: 'bad', name: 'Bad image host', lat: 45.7, lon: -122.8, webcams: [{ index: 0, image_url: 'http://insecure/x.jpg' }] },
+    ] };
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        seen.push(String(url));
+        return new Response(JSON.stringify(bulk), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const q = { type: 'webcams', lat: '45.5', lon: '-122.7', r: '80' };
+    try {
+        assert.equal((await call('map-config', { query: q })).code, 403, 'both switches off');
+        redis.store.set('efb:config:features', { v: JSON.stringify({ aviationwx: 'all' }), exp: 0 });
+        let r = await call('map-config', { query: q });
+        assert.equal(r.code, 200, 'no key needed');
+        assert.deepEqual(seen, ['https://api.aviationwx.org/v1/weathercam/bulk']);
+        assert.deepEqual(r.body.sources, { windy: 'off', aviationwx: 'ok' });
+        assert.deepEqual(r.body.cams.map(c => c.id).sort(), ['awx:4s9', 'awx:kspb'], 'only airports within 80 km; maintenance and bad images dropped');
+        const k = r.body.cams.find(c => c.id === 'awx:kspb');
+        assert.equal(k.src, 'awx'); assert.equal(k.title, 'Scappoose Industrial Airpark (KSPB)'); assert.equal(k.place, 'Oregon, US');
+        assert.equal(k.link, 'https://kspb.aviationwx.org/'); assert.equal(k.updated, '2026-12-13T05:52:00+00:00', 'newest camera');
+        assert.equal(k.views.length, 2); assert.equal(k.views[1].heading, 270);
+        assert.equal(k.views[0].img, 'https://api.aviationwx.org/v1/airports/x/webcams/0/image?size=360', '360 px jpg');
+        assert.equal(r.body.cams.find(c => c.id === 'awx:4s9').link, 'https://aviationwx.org/', 'links outside aviationwx.org are not passed on');
+        assert.match(r.body.credit, /Weather data from AviationWX\.org/);
+        const c = redis.store.get('efb:cams:awx');
+        assert.ok(c && c.exp - Date.now() <= 300000 && c.exp - Date.now() > 250000, 'bulk list cached 5 min');
+        r = await call('map-config', { query: { type: 'webcams', lat: '44.6', lon: '-115.3', r: '30' } });
+        assert.deepEqual(r.body.cams.map(c => c.id), ['awx:02id']); assert.equal(seen.length, 1, 'served from the shared cache');
+        // both switched on, Windy without a key: still 200 with the AviationWX cameras, and the Windy reason
+        redis.store.set('efb:config:features', { v: JSON.stringify({ aviationwx: 'all', webcams: 'all' }), exp: 0 });
+        r = await call('map-config', { query: q });
+        assert.equal(r.code, 200); assert.deepEqual(r.body.sources, { windy: 'no_key', aviationwx: 'ok' }); assert.equal(r.body.cams.length, 2);
+        // AviationWX down and Windy without a key → the Windy reason, as before
+        redis.store.delete('efb:cams:awx');
+        globalThis.fetch = async (url, opts) => String(url).startsWith(redis.url) ? origFetch(url, opts) : new Response('{}', { status: 500 });
+        r = await call('map-config', { query: q });
+        assert.equal(r.code, 503); assert.deepEqual(r.body.sources, { windy: 'no_key', aviationwx: 'error' });
+        // testers: only users ticked for aviationwx
+        redis.store.set('efb:config:features', { v: JSON.stringify({ aviationwx: 'testers' }), exp: 0 });
+        addUser('AWX-T1', { features: ['aviationwx'] }); addUser('AWX-W1', { features: ['webcams'] });
+        assert.equal((await call('map-config', { headers: { 'x-access-code': 'awx-w1' }, query: q })).code, 403, 'a Windy tester is not an AviationWX tester');
+        assert.notEqual((await call('map-config', { headers: { 'x-access-code': 'awx-t1' }, query: q })).code, 403);
+    } finally { globalThis.fetch = origFetch; redis.store.delete('efb:config:features'); redis.store.delete('efb:cams:awx'); }
+});
+
 test('admin: features in testing (5.54.3): off / testers / everyone, tester tick per user, get_config answers per code', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';
     const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(94), body: { ...body, password: pw } });
@@ -478,7 +536,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
     try {
         addUser('FEA-T1', {}); addUser('FEA-N1', {});
         let r = await cfg('FEA-T1');
-        assert.deepEqual(r.body.features, { webcams: false }, 'off by default'); assert.deepEqual(r.body.feature_modes, { webcams: 'off' });
+        assert.deepEqual(r.body.features, { webcams: false, aviationwx: false }, 'off by default'); assert.deepEqual(r.body.feature_modes, { webcams: 'off', aviationwx: 'off' });
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'all' } }, 'wrong')).code, 401, 'needs the admin password');
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'maybe' } })).code, 400);
         assert.equal((await admin({ action: 'set_features', features: { radar: 'all' } })).code, 400, 'unknown feature');
@@ -488,7 +546,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
         assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, ['webcams']);
         assert.equal((await cfg('FEA-T1')).body.features.webcams, false, 'a tester still sees nothing while it is off');
         r = await admin({ action: 'set_features', features: { webcams: 'testers' } });
-        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers' });
+        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers', aviationwx: 'off' }, 'other features keep their mode');
         assert.equal((await cfg('FEA-T1')).body.features.webcams, true, 'tester');
         assert.equal((await cfg('FEA-N1')).body.features.webcams, false, 'not a tester');
         assert.equal((await cfg()).body.features.webcams, false, 'no code');
