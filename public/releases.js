@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.54.0",
+ "v": "5.54.1",
  "title": "Swiping and Map Webcams",
  "date": "2026-12-13",
  "sha": null,
  "prev": "ac8cc24",
- "summary": "v5.54.0: smoother swiping, webcams on the map",
+ "summary": "v5.54.1: smoother swiping, webcams on the map",
  "commits": 1,
  "items": [
   {
