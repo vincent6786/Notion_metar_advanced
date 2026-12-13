@@ -18,7 +18,7 @@ Weather
 - 24H trend tab (wind, rain, storms, icing, pressure) built from past observations
 - D-ATIS for US airports, voice ATIS frequency when there is no D-ATIS
 - NOTAMs, SIGMET / AIRMET, and AWC quick links
-- Weather cams and live AWOS links where available
+- Weather cams and live AWOS links where available; webcams on the map from Windy and AviationWX (a feature in testing, switched on per user from the admin console)
 
 Dashboard and map
 
@@ -47,7 +47,7 @@ Settings, themes and launch screen
 
 - Settings sync between devices with a PIN backup code, or restore on a new phone using your access code
 - Themes, including a Christmas theme with snow options and decorations (two different snowmen fight one round, topple over and melt, and are rebuilt, or keep fighting)
-- Launch screen aircraft from EVA Air, China Airlines and STARLUX, plus a Special group for special aircraft from any airline, carrier or air force: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
+- Launch screen aircraft from EVA Air, China Airlines, STARLUX and ANA, plus a Special group for special aircraft from any airline, carrier or air force: one aircraft, shuffle your picks, shuffle your favorites, or surprise me
 - Aircraft pickers with a search box, grouped by airline or by aircraft type (Airbus A350, Boeing 777 …), with a ★ on every aircraft to mark favorites; favorites are shared by the launch screen and the runway scene
 - Runway scene along the bottom of the screen with landings and takeoffs at Calm, Busy or Rush (about every 30 s) pace, each aircraft once before any repeats (all aircraft, your picks or your favorites), plus an optional control tower and a windsock that shows the METAR wind
 - Live weather effects from the loaded airport's METAR: rain, snow, thunderstorms, fog and strong wind. Off by default (Settings, Visuals, Live weather), with an 8-second preview of each. Rain and snow show on their own; wind streaks appear only in dry wind. Paused in the Christmas theme, off in Cockpit Night and with Reduce Motion
@@ -59,7 +59,9 @@ Access, admin and reports
 - Access codes with per-user hourly limits, optional access gate
 - Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather, dashboard grouping, time zone and warning pop-ups, applied once on the user's next launch)
 - Announcements bar and a maintenance page
-- Report a problem from any airport card or Settings, and read the admin's replies under My reports
+- Report a problem from any airport card or Settings, and read the admin's replies under My reports; a toast with an Open button says when a new reply arrives
+- Wishing pond: the admin starts a one-time suggestion survey for everyone or for chosen people; each user sees it once and can send a wish (paper-plane animation) or skip (coin-in-pond animation). The admin reads the wishes in the console and can reply to one person, which lands in that user's My reports. The owner can also give up to five access codes a wishes inbox inside the app
+- Features in Testing: the admin sets each new feature (webcams, AviationWX) to Off, Testers or Everyone, and marks which codes are testers
 
 ## How it works
 
@@ -74,6 +76,12 @@ Access, admin and reports
   - datis.clowd.io and atis.info: D-ATIS
   - awos.live: probed to see whether an airport has an AWOS Live page
   - CARTO: map tiles, with the tile key served only through the API
+  - Windy Webcams API (key) and AviationWX (no key; about 50 requests a minute per IP when anonymous, and the credit "Weather data from AviationWX.org" must be shown): webcams on the map
+  - Hong Kong Observatory, Taiwan CWA and the US National Weather Service: official warnings
+  - GitHub API: commits launch aircraft added or deleted from the admin console
+- The phone also loads some things directly: Leaflet from cdnjs, Esri tiles as a keyless fallback, Open-Meteo forecast models, AeroSearch data from published Google Sheets, and embedded sites such as Windy, AWOS Live and the UND E6B.
+
+A fuller write-up of the build (every endpoint with its limits, all Redis keys and how long they last, outside services, the service-worker update flow, release steps and a troubleshooting table) is in the "How METAR GO is built" doc: https://claude.ai/artifact/6xnkiuB9qo4Av7zcr3rbHq (private to its owner unless shared).
 
 ## API endpoints
 
@@ -86,9 +94,9 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/atis` | D-ATIS proxy for US airports |
 | `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA with full text, US NWS alerts by `lat`/`lon`; cached 5 min) |
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
-| `/api/map-config` | Returns the map tile URL (key kept server-side) |
+| `/api/map-config` | Returns the map tile URL (key kept server-side). `?type=webcams&lat&lon&r` lists webcams near a point from Windy (cached 8 min) and AviationWX (cached 5 min), each only when that feature is on for the user |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways, named admins with permissions) |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways, named admins with permissions, features in testing), and the wishing pond: `wish_answer` and `wish_inbox` for users, `wish_start`, `wish_stop`, `wish_state`, `wish_reply` for admins with the control permission, and the owner-only `set_wish_inbox` |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |
@@ -117,6 +125,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `MAINTENANCE_MODE` | Set to `true` to turn maintenance mode on |
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |
 | `CARTO_TILE_KEY` | CARTO map tile key |
+| `WINDY_WEBCAMS_KEY` | Windy Webcams API v3 key for webcams on the map; unset = Windy webcams off (AviationWX needs no key) |
 | `CWA_API_KEY` | Taiwan Central Weather Administration open-data key (opendata.cwa.gov.tw → API授權碼) for official warnings at Taiwan airports; unset = off |
 | `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off. The admin console warns 14 days before it expires |
 | `AIRCRAFT_GITHUB_BRANCH` / `AIRCRAFT_GITHUB_REPO` | Optional: branch (default `main`) and repository for those commits |
@@ -151,6 +160,7 @@ Versioning is 5.x.y: a new minor (x) is a new capability, a patch (y) is a fix. 
 - `public/index.html`: `window.APP_VERSION` and every `?v=` query string
 - `public/sw.js`: `APP_VER` and `CACHE_VERSION`
 - `public/core.js`: the fallback version string
+- `package.json` and `api/package.json`: `version`
 - `public/releases.js`: add a release entry at the top of `window.RELEASES` (and a `RELEASE_GROUPS` entry when a new minor starts)
 
 ## Repository layout
@@ -179,4 +189,4 @@ app-icon.png, diamond.png   Icon images at the repo root
 
 ## Adding aircraft
 
-Startup aircraft live in `public/aircraft/`, in one folder per airline (`eva-air/`, `china-airlines/`, `starlux/`) plus `special/` for special aircraft from any airline, carrier or air force; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one. Add a line to `public/aircraft/list.js` and the new aircraft appears in both pickers and the runway scene, in the right airline and type group. Use the optional `family` and `maker` fields to choose its type and manufacturer groups yourself. The pickers group by airline, type or maker.
+Startup aircraft live in `public/aircraft/`, in one folder per airline (`eva-air/`, `china-airlines/`, `starlux/`, `ana/`) plus `special/` for special aircraft from any airline, carrier or air force; see [public/aircraft/README.md](public/aircraft/README.md) for the file layout and how to add one. Add a line to `public/aircraft/list.js` and the new aircraft appears in both pickers and the runway scene, in the right airline and type group. Use the optional `family` and `maker` fields to choose its type and manufacturer groups yourself. The pickers group by airline, type or maker.
