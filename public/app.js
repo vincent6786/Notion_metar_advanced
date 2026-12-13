@@ -3191,10 +3191,18 @@
         // ================================================================
         // 26. TOAST & OFFLINE BANNER
         // ================================================================
-        function showToast(message, duration = 3000) {
+        // action (5.57.2): optional { label, run } — a button in the toast that takes the user straight there
+        function showToast(message, duration = 3000, action) {
             document.querySelector('.toast-msg')?.remove();
             const toast = document.createElement('div');
-            toast.className = 'toast-msg'; toast.innerText = message;
+            toast.className = 'toast-msg';
+            if (action && action.label && typeof action.run === 'function') {
+                toast.classList.add('toast-act');
+                const t = document.createElement('span'); t.className = 'toast-tx'; t.innerText = message;
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-btn'; b.textContent = action.label;
+                b.onclick = () => { toast.remove(); try { action.run(); } catch (e) { console.warn('[toast]', e); } };
+                toast.append(t, b);
+            } else toast.innerText = message;
             document.body.appendChild(toast);
             setTimeout(() => toast.remove(), duration);
         }

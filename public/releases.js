@@ -6,13 +6,13 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.57.1",
+ "v": "5.57.2",
  "title": "User Feature Update",
  "date": "2026-12-13",
  "sha": null,
  "prev": "1066a59",
- "summary": "v5.57.1: user feature update",
- "commits": 2,
+ "summary": "v5.57.2: user feature update",
+ "commits": 3,
  "items": [
   {
    "icon": "✨",

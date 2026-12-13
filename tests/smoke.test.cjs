@@ -4165,6 +4165,15 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // test only: keep popups out of the way
         // reply badge from get_config
         await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '1 reply'; });
+        // the reply note has an Open button (5.57.2) that goes straight to My reports
+        const rt = await page.evaluate(() => { const t = document.querySelector('.toast-msg.toast-act'); if (!t) return null; const r = t.getBoundingClientRect();
+            return { text: t.querySelector('.toast-tx').textContent, btn: t.querySelector('.toast-btn').textContent, btnH: t.querySelector('.toast-btn').offsetHeight, inView: r.left >= 0 && r.right <= innerWidth,
+                     onTop: document.elementFromPoint(r.left + r.width - 20, r.top + r.height / 2)?.closest('.toast-msg') === t }; });
+        assert.deepEqual(rt && { text: rt.text, btn: rt.btn }, { text: '💬 The admin replied to you', btn: 'Open' });
+        assert.ok(rt.btnH >= 36 && rt.inView && rt.onTop, 'Open button: big enough, on screen, not covered: ' + JSON.stringify(rt));
+        await page.evaluate(() => showToast('Test', 9000, { label: 'Go', run: () => { window.__toastRan = (window.__toastRan || 0) + 1; } }));
+        await page.click('.toast-msg .toast-btn');
+        assert.equal(await page.evaluate(() => window.__toastRan), 1); assert.equal(await page.$('.toast-msg'), null, 'tapping closes the toast');
         await page.evaluate(() => { document.querySelectorAll('.xm-note,#annBanner').forEach(e => e.remove()); document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active')); });
 
         // Compact dashboard (phone): age next to the category badge, no "Tap to load full data", no per-card Report, no intro sentence

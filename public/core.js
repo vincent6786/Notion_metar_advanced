@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.57.1',  // ← set once in index.html
-            title: 'METAR GO — v5.57.1'
+            version: window.APP_VERSION || '5.57.2',  // ← set once in index.html
+            title: 'METAR GO — v5.57.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3040,7 +3040,7 @@
             if (b) { b.textContent = n === 1 ? '1 reply' : `${n} replies`; b.hidden = n === 0; }
             if (typeof renderSettingsBadge === 'function') renderSettingsBadge();   // 5.44.0: mirror on the Settings list row
             let last = 0; try { last = parseInt(localStorage.getItem('efb_report_replies_seen'), 10) || 0; } catch (e) {}
-            if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to your report or wish — Settings → Help & app → My reports', 5000);
+            if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to you', 9000, { label: 'Open', run: () => openMyReports() });
             try { localStorage.setItem('efb_report_replies_seen', String(n)); } catch (e) {}
         }
 

@@ -2233,6 +2233,9 @@
             white-space: nowrap;
             animation: slideUpFade 0.3s ease-out;
         }
+        .toast-msg.toast-act { z-index: 100000; display: flex; align-items: center; gap: 12px; white-space: normal; padding: 8px 8px 8px 18px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+        .toast-act .toast-tx { flex: 1; }
+        .toast-btn { flex: none; min-height: 36px; padding: 0 16px; border-radius: 16px; border: none; background: var(--accent, #0a84ff); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
         .offline-banner {
             display: flex;
             align-items: center;
