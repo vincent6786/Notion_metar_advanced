@@ -733,6 +733,7 @@
             <button class="filter-chip active" id="filterAll"     onclick="setFilter('all')">All</button>
             <button class="filter-chip"        id="filterActive"  onclick="setFilter('active')">🟢 Active</button>
             <button class="filter-chip"        id="filterRevoked" onclick="setFilter('revoked')">🔴 Revoked</button>
+            <button class="filter-chip"        id="filterTesters" onclick="setFilter('testers')">🧪 Testers</button>
           </div>
           <select class="sort-select" id="userSort" onchange="applyFilters()">
             <option value="code">A→Z Code</option>
@@ -1128,14 +1129,17 @@ function renderUsers(users) {
   document.getElementById('filterAll').textContent     = `All (${users.length})`;
   document.getElementById('filterActive').textContent  = `🟢 Active (${active})`;
   document.getElementById('filterRevoked').textContent = `🔴 Revoked (${revoked})`;
+  const ft = document.getElementById('filterTesters');
+  if (ft) ft.textContent = `🧪 Testers (${users.filter(u => userTests(u).length).length})`;
 
   applyFilters();
+  renderFeatureToggles();   // the testers list in 🔧 Tools
 }
 
 // ── Filter / Sort ─────────────────────────────────────────────────────────
 function setFilter(f) {
   _currentFilter = f;
-  ['all', 'active', 'revoked'].forEach(id => {
+  ['all', 'active', 'revoked', 'testers'].forEach(id => {
     const el = document.getElementById('filter' + id.charAt(0).toUpperCase() + id.slice(1));
     if (el) el.classList.toggle('active', id === f);
   });
@@ -1150,6 +1154,7 @@ function applyFilters() {
   let filtered = users.filter(u => {
     if (_currentFilter === 'active'  && !u.active) return false;
     if (_currentFilter === 'revoked' &&  u.active) return false;
+    if (_currentFilter === 'testers' && !userTests(u).length) return false;
     if (q && !u.code.toLowerCase().includes(q) && !(u.name || '').toLowerCase().includes(q)) return false;
     return true;
   });
@@ -1197,6 +1202,7 @@ function renderFilteredUsers(users, q) {
             · Blocked ${Number(u.blocked_today) || 0}
             · This hour ${Number(u.used_this_hour) || 0} / ${u.hourly_limit ? Number(u.hourly_limit) : `<span style="opacity:.5;">default ${Number(_defaultHourlyLimit) || 0}</span>`}
           </div>
+          ${userTests(u).length ? `<div class="user-name" style="font-size:11px;color:var(--accent);">🧪 Tester: ${userTests(u).map(f => esc(f.icon + ' ' + f.name)).join(', ')}</div>` : ''}
           ${seenLineHtml(u.seen)}
           <button class="btn btn-ghost btn-sm row-preset-btn" data-code="${esc(u.code)}" onclick="event.stopPropagation(); openPreset(this.dataset.code)">🎛 Settings</button>
         </div>
@@ -1594,6 +1600,16 @@ function renderThemeToggles() {
 }
 
 const FEATURE_MODE_LABEL = { off: 'Off', testers: 'Testers', all: 'Everyone' };
+// Features in testing this user is ticked for (from the user list: the stored record's features)
+function userTests(u) { return ADMIN_FEATURES.filter(f => Array.isArray(u && u.features) && u.features.includes(f.id)); }
+function featureTestersHtml(id) {
+  const all = window._allUsers;
+  if (!Array.isArray(all)) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;">Open 👥 Access Codes once to load the testers list.</div>`;
+  const t = all.filter(u => Array.isArray(u.features) && u.features.includes(id));
+  if (!t.length) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;" data-testers="${esc(id)}">No testers yet. Tick users in 👥 Access Codes → tap the user → Features in testing.</div>`;
+  return `<div style="font-size:11px;color:var(--sub);margin-top:8px;" data-testers="${esc(id)}">Testers (${t.length}): ${t.map(u =>
+    `<a href="#" style="color:var(--accent);${u.active ? '' : 'opacity:.5;text-decoration:line-through;'}" onclick="event.preventDefault(); openDrawer('${esc(u.code)}')">${esc(u.name || u.code)} (${esc(u.code)})</a>`).join(', ')}</div>`;
+}
 function renderFeatureToggles() {
   const el = document.getElementById('featureToggles');
   if (!el) return;
@@ -1611,6 +1627,7 @@ function renderFeatureToggles() {
       </div>
       <div class="u-seg" role="group" aria-label="${esc(f.name)}">${['off', 'testers', 'all'].map(k =>
         `<button class="${k === m ? 'active' : ''}" data-feature="${esc(f.id)}" data-mode="${k}" onclick="setFeatureMode('${esc(f.id)}','${k}')">${FEATURE_MODE_LABEL[k]}</button>`).join('')}</div>
+      ${featureTestersHtml(f.id)}
     </div>`;
   }).join('');
 }
@@ -2470,6 +2487,8 @@ async function usageSaveFeatures() {
   btn.disabled = true;
   try {
     await adminCall({ action: 'update', code: _usage.code, features: ids });
+    const row = (window._allUsers || []).find(u => u.code === _usage.code);
+    if (row) { row.features = ids.slice(); renderUsers(window._allUsers); }
     msg.style.color = 'var(--success)'; msg.textContent = '✅ Saved';
     toast(`✅ ${_usage.code} features updated`);
   } catch (e) {

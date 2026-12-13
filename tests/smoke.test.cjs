@@ -5885,7 +5885,8 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
             if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, feature_modes: modes, features: { webcams: false } } });
             if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
             if (body.action === 'whoami') return route.fulfill({ json: { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] } });
-            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [
+                { code: 'FEA-T1', name: 'Tess', active: true, features: [] }, { code: 'FEA-A1', name: 'Andy <b>', active: true, features: ['webcams'] }, { code: 'FEA-N1', name: 'Nora', active: true } ] } });
             if (body.action === 'aircraft_status') return route.fulfill({ json: { configured: false, branch: null } });
             if (body.action === 'set_features') { sent.push(body.features); modes = { ...modes, ...body.features }; return route.fulfill({ json: { success: true, feature_modes: modes } }); }
             if (body.action === 'user_detail') return route.fulfill({ json: { code: 'FEA-T1', name: 'Tess', active: true, days: [], hours: Array(24).fill(0), live_hours: Array(24).fill(0), airports: [], hidden_tools: [], hidden_themes: [], features: [] } });
@@ -5898,8 +5899,17 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.goto(base + '/admin.html', { waitUntil: 'load' });
         await page.fill('#loginPassword', SECRET);
         await page.click('#loginBtn');
+        // the user list: tester badge and the 🧪 Testers filter
+        await page.waitForFunction(() => /FEA-N1/.test(document.getElementById('userList').textContent));
+        assert.equal(await page.textContent('#filterTesters'), '🧪 Testers (1)');
+        assert.match(await page.textContent('.user-row:has-text("FEA-A1")'), /🧪 Tester: 📷 Webcams on the map/);
+        assert.doesNotMatch(await page.textContent('.user-row:has-text("FEA-N1")'), /Tester/);
+        await page.click('#filterTesters');
+        assert.equal(await page.locator('.user-row').count(), 1);
+        await page.click('#filterAll');
         await page.click('#tabBtnTools');
         await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
+        assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(1\): Andy <b> \(FEA-A1\)$/);
         assert.match(await page.textContent('#featureToggles'), /Webcams on the map[\s\S]*Off for everyone/);
         await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
         await page.waitForSelector('#featureToggles [data-mode="testers"].active');
@@ -5912,6 +5922,8 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.evaluate(() => { const c = document.querySelector('#drawerUsage input[data-feature="webcams"]'); c.checked = true; c.dispatchEvent(new Event('change')); usageSaveFeatures(); });
         await page.waitForFunction(() => /Saved/.test(document.getElementById('usageFeaturesMsg').textContent));
         assert.deepEqual(sent[1], { update: 'FEA-T1', features: ['webcams'] });
+        assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(2\): Tess \(FEA-T1\), Andy <b> \(FEA-A1\)$/, 'list updated after saving');
+        assert.equal(await page.textContent('#filterTesters'), '🧪 Testers (2)');
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
