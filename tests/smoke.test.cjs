@@ -6756,18 +6756,19 @@ test('help search: filters items, hides empty sections and Version History, mark
     });
 });
 
-test('5.54.0 swipe: the page follows the finger, a short drag springs back, a long drag or a flick slides to the next tab without a jump; Reduce Motion switches without movement', { timeout: 90000 }, async () => {
+test('5.54.0 swipe feel: Natural (pager) moves the next tab with the finger; a short drag springs back; Gentle (slide) slides in; Instant and Reduce Motion do not move; pages end fully visible where they rest; tuner presets', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
-    const open = async (opts = {}) => {
+    const open = async (opts = {}, feel = null) => {
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, hasTouch: true, ...opts });
         await ctx.route(`${base}/api/**`, route => { const u = new URL(route.request().url());
             if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
             return route.fulfill({ status: 503, json: { error: 'test' } }); });
-        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1'); });
+        await ctx.addInitScript(feel => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_xmas_switch_2026', '1'); localStorage.setItem('efb_ny_switch_2027', '1');
+            if (feel) localStorage.setItem('efb_swipe_feel', JSON.stringify({ preset: feel })); }, feel);
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -6778,7 +6779,7 @@ test('5.54.0 swipe: the page follows the finger, a short drag springs back, a lo
         await page.waitForTimeout(700);
         return { ctx, page, errors };
     };
-    // A swipe from x0 to x1 in `steps` moves `gap` ms apart; returns what the page looked like mid-drag
+    // A swipe from x0 to x1 in `steps` moves `gap` ms apart; returns what the pages looked like just before release
     const swipe = (page, x0, x1, steps, gap) => page.evaluate(async ([x0, x1, steps, gap]) => {
         const el = document.querySelector('.view-section.active'), y = 500;
         const fire = (type, x) => { const ev = new Event(type, { bubbles: true, cancelable: true }); const t = [{ clientX: x, clientY: y }];
@@ -6786,42 +6787,73 @@ test('5.54.0 swipe: the page follows the finger, a short drag springs back, a lo
         fire('touchstart', x0);
         for (let i = 1; i <= steps; i++) { fire('touchmove', x0 + (x1 - x0) * i / steps); await new Promise(r => setTimeout(r, gap)); }
         await new Promise(r => requestAnimationFrame(() => r()));
-        const mid = { tf: el.style.transform, op: el.style.opacity };
+        const nb = [...document.querySelectorAll('.view-section')].find(s => s.style.position === 'absolute');
+        const mid = { tf: el.style.transform, op: el.style.opacity, nb: nb ? nb.id : null, nbTf: nb ? nb.style.transform : '' };
         fire('touchend', x1);
         return mid;
     }, [x0, x1, steps, gap]);
-    const st = page => page.evaluate(() => { const a = document.querySelector('.view-section.active'); return { id: a.id, swipeIn: a.classList.contains('swipe-in'), inline: a.style.transform, tf: getComputedStyle(a).transform }; });
+    const st = page => page.evaluate(() => { const a = document.querySelector('.view-section.active');
+        return { id: a.id, swipeIn: a.classList.contains('swipe-in'), inline: a.style.transform, tf: getComputedStyle(a).transform, op: getComputedStyle(a).opacity,
+            leftover: [...document.querySelectorAll('.view-section')].filter(s => s.style.position || s.style.transform).map(s => s.id) }; });
     try {
+        // Natural (default): pager
         let { ctx, page, errors } = await open();
         const rest = (await st(page)).tf;
-        // short, slow drag: follows the finger, then springs back to where it was
-        const mid = await swipe(page, 320, 250, 6, 40);
-        assert.match(mid.tf, /^translate3d\(-\d+(\.\d+)?px, ?\d+(\.\d+)?px/, `follows the finger (${mid.tf})`);
-        assert.ok(+mid.op < 1, 'fades a little while dragged');
-        await page.waitForTimeout(350);
+        let mid = await swipe(page, 330, 260, 6, 40);
+        assert.match(mid.tf, /^translate3d\(-\d+(\.\d+)?px, ?8px/, `follows the finger (${mid.tf})`);
+        assert.equal(mid.nb, 'tab-atc', 'the next tab is attached at the edge');
+        assert.match(mid.nbTf, /^translate3d\(\d+(\.\d+)?px/, 'and comes in from the right');
+        await page.waitForTimeout(400);
         let s = await st(page);
-        assert.equal(s.id, 'tab-info', 'a short drag does not change tab'); assert.equal(s.inline, '', 'springs back'); assert.equal(s.tf, rest);
-        // long drag left: next tab slides in, ends exactly where pages rest (no jump)
-        await swipe(page, 350, 60, 8, 16);
-        await page.waitForTimeout(200);
+        assert.equal(s.id, 'tab-info', 'a short drag does not change tab'); assert.equal(s.tf, rest); assert.deepEqual(s.leftover, [], 'springs back and drops the attached tab');
+        mid = await swipe(page, 350, 80, 8, 16);
+        assert.equal(mid.nb, 'tab-atc');
+        await page.waitForTimeout(500);
         s = await st(page);
-        assert.equal(s.id, 'tab-atc', 'next tab'); assert.equal(s.swipeIn, true, 'slides in');
-        await page.waitForTimeout(450);
-        s = await st(page);
-        assert.equal(s.swipeIn, false); assert.equal(s.tf, rest, 'rests where every page rests');
-        // quick flick right (short distance, fast): previous tab
+        assert.equal(s.id, 'tab-atc'); assert.equal(s.op, '1', 'fully visible'); assert.equal(s.tf, rest, 'rests where every page rests'); assert.deepEqual(s.leftover, []);
+        await page.waitForTimeout(500);
+        assert.equal((await st(page)).op, '1', 'still visible (no reveal replay)');
+        // a flick right goes back
         await swipe(page, 150, 230, 3, 8);
         await page.waitForTimeout(600);
         assert.equal((await st(page)).id, 'tab-info', 'a flick changes tab');
+        // tuner
+        await page.evaluate(() => { openSettingsPage('look'); document.getElementById('swipeFeelFold').open = true; renderSwipeFeel(); });
+        assert.equal(await page.textContent('#swipeFeelCur'), 'Natural');
+        await page.evaluate(() => setSwipeValue('dur', 400));
+        assert.equal(await page.textContent('#swipeFeelCur'), 'Natural (tuned)');
+        assert.match(await page.textContent('.sw-code'), /400 ms/);
+        await page.evaluate(() => setSwipePreset('snappy'));
+        assert.equal(await page.textContent('#swipeFeelCur'), 'Snappy');
+        assert.equal(await page.evaluate(() => swipeFeel().dur), 190);
         assert.deepEqual(errors, []);
+        await ctx.close();
+        // Gentle: slide and fade, then the new tab slides in
+        ({ ctx, page, errors } = await open({}, 'gentle'));
+        mid = await swipe(page, 350, 60, 8, 16);
+        assert.ok(+mid.op < 1, 'fades while dragged'); assert.equal(mid.nb, null, 'no attached tab in slide style');
+        await page.waitForTimeout(200);
+        s = await st(page);
+        assert.equal(s.id, 'tab-atc'); assert.equal(s.swipeIn, true, 'slides in');
+        await page.waitForTimeout(600);
+        s = await st(page);
+        assert.equal(s.swipeIn, false); assert.equal(s.op, '1'); assert.equal(s.tf, rest);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+        // Instant: nothing moves, still switches
+        ({ ctx, page, errors } = await open({}, 'instant'));
+        mid = await swipe(page, 350, 60, 8, 16);
+        assert.equal(mid.tf, ''); assert.equal(mid.nb, null);
+        await page.waitForTimeout(300);
+        assert.equal((await st(page)).id, 'tab-atc');
         await ctx.close();
         // Reduce Motion: no movement, still changes tab
         ({ ctx, page, errors } = await open({ reducedMotion: 'reduce' }));
-        const m2 = await swipe(page, 350, 60, 8, 16);
-        assert.equal(m2.tf, '', 'nothing moves with Reduce Motion');
+        mid = await swipe(page, 350, 60, 8, 16);
+        assert.equal(mid.tf, '', 'nothing moves with Reduce Motion'); assert.equal(mid.nb, null);
         await page.waitForTimeout(300);
         s = await st(page);
-        assert.equal(s.id, 'tab-atc'); assert.equal(s.swipeIn, false);
+        assert.equal(s.id, 'tab-atc'); assert.equal(s.op, '1');
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally {

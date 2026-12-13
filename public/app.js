@@ -2605,7 +2605,7 @@
                     if (scroller) scroller.style.overflow = (name === 'map') ? 'hidden' : '';
 
                     document.querySelectorAll('.view-section').forEach(el => {
-                        el.classList.remove('active');
+                        el.classList.remove('active', 'swipe-in', 'swipe-committed');   // swipe markers (5.54.0) only last while the page is shown
                         el.style.display = '';
                     });
                     document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
@@ -3860,6 +3860,88 @@
         }
 
         // ================================================================
+        // SWIPE FEEL (5.54.0) — presets and a tuner in Settings → Look & feel → Swipe feel (this device only)
+        // ================================================================
+        const SWIPE_FEEL_KEY = 'efb_swipe_feel';
+        const SWIPE_EASES = {
+            natural: 'cubic-bezier(0.25, 0.8, 0.25, 1)',
+            snappy:  'cubic-bezier(0.2, 0.9, 0.3, 1)',
+            soft:    'cubic-bezier(0.22, 1, 0.36, 1)',
+            easeOut: 'ease-out',
+            linear:  'linear'
+        };
+        const SWIPE_PRESETS = {
+            natural: { label: 'Natural', style: 'pager', follow: 1,    fade: 0,    threshold: 0.30, flick: 0.40, dur: 280, ease: 'natural', inFrom: 0.22 },
+            snappy:  { label: 'Snappy',  style: 'pager', follow: 1,    fade: 0,    threshold: 0.22, flick: 0.30, dur: 190, ease: 'snappy',  inFrom: 0.22 },
+            minimal: { label: 'Minimal', style: 'slide', follow: 1,    fade: 0.15, threshold: 0.25, flick: 0.35, dur: 180, ease: 'easeOut', inFrom: 0.12 },
+            gentle:  { label: 'Gentle',  style: 'slide', follow: 0.92, fade: 0.45, threshold: 0.25, flick: 0.35, dur: 300, ease: 'soft',    inFrom: 0.22 },
+            instant: { label: 'Instant', style: 'instant', follow: 1,  fade: 0,    threshold: 0.12, flick: 0.35, dur: 0,   ease: 'linear',  inFrom: 0 }
+        };
+        const SWIPE_DEFAULT = 'natural';
+        function _swipeSaved() { try { const v = JSON.parse(localStorage.getItem(SWIPE_FEEL_KEY) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } }
+        function swipeFeel() {   // the values the swipe uses now (preset, or the preset with the tuner's changes)
+            const sv = _swipeSaved() || {}, base = SWIPE_PRESETS[sv.preset] || SWIPE_PRESETS[SWIPE_DEFAULT];
+            const f = Object.assign({}, base, sv.custom || {});
+            const num = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+            return { style: ['pager', 'slide', 'instant'].includes(f.style) ? f.style : 'pager',
+                follow: num(f.follow, 0.5, 1, 1), fade: num(f.fade, 0, 0.8, 0), threshold: num(f.threshold, 0.1, 0.5, 0.3), flick: num(f.flick, 0.15, 1.2, 0.4),
+                dur: num(f.dur, 0, 600, 280), ease: SWIPE_EASES[f.ease] || SWIPE_EASES.natural, easeKey: SWIPE_EASES[f.ease] ? f.ease : 'natural', inFrom: num(f.inFrom, 0, 0.5, 0.22),
+                preset: SWIPE_PRESETS[sv.preset] ? sv.preset : SWIPE_DEFAULT, custom: !!(sv.custom && Object.keys(sv.custom).length) };
+        }
+        window.swipeFeel = swipeFeel;
+        function setSwipePreset(name) {
+            if (!SWIPE_PRESETS[name]) return;
+            try { localStorage.setItem(SWIPE_FEEL_KEY, JSON.stringify({ preset: name })); } catch (e) {}
+            renderSwipeFeel();
+        }
+        function setSwipeValue(key, value) {
+            const sv = _swipeSaved() || { preset: SWIPE_DEFAULT };
+            sv.custom = Object.assign({}, sv.custom || {}, { [key]: (key === 'style' || key === 'ease') ? value : +value });
+            try { localStorage.setItem(SWIPE_FEEL_KEY, JSON.stringify(sv)); } catch (e) {}
+            renderSwipeFeel(true);
+        }
+        function swipeFeelCode() {
+            const f = swipeFeel();
+            return 'swipe ' + f.style + ' · follow ' + f.follow + ' · fade ' + f.fade + ' · threshold ' + Math.round(f.threshold * 100) + '% · flick ' + f.flick
+                + ' · ' + f.dur + ' ms · ' + f.easeKey + (f.style === 'slide' ? ' · in ' + Math.round(f.inFrom * 100) + '%' : '');
+        }
+        function copySwipeFeel() {
+            const t = swipeFeelCode();
+            const done = () => { if (typeof showToast === 'function') showToast('Swipe settings copied'); };
+            try { navigator.clipboard.writeText(t).then(done, () => { prompt('Copy these settings:', t); }); } catch (e) { prompt('Copy these settings:', t); }
+        }
+        const SWIPE_SLIDERS = [
+            { k: 'follow', label: 'Follows finger', min: 0.5, max: 1, step: 0.02, fmt: v => Math.round(v * 100) + '%' },
+            { k: 'dur', label: 'Settle time', min: 80, max: 600, step: 10, fmt: v => v + ' ms' },
+            { k: 'threshold', label: 'Drag to switch', min: 0.1, max: 0.5, step: 0.01, fmt: v => Math.round(v * 100) + '% of width' },
+            { k: 'flick', label: 'Flick speed', min: 0.15, max: 1.2, step: 0.05, fmt: v => v.toFixed(2) + ' px/ms' },
+            { k: 'fade', label: 'Fade (slide)', min: 0, max: 0.8, step: 0.05, fmt: v => Math.round(v * 100) + '%' },
+            { k: 'inFrom', label: 'Slide-in distance', min: 0, max: 0.5, step: 0.02, fmt: v => Math.round(v * 100) + '% of width' }
+        ];
+        function renderSwipeFeel(keepSliders) {
+            const body = document.getElementById('swipeFeelBody'), cur = document.getElementById('swipeFeelCur');
+            const f = swipeFeel();
+            if (cur) cur.textContent = SWIPE_PRESETS[f.preset].label + (f.custom ? ' (tuned)' : '');
+            if (!body) return;
+            const chips = Object.keys(SWIPE_PRESETS).map(k => '<button type="button" class="sw-chip' + (k === f.preset && !f.custom ? ' on' : '') + '" onclick="setSwipePreset(\'' + k + '\')">' + SWIPE_PRESETS[k].label + '</button>').join('');
+            const sel = (k, opts, v) => '<select class="sw-sel" onchange="setSwipeValue(\'' + k + '\', this.value)">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+            if (keepSliders && body.querySelector('.sw-sliders')) {   // only refresh the labels while dragging a slider
+                SWIPE_SLIDERS.forEach(s => { const o = body.querySelector('[data-swv="' + s.k + '"]'); if (o) o.textContent = s.fmt(f[s.k]); });
+                body.querySelectorAll('.sw-chip').forEach((c, i) => c.classList.toggle('on', Object.keys(SWIPE_PRESETS)[i] === f.preset && !f.custom));
+                const code = body.querySelector('.sw-code'); if (code) code.textContent = swipeFeelCode();
+                return;
+            }
+            body.innerHTML = '<div class="sw-chips">' + chips + '</div>'
+                + '<div class="sw-row"><span>Style</span>' + sel('style', [['pager', 'Pager: next page attached'], ['slide', 'Slide in'], ['instant', 'Instant (no movement)']], f.style) + '</div>'
+                + '<div class="sw-row"><span>Curve</span>' + sel('ease', [['natural', 'Natural'], ['snappy', 'Snappy'], ['soft', 'Soft (long tail)'], ['easeOut', 'Ease out'], ['linear', 'Linear']], f.easeKey) + '</div>'
+                + '<div class="sw-sliders">' + SWIPE_SLIDERS.map(s => '<label class="sw-sl"><span>' + s.label + ' <b data-swv="' + s.k + '">' + s.fmt(f[s.k]) + '</b></span>'
+                    + '<input type="range" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + f[s.k] + '" oninput="setSwipeValue(\'' + s.k + '\', this.value)"></label>').join('') + '</div>'
+                + '<div class="sw-code">' + swipeFeelCode() + '</div>'
+                + '<div class="sw-btns"><button type="button" class="sw-btn" onclick="copySwipeFeel()">Copy settings</button><button type="button" class="sw-btn" onclick="setSwipePreset(\'' + SWIPE_DEFAULT + '\')">Reset</button></div>';
+        }
+        window.setSwipePreset = setSwipePreset; window.setSwipeValue = setSwipeValue; window.copySwipeFeel = copySwipeFeel; window.renderSwipeFeel = renderSwipeFeel;
+
+        // ================================================================
         // SWIPE NAVIGATION — minimal gesture detector, delegates to setTab()
         // ================================================================
         (function () {
@@ -3889,48 +3971,101 @@
                        window._sortMode?.active;
             }
 
-            // 5.54.0: the page follows the finger. Release past a quarter of the screen (or a quick flick) slides it
-            // out and the next tab slides in from the other side; otherwise it springs back. Reduce Motion: no movement.
-            let dragEl = null, lastX = 0, lastT = 0, vel = 0, raf = 0, curDx = 0, baseY = 0;
-            // The page's resting offset (.view-section is translateY(8px)); kept while it moves sideways so nothing jumps
+            // 5.54.0: the page follows the finger. The feel comes from swipeFeel() (Settings → Look & feel → Swipe feel):
+            //   style 'pager'  the next tab is attached at the edge and both move together (phones; wider screens use 'slide')
+            //         'slide'  the page slides (and fades) out, the next one slides in from the side the finger came from
+            //         'instant' nothing moves; the tab switches on release (before 5.54.0)
+            //   follow (finger ratio), fade, threshold (share of the width), flick (px/ms), dur (ms), ease, inFrom (slide start, share of width)
+            // Release past the threshold or with a flick commits; otherwise it springs back. Reduce Motion: no movement.
+            let dragEl = null, nbEl = null, nbDir = 0, lastX = 0, lastT = 0, vel = 0, raf = 0, curDx = 0, baseY = 0, nbBaseY = 0, F = null, pagerOn = false;
             const restY = el => { try { const m = getComputedStyle(el).transform.match(/matrix\(([^)]+)\)/); return m ? parseFloat(m[1].split(',')[5]) || 0 : 0; } catch (e) { return 0; } };
             const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-            const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+            const scroller = () => document.getElementById('content-scroll');
+            const W = () => (dragEl && dragEl.offsetWidth) || window.innerWidth || 390;
+            function neighbour(dir) {   // dir -1: finger moving left → next tab; +1 → previous tab
+                const order = getTabOrder(), cur = dragEl && dragEl.id.replace('tab-', ''), i = order.indexOf(cur);
+                if (i === -1) return null;
+                return document.getElementById('tab-' + order[(i + (dir < 0 ? 1 : -1) + order.length) % order.length]);
+            }
+            function dropNeighbour() {
+                if (!nbEl) return;
+                ['position', 'top', 'left', 'width', 'display', 'transform', 'opacity', 'transition', 'willChange', 'pointerEvents', 'zIndex'].forEach(k => nbEl.style[k] = '');
+                nbEl = null; nbDir = 0;
+            }
+            function placeNeighbour(dir) {
+                if (nbEl && nbDir === dir) return;
+                dropNeighbour();
+                const el = neighbour(dir), sc = scroller();
+                if (!el || !sc || el === dragEl) return;
+                const cs = getComputedStyle(sc);
+                if (cs.position === 'static') sc.style.position = 'relative';
+                nbEl = el; nbDir = dir;
+                el.style.display = 'block'; el.style.position = 'absolute'; el.style.pointerEvents = 'none'; el.style.zIndex = '1';
+                el.style.top = (sc.scrollTop + parseFloat(cs.paddingTop || 0)) + 'px';
+                el.style.left = dragEl.offsetLeft + 'px'; el.style.width = dragEl.offsetWidth + 'px';
+                el.style.transition = 'none'; el.style.opacity = '1';
+                nbBaseY = restY(dragEl);
+            }
             function paint() {
                 raf = 0;
                 if (!dragEl) return;
-                const w = window.innerWidth || 390;
-                dragEl.style.transform = 'translate3d(' + (curDx * 0.92).toFixed(1) + 'px,' + baseY + 'px,0)';
-                dragEl.style.opacity = String(1 - Math.min(Math.abs(curDx) / w, 1) * 0.45);
+                const w = W(), x = curDx * F.follow;
+                dragEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + baseY + 'px,0)';
+                if (pagerOn) {
+                    if (Math.abs(curDx) > 1) placeNeighbour(curDx < 0 ? -1 : 1);
+                    if (nbEl) nbEl.style.transform = 'translate3d(' + (x + (nbDir < 0 ? w : -w)).toFixed(1) + 'px,' + nbBaseY + 'px,0)';
+                } else {
+                    dragEl.style.opacity = String(1 - Math.min(Math.abs(curDx) / w, 1) * F.fade);
+                }
             }
             function clearDrag(el) {
                 if (!el) return;
                 el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; el.style.willChange = '';
             }
-            function springBack(el) {
-                if (!el) return;
-                el.style.transition = 'transform 0.22s ' + EASE + ', opacity 0.22s ' + EASE;
-                el.style.transform = 'translate3d(0,' + baseY + 'px,0)'; el.style.opacity = '1';
-                setTimeout(() => clearDrag(el), 240);
-            }
-            function slideTo(next, dir) {   // dir = -1: finger moved left (next tab comes from the right); +1: from the left
-                const out = dragEl, w = window.innerWidth || 390;
+            function springBack() {
+                const el = dragEl, nb = nbEl, w = W(), d = Math.max(140, Math.round(F.dur * 0.8));
                 dragEl = null;
-                const go = () => {
+                if (!el) return;
+                const tr = 'transform ' + d + 'ms ' + F.ease + ', opacity ' + d + 'ms ' + F.ease;
+                el.style.transition = tr; el.style.transform = 'translate3d(0,' + baseY + 'px,0)'; el.style.opacity = '1';
+                if (nb) { nb.style.transition = tr; nb.style.transform = 'translate3d(' + (nbDir < 0 ? w : -w) + 'px,' + nbBaseY + 'px,0)'; }
+                setTimeout(() => { clearDrag(el); if (nbEl === nb) dropNeighbour(); }, d + 20);
+            }
+            function finishTo(next, inc) {   // switch tabs without replaying the page's reveal animation
+                setTab(next);
+                if (inc) inc.classList.add('swipe-committed');
+            }
+            function slideTo(next, dir) {   // dir -1: finger moved left (next tab comes from the right); +1: from the left
+                const out = dragEl, nb = nbEl, w = W();
+                dragEl = null;
+                if (!out || reduced() || F.style === 'instant') { clearDrag(out); dropNeighbour(); return setTab(next); }
+                if (pagerOn && nb && nb.id === 'tab-' + next) {
+                    const tr = 'transform ' + F.dur + 'ms ' + F.ease;
+                    out.style.transition = tr; nb.style.transition = tr;
+                    out.style.transform = 'translate3d(' + Math.round(dir * w) + 'px,' + baseY + 'px,0)';
+                    nb.style.transform = 'translate3d(0,' + nbBaseY + 'px,0)';
+                    setTimeout(() => { clearDrag(out); dropNeighbour(); finishTo(next, document.getElementById('tab-' + next)); }, F.dur + 10);
+                    return;
+                }
+                dropNeighbour();
+                const outMs = Math.max(80, Math.round(F.dur * 0.4));
+                out.style.transition = 'transform ' + outMs + 'ms ease-in, opacity ' + outMs + 'ms ease-in';
+                out.style.transform = 'translate3d(' + Math.round(dir * w * 0.32) + 'px,' + baseY + 'px,0)';
+                out.style.opacity = F.fade > 0 ? '0' : '1';
+                setTimeout(() => {
                     clearDrag(out);
                     setTab(next);
                     const inc = document.getElementById('tab-' + next);
-                    if (!inc || reduced()) return;
-                    inc.style.setProperty('--swipe-from', (-dir * Math.round(w * 0.22)) + 'px');
+                    if (!inc) return;
+                    inc.style.setProperty('--swipe-from', (-dir * Math.round(w * F.inFrom)) + 'px');
                     inc.style.setProperty('--swipe-y', restY(inc) + 'px');
-                    inc.classList.remove('swipe-in'); void inc.offsetWidth; inc.classList.add('swipe-in');
-                    setTimeout(() => inc.classList.remove('swipe-in'), 360);
-                };
-                if (!out || reduced()) return go();
-                out.style.transition = 'transform 0.12s ease-in, opacity 0.12s ease-in';
-                out.style.transform = 'translate3d(' + Math.round(dir * w * 0.32) + 'px,' + baseY + 'px,0)';
-                out.style.opacity = '0';
-                setTimeout(go, 120);
+                    inc.style.setProperty('--swipe-dur', F.dur + 'ms');
+                    inc.style.setProperty('--swipe-ease', F.ease);
+                    inc.style.setProperty('--swipe-op', F.fade > 0 ? '0' : '1');
+                    inc.classList.remove('swipe-in', 'swipe-committed'); void inc.offsetWidth; inc.classList.add('swipe-in');
+                    // hand over to 'swipe-committed' (animation: none) so the page's own reveal does not replay afterwards
+                    setTimeout(() => { inc.classList.add('swipe-committed'); inc.classList.remove('swipe-in'); }, F.dur + 40);
+                }, outMs);
             }
 
             document.addEventListener('touchstart', e => {
@@ -3939,6 +4074,7 @@
                 isHoriz = false;
                 locked  = false;
                 if (dragEl) { clearDrag(dragEl); dragEl = null; }
+                dropNeighbour();
                 if (blocked(e.target)) {
                     locked = true;   // prevent any gesture from this touch
                     return;
@@ -3946,6 +4082,7 @@
                 sx = e.touches[0].clientX;
                 sy = e.touches[0].clientY;
                 lastX = sx; lastT = Date.now(); vel = 0; curDx = 0;
+                F = swipeFeel();
             }, { passive: true });
 
             document.addEventListener('touchmove', e => {
@@ -3969,24 +4106,26 @@
                 // Follow the finger (not inside a Settings sub-page, where a swipe only goes back)
                 let subPage = null; try { subPage = _setPage; } catch (err) {}
                 const cur = document.querySelector('.view-section.active');
-                if (cur && !reduced() && !(cur.id === 'tab-settings' && subPage)) {
+                if (cur && F && F.style !== 'instant' && !reduced() && !(cur.id === 'tab-settings' && subPage)) {
+                    const sc = scroller();
+                    pagerOn = F.style === 'pager' && !!sc && getComputedStyle(sc).display !== 'contents';
                     baseY = restY(cur); dragEl = cur; dragEl.style.transition = 'none'; dragEl.style.willChange = 'transform, opacity';
                     curDx = dx; raf = raf || requestAnimationFrame(paint);
                 }
             }, { passive: false });
 
             document.addEventListener('touchend', e => {
-                if (!isHoriz || locked) { if (dragEl) { springBack(dragEl); dragEl = null; } return; }
+                if (!isHoriz || locked) { if (dragEl) springBack(); return; }
                 const dx = e.changedTouches[0].clientX - sx;
-                const w = window.innerWidth || 390;
-                const flick = Math.abs(vel) > 0.35 && Math.sign(vel) === Math.sign(dx) && Math.abs(dx) >= MIN_DIST;
-                const commit = Math.abs(dx) >= Math.max(MIN_DIST, w * 0.25) || flick || (!dragEl && Math.abs(dx) >= MIN_DIST);
-                if (!commit) { springBack(dragEl); dragEl = null; return; }
+                const w = W();
+                const flick = Math.abs(vel) > F.flick && Math.sign(vel) === Math.sign(dx) && Math.abs(dx) >= MIN_DIST;
+                const commit = Math.abs(dx) >= Math.max(MIN_DIST, w * F.threshold) || flick || (!dragEl && Math.abs(dx) >= MIN_DIST);
+                if (!commit) { springBack(); return; }
 
                 const order = getTabOrder();
                 const cur   = document.querySelector('.view-section.active')?.id.replace('tab-', '');
                 const idx   = order.indexOf(cur);
-                if (idx === -1) { springBack(dragEl); dragEl = null; return; }
+                if (idx === -1) { springBack(); return; }
 
                 // 5.44.1: inside a Settings sub-page a swipe never changes tab. Swipe right goes back to the
                 // Settings list (like the ‹ Settings button); swipe left does nothing.
@@ -4000,7 +4139,7 @@
 
                 slideTo(next, dx > 0 ? 1 : -1);
             }, { passive: true });
-            document.addEventListener('touchcancel', () => { if (dragEl) { springBack(dragEl); dragEl = null; } }, { passive: true });
+            document.addEventListener('touchcancel', () => { if (dragEl) springBack(); else dropNeighbour(); }, { passive: true });
 
         })();
 
@@ -7247,6 +7386,7 @@
                 else history.pushState({ setPage: id }, '');
             } catch (e) {}
             _setShow(id, !wasOpen);
+            if (id === 'look') { try { renderSwipeFeel(); } catch (e) {} }
             if (fe) {
                 const reveal = () => {
                     try {

@@ -5860,7 +5860,26 @@ body.cockpit-dark .appearance-seg button.on { color: #000; }
 }
 
 /* Swipe between tabs (5.54.0): the next tab slides in from the side the finger came from (app.js swipe navigation) */
-.view-section.active.swipe-in { animation: swipeIn 0.30s cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.view-section.active.swipe-in { animation: swipeIn var(--swipe-dur, 0.30s) var(--swipe-ease, cubic-bezier(0.22, 1, 0.36, 1)) both !important; }
 .view-section.active.swipe-in > * { animation: none !important; }
-@keyframes swipeIn { from { opacity: 0; transform: translate3d(var(--swipe-from, 0px), var(--swipe-y, 0px), 0); } to { opacity: 1; transform: translate3d(0, var(--swipe-y, 0px), 0); } }
+@keyframes swipeIn { from { opacity: var(--swipe-op, 0); transform: translate3d(var(--swipe-from, 0px), var(--swipe-y, 0px), 0); } to { opacity: 1; transform: translate3d(0, var(--swipe-y, 0px), 0); } }
 @media (prefers-reduced-motion: reduce) { .view-section.active.swipe-in { animation: none !important; } }
+
+/* Swipe feel tuner (Settings → Look & feel, 5.54.0) */
+.sw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.sw-chip { flex: 1 1 auto; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: rgba(127,127,127,0.10); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sw-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sw-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; font-size: 13px; }
+.sw-sel { flex: 0 1 62%; min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font: inherit; font-size: 13px; padding: 0 8px; }
+.sw-sliders { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.sw-sl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sub-text); }
+.sw-sl b { color: var(--text); font-weight: 700; }
+.sw-sl input[type="range"] { width: 100%; min-height: 28px; accent-color: var(--accent); }
+.sw-code { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,0.10); font-family: 'SF Mono', Menlo, monospace; font-size: 11px; color: var(--sub-text); line-height: 1.5; word-break: break-word; }
+.sw-btns { display: flex; gap: 8px; margin-top: 10px; }
+.sw-btn { flex: 1; min-height: 38px; border-radius: 9px; border: 1px solid var(--border); background: rgba(127,127,127,0.10); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+body.theme-contrast .sw-chip.on { background: #ffd60a; border-color: #ffd60a; color: #000; }
+body.theme-graphite .sw-chip.on { background: #ededef; border-color: #ededef; color: #0e0f11; }
+body.cockpit-dark .sw-chip.on { color: #000; }
+/* A page shown by a swipe skips its reveal animation, which is what normally brings it to full opacity */
+.view-section.active.swipe-committed { opacity: 1; }

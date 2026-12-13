@@ -21,8 +21,8 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "app.js swipe navigation: once a touch is judged horizontal the active .view-section follows the finger (translate3d at 0.92x, opacity down to 0.55, rAF). Release past 25% of the width, or a flick (velocity > 0.35 px/ms in the swipe direction, at least 40 px), slides it out (120 ms) and setTab(next); the new section gets .swipe-in (300 ms slide from 22% of the width on the side the finger came from). Otherwise it springs back (220 ms). The resting translateY(8px) of .view-section is kept throughout (no jump). Settings sub-pages keep 5.44.1 behaviour (no follow; right = back). Reduce Motion: no movement. touchcancel springs back.",
-  "styles.css: .view-section.active.swipe-in + @keyframes swipeIn (vars --swipe-from, --swipe-y); children's slideUpFade suppressed during it."
+  "app.js swipe navigation: once a touch is judged horizontal the active .view-section follows the finger. Feel from swipeFeel() (presets Natural / Snappy / Minimal / Gentle / Instant in SWIPE_PRESETS, device-only efb_swipe_feel {preset, custom}; tuner in Settings → Look & feel → Swipe feel with Copy settings). Pager style (default Natural, phones only): the neighbouring tab is shown absolutely positioned at the edge of #content-scroll and both move together; wider screens use slide. Slide style: the page slides/fades out, the next gets .swipe-in. Release past the threshold or a flick commits, otherwise it springs back. The resting translateY(8px) is kept (no jump); pages shown by a swipe get .swipe-committed (no reveal replay, opacity 1); setTab clears swipe markers. Settings sub-pages keep 5.44.1 behaviour. Reduce Motion and Instant: no movement.",
+  "styles.css: .swipe-in / @keyframes swipeIn (vars --swipe-from, --swipe-y, --swipe-dur, --swipe-ease, --swipe-op), .swipe-committed opacity 1, tuner styles (.sw-*)."
  ],
  "stats": null
 },
