@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.54.4",
+ "v": "5.54.5",
  "title": "Swiping and Map Webcams",
  "date": "2026-12-13",
  "sha": null,
  "prev": "ac8cc24",
- "summary": "v5.54.4: smoother swiping, webcams on the map",
+ "summary": "v5.54.5: smoother swiping, webcams on the map",
  "commits": 1,
  "items": [
   {
@@ -28,6 +28,7 @@ window.RELEASES = [
  "notes": [
   "app.js swipe navigation: once a touch is judged horizontal the active .view-section follows the finger. Feel from swipeFeel() (presets Natural / Snappy / Minimal / Gentle / Instant in SWIPE_PRESETS, device-only efb_swipe_feel {preset, custom}; tuner in Settings → Look & feel → Swipe feel with Copy settings). Pager style (default Natural, phones only): the neighbouring tab is shown absolutely positioned at the edge of #content-scroll and both move together; wider screens use slide. Slide style: the page slides/fades out, the next gets .swipe-in. Release past the threshold or a flick commits, otherwise it springs back. The resting translateY(8px) is kept (no jump); pages shown by a swipe get .swipe-committed (no reveal replay, opacity 1); setTab clears swipe markers. Settings sub-pages keep 5.44.1 behaviour. Reduce Motion and Instant: no movement.",
   "Map webcams: api/map-config.js ?type=webcams proxies the Windy Webcams API v3 (nearby search, server key WINDY_WEBCAMS_KEY, header x-windy-api-key; 503 when unset; area rounded to 0.25° / 25 km and cached 8 min in Redis efb:cams:*). app.js _mapCamUpdate / _mapCamLoad / _mapCamDraw: off by default (efb_map_webcams, synced), from zoom 6, radius = centre to map corner (max 250 km), client cache 5 min, 📷 markers in pane mapCam, popup with latest picture, place, age, windy.com link and credit. Kept inside map-config.js so the function count does not grow.",
+  "5.54.5: Layers panel tells a refused Windy key (503 'Webcams key refused') apart from a missing one.",
   "5.54.4: admin.html shows who tests what: 🧪 Tester line on each user row, a 🧪 Testers (n) filter chip in Access Codes, and 'Testers (n): name (code), …' under each feature in 🔧 Tools (names open the user's page); refreshed after saving a user's features.",
   "5.54.3: features in testing. api/access.js FEATURE_IDS ['webcams'], modes off | testers | all in efb:config:features (unset = off); set_features (perm visibility, logged); testers = user record features: ['webcams'] via update; get_config returns features {id: bool} for the code plus feature_modes; user_detail returns features. map-config ?type=webcams answers 403 {feature:'off'} unless allowed (checked before the key). App: featureOn(id) from get_config (efb_features_last offline); the Webcams switch in Layers shows only when allowed. Admin: 🔧 Tools → Features in Testing (Off / Testers / Everyone); user page → Features in testing → tester tick.",
   "5.54.2: Natural preset is now the slide style (fade 0.3, slide-in 20%); Snappy keeps the pager. Drag width read once per drag (no layout read per frame); the attached neighbour tab gets will-change: transform. Frame meter (rAF gaps from drag start to settle) shown in the tuner as 'Last swipe on this device: N fps, slowest frame M ms' (window._swipePerf).",

@@ -5824,7 +5824,7 @@
                     _mapCam.status = d.cams.length ? d.cams.length + ' webcam' + (d.cams.length === 1 ? '' : 's') + ' around here. Tap one for its latest picture.' : 'No webcams around here';
                     _mapCamDraw();
                 } else {
-                    _mapCam.status = res.status === 503 ? 'Webcams are not set up yet' : (res.status === 403 && d && d.feature === 'off') ? 'Webcams are not switched on for you' : 'Webcams not available right now';
+                    _mapCam.status = res.status === 503 && d && d.error === 'Webcams key refused' ? 'Windy refused the webcams key (check WINDY_WEBCAMS_KEY)' : res.status === 503 ? 'Webcams are not set up yet' : (res.status === 403 && d && d.feature === 'off') ? 'Webcams are not switched on for you' : 'Webcams not available right now';
                     _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3;   // try again in a minute
                 }
             } catch (e) { _mapCam.status = 'Webcams not available right now'; _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3; }

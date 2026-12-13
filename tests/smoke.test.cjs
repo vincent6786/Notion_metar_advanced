@@ -5255,6 +5255,7 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
         await page.route(/\/api\/map-config\?type=webcams/, r => {
             calls.push(r.request().url());
             if (mode === 'none') return r.fulfill({ status: 503, json: { error: 'Webcams not configured' } });
+            if (mode === 'refused') return r.fulfill({ status: 503, json: { error: 'Webcams key refused' } });
             r.fulfill({ json: { cams: [
                 { id: '1', title: 'Harbour <b>cam</b>', place: 'Keelung', lat: 25.1, lon: 121.7, img: 'https://images.example/1.jpg', updated: new Date(Date.now() - 5 * 60e3).toISOString(), link: 'https://www.windy.com/webcams/1' },
                 { id: '2', title: 'Hill', place: '', lat: 25.0, lon: 121.5, img: 'https://images.example/2.jpg', updated: null, link: 'https://www.windy.com/webcams/2' }],
@@ -5316,6 +5317,17 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
             return _mapCam.status;
         });
         assert.equal(msg, 'Webcams are not set up yet');
+        mode = 'refused';
+        const msg2 = await page.evaluate(async () => {
+            _mapCam.key = '';
+            const save = _multiMapInstance;
+            _multiMapInstance = { getZoom: () => 9, getCenter: () => ({ lat: 41, lng: -74, distanceTo: () => 30000 }), getBounds: () => ({ getNorthEast: () => ({}) }) };
+            _mapCamUpdate();
+            for (let i = 0; i < 50 && _mapCam.loading; i++) await new Promise(res => setTimeout(res, 50));
+            _multiMapInstance = save;
+            return _mapCam.status;
+        });
+        assert.equal(msg2, 'Windy refused the webcams key (check WINDY_WEBCAMS_KEY)');
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
