@@ -462,6 +462,8 @@
   .wish-t { white-space: pre-wrap; word-break: break-word; line-height: 1.45; margin-top: 2px; }
   .wish-bug { color: var(--sub); }
   .wish-r { margin-top: 6px; }
+  .wish-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border2); border-radius: 14px; padding: 2px 4px 2px 10px; margin: 2px 0; }
+  .wish-chip button { border: none; background: none; color: var(--sub); font-size: 14px; min-width: 28px; min-height: 28px; cursor: pointer; }
   .wish-r textarea { width: 100%; box-sizing: border-box; resize: vertical; margin: 6px 0; }
   .wish-r .u-seg button { font-size: 11px; padding: 6px 2px; }
   .wish-done { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(10,132,255,0.08); border: 1px solid rgba(10,132,255,0.25); white-space: pre-wrap; word-break: break-word; }
@@ -937,6 +939,16 @@
         </div>
         <div class="msg" id="wishMsg"></div>
         <div id="wishAnswers"></div>
+        <div id="wishInboxBox" style="display:none;margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+          <div class="u-sub" style="margin-bottom:4px;">📥 Read wishes in the app (owner only)</div>
+          <div class="u-note" style="margin:0 0 6px;">These access codes get a 🪙 Wishes inbox in the app (Settings → Help &amp; app), with a badge when new wishes arrive. Read only: replies are still written here. Up to 5 codes.</div>
+          <div id="wishInboxList" style="font-size:13px;margin-bottom:6px;"></div>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="wishInboxAdd" placeholder="Access code, e.g. your own" style="flex:1;text-transform:uppercase;">
+            <button class="btn" onclick="wishInboxAdd()">Add</button>
+          </div>
+          <div class="msg" id="wishInboxMsg"></div>
+        </div>
         <div class="u-note">Everyone (or only the people you choose) sees a short survey once, the next time they open the app: a face for how it is going, a wish, and anything that bugs them. They can send it (with or without their name) or skip. Starting a new round asks everyone again; closing keeps the answers.</div>
       </div>
 
@@ -2679,6 +2691,7 @@ function renderWish() {
   }
   document.getElementById('wishStopBtn').style.display = w && st.live ? '' : 'none';
   document.getElementById('wishStartBtn').textContent = w && st.live ? 'Start over (new round)' : 'Start a new round';
+  renderWishInbox();
   const box = document.getElementById('wishAnswers');
   if (!list.length) { box.innerHTML = ''; return; }
   const moods = [1, 2, 3, 4, 5].map(m => { const n = list.filter(a => a.mood === m).length; return n ? `${WISH_FACES[m]} ${n}` : ''; }).filter(Boolean).join('  ');
@@ -2691,6 +2704,36 @@ function renderWish() {
       ${wishReplyHtml(a)}
     </div>`).join('');
 }
+function renderWishInbox() {
+  const box = document.getElementById('wishInboxBox');
+  const owner = !!(_me && _me.role === 'owner');
+  box.style.display = owner ? '' : 'none';
+  if (!owner) return;
+  const codes = (_wish && Array.isArray(_wish.inbox)) ? _wish.inbox : [];
+  const nameOf = c => { const u = (window._allUsers || []).find(x => x.code === c); return u && u.name ? `${esc(u.name)} <span style="color:var(--sub)">(${esc(c)})</span>` : esc(c); };
+  document.getElementById('wishInboxList').innerHTML = codes.length
+    ? codes.map(c => `<span class="wish-chip">${nameOf(c)} <button type="button" aria-label="Remove ${esc(c)}" data-code="${esc(c)}" onclick="wishInboxRemove(this.dataset.code)">✕</button></span>`).join(' ')
+    : '<span style="color:var(--sub)">No one yet.</span>';
+}
+async function wishInboxSave(codes) {
+  const msg = document.getElementById('wishInboxMsg');
+  try {
+    const d = await adminCall({ action: 'set_wish_inbox', codes });
+    _wish = { ...(_wish || {}), inbox: d.inbox || [] };
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Saved';
+    renderWishInbox();
+    return true;
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; return false; }
+}
+async function wishInboxAdd() {
+  const inp = document.getElementById('wishInboxAdd');
+  const code = inp.value.trim().toUpperCase();
+  if (!code) return;
+  const cur = (_wish && _wish.inbox) || [];
+  if (cur.includes(code)) { inp.value = ''; return; }
+  if (await wishInboxSave([...cur, code])) inp.value = '';
+}
+function wishInboxRemove(code) { wishInboxSave(((_wish && _wish.inbox) || []).filter(c => c !== code)); }
 function wishReplyHtml(a) {
   if (!a.key) return a.anon ? '<div class="u-sub" style="margin-top:4px;">Anonymous — no reply possible</div>' : '';
   const r = a.reply, k = esc(a.key);

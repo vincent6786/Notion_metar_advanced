@@ -1833,6 +1833,48 @@ test('wishing pond replies (5.57.0): admin replies to a named wish → idea repo
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 
+test('wishes inbox (5.57.0): only the owner picks up to 5 codes; those codes read the round in the app (read only) and see a count in get_config; others get 403', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, n = 96) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
+    const user = (code, body) => call('access', { method: 'POST', headers: ip(97), body: { code, ...body } });
+    try {
+        redis.store.delete('efb:config:wish');   // earlier tests leave a round open (fake Redis only)
+        addUser('INBOX-01', { name: 'Owner' }); addUser('INBOX-02', { name: 'Bo' }); addUser('INBOX-03', { name: 'Off', active: false });
+        assert.equal((await user('INBOX-01', { action: 'wish_inbox' })).code, 403, 'not allowed yet');
+        assert.equal((await user('INBOX-01', { action: 'get_config' })).body.wish_inbox, null);
+        // only the owner may set it: a named admin with every permission is refused
+        assert.equal((await admin({ action: 'admin_create', name: 'Kim Inbox', new_password: 'inbox-admin-pw-123', perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] })).code, 200);
+        let r = await call('access', { method: 'POST', headers: ip(98), body: { action: 'set_wish_inbox', codes: ['INBOX-02'], admin_name: 'Kim Inbox', password: 'inbox-admin-pw-123' } });
+        assert.equal(r.code, 403, 'named admin cannot grant inbox access: ' + JSON.stringify(r.body));
+        assert.equal((await admin({ action: 'set_wish_inbox', codes: 'INBOX-01' })).code, 400);
+        assert.equal((await admin({ action: 'set_wish_inbox', codes: ['NOPE-77'] })).code, 400);
+        assert.equal((await admin({ action: 'set_wish_inbox', codes: ['A-0001', 'A-0002', 'A-0003', 'A-0004', 'A-0005', 'A-0006'] })).code, 400, 'max 5');
+        r = await admin({ action: 'set_wish_inbox', codes: ['inbox-01'] });
+        assert.equal(r.code, 200); assert.deepEqual(r.body.inbox, ['INBOX-01']);
+        // no round yet
+        assert.deepEqual((await user('INBOX-01', { action: 'get_config' })).body.wish_inbox, { round: null, count: 0, live: false });
+        assert.equal((await user('INBOX-01', { action: 'wish_inbox' })).body.wish, null);
+        // a round with answers
+        const id = (await admin({ action: 'wish_start' })).body.wish.id;
+        await user('INBOX-02', { action: 'wish_answer', id, wish: 'Dark map', mood: 3 });
+        await user('INBOX-01', { action: 'wish_answer', id, skip: true });
+        assert.deepEqual((await user('INBOX-01', { action: 'get_config' })).body.wish_inbox, { round: id, count: 1, live: true });
+        r = await user('inbox-01', { action: 'wish_inbox' });
+        assert.equal(r.code, 200); assert.equal(r.body.answers.length, 1); assert.equal(r.body.answers[0].wish, 'Dark map'); assert.equal(r.body.skips, 1);
+        assert.equal((await user('INBOX-02', { action: 'wish_inbox' })).code, 403, 'other users cannot read');
+        assert.equal((await user('INBOX-02', { action: 'get_config' })).body.wish_inbox, null);
+        // the inbox is read only: no admin action works with an access code
+        assert.equal((await user('INBOX-01', { action: 'wish_reply', key: r.body.answers[0].key, status: 'seen' })).code, 401);
+        assert.equal((await user('INBOX-01', { action: 'wish_state' })).code, 401);
+        // the console lists the inbox codes; removing works; a revoked code loses access
+        assert.deepEqual((await admin({ action: 'wish_state' })).body.inbox, ['INBOX-01']);
+        await admin({ action: 'set_wish_inbox', codes: ['INBOX-01', 'INBOX-03'] });
+        assert.equal((await user('INBOX-03', { action: 'wish_inbox' })).code, 403, 'inactive code');
+        await admin({ action: 'set_wish_inbox', codes: [] });
+        assert.equal((await user('INBOX-01', { action: 'wish_inbox' })).code, 403, 'removed');
+    } finally { await call('access', { method: 'POST', headers: ip(96), body: { action: 'admin_delete', name: 'Kim Inbox', password: 'pw' } }); delete process.env.API_ADMIN_PASSWORD; }
+});
+
 test('admin: announcement shown through get_config until cleared or expired; maintenance switch drives /api/status; per-user hidden tools', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';
     const admin = (body, n = 84) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });

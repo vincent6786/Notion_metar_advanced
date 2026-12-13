@@ -41,6 +41,7 @@ export function startFakeRedis() {
             case 'keys':   return [...store.keys()].filter(key => live(key));
             case 'lpush':  { const e = live(k) || { v: [], exp: 0 }; e.v.unshift(...args.slice(1)); store.set(k, e); return e.v.length; }
             case 'ltrim':  { const e = live(k); if (e) e.v = e.v.slice(Number(args[1]), Number(args[2]) + 1); return 'OK'; }
+            case 'llen':   { const e = live(k); return e ? e.v.length : 0; }
             case 'lrange': { const e = live(k); if (!e) return []; const end = Number(args[2]); return e.v.slice(Number(args[1]), end < 0 ? undefined : end + 1); }
             case 'hincrby': { const e = live(k) || { v: {}, exp: 0 }; if (typeof e.v !== 'object' || Array.isArray(e.v)) e.v = {}; e.v[args[1]] = String(toNum(e.v[args[1]]) + Number(args[2])); store.set(k, e); return Number(e.v[args[1]]); }
             case 'hgetall': { const e = live(k); if (!e || typeof e.v !== 'object' || Array.isArray(e.v)) return []; return Object.entries(e.v).flat(); }

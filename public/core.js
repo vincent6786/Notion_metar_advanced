@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.57.2',  // ← set once in index.html
-            title: 'METAR GO — v5.57.2'
+            version: window.APP_VERSION || '5.57.3',  // ← set once in index.html
+            title: 'METAR GO — v5.57.3'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3042,6 +3042,73 @@
             let last = 0; try { last = parseInt(localStorage.getItem('efb_report_replies_seen'), 10) || 0; } catch (e) {}
             if (n > last && typeof showToast === 'function') showToast('💬 The admin replied to you', 9000, { label: 'Open', run: () => openMyReports() });
             try { localStorage.setItem('efb_report_replies_seen', String(n)); } catch (e) {}
+        }
+
+        // ── Wishes inbox (5.57.0) ─────────────────────────────────────────
+        // Only for access codes the owner picked in the admin console (Control → Wishing pond → Read wishes in the app).
+        // get_config sends {round, count, live}; "new" = answers since this phone last opened the inbox. Read only:
+        // replies are still written in the admin console.
+        const WISH_INBOX_SEEN = 'efb_wish_inbox_seen';
+        function _wishInboxSeen() { try { const v = JSON.parse(localStorage.getItem(WISH_INBOX_SEEN) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+        function setWishInbox(info) {
+            window._wishInbox = info && typeof info === 'object' ? info : null;
+            const row = document.getElementById('wishInboxRow'), b = document.getElementById('wishInboxBadge');
+            if (row) row.hidden = !window._wishInbox;
+            const seen = _wishInboxSeen();
+            const n = window._wishInbox && window._wishInbox.round ? Math.max(0, (window._wishInbox.count || 0) - (seen.round === window._wishInbox.round ? (seen.count || 0) : 0)) : 0;
+            if (b) { b.textContent = `${n} new`; b.hidden = n === 0; }
+            if (typeof renderSettingsBadge === 'function') renderSettingsBadge();
+            if (n > 0 && (seen.toasted !== window._wishInbox.round + ':' + window._wishInbox.count) && typeof showToast === 'function') {
+                showToast(`🪙 ${n} new ${n === 1 ? 'wish' : 'wishes'}`, 9000, { label: 'Open', run: () => openWishInbox() });
+                try { localStorage.setItem(WISH_INBOX_SEEN, JSON.stringify({ ...seen, toasted: window._wishInbox.round + ':' + window._wishInbox.count })); } catch (e) {}
+            }
+        }
+        async function openWishInbox() {
+            if (!getStoredAccessCode()) { if (typeof showToast === 'function') showToast('Enter your access code first'); return; }
+            const { ov, sh } = _rpSheet('wishInboxSheet');
+            _rpHead(sh, 'Wishes inbox', ov);
+            const list = _rpEl('div', 'rp-list'); list.id = 'wishInboxList';
+            list.appendChild(_rpEl('div', 'rp-note', 'Loading…'));
+            sh.appendChild(list);
+            let d;
+            try { d = await _rpApi({ action: 'wish_inbox' }); }
+            catch (e) { list.replaceChildren(_rpEl('div', 'rp-err', (e && e.message) || 'Could not load the wishes.')); return; }
+            list.replaceChildren();
+            const answers = Array.isArray(d.answers) ? d.answers : [];
+            if (!d.wish) { list.appendChild(_rpEl('div', 'rp-note', 'No wishing pond round yet. Start one in the admin console → Control.')); }
+            else {
+                const faces = ['', '😣', '😕', '😐', '🙂', '😍'];
+                const tally = [1, 2, 3, 4, 5].map(m => { const n = answers.filter(a => a.mood === m).length; return n ? faces[m] + ' ' + n : ''; }).filter(Boolean).join('  ');
+                const head = _rpEl('div', 'rp-note wi-sum', `${d.live ? 'Open' : 'Closed'} · ${answers.length} ${answers.length === 1 ? 'wish' : 'wishes'} · ${d.skips || 0} skipped` + (tally ? '\n' + tally : ''));
+                list.appendChild(head);
+                if (Array.isArray(d.people) && d.people.length) {
+                    const grp = s => d.people.filter(p => p.status === s).map(p => p.name || p.code).join(', ') || '—';
+                    list.appendChild(_rpEl('div', 'rp-note wi-sum', `Sent: ${grp('sent')}\nSkipped: ${grp('skip')}\nNot yet: ${grp('waiting')}`));
+                }
+                if (!answers.length) list.appendChild(_rpEl('div', 'rp-note', 'No wishes yet.'));
+                const seen = _wishInboxSeen(), before = seen.round === d.wish.id ? (seen.count || 0) : 0;
+                answers.forEach((a, i) => {
+                    const fresh = i < answers.length - before;   // newest first
+                    const card = _rpEl('div', 'rp-card' + (fresh ? ' unread' : ''));
+                    const top = _rpEl('div', 'rp-top');
+                    const ct = _rpEl('div', 'rp-cat');
+                    if (fresh) ct.appendChild(_rpEl('span', 'rp-dot'));
+                    const dt = a.at ? new Date(a.at) : null;
+                    const when = dt && isFinite(dt) ? dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+                    ct.appendChild(document.createTextNode([(a.mood ? faces[a.mood] + ' ' : '') + (a.anon ? 'Anonymous' : (a.name || a.code || '?')), when].filter(Boolean).join(' · ')));
+                    top.appendChild(ct);
+                    if (a.reply) top.appendChild(_rpEl('span', 'rp-pill ' + (a.reply.status === 'fixed' ? 'fixed' : a.reply.status === 'planned' ? 'planned' : 'seen'), RP_STATUS[a.reply.status] || 'Seen'));
+                    card.appendChild(top);
+                    if (a.wish) card.appendChild(_rpEl('div', 'rp-msg', '✨ ' + a.wish));
+                    if (a.bug) card.appendChild(_rpEl('div', 'rp-msg', '🐞 ' + a.bug));
+                    if (a.reply && a.reply.text) { const rb = _rpEl('div', 'rp-reply'); rb.appendChild(_rpEl('small', '', 'Your reply')); rb.appendChild(document.createTextNode(a.reply.text)); card.appendChild(rb); }
+                    list.appendChild(card);
+                });
+                try { localStorage.setItem(WISH_INBOX_SEEN, JSON.stringify({ round: d.wish.id, count: answers.length, toasted: d.wish.id + ':' + answers.length })); } catch (e) {}
+                if (window._wishInbox) setWishInbox({ ...window._wishInbox, round: d.wish.id, count: answers.length });
+            }
+            const link = _rpEl('a', 'rp-note wi-link', 'Reply in the admin console ↗'); link.href = '/admin.html'; link.target = '_blank'; link.rel = 'noopener';
+            sh.appendChild(link);
         }
 
         async function openMyReports() {

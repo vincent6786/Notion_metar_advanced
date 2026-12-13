@@ -7440,11 +7440,11 @@
 
         /** Mirror the "My reports" unread badge onto the Help & app row. */
         function renderSettingsBadge() {
-            const src = _setEl('myReportsBadge'), dst = _setEl('setRowBadge-help');
+            const dst = _setEl('setRowBadge-help');
             if (!dst) return;
-            const on = !!(src && !src.hidden && src.textContent.trim());
-            dst.textContent = on ? src.textContent : '';
-            dst.hidden = !on;
+            const txt = ['myReportsBadge', 'wishInboxBadge'].map(_setEl).filter(b => b && !b.hidden && b.textContent.trim()).map(b => b.textContent.trim());   // report replies, new wishes (5.57.0)
+            dst.textContent = txt.join(' · ');
+            dst.hidden = !txt.length;
         }
 
         function _settingsOnPageOpen(id) {

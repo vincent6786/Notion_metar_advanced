@@ -4663,6 +4663,7 @@ async function fetchToolVisibility() {
         if (typeof setReportReplies === 'function') setReportReplies(data.report_replies);
         if (typeof applyAdminPreset === 'function') applyAdminPreset(data.preset);   // settings the admin set for this user (once per version)
         if (typeof showWishPond === 'function') showWishPond(data.wish);   // wishing pond round from the admin (5.56.0), once
+        if (typeof setWishInbox === 'function') setWishInbox(data.wish_inbox);   // owner-picked codes read the wishes in the app (5.57.0)
     } catch(e) {
         console.warn('[Tools] Failed to fetch visibility config:', e);
     }

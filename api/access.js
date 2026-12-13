@@ -99,7 +99,7 @@ function adminMay(who, action) {
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
 const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features',
-    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'wish_reply', 'report_update', 'set_pref_runways',
+    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'wish_reply', 'set_wish_inbox', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
     const target = body?.code ?? body?.id ?? body?.name ?? null;
@@ -240,8 +240,30 @@ function wishFor(w, code) {   // a round for chosen people only (w.to) or for ev
 function wishAnswerKey(a) {
     return a && a.code && a.at ? crypto.createHash('sha1').update(a.code + '|' + a.at).digest('hex').slice(0, 16) : null;
 }
+// Wishes inbox (5.57.3): up to 5 access codes the OWNER picks (efb:config:wish_inbox) may read the current round in the app.
+const WISH_INBOX_MAX = 5;
+function wishInboxList(v) { return Array.isArray(v) ? v.filter(c => typeof c === 'string').slice(0, WISH_INBOX_MAX) : []; }
 function wishParse(list) {
     return (Array.isArray(list) ? list : []).map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { return null; } }).filter(r => r && typeof r === 'object');
+}
+
+// The current round as the console (and the wishes inbox) shows it: answers with reply state, skips, chosen people.
+async function wishStateOf(w) {
+    if (!w || typeof w !== 'object' || !w.id) return { wish: null, live: false, answers: [], skips: 0, people: null };
+    const [raw, skips] = await Promise.all([kv.lrange(`efb:wish:${w.id}:answers`, 0, 999).catch(() => []), kv.get(`efb:wish:${w.id}:skips`)]);
+    // chosen people: who answered, skipped or has not seen it yet (an anonymous answer still shows as 'sent', not what was sent)
+    let people = null;
+    if (Array.isArray(w.to) && w.to.length) {
+        const st = await kv.mget(...w.to.map(c => `efb:wish:${w.id}:u:${c}`));
+        people = w.to.map((c, i) => ({ code: c, name: (w.to_names && w.to_names[c]) || '', status: st[i] === 'sent' || st[i] === 'skip' ? st[i] : 'waiting' }));
+    }
+    const answers = wishParse(raw);
+    const keys = answers.map(wishAnswerKey);
+    const withKey = keys.filter(Boolean);
+    const replies = withKey.length ? await kv.mget(...withKey.map(k => `efb:wish:${w.id}:r:${k}`)) : [];
+    const byKey = Object.fromEntries(withKey.map((k, i) => [k, replies[i]]));
+    answers.forEach((a, i) => { a.key = keys[i]; const r = keys[i] && byKey[keys[i]]; a.reply = r && typeof r === 'object' ? { status: r.status, text: r.reply || '', at: r.at } : null; });
+    return { wish: w, live: wishLive(w), answers, skips: parseInt(skips, 10) || 0, people };
 }
 
 async function checkValidateRateLimit(ip) {
@@ -484,9 +506,10 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann, hiddenAc, prefRwy, hiddenTh, feat, wishCfg] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features'), kv.get('efb:config:wish')]);
+        const [hidden, ann, hiddenAc, prefRwy, hiddenTh, feat, wishCfg, wishInbox] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features'), kv.get('efb:config:wish'), kv.get('efb:config:wish_inbox')]);
         const wishOpen = wishLive(wishCfg);
         let wish = null;   // the wishing pond, only for a signed-in user who has not answered or skipped it yet
+        let wish_inbox = null;   // codes the owner allowed to read wishes in the app: {round, count, live}
         const feature_modes = featureModes(feat);
         let features = featuresFor(feature_modes, null);
         let tools = Array.isArray(hidden) ? hidden : [];
@@ -503,6 +526,10 @@ export default async function handler(req, res) {
                     replies = parseInt(unread, 10) || 0;
                     if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
                     if (wishOpen && !wishDone && wishFor(wishCfg, c)) wish = { id: wishCfg.id, note: wishCfg.note || WISH_NOTE_DEFAULT };
+                    if (wishInboxList(wishInbox).includes(c)) {
+                        const has = wishCfg && typeof wishCfg === 'object' && wishCfg.id;
+                        wish_inbox = { round: has ? wishCfg.id : null, count: has ? (await kv.llen(`efb:wish:${wishCfg.id}:answers`)) || 0 : 0, live: wishOpen };
+                    }
                 }
             } catch (e) {}
         }
@@ -510,7 +537,7 @@ export default async function handler(req, res) {
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
         const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
-        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish });
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish, wish_inbox });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -589,6 +616,15 @@ export default async function handler(req, res) {
         }
         await p.exec();
         return res.json({ success: true });
+    }
+
+    // ── WISHES INBOX (user side) — an access code the owner allowed reads the current round, read only ──
+    if (action === 'wish_inbox') {
+        const c = sanitizeCode(code);
+        if (c.length < 4) return res.status(400).json({ error: 'Code required' });
+        const [user, list] = await Promise.all([kv.get(`efb:users:${c}`), kv.get('efb:config:wish_inbox')]);
+        if (!user || !user.active || !wishInboxList(list).includes(c)) return res.status(403).json({ error: 'Not allowed' });
+        return res.json(await wishStateOf(await kv.get('efb:config:wish')));
     }
 
     // ── Everything below requires admin password ──────────────────────────
@@ -841,27 +877,28 @@ export default async function handler(req, res) {
         await p.exec();
         return res.json({ success: true, reply: { status, text: rec.reply, at: rec.at }, report_id: report.id });
     }
+    // Owner only (not in ACTION_PERM): which access codes may read wishes in the app.
+    if (action === 'set_wish_inbox') {
+        if (!Array.isArray(body.codes)) return res.status(400).json({ error: 'codes must be a list' });
+        const codes = [...new Set(body.codes.map(sanitizeCode).filter(c => c.length >= 4))];
+        if (codes.length > WISH_INBOX_MAX) return res.status(400).json({ error: `At most ${WISH_INBOX_MAX} codes` });
+        if (codes.length) {
+            const users = await kv.mget(...codes.map(c => `efb:users:${c}`));
+            const unknown = codes.filter((c, i) => !users[i]);
+            if (unknown.length) return res.status(400).json({ error: 'Unknown access code: ' + unknown.join(', ') });
+        }
+        await kv.set('efb:config:wish_inbox', codes);
+        return res.json({ success: true, inbox: codes });
+    }
     if (action === 'wish_stop' || action === 'wish_state') {
         let w = await kv.get('efb:config:wish');
-        if (!w || typeof w !== 'object' || !w.id) return res.json({ wish: null, live: false, answers: [], skips: 0 });
-        if (action === 'wish_stop' && w.open) {
+        if (action === 'wish_stop' && w && typeof w === 'object' && w.id && w.open) {
             w = { ...w, open: false, closed: new Date().toISOString() };
             await kv.set('efb:config:wish', w);   // the round is kept so its answers can still be read
         }
-        const [raw, skips] = await Promise.all([kv.lrange(`efb:wish:${w.id}:answers`, 0, 999).catch(() => []), kv.get(`efb:wish:${w.id}:skips`)]);
-        // chosen people: who answered, skipped or has not seen it yet (an anonymous answer still shows as 'sent', not what was sent)
-        let people = null;
-        if (Array.isArray(w.to) && w.to.length) {
-            const st = await kv.mget(...w.to.map(c => `efb:wish:${w.id}:u:${c}`));
-            people = w.to.map((c, i) => ({ code: c, name: (w.to_names && w.to_names[c]) || '', status: st[i] === 'sent' || st[i] === 'skip' ? st[i] : 'waiting' }));
-        }
-        const answers = wishParse(raw);
-        const keys = answers.map(wishAnswerKey);
-        const withKey = keys.filter(Boolean);
-        const replies = withKey.length ? await kv.mget(...withKey.map(k => `efb:wish:${w.id}:r:${k}`)) : [];
-        const byKey = Object.fromEntries(withKey.map((k, i) => [k, replies[i]]));
-        answers.forEach((a, i) => { a.key = keys[i]; const r = keys[i] && byKey[keys[i]]; a.reply = r && typeof r === 'object' ? { status: r.status, text: r.reply || '', at: r.at } : null; });
-        return res.json({ wish: w, live: wishLive(w), answers, skips: parseInt(skips, 10) || 0, people });
+        const out = await wishStateOf(w);
+        out.inbox = wishInboxList(await kv.get('efb:config:wish_inbox'));
+        return res.json(out);
     }
 
     // ── MAINTENANCE — switch maintenance mode on/off (api/status.js reads it; MAINTENANCE_MODE env still works) ──

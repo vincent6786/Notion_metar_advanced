@@ -3819,6 +3819,7 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
                     { at: new Date().toISOString(), mood: 5, wish: 'Winds aloft\n<img src=x onerror=alert(1)>', bug: 'Slow map', code: 'ALPHA-01', name: 'Ann', key: 'abc123abc123abc1', reply: null },
                     { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true, key: null, reply: null }], skips: 3,
                     people: b.to ? b.to.map((c, i) => ({ code: c, name: c === 'ALPHA-01' ? 'Ann' : 'Cy', status: ['sent', 'waiting'][i] })) : null }; return route.fulfill({ json: { success: true, wish: wishState.wish } }); }
+                if (b.action === 'set_wish_inbox') { posts.push(b); if (b.codes.includes('NOPE-1')) return route.fulfill({ status: 400, json: { error: 'Unknown access code: NOPE-1' } }); wishState = { ...wishState, inbox: b.codes }; return route.fulfill({ json: { success: true, inbox: b.codes } }); }
                 if (b.action === 'wish_reply') { posts.push(b); return route.fulfill({ json: { success: true, reply: { status: b.status, text: b.reply, at: new Date().toISOString() } } }); }
                 if (b.action === 'wish_stop') { posts.push(b); wishState = { ...wishState, live: false, wish: { ...wishState.wish, open: false } }; return route.fulfill({ json: wishState }); }
                 if (b.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
@@ -3922,11 +3923,85 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
             { key: 'abc123abc123abc1', status: 'planned', reply: 'On the list for January!' });
         assert.match(await page.textContent('.wish-a >> nth=0 >> .wish-done'), /Planned\s+On the list for January!/);
         assert.match(await page.textContent('.wish-a >> nth=0'), /Change reply/);
+        // owner: read wishes in the app for chosen codes
+        assert.equal(await page.isVisible('#wishInboxBox'), true, 'owner sees the inbox setting');
+        await page.fill('#wishInboxAdd', 'nope-1');
+        await page.click('#wishInboxBox >> text=Add');
+        await page.waitForFunction(() => /Unknown access code/.test(document.getElementById('wishInboxMsg').textContent));
+        await page.fill('#wishInboxAdd', 'alpha-01');
+        await page.click('#wishInboxBox >> text=Add');
+        await page.waitForSelector('#wishInboxList .wish-chip');
+        assert.match(await page.textContent('#wishInboxList'), /Ann \(ALPHA-01\)/);
+        assert.deepEqual(posts.filter(p => p.action === 'set_wish_inbox').pop().codes, ['ALPHA-01']);
+        await page.click('#wishInboxList .wish-chip button');
+        await page.waitForFunction(() => /No one yet/.test(document.getElementById('wishInboxList').textContent));
         await page.click('#wishStopBtn');
         await page.waitForFunction(() => /Closed/.test(document.getElementById('wishLive').textContent));
         assert.ok(posts.some(p => p.action === 'wish_stop'));
         assert.equal(await page.locator('.wish-a').count(), 2, 'answers stay after closing');
         assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
+test('Wishes inbox (5.57.0): hidden for normal users; for an allowed code a badge (Help row + Settings home), one toast, a read-only list with replies; opening clears "new"', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        let inbox = null, reads = 0;
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'OWNER-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        await ctx.route(`${base}/api/**`, route => {
+            const req = route.request(), u = new URL(req.url());
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') { const b = req.postDataJSON() || {};
+                if (b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], report_replies: 0, wish_inbox: inbox } });
+                if (b.action === 'wish_inbox') { reads++; return route.fulfill({ json: { wish: { id: 'w7', note: 'n', open: true }, live: true, skips: 4, people: null, answers: [
+                    { at: '2030-01-03T10:00:00Z', mood: 5, wish: 'Winds aloft <b>please</b>', bug: '', code: 'ANN-01', name: 'Ann', key: 'k1', reply: { status: 'planned', text: 'January!' } },
+                    { at: '2030-01-02T10:00:00Z', mood: 2, wish: 'Bigger buttons', bug: 'Slow map', anon: true, key: null, reply: null },
+                    { at: '2030-01-01T10:00:00Z', mood: null, wish: 'Older one', bug: '', code: 'BO-01', name: 'Bo', key: 'k3', reply: null }] } }); }
+                return route.fulfill({ json: { valid: true, name: 'Test' } }); }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        const toasts = [];
+        await page.exposeFunction('_toastSeen', t => toasts.push(t));
+        await page.addInitScript(() => { const w = setInterval(() => { if (typeof window.showToast === 'function' && !window.showToast._w) { const o = window.showToast; window.showToast = function (t, ms) { try { window._toastSeen(String(t)); } catch (e) {} return o.apply(this, arguments); }; window.showToast._w = 1; clearInterval(w); } }, 20); });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof setWishInbox === 'function' && typeof openWishInbox === 'function');
+        await page.waitForTimeout(1500);
+        assert.equal(await page.evaluate(() => document.getElementById('wishInboxRow').hidden), true, 'normal user: no inbox row');
+        // an allowed code: 3 answers in round w7, phone saw 1 before
+        await page.evaluate(() => localStorage.setItem('efb_wish_inbox_seen', JSON.stringify({ round: 'w7', count: 1 })));
+        await page.evaluate(() => setWishInbox({ round: 'w7', count: 3, live: true }));
+        const st = await page.evaluate(() => ({ row: !document.getElementById('wishInboxRow').hidden, badge: document.getElementById('wishInboxBadge').hidden ? '' : document.getElementById('wishInboxBadge').textContent,
+            home: document.getElementById('setRowBadge-help') ? document.getElementById('setRowBadge-help').textContent : null }));
+        await page.evaluate(() => setWishInbox({ round: 'w7', count: 3, live: true }));   // same count again: no second toast
+        await page.waitForTimeout(200);
+        const toastN = toasts.filter(t => /new wish/.test(t)).length;
+        assert.equal(await page.textContent('.toast-msg.toast-act .toast-btn'), 'Open', 'new-wishes note has an Open button');
+        await page.evaluate(() => document.querySelectorAll('.modal-overlay.active,.whatsnew-overlay').forEach(m => { m.classList.remove('active', 'show'); m.style.display = 'none'; }));   // What's New
+        await page.evaluate(() => openSettingsPage('help'));
+        await page.evaluate(() => document.getElementById('wishInboxRow').click());   // the welcome hint (no airports) covers Settings in this empty test app
+        await page.waitForSelector('#wishInboxSheet .rp-card');
+        const sheet = await page.evaluate(() => { const sh = document.getElementById('wishInboxSheet');
+            return { text: sh.innerText, cards: sh.querySelectorAll('.rp-card').length, fresh: sh.querySelectorAll('.rp-card.unread').length, html: !!sh.querySelector('.rp-msg b'),
+                     link: sh.querySelector('.wi-link').getAttribute('href'), noScroll: document.documentElement.scrollWidth <= innerWidth }; });
+        const after = await page.evaluate(() => ({ badge: document.getElementById('wishInboxBadge').hidden, seen: JSON.parse(localStorage.getItem('efb_wish_inbox_seen')) }));
+        assert.deepEqual(errors, []);
+        assert.deepEqual(st, { row: true, badge: '2 new', home: '2 new' });
+        assert.equal(toastN, 1, 'one toast for the same count: ' + JSON.stringify(toasts));
+        assert.equal(sheet.cards, 3); assert.equal(sheet.fresh, 2, 'the 2 newest are marked new');
+        assert.match(sheet.text, /Open · 3 wishes · 4 skipped/); assert.match(sheet.text, /😍 Ann/); assert.match(sheet.text, /Anonymous/);
+        assert.match(sheet.text, /Planned/); assert.match(sheet.text, /Your reply\s*January!/i); assert.match(sheet.text, /🐞 Slow map/);
+        assert.match(sheet.text, /Winds aloft <b>please<\/b>/); assert.equal(sheet.html, false, 'text, not HTML');
+        assert.equal(sheet.link, '/admin.html'); assert.ok(sheet.noScroll);
+        assert.equal(after.badge, true, 'opening clears the badge'); assert.equal(after.seen.round, 'w7'); assert.equal(after.seen.count, 3);
+        assert.equal(reads, 1);
     } finally {
         await browser.close();
         server.close();
