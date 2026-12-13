@@ -4121,7 +4121,7 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         assert.match(rows[2], /never/);
         await page.selectOption('#userSort', 'seen');
         assert.match(await page.locator('#userList .user-row').first().textContent(), /ALPHA-01/);
-        // 5.58.0: sort column + direction; never-used and empty values stay last both ways; choice remembered
+        // 5.57.4: sort column + direction; never-used and empty values stay last both ways; choice remembered
         const order = async () => (await page.locator('#userList .user-code').allTextContents()).join(',');
         assert.equal(await order(), 'ALPHA-01,BRAVO-02,CHARLIE-03');
         assert.match(await page.textContent('#userSortDir'), /Most recent first/);

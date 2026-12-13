@@ -6,22 +6,22 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.58.0",
- "title": "Admin Sorting",
+ "v": "5.57.4",
+ "title": "Admin Feature Update",
  "date": "2026-12-13",
  "sha": null,
  "prev": "555bfe5",
- "summary": "v5.58.0: admin access-code list sorting",
- "commits": 1,
+ "summary": "v5.57.4: admin feature update",
+ "commits": 2,
  "items": [
   {
-   "icon": "🔃",
-   "title": "Admin: sort access codes",
-   "desc": "By code, name, date added, last used or served today, up or down."
+   "icon": "🔧",
+   "title": "Admin feature update",
+   "desc": ""
   }
  ],
  "notes": [
-  "admin.html: sort column + direction button, empty values last both ways, choice saved in localStorage efb_admin_user_sort."
+  "Admin feature update."
  ],
  "stats": null
 },
@@ -4281,16 +4281,11 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
- "5.58": {
-  "title": "Admin Sorting",
-  "highlights": [
-   "🔃 Admin: sort access codes, up or down"
-  ]
- },
  "5.57": {
   "title": "User Feature Update",
   "highlights": [
-   "✨ User feature update"
+   "✨ User feature update",
+   "🔧 Admin feature update"
   ]
  },
  "5.56": {
