@@ -5876,6 +5876,7 @@ body.cockpit-dark .appearance-seg button.on { color: #000; }
 .sw-sl b { color: var(--text); font-weight: 700; }
 .sw-sl input[type="range"] { width: 100%; min-height: 28px; accent-color: var(--accent); }
 .sw-code { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,0.10); font-family: 'SF Mono', Menlo, monospace; font-size: 11px; color: var(--sub-text); line-height: 1.5; word-break: break-word; }
+.sw-perf { margin-top: 8px; font-size: 11px; color: var(--sub-text); line-height: 1.5; }
 .sw-btns { display: flex; gap: 8px; margin-top: 10px; }
 .sw-btn { flex: 1; min-height: 38px; border-radius: 9px; border: 1px solid var(--border); background: rgba(127,127,127,0.10); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 body.theme-contrast .sw-chip.on { background: #ffd60a; border-color: #ffd60a; color: #000; }

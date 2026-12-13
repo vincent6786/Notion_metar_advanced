@@ -6824,7 +6824,7 @@ test('help search: filters items, hides empty sections and Version History, mark
     });
 });
 
-test('5.54.0 swipe feel: Natural (pager) moves the next tab with the finger; a short drag springs back; Gentle (slide) slides in; Instant and Reduce Motion do not move; pages end fully visible where they rest; tuner presets', { timeout: 120000 }, async () => {
+test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a short drag springs back; Gentle (slide) slides in; Instant and Reduce Motion do not move; pages end fully visible where they rest; tuner presets', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -6864,8 +6864,8 @@ test('5.54.0 swipe feel: Natural (pager) moves the next tab with the finger; a s
         return { id: a.id, swipeIn: a.classList.contains('swipe-in'), inline: a.style.transform, tf: getComputedStyle(a).transform, op: getComputedStyle(a).opacity,
             leftover: [...document.querySelectorAll('.view-section')].filter(s => s.style.position || s.style.transform).map(s => s.id) }; });
     try {
-        // Natural (default): pager
-        let { ctx, page, errors } = await open();
+        // Snappy: pager (Natural is a slide since 5.54.2)
+        let { ctx, page, errors } = await open({}, 'snappy');
         const rest = (await st(page)).tf;
         let mid = await swipe(page, 330, 260, 6, 40);
         assert.match(mid.tf, /^translate3d\(-\d+(\.\d+)?px, ?8px/, `follows the finger (${mid.tf})`);
@@ -6880,6 +6880,8 @@ test('5.54.0 swipe feel: Natural (pager) moves the next tab with the finger; a s
         s = await st(page);
         assert.equal(s.id, 'tab-atc'); assert.equal(s.op, '1', 'fully visible'); assert.equal(s.tf, rest, 'rests where every page rests'); assert.deepEqual(s.leftover, []);
         await page.waitForTimeout(500);
+        const perf = await page.evaluate(() => window._swipePerf);
+        assert.ok(perf && perf.fps > 0 && perf.worst > 0 && perf.frames >= 3, 'frame meter recorded the swipe: ' + JSON.stringify(perf));
         assert.equal((await st(page)).op, '1', 'still visible (no reveal replay)');
         // a flick right goes back
         await swipe(page, 150, 230, 3, 8);
@@ -6887,7 +6889,10 @@ test('5.54.0 swipe feel: Natural (pager) moves the next tab with the finger; a s
         assert.equal((await st(page)).id, 'tab-info', 'a flick changes tab');
         // tuner
         await page.evaluate(() => { openSettingsPage('look'); document.getElementById('swipeFeelFold').open = true; renderSwipeFeel(); });
+        assert.equal(await page.textContent('#swipeFeelCur'), 'Snappy');
+        assert.equal(await page.evaluate(() => { localStorage.removeItem('efb_swipe_feel'); renderSwipeFeel(); return swipeFeel().style; }), 'slide', 'Natural (default) slides in');
         assert.equal(await page.textContent('#swipeFeelCur'), 'Natural');
+        assert.match(await page.textContent('.sw-perf'), /^Last swipe on this device: \d+ fps, slowest frame \d+ ms/);
         await page.evaluate(() => setSwipeValue('dur', 400));
         assert.equal(await page.textContent('#swipeFeelCur'), 'Natural (tuned)');
         assert.match(await page.textContent('.sw-code'), /400 ms/);
