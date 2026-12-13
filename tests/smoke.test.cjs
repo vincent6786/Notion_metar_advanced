@@ -5243,6 +5243,74 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
     }
 });
 
+test('5.54.0 map webcams: off by default, zoom gate, fetch + markers, popup escaped with credit, errors shown', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        let calls = [], mode = 'ok';
+        await page.route(/\/api\/map-config\?type=webcams/, r => {
+            calls.push(r.request().url());
+            if (mode === 'none') return r.fulfill({ status: 503, json: { error: 'Webcams not configured' } });
+            r.fulfill({ json: { cams: [
+                { id: '1', title: 'Harbour <b>cam</b>', place: 'Keelung', lat: 25.1, lon: 121.7, img: 'https://images.example/1.jpg', updated: new Date(Date.now() - 5 * 60e3).toISOString(), link: 'https://www.windy.com/webcams/1' },
+                { id: '2', title: 'Hill', place: '', lat: 25.0, lon: 121.5, img: 'https://images.example/2.jpg', updated: null, link: 'https://www.windy.com/webcams/2' }],
+                credit: 'Webcams provided by windy.com' } });
+        });
+        const r = await page.evaluate(async () => {
+            const added = [], popups = [];
+            const layer = { clearLayers() { added.length = 0; }, addLayer(x) { added.push(x); } };
+            L.marker = (ll, o) => { const mk = { ll, o, h: {}, on(e, f) { mk.h[e] = f; return mk; }, bindPopup(html, po) { popups.push([html, po]); return mk; }, openPopup() { return mk; } }; return mk; };
+            const save = _multiMapInstance;
+            let zoom = 5;
+            _multiMapInstance = { getZoom: () => zoom, getCenter: () => ({ lat: 25.03, lng: 121.52, distanceTo: () => 80000 }), getBounds: () => ({ getNorthEast: () => ({}) }) };
+            _mapCamLayer = layer;
+            const out = { defOff: mapLayerOn('webcams') };
+            _mapCamUpdate(); out.offAdded = added.length;
+            localStorage.setItem('efb_map_webcams', 'on');
+            _mapCamUpdate(); out.zoomMsg = _mapCam.status; out.zoomAdded = added.length;
+            zoom = 8; _mapCamUpdate();
+            for (let i = 0; i < 50 && _mapCam.loading; i++) await new Promise(res => setTimeout(res, 50));
+            await new Promise(res => setTimeout(res, 50));
+            out.added = added.length; out.status = _mapCam.status; out.pane = added[0] && added[0].o.pane;
+            added[0].h.click();
+            out.pop = popups[0][0];
+            _mapCamUpdate(); out.cachedAdded = added.length;   // same area within 5 min: no refetch
+            localStorage.setItem('efb_map_webcams', 'off'); _mapCamUpdate(); out.afterOff = added.length;
+            _multiMapInstance = save;
+            return out;
+        });
+        assert.equal(r.defOff, false, 'webcams start off');
+        assert.equal(r.offAdded, 0);
+        assert.equal(r.zoomMsg, 'Zoom in to see webcams');
+        assert.equal(r.zoomAdded, 0);
+        assert.equal(calls.length, 1, 'one fetch, then cached: ' + calls.join(' '));
+        assert.match(calls[0], /lat=25\.030&lon=121\.520&r=80/);
+        assert.equal(r.added, 2);
+        assert.equal(r.pane, 'mapCam');
+        assert.match(r.status, /^2 webcams around here/);
+        assert.ok(r.pop.includes('Harbour &lt;b&gt;cam&lt;/b&gt;') && !r.pop.includes('<b>cam'), 'title escaped');
+        assert.ok(r.pop.includes('Webcams provided by windy.com') && r.pop.includes('https://www.windy.com/webcams/1') && /updated [45] min ago/.test(r.pop), r.pop);
+        assert.equal(r.cachedAdded, 2);
+        assert.equal(r.afterOff, 0);
+        mode = 'none';
+        const msg = await page.evaluate(async () => {
+            localStorage.setItem('efb_map_webcams', 'on'); _mapCam.key = '';
+            const save = _multiMapInstance;
+            _multiMapInstance = { getZoom: () => 9, getCenter: () => ({ lat: 40, lng: -74, distanceTo: () => 30000 }), getBounds: () => ({ getNorthEast: () => ({}) }) };
+            _mapCamUpdate();
+            for (let i = 0; i < 50 && _mapCam.loading; i++) await new Promise(res => setTimeout(res, 50));
+            _multiMapInstance = save;
+            return _mapCam.status;
+        });
+        assert.equal(msg, 'Webcams are not set up yet');
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Layers toggle saved', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -5327,10 +5395,10 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.match(T.gcard, /freezing level – FL180/); assert.match(T.gcard, /SFC – FL080/, 'freezing level range');
         assert.match(T.gcard, /ceiling below 1,000 ft visibility below 3 SM mist/); assert.match(T.gcard, /Icing and freezing level/);
         assert.match(T.brief, /until .* · SFC – FL450 · A1/);
-        // Layers button: in the map toolbar, panel opens with both switches, choices saved
+        // Layers button: in the map toolbar, panel opens with its switches, choices saved
         await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
         assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');
-        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 2);
+        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 3, 'hazards, stations, webcams');
         await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
         assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);

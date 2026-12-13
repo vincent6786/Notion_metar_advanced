@@ -5696,9 +5696,11 @@
         const _mapHaz = { at: 0, items: null, loading: false, err: false };
         const _mapTiles = {};                 // 'LAT_LON' -> {at, list}
         let _mapTileLoading = false, _mapStnStatus = '';
-        function mapLayerOn(k) { try { return localStorage.getItem(k === 'stations' ? 'efb_map_stations' : 'efb_map_hazards') !== 'off'; } catch (e) { return true; } }
+        // Webcams (5.54.0) are off by default; the other layers are on by default
+        const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams' };
+        function mapLayerOn(k) { try { const v = localStorage.getItem(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards); return k === 'webcams' ? v === 'on' : v !== 'off'; } catch (e) { return k !== 'webcams'; } }
         function mapLayerSet(k, on) {
-            syncPref(k === 'stations' ? 'efb_map_stations' : 'efb_map_hazards', on ? 'on' : 'off');
+            syncPref(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards, on ? 'on' : 'off');
             _mapLayersUpdate();
             _mapLayersSafe(_mapLayersPanelFill);
         }
@@ -5714,6 +5716,8 @@
             _mapStnRenderer = L.canvas({ pane: 'mapStn', padding: 0.3, tolerance: 8 });
             _mapHazLayer = L.layerGroup().addTo(m);
             _mapStnLayer = L.layerGroup().addTo(m);
+            m.createPane('mapCam'); m.getPane('mapCam').style.zIndex = 620;   // above the station dots, under pop-ups (700)
+            _mapCamLayer = L.layerGroup().addTo(m);
             m.on('moveend', () => { clearTimeout(_mapLayerTimer); _mapLayerTimer = setTimeout(_mapLayersUpdate, 400); });
             // The panel (in #multiMap, opened by ◫ Layers in the map toolbar): taps on it must not move the map
             const pn = document.getElementById('mapLayersPanel');
@@ -5749,6 +5753,8 @@
                 + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
+                + `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`
+                + (mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note"><a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Webcams provided by windy.com</a></div>` : '')
                 + `<div class="ml-src">From aviationweather.gov · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
         }
         // Layers are extras: an error in them must never break the pins, the forecast slider or Route.
@@ -5760,9 +5766,68 @@
             if (mapLayerOn('hazards')) { if (!_mapHaz.loading && Date.now() - _mapHaz.at > MAP_LAYER_TTL) _mapHazLoad(); else _mapHazDraw(); }
             else _mapHazLayer.clearLayers();
             _mapStnUpdate();
+            _mapCamUpdate();
             _mapLayersPanelFill();
         }
         function _mapLayersTime() { if (!_mapHazLayer) return; _mapHazDraw(); _mapStnUpdate(); _mapLayersPanelFill(); }
+        // ── Webcams (5.54.0): Windy webcams near the map centre through /api/map-config?type=webcams (key on the server) ──
+        // From zoom 6; radius = centre to the map corner, at most 250 km; up to 50 cameras; kept 5 min per area
+        // (the image links stop working after about 10 min). Tap a camera for its latest picture.
+        const MAP_CAM_MIN_ZOOM = 6, MAP_CAM_TTL = 5 * 60e3;
+        let _mapCamLayer = null;
+        const _mapCam = { key: '', at: 0, cams: null, loading: false, status: '' };
+        function _mapCamUpdate() {
+            if (!_mapCamLayer) return;
+            if (!mapLayerOn('webcams')) { _mapCamLayer.clearLayers(); _mapCam.key = ''; return; }
+            const m = _multiMapInstance;
+            if (m.getZoom() < MAP_CAM_MIN_ZOOM) { _mapCamLayer.clearLayers(); _mapCam.key = ''; _mapCam.status = 'Zoom in to see webcams'; return; }
+            const c = m.getCenter(), ne = m.getBounds().getNorthEast();
+            const r = Math.min(250, Math.max(10, Math.round(c.distanceTo(ne) / 1000)));
+            const key = (Math.round(c.lat * 4) / 4) + ',' + (Math.round(c.lng * 4) / 4) + ',' + Math.min(250, Math.ceil(r / 25) * 25);
+            if (key === _mapCam.key && Date.now() - _mapCam.at < MAP_CAM_TTL) return;
+            if (_mapCam.loading) return;
+            _mapCamLoad(key, c.lat, c.lng, r);
+        }
+        async function _mapCamLoad(key, lat, lon, r) {
+            _mapCam.loading = true; _mapCam.status = 'Loading webcams…'; _mapLayersPanelFill();
+            try {
+                const code = typeof _getAccessCode === 'function' ? _getAccessCode() : localStorage.getItem('efb_access_code');
+                const q = 'lat=' + lat.toFixed(3) + '&lon=' + lon.toFixed(3) + '&r=' + r;
+                const res = await fetch('/api/map-config?type=webcams&' + q, { headers: code ? { 'x-access-code': code } : {}, cache: 'no-store' });
+                const d = await res.json().catch(() => null);
+                if (res.ok && d && Array.isArray(d.cams)) {
+                    _mapCam.cams = d.cams; _mapCam.key = key; _mapCam.at = Date.now();
+                    _mapCam.status = d.cams.length ? d.cams.length + ' webcam' + (d.cams.length === 1 ? '' : 's') + ' around here. Tap one for its latest picture.' : 'No webcams around here';
+                    _mapCamDraw();
+                } else {
+                    _mapCam.status = res.status === 503 ? 'Webcams are not set up yet' : 'Webcams not available right now';
+                    _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3;   // try again in a minute
+                }
+            } catch (e) { _mapCam.status = 'Webcams not available right now'; _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3; }
+            _mapCam.loading = false;
+            _mapLayersPanelFill();
+        }
+        function _mapCamDraw() {
+            _mapCamLayer.clearLayers();
+            if (!mapLayerOn('webcams') || !_mapCam.cams) return;
+            const icon = L.divIcon({ className: 'cam-pin', html: '<span>📷</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
+            _mapCam.cams.forEach(c => {
+                const mk = L.marker([c.lat, c.lon], { icon, pane: 'mapCam', title: c.title || 'Webcam', keyboard: true });
+                mk.on('click', () => _mapCamOpen(c, mk));
+                _mapCamLayer.addLayer(mk);
+            });
+        }
+        function _mapCamOpen(c, mk) {
+            const ago = c.updated && isFinite(Date.parse(c.updated)) ? Math.max(0, Math.round((Date.now() - Date.parse(c.updated)) / 60000)) : null;
+            const when = ago == null ? '' : ago < 1 ? 'just now' : ago < 120 ? ago + ' min ago' : Math.round(ago / 60) + ' h ago';
+            const html = '<div class="cam-pop"><div class="cam-img"><img src="' + escHtml(c.img) + '" alt="' + escHtml(c.title || 'Webcam') + '" referrerpolicy="no-referrer" '
+                + 'onerror="this.parentNode.innerHTML=\'<div class=&quot;cam-err&quot;>Picture not available. Close and tap the camera again.</div>\'"></div>'
+                + '<div class="cam-t">' + escHtml(c.title || 'Webcam') + '</div>'
+                + '<div class="cam-s">' + escHtml([c.place, when && 'updated ' + when].filter(Boolean).join(' · ')) + '</div>'
+                + '<a class="cam-l" href="' + escHtml(c.link) + '" target="_blank" rel="noopener">Open on windy.com ↗</a>'
+                + '<div class="cam-c">Webcams provided by windy.com</div></div>';
+            mk.bindPopup(html, { maxWidth: 300, minWidth: 240, className: 'cam-popup', autoPanPadding: [16, 60] }).openPopup();
+        }
         // ── Hazards ──
         async function _mapHazLoad() {
             _mapHaz.loading = true;

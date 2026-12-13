@@ -412,6 +412,53 @@ test('map-config: 503 without key, URL with key, 403 behind the access gate', as
     } finally { delete process.env.CARTO_TILE_KEY; delete process.env.ACCESS_GATE_ENABLED; }
 });
 
+test('map-config webcams: 503 without key, 400 without position, trimmed Windy list (key in header, rounded nearby, https only), cached under 10 min, key refusal is 503', async () => {
+    delete process.env.WINDY_WEBCAMS_KEY;
+    let r = await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23', r: '40' } });
+    assert.equal(r.code, 503);
+    process.env.WINDY_WEBCAMS_KEY = 'windy_test_key_1';
+    const origFetch = globalThis.fetch;
+    const seen = [];
+    let status = 200;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);   // the fake Redis
+        seen.push({ url: String(url), key: opts && opts.headers && opts.headers['x-windy-api-key'] });
+        return new Response(JSON.stringify({ total: 3, webcams: [
+            { webcamId: 1234, title: 'Taoyuan Airport', status: 'active', lastUpdatedOn: '2026-12-13T01:00:00.000Z', location: { city: 'Taoyuan', country: 'Taiwan', latitude: 25.07, longitude: 121.23 },
+              images: { current: { icon: 'https://imgproxy.windy.com/i.jpg', thumbnail: 'https://imgproxy.windy.com/t.jpg', preview: 'https://imgproxy.windy.com/p.jpg' } }, urls: { detail: 'https://www.windy.com/webcams/1234' } },
+            { webcamId: 99, title: 'No position', images: { current: { preview: 'https://x/p.jpg' } }, location: {} },
+            { webcamId: 7, title: 'Plain http', location: { latitude: 25, longitude: 121 }, images: { current: { preview: 'http://insecure/p.jpg' } } },
+        ] }), { status, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+        r = await call('map-config', { query: { type: 'webcams' } });
+        assert.equal(r.code, 400);
+        r = await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23', r: '40' } });
+        assert.equal(r.code, 200);
+        assert.equal(seen.length, 1);
+        assert.equal(seen[0].key, 'windy_test_key_1', 'key sent in the header');
+        assert.ok(!seen[0].url.includes('windy_test_key_1'), 'key never in the URL');
+        assert.match(seen[0].url, /^https:\/\/api\.windy\.com\/webcams\/api\/v3\/webcams\?nearby=25,121.25,50&limit=50&include=images,location,urls$/);
+        assert.equal(r.body.cams.length, 1, 'cams without a position or an https image are dropped');
+        assert.deepEqual(r.body.cams[0], { id: '1234', title: 'Taoyuan Airport', place: 'Taoyuan, Taiwan', lat: 25.07, lon: 121.23, img: 'https://imgproxy.windy.com/p.jpg',
+            thumb: 'https://imgproxy.windy.com/t.jpg', updated: '2026-12-13T01:00:00.000Z', link: 'https://www.windy.com/webcams/1234' });
+        assert.match(r.body.credit, /windy\.com/);
+        // nearby views share the cache
+        r = await call('map-config', { query: { type: 'webcams', lat: '25.1', lon: '121.2', r: '30' } });
+        assert.equal(r.code, 200); assert.equal(seen.length, 1, 'served from cache');
+        const c = redis.store.get('efb:cams:25:121.25:50');
+        assert.ok(c && c.exp - Date.now() <= 480000 && c.exp - Date.now() > 400000, 'cached about 8 minutes (image links expire after 10)');
+        // a refused key is reported as not configured, not cached
+        status = 401;
+        r = await call('map-config', { query: { type: 'webcams', lat: '40', lon: '-74', r: '100' } });
+        assert.equal(r.code, 503);
+        // behind the access gate without a code
+        process.env.ACCESS_GATE_ENABLED = 'true';
+        r = await call('map-config', { query: { type: 'webcams', lat: '25', lon: '121' } });
+        assert.equal(r.code, 403);
+    } finally { globalThis.fetch = origFetch; delete process.env.WINDY_WEBCAMS_KEY; delete process.env.ACCESS_GATE_ENABLED; }
+});
+
 // ── weather: dashboard map layers from AWC (5.25.0) ───────────────────────
 test('weather: map layers — hazards and station tiles from AWC, cached and shared, tiles validated', async () => {
     process.env.AVWX_KEY_1 = 'test-key';

@@ -5883,3 +5883,16 @@ body.theme-graphite .sw-chip.on { background: #ededef; border-color: #ededef; co
 body.cockpit-dark .sw-chip.on { color: #000; }
 /* A page shown by a swipe skips its reveal animation, which is what normally brings it to full opacity */
 .view-section.active.swipe-committed { opacity: 1; }
+
+/* Webcams on the dashboard map (5.54.0) */
+.cam-pin { display: flex; align-items: center; justify-content: center; }
+.cam-pin span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(20,22,28,0.85); border: 1.5px solid rgba(255,255,255,0.55); font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.45); }
+.cam-popup .leaflet-popup-content { margin: 10px; }
+.cam-pop { width: 100%; font-size: 12px; line-height: 1.4; }
+.cam-img { width: 100%; aspect-ratio: 16 / 9; background: rgba(127,127,127,0.15); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cam-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam-err { padding: 10px; text-align: center; color: #8e8e93; font-size: 12px; }
+.cam-t { margin-top: 8px; font-weight: 700; font-size: 13px; }
+.cam-s { color: #8e8e93; margin-top: 2px; }
+.cam-l { display: inline-block; margin-top: 6px; font-weight: 600; }
+.cam-c { margin-top: 6px; font-size: 10px; color: #8e8e93; }

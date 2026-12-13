@@ -7,21 +7,27 @@
 window.RELEASES = [
 {
  "v": "5.54.0",
- "title": "Smoother Swiping",
+ "title": "Swiping and Map Webcams",
  "date": "2026-12-13",
  "sha": null,
  "prev": "ac8cc24",
- "summary": "v5.54.0: smoother swiping between tabs",
+ "summary": "v5.54.0: smoother swiping, webcams on the map",
  "commits": 1,
  "items": [
   {
    "icon": "👆",
    "title": "Smoother swiping",
    "desc": "Swiping between tabs now follows your finger and slides the next tab in."
+  },
+  {
+   "icon": "📷",
+   "title": "Webcams on the map",
+   "desc": "Turn on Webcams in the map's Layers to see live cameras nearby."
   }
  ],
  "notes": [
   "app.js swipe navigation: once a touch is judged horizontal the active .view-section follows the finger. Feel from swipeFeel() (presets Natural / Snappy / Minimal / Gentle / Instant in SWIPE_PRESETS, device-only efb_swipe_feel {preset, custom}; tuner in Settings → Look & feel → Swipe feel with Copy settings). Pager style (default Natural, phones only): the neighbouring tab is shown absolutely positioned at the edge of #content-scroll and both move together; wider screens use slide. Slide style: the page slides/fades out, the next gets .swipe-in. Release past the threshold or a flick commits, otherwise it springs back. The resting translateY(8px) is kept (no jump); pages shown by a swipe get .swipe-committed (no reveal replay, opacity 1); setTab clears swipe markers. Settings sub-pages keep 5.44.1 behaviour. Reduce Motion and Instant: no movement.",
+  "Map webcams: api/map-config.js ?type=webcams proxies the Windy Webcams API v3 (nearby search, server key WINDY_WEBCAMS_KEY, header x-windy-api-key; 503 when unset; area rounded to 0.25° / 25 km and cached 8 min in Redis efb:cams:*). app.js _mapCamUpdate / _mapCamLoad / _mapCamDraw: off by default (efb_map_webcams, synced), from zoom 6, radius = centre to map corner (max 250 km), client cache 5 min, 📷 markers in pane mapCam, popup with latest picture, place, age, windy.com link and credit. Kept inside map-config.js so the function count does not grow.",
   "styles.css: .swipe-in / @keyframes swipeIn (vars --swipe-from, --swipe-y, --swipe-dur, --swipe-ease, --swipe-op), .swipe-committed opacity 1, tuner styles (.sw-*)."
  ],
  "stats": null
@@ -4184,9 +4190,10 @@ window.RELEASES = [
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
  "5.54": {
-  "title": "Smoother Swiping",
+  "title": "Swiping and Map Webcams",
   "highlights": [
-   "👆 Smoother swiping between tabs"
+   "👆 Smoother swiping between tabs",
+   "📷 Webcams on the map"
   ]
  },
  "5.53": {
