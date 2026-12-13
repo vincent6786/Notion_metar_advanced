@@ -3872,8 +3872,8 @@
             linear:  'linear'
         };
         const SWIPE_PRESETS = {
-            natural: { label: 'Natural', style: 'pager', follow: 1,    fade: 0,    threshold: 0.40, flick: 0.30, dur: 340, ease: 'iphone',  inFrom: 0.20 },   // 5.55.0: like paging the iPhone home screen
-            snappy:  { label: 'Snappy',  style: 'pager', follow: 1,    fade: 0,    threshold: 0.22, flick: 0.30, dur: 190, ease: 'snappy',  inFrom: 0.22 },
+            natural: { label: 'Natural', style: 'pager', follow: 1,    fade: 0,    threshold: 0.40, flick: 0.30, dur: 340, ease: 'iphone',  inFrom: 0.20, gap: 20 },   // 5.55.0: like paging the iPhone home screen
+            snappy:  { label: 'Snappy',  style: 'pager', follow: 1,    fade: 0,    threshold: 0.22, flick: 0.30, dur: 190, ease: 'snappy',  inFrom: 0.22, gap: 16 },
             minimal: { label: 'Minimal', style: 'slide', follow: 1,    fade: 0.15, threshold: 0.25, flick: 0.35, dur: 180, ease: 'easeOut', inFrom: 0.12 },
             gentle:  { label: 'Gentle',  style: 'slide', follow: 0.92, fade: 0.45, threshold: 0.25, flick: 0.35, dur: 300, ease: 'soft',    inFrom: 0.22 },
             instant: { label: 'Instant', style: 'instant', follow: 1,  fade: 0,    threshold: 0.12, flick: 0.35, dur: 0,   ease: 'linear',  inFrom: 0 }
@@ -3886,7 +3886,7 @@
             const num = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
             return { style: ['pager', 'slide', 'instant'].includes(f.style) ? f.style : 'pager',
                 follow: num(f.follow, 0.5, 1, 1), fade: num(f.fade, 0, 0.8, 0), threshold: num(f.threshold, 0.1, 0.5, 0.3), flick: num(f.flick, 0.15, 1.2, 0.4),
-                dur: num(f.dur, 0, 600, 280), ease: SWIPE_EASES[f.ease] || SWIPE_EASES.natural, easeKey: SWIPE_EASES[f.ease] ? f.ease : 'natural', inFrom: num(f.inFrom, 0, 0.5, 0.22),
+                dur: num(f.dur, 0, 600, 280), ease: SWIPE_EASES[f.ease] || SWIPE_EASES.natural, easeKey: SWIPE_EASES[f.ease] ? f.ease : 'natural', inFrom: num(f.inFrom, 0, 0.5, 0.22), gap: num(f.gap, 0, 40, 0),
                 preset: SWIPE_PRESETS[sv.preset] ? sv.preset : SWIPE_DEFAULT, custom: !!(sv.custom && Object.keys(sv.custom).length) };
         }
         window.swipeFeel = swipeFeel;
@@ -3904,7 +3904,7 @@
         function swipeFeelCode() {
             const f = swipeFeel();
             return 'swipe ' + f.style + ' · follow ' + f.follow + ' · fade ' + f.fade + ' · threshold ' + Math.round(f.threshold * 100) + '% · flick ' + f.flick
-                + ' · ' + f.dur + ' ms · ' + f.easeKey + (f.style === 'slide' ? ' · in ' + Math.round(f.inFrom * 100) + '%' : '');
+                + ' · ' + f.dur + ' ms · ' + f.easeKey + (f.style === 'slide' ? ' · in ' + Math.round(f.inFrom * 100) + '%' : '') + (f.style === 'pager' ? ' · gap ' + f.gap + ' px' : '');
         }
         function copySwipeFeel() {
             const t = swipeFeelCode();
@@ -3917,7 +3917,8 @@
             { k: 'threshold', label: 'Drag to switch', min: 0.1, max: 0.5, step: 0.01, fmt: v => Math.round(v * 100) + '% of width' },
             { k: 'flick', label: 'Flick speed', min: 0.15, max: 1.2, step: 0.05, fmt: v => v.toFixed(2) + ' px/ms' },
             { k: 'fade', label: 'Fade (slide)', min: 0, max: 0.8, step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-            { k: 'inFrom', label: 'Slide-in distance', min: 0, max: 0.5, step: 0.02, fmt: v => Math.round(v * 100) + '% of width' }
+            { k: 'inFrom', label: 'Slide-in distance', min: 0, max: 0.5, step: 0.02, fmt: v => Math.round(v * 100) + '% of width' },
+            { k: 'gap', label: 'Page gap (pager)', min: 0, max: 40, step: 2, fmt: v => v + ' px' }   // 5.55.1: space between the pages, like the iPhone home screen
         ];
         function renderSwipeFeel(keepSliders) {
             const body = document.getElementById('swipeFeelBody'), cur = document.getElementById('swipeFeelCur');
@@ -4031,7 +4032,8 @@
                 dragEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + baseY + 'px,0)';
                 if (pagerOn) {
                     if (Math.abs(curDx) > 1) placeNeighbour(curDx < 0 ? -1 : 1);
-                    if (nbEl) nbEl.style.transform = 'translate3d(' + (x + (nbDir < 0 ? w : -w)).toFixed(1) + 'px,' + nbBaseY + 'px,0)';
+                    const step = w + F.gap;   // 5.55.1: a gap between the pages
+                    if (nbEl) nbEl.style.transform = 'translate3d(' + (x + (nbDir < 0 ? step : -step)).toFixed(1) + 'px,' + nbBaseY + 'px,0)';
                 } else {
                     dragEl.style.opacity = String(1 - Math.min(Math.abs(curDx) / w, 1) * F.fade);
                 }
@@ -4046,7 +4048,7 @@
                 if (!el) return;
                 const tr = 'transform ' + d + 'ms ' + F.ease + ', opacity ' + d + 'ms ' + F.ease;
                 el.style.transition = tr; el.style.transform = 'translate3d(0,' + baseY + 'px,0)'; el.style.opacity = '1';
-                if (nb) { nb.style.transition = tr; nb.style.transform = 'translate3d(' + (nbDir < 0 ? w : -w) + 'px,' + nbBaseY + 'px,0)'; }
+                if (nb) { nb.style.transition = tr; nb.style.transform = 'translate3d(' + (nbDir < 0 ? w + F.gap : -(w + F.gap)) + 'px,' + nbBaseY + 'px,0)'; }
                 setTimeout(() => { clearDrag(el); if (nbEl === nb) dropNeighbour(); meterStop(); }, d + 20);
             }
             function finishTo(next, inc) {   // switch tabs without replaying the page's reveal animation
@@ -4060,11 +4062,11 @@
                 if (pagerOn && nb && nb.id === 'tab-' + next) {
                     // 5.55.0: the pages carry on at the finger's speed: this curve starts at about 4× its average speed,
                     // so time = 4 × distance left / finger speed (a hard flick settles fast, a slow drag takes the full time)
-                    const left = Math.max(0, w - Math.abs(curDx * F.follow)), v = Math.abs(vel);
+                    const left = Math.max(0, w + F.gap - Math.abs(curDx * F.follow)), v = Math.abs(vel);
                     const dur = v > 0.2 ? Math.round(Math.min(F.dur, Math.max(160, 4 * left / v))) : F.dur;
                     const tr = 'transform ' + dur + 'ms ' + F.ease;
                     out.style.transition = tr; nb.style.transition = tr;
-                    out.style.transform = 'translate3d(' + Math.round(dir * w) + 'px,' + baseY + 'px,0)';
+                    out.style.transform = 'translate3d(' + Math.round(dir * (w + F.gap)) + 'px,' + baseY + 'px,0)';
                     nb.style.transform = 'translate3d(0,' + nbBaseY + 'px,0)';
                     setTimeout(() => { clearDrag(out); dropNeighbour(); finishTo(next, document.getElementById('tab-' + next)); requestAnimationFrame(meterStop); }, dur + 10);
                     return;

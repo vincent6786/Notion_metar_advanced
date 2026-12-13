@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.55.0",
+ "v": "5.55.1",
  "title": "Airport Cameras",
  "date": "2026-12-13",
  "sha": null,
  "prev": "75c1930",
- "summary": "v5.55.0: airport cameras, iPhone-style swiping",
+ "summary": "v5.55.1: airport cameras, iPhone-style swiping",
  "commits": 1,
  "items": [
   {
@@ -27,6 +27,7 @@ window.RELEASES = [
  ],
  "notes": [
   "AviationWX.org as a second webcam source: api/map-config.js ?type=webcams merges Windy (switch 'webcams') and AviationWX (switch 'aviationwx', api/access.js FEATURE_IDS). AviationWX: GET https://api.aviationwx.org/v1/weathercam/bulk (no key; anonymous 50/min per IP), trimmed by trimAwx (one entry per airport, views with heading, 360 and 720 px jpg links, capture time; maintenance airports and non-aviationwx.org URLs dropped), cached 5 min in Redis efb:cams:awx (about 50 KB for 59 airports / 124 cameras), filtered by distance (max 250 km). Response adds sources {windy, aviationwx}: ok | off | no_key | refused | busy | error; 200 when at least one source has cameras, else the old status codes. App: blue-ringed pins, popup with every direction (heading, age; over 2 h marked), links to the 720 px picture and the airport page, credit 'Weather data from AviationWX.org' (required by their terms). Admin: second switch 'Airport cameras (AviationWX)' with tester ticks.",
+  "5.55.1: pager style leaves a gap between the pages (swipeFeel().gap: Natural 20 px, Snappy 16 px, tuner slider 0–40 px); the attached page sits at page width + gap and a commit travels width + gap.",
   "Swipe: Natural preset is the pager again (threshold 40%, flick 0.30 px/ms, 340 ms) with a new 'iPhone' curve cubic-bezier(0.25, 1, 0.5, 1); a committed pager swipe settles in 4 × distance left / finger speed (160 ms to the preset time), so pages carry on at the finger's speed."
  ],
  "stats": null

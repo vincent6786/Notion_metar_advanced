@@ -6962,6 +6962,9 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
         assert.match(mid.tf, /^translate3d\(-\d+(\.\d+)?px, ?8px/, `follows the finger (${mid.tf})`);
         assert.equal(mid.nb, 'tab-atc', 'the next tab is attached at the edge');
         assert.match(mid.nbTf, /^translate3d\(\d+(\.\d+)?px/, 'and comes in from the right');
+        const px = t => parseFloat(/translate3d\((-?[\d.]+)px/.exec(t)[1]);
+        const secW = await page.evaluate(() => document.querySelector('.view-section.active').offsetWidth);
+        assert.ok(Math.abs(px(mid.nbTf) - px(mid.tf) - (secW + 16)) < 0.6, `a 16 px gap between the pages (${mid.tf} / ${mid.nbTf}, width ${secW})`);
         await page.waitForTimeout(400);
         let s = await st(page);
         assert.equal(s.id, 'tab-info', 'a short drag does not change tab'); assert.equal(s.tf, rest); assert.deepEqual(s.leftover, [], 'springs back and drops the attached tab');
