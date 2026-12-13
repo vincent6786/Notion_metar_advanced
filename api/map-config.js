@@ -90,7 +90,21 @@ export function trimCams(d) {
     }
     return out;
 }
+// Admin switch (5.54.3): efb:config:features.webcams = 'off' (default) | 'testers' (users with 'webcams' in features) | 'all'
+async function webcamsAllowed(code) {
+    try {
+        const f = await kv.get('efb:config:features');
+        const mode = f && typeof f === 'object' ? f.webcams : null;
+        if (mode === 'all') return true;
+        if (mode !== 'testers') return false;
+        const key = String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+        if (key.length < 4) return false;
+        const u = await kv.get(`efb:users:${key}`);
+        return !!(u && u.active && Array.isArray(u.features) && u.features.includes('webcams'));
+    } catch (e) { console.error('[Webcams] feature check failed:', e.message); return false; }   // fail closed: it only costs a hobby layer
+}
 async function webcams(req, res) {
+    if (!(await webcamsAllowed(req.headers['x-access-code']))) return res.status(403).json({ error: 'Webcams are not switched on for you', feature: 'off' });
     const key = process.env.WINDY_WEBCAMS_KEY;
     if (!key || !/^[A-Za-z0-9_-]{8,200}$/.test(key)) return res.status(503).json({ error: 'Webcams not configured' });
     const lat = fin(req.query.lat), lon = fin(req.query.lon), r = fin(req.query.r);

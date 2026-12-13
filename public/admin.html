@@ -760,6 +760,9 @@
       <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:22px 0 10px;">Theme Visibility</div>
       <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Toggle app themes on/off for all users. Default (Dark) is always available.</div>
       <div id="themeToggles"><div class="empty">Loading...</div></div>
+      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:22px 0 10px;">Features in Testing</div>
+      <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Off: nobody sees it. Testers: only users ticked as testers on their page (👥 Access Codes → tap the user → Features in testing). Everyone: all users. Users get the change the next time the app loads its settings.</div>
+      <div id="featureToggles"><div class="empty">Loading...</div></div>
     </div>
 
     <!-- ── AIRCRAFT TAB (5.29.0) — show / hide aircraft for every user ── -->
@@ -1516,6 +1519,11 @@ const ADMIN_THEMES = [
 
 let _hiddenTools = [];
 let _hiddenThemes = [];
+// Features in testing (5.54.3): mode per feature, 'off' | 'testers' | 'all' (api/access.js FEATURE_IDS)
+const ADMIN_FEATURES = [
+  { id: 'webcams', icon: '📷', name: 'Webcams on the map', note: 'Windy webcams layer on the dashboard map. Needs WINDY_WEBCAMS_KEY in Vercel.' },
+];
+let _featureModes = {};
 
 async function loadToolsConfig() {
   const el = document.getElementById('toolToggles');
@@ -1530,8 +1538,10 @@ async function loadToolsConfig() {
     const data = await res.json();
     _hiddenTools = data.hidden_tools || [];
     _hiddenThemes = data.hidden_themes || [];
+    _featureModes = data.feature_modes || {};
     renderToolToggles();
     renderThemeToggles();
+    renderFeatureToggles();
   } catch(e) {
     el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load config</div>';
   }
@@ -1581,6 +1591,37 @@ function renderThemeToggles() {
       </label>
     </div>`;
   }).join('');
+}
+
+const FEATURE_MODE_LABEL = { off: 'Off', testers: 'Testers', all: 'Everyone' };
+function renderFeatureToggles() {
+  const el = document.getElementById('featureToggles');
+  if (!el) return;
+  el.innerHTML = ADMIN_FEATURES.map(f => {
+    const m = _featureModes[f.id] || 'off';
+    const desc = m === 'all' ? 'On for all users' : m === 'testers' ? 'On for testers only' : 'Off for everyone';
+    return `<div style="padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+        <span style="font-size:22px;">${f.icon}</span>
+        <div>
+          <div style="font-weight:700;font-size:13px;">${esc(f.name)}</div>
+          <div style="font-size:11px;color:${m === 'off' ? 'var(--warn)' : 'var(--success)'};" data-fmode="${esc(f.id)}">${desc}</div>
+          <div style="font-size:11px;color:var(--sub);margin-top:2px;">${esc(f.note)}</div>
+        </div>
+      </div>
+      <div class="u-seg" role="group" aria-label="${esc(f.name)}">${['off', 'testers', 'all'].map(k =>
+        `<button class="${k === m ? 'active' : ''}" data-feature="${esc(f.id)}" data-mode="${k}" onclick="setFeatureMode('${esc(f.id)}','${k}')">${FEATURE_MODE_LABEL[k]}</button>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+async function setFeatureMode(id, mode) {
+  try {
+    const d = await adminCall({ action: 'set_features', features: { [id]: mode } });
+    _featureModes = d.feature_modes || { ..._featureModes, [id]: mode };
+    renderFeatureToggles();
+    toast(mode === 'off' ? '🔒 Feature off' : mode === 'testers' ? '🧪 Feature on for testers' : '🔓 Feature on for everyone');
+  } catch (e) { renderFeatureToggles(); toast('⚠️ Failed to update'); }
 }
 
 async function toggleThemeVisibility(themeId, hide) {
@@ -2222,7 +2263,8 @@ async function loadUsage(code, days) {
     ]);
     if (_drawerCode !== code) return;
     _usage = { code, days, data, globalHidden: cfg.hidden_tools || [], userHidden: (data.hidden_tools || []).slice(),
-      globalHiddenThemes: cfg.hidden_themes || [], userHiddenThemes: (data.hidden_themes || []).slice() };
+      globalHiddenThemes: cfg.hidden_themes || [], userHiddenThemes: (data.hidden_themes || []).slice(),
+      featureModes: cfg.feature_modes || {}, userFeatures: (data.features || []).slice() };
     renderUsage();
   } catch (e) {
     if (_drawerCode !== code) return;
@@ -2370,6 +2412,15 @@ function renderUsage() {
       onchange="usageThemeChange('${esc(t.id)}', this.checked)"><span>${t.icon} ${esc(t.name)}${g ? ' <span style="color:var(--warn);font-size:11px;">(hidden for everyone)</span>' : ''}</span></label>`;
   }).join('');
 
+  // features in testing (5.54.3): tester tick per feature; the global mode decides whether it matters
+  const featuresHtml = ADMIN_FEATURES.map(f => {
+    const m = (_usage.featureModes || {})[f.id] || 'off';
+    const on = (_usage.userFeatures || []).includes(f.id);
+    const note = m === 'all' ? 'on for everyone already' : m === 'off' ? 'off for everyone: switch it to Testers in 🔧 Tools to let testers use it' : 'testers only';
+    return `<label class="u-tool"><input type="checkbox" data-feature="${esc(f.id)}" ${on ? 'checked' : ''}
+      onchange="usageFeatureChange('${esc(f.id)}', this.checked)"><span>${f.icon} ${esc(f.name)} tester <span style="color:var(--sub);font-size:11px;">(${note})</span></span></label>`;
+  }).join('');
+
   el.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
       <div class="drawer-lbl" style="margin:0;">Usage</div>
@@ -2397,7 +2448,34 @@ function renderUsage() {
     <div class="u-sub">Themes for this user</div>
     ${themesHtml}
     <button class="btn btn-ghost btn-sm" id="usageThemesSave" style="margin-top:6px;" onclick="usageSaveThemes()">Save themes</button>
-    <div class="msg" id="usageThemesMsg"></div>`;
+    <div class="msg" id="usageThemesMsg"></div>
+    <div class="u-sub">Features in testing</div>
+    ${featuresHtml}
+    <button class="btn btn-ghost btn-sm" id="usageFeaturesSave" style="margin-top:6px;" onclick="usageSaveFeatures()">Save features</button>
+    <div class="msg" id="usageFeaturesMsg"></div>`;
+}
+
+function usageFeatureChange(id, on) {
+  if (!_usage) return;
+  const l = _usage.userFeatures, i = l.indexOf(id);
+  if (on && i < 0) l.push(id);
+  if (!on && i >= 0) l.splice(i, 1);
+}
+
+async function usageSaveFeatures() {
+  if (!_usage) return;
+  const msg = document.getElementById('usageFeaturesMsg');
+  const btn = document.getElementById('usageFeaturesSave');
+  const ids = ADMIN_FEATURES.map(f => f.id).filter(id => _usage.userFeatures.includes(id));
+  btn.disabled = true;
+  try {
+    await adminCall({ action: 'update', code: _usage.code, features: ids });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Saved';
+    toast(`✅ ${_usage.code} features updated`);
+  } catch (e) {
+    msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`;
+  }
+  btn.disabled = false;
 }
 
 function usageThemeChange(id, visible) {

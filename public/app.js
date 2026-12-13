@@ -5715,6 +5715,13 @@
         let _mapTileLoading = false, _mapStnStatus = '';
         // Webcams (5.54.0) are off by default; the other layers are on by default
         const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams' };
+        // 5.54.3: features the admin switched on for this user (api/access get_config → window._features; last answer kept for offline starts)
+        function featureOn(id) {
+            let f = window._features;
+            if (!f) { try { f = JSON.parse(localStorage.getItem('efb_features_last') || 'null'); } catch (e) { f = null; } }
+            return !!(f && f[id] === true);
+        }
+        window.featureOn = featureOn;
         function mapLayerOn(k) { try { const v = localStorage.getItem(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards); return k === 'webcams' ? v === 'on' : v !== 'off'; } catch (e) { return k !== 'webcams'; } }
         function mapLayerSet(k, on) {
             syncPref(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards, on ? 'on' : 'off');
@@ -5770,8 +5777,8 @@
                 + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
-                + `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`
-                + (mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note"><a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Webcams provided by windy.com</a></div>` : '')
+                + (!featureOn('webcams') ? '' : `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`)
+                + (featureOn('webcams') && mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note"><a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Webcams provided by windy.com</a></div>` : '')
                 + `<div class="ml-src">From aviationweather.gov · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
         }
         // Layers are extras: an error in them must never break the pins, the forecast slider or Route.
@@ -5795,7 +5802,7 @@
         const _mapCam = { key: '', at: 0, cams: null, loading: false, status: '' };
         function _mapCamUpdate() {
             if (!_mapCamLayer) return;
-            if (!mapLayerOn('webcams')) { _mapCamLayer.clearLayers(); _mapCam.key = ''; return; }
+            if (!mapLayerOn('webcams') || !featureOn('webcams')) { _mapCamLayer.clearLayers(); _mapCam.key = ''; return; }
             const m = _multiMapInstance;
             if (m.getZoom() < MAP_CAM_MIN_ZOOM) { _mapCamLayer.clearLayers(); _mapCam.key = ''; _mapCam.status = 'Zoom in to see webcams'; return; }
             const c = m.getCenter(), ne = m.getBounds().getNorthEast();
@@ -5817,7 +5824,7 @@
                     _mapCam.status = d.cams.length ? d.cams.length + ' webcam' + (d.cams.length === 1 ? '' : 's') + ' around here. Tap one for its latest picture.' : 'No webcams around here';
                     _mapCamDraw();
                 } else {
-                    _mapCam.status = res.status === 503 ? 'Webcams are not set up yet' : 'Webcams not available right now';
+                    _mapCam.status = res.status === 503 ? 'Webcams are not set up yet' : (res.status === 403 && d && d.feature === 'off') ? 'Webcams are not switched on for you' : 'Webcams not available right now';
                     _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3;   // try again in a minute
                 }
             } catch (e) { _mapCam.status = 'Webcams not available right now'; _mapCam.key = key; _mapCam.at = Date.now() - MAP_CAM_TTL + 60e3; }
@@ -5826,7 +5833,7 @@
         }
         function _mapCamDraw() {
             _mapCamLayer.clearLayers();
-            if (!mapLayerOn('webcams') || !_mapCam.cams) return;
+            if (!mapLayerOn('webcams') || !featureOn('webcams') || !_mapCam.cams) return;
             const icon = L.divIcon({ className: 'cam-pin', html: '<span>📷</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
             _mapCam.cams.forEach(c => {
                 const mk = L.marker([c.lat, c.lon], { icon, pane: 'mapCam', title: c.title || 'Webcam', keyboard: true });

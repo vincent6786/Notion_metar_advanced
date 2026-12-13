@@ -4649,6 +4649,12 @@ async function fetchToolVisibility() {
             if (!res.ok) { loadHiddenThemes(null); applyToolVisibility(); if (typeof applyThemeVisibility === 'function') applyThemeVisibility(); return; }
         }
         loadHiddenThemes(res.ok ? data : null);
+        // Features in testing the admin switched on for this user (5.54.3); kept for offline starts
+        if (res.ok && data.features && typeof data.features === 'object') {
+            window._features = data.features;
+            try { localStorage.setItem('efb_features_last', JSON.stringify(data.features)); } catch (e) {}
+            if (typeof _mapLayersUpdate === 'function') { try { _mapLayersUpdate(); } catch (e) {} }
+        }
         applyToolVisibility();
         if (typeof applyThemeVisibility === 'function') applyThemeVisibility();   // admin → Themes (5.42.0)
         if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);

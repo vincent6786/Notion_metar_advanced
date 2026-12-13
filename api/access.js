@@ -84,7 +84,7 @@ const ACTION_PERM = {
     whoami: null, aircraft_status: null,
     list: 'codes', create: 'codes', update: 'codes', revoke: 'codes', restore: 'codes', delete: 'codes', user_detail: 'codes',
     preset_get: 'presets', preset_set: 'presets', preset_clear: 'presets',
-    set_config: 'visibility', set_hidden_aircraft: 'visibility', set_hidden_themes: 'visibility',
+    set_config: 'visibility', set_hidden_aircraft: 'visibility', set_hidden_themes: 'visibility', set_features: 'visibility',
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
     control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
@@ -97,7 +97,7 @@ function adminMay(who, action) {
 }
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
-const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes',
+const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features',
     'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
@@ -127,6 +127,22 @@ function getTodayKey() {
 
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT || '1000', 10);
 const VALIDATE_HOURLY_LIMIT = parseInt(process.env.VALIDATE_HOURLY_LIMIT || '60', 10);
+
+// Features in testing (5.54.3): admin → Visibility sets each to 'off' (nobody), 'testers' (only users ticked as testers
+// in their page) or 'all'. Stored in efb:config:features { id: mode }; testers in the user record's features: [id]. Unset = off.
+const FEATURE_IDS = ['webcams'];
+const FEATURE_MODES = ['off', 'testers', 'all'];
+function featureModes(raw) {
+    const out = {};
+    FEATURE_IDS.forEach(id => { out[id] = raw && typeof raw === 'object' && FEATURE_MODES.includes(raw[id]) ? raw[id] : 'off'; });
+    return out;
+}
+function featuresFor(modes, user) {
+    const mine = user && user.active && Array.isArray(user.features) ? user.features : [];
+    const out = {};
+    FEATURE_IDS.forEach(id => { out[id] = modes[id] === 'all' || (modes[id] === 'testers' && mine.includes(id)); });
+    return out;
+}
 
 function sanitizeCode(raw) {
     return (raw || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
@@ -448,7 +464,9 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann, hiddenAc, prefRwy, hiddenTh] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes')]);
+        const [hidden, ann, hiddenAc, prefRwy, hiddenTh, feat] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features')]);
+        const feature_modes = featureModes(feat);
+        let features = featuresFor(feature_modes, null);
         let tools = Array.isArray(hidden) ? hidden : [];
         let themes = Array.isArray(hiddenTh) ? hiddenTh : [];
         let replies = 0, preset = null;
@@ -459,6 +477,7 @@ export default async function handler(req, res) {
                 if (u && u.active) {
                     if (Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])];
                     if (Array.isArray(u.hidden_themes)) themes = [...new Set([...themes, ...u.hidden_themes])];
+                    features = featuresFor(feature_modes, u);
                     replies = parseInt(unread, 10) || 0;
                     if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
                 }
@@ -468,7 +487,7 @@ export default async function handler(req, res) {
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
         const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
-        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -598,6 +617,16 @@ export default async function handler(req, res) {
         const ids = [...new Set(list)];
         await kv.set('efb:config:hidden_aircraft', ids);
         return res.json({ success: true, hidden_aircraft: ids });
+    }
+
+    // ── SET_FEATURES — features in testing: { webcams: 'off' | 'testers' | 'all' } (5.54.3); ids not sent keep their mode ──
+    if (action === 'set_features') {
+        const f = body.features;
+        if (!f || typeof f !== 'object' || Array.isArray(f) || !Object.keys(f).every(k => FEATURE_IDS.includes(k) && FEATURE_MODES.includes(f[k])))
+            return res.status(400).json({ error: "features must map " + FEATURE_IDS.join(', ') + " to 'off', 'testers' or 'all'" });
+        const modes = { ...featureModes(await kv.get('efb:config:features')), ...f };
+        await kv.set('efb:config:features', modes);
+        return res.json({ success: true, feature_modes: modes });
     }
 
     // ── SET_HIDDEN_THEMES — app themes hidden from every user (5.42.0). 'default' can never be hidden. ──
@@ -786,6 +815,7 @@ export default async function handler(req, res) {
             hourly_limit: Number.isInteger(hl) && hl > 0 ? hl : null, default_hourly_limit: ACCESS_HOURLY_LIMIT,
             hidden_tools: Array.isArray(user.hidden_tools) ? user.hidden_tools : [],
             hidden_themes: Array.isArray(user.hidden_themes) ? user.hidden_themes.filter(id => typeof id === 'string' && id !== 'default') : [],
+            features: Array.isArray(user.features) ? user.features.filter(id => FEATURE_IDS.includes(id)) : [],
             days: series, hours, live_hours: liveHours, airports, airports_since: months[0], seen: seen && typeof seen === 'object' ? seen : null });
     }
 
@@ -895,6 +925,11 @@ export default async function handler(req, res) {
             const t = body.hidden_themes;
             if (!Array.isArray(t) || t.length > 40 || !t.every(x => typeof x === 'string' && /^[a-z0-9_-]{1,30}$/.test(x))) return res.status(400).json({ error: 'hidden_themes must be a list of theme ids' });
             updates.hidden_themes = [...new Set(t)].filter(id => id !== 'default');
+        }
+        if (body.features !== undefined) {   // features this user tests (5.54.3)
+            const t = body.features;
+            if (!Array.isArray(t) || !t.every(x => FEATURE_IDS.includes(x))) return res.status(400).json({ error: 'features must be a list of: ' + FEATURE_IDS.join(', ') });
+            updates.features = [...new Set(t)];
         }
         const merged = { ...user, ...updates };
         if (hl === null) delete merged.hourly_limit;

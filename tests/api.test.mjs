@@ -414,9 +414,18 @@ test('map-config: 503 without key, URL with key, 403 behind the access gate', as
 
 test('map-config webcams: 503 without key, 400 without position, trimmed Windy list (key in header, rounded nearby, https only), cached under 10 min, key refusal is 503', async () => {
     delete process.env.WINDY_WEBCAMS_KEY;
+    redis.store.set('efb:config:features', { v: JSON.stringify({ webcams: 'all' }), exp: 0 });
     let r = await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23', r: '40' } });
-    assert.equal(r.code, 503);
+    assert.equal(r.code, 503, 'switched on but no key');
+    redis.store.delete('efb:config:features');
     process.env.WINDY_WEBCAMS_KEY = 'windy_test_key_1';
+    // 5.54.3 admin switch: off (unset) → 403 without asking Windy; testers → only ticked users; all → everyone
+    r = await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23', r: '40' } });
+    assert.equal(r.code, 403); assert.equal(r.body.feature, 'off');
+    redis.store.set('efb:config:features', { v: JSON.stringify({ webcams: 'testers' }), exp: 0 });
+    addUser('CAM-T1', { features: ['webcams'] }); addUser('CAM-N1', {});
+    assert.equal((await call('map-config', { headers: { 'x-access-code': 'cam-n1' }, query: { type: 'webcams', lat: '25.08', lon: '121.23' } })).code, 403, 'not a tester');
+    assert.equal((await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23' } })).code, 403, 'no code');
     const origFetch = globalThis.fetch;
     const seen = [];
     let status = 200;
@@ -431,6 +440,9 @@ test('map-config webcams: 503 without key, 400 without position, trimmed Windy l
         ] }), { status, headers: { 'content-type': 'application/json' } });
     };
     try {
+        r = await call('map-config', { headers: { 'x-access-code': 'cam-t1' }, query: { type: 'webcams', lat: '-33.9', lon: '151.2' } });
+        assert.equal(r.code, 200, 'a tester gets webcams'); assert.equal(seen.length, 1); seen.length = 0;
+        redis.store.set('efb:config:features', { v: JSON.stringify({ webcams: 'all' }), exp: 0 });
         r = await call('map-config', { query: { type: 'webcams' } });
         assert.equal(r.code, 400);
         r = await call('map-config', { query: { type: 'webcams', lat: '25.08', lon: '121.23', r: '40' } });
@@ -456,7 +468,37 @@ test('map-config webcams: 503 without key, 400 without position, trimmed Windy l
         process.env.ACCESS_GATE_ENABLED = 'true';
         r = await call('map-config', { query: { type: 'webcams', lat: '25', lon: '121' } });
         assert.equal(r.code, 403);
-    } finally { globalThis.fetch = origFetch; delete process.env.WINDY_WEBCAMS_KEY; delete process.env.ACCESS_GATE_ENABLED; }
+    } finally { globalThis.fetch = origFetch; delete process.env.WINDY_WEBCAMS_KEY; delete process.env.ACCESS_GATE_ENABLED; redis.store.delete('efb:config:features'); }
+});
+
+test('admin: features in testing (5.54.3): off / testers / everyone, tester tick per user, get_config answers per code', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(94), body: { ...body, password: pw } });
+    const cfg = code => call('access', { method: 'POST', headers: ip(95), body: { action: 'get_config', code } });
+    try {
+        addUser('FEA-T1', {}); addUser('FEA-N1', {});
+        let r = await cfg('FEA-T1');
+        assert.deepEqual(r.body.features, { webcams: false }, 'off by default'); assert.deepEqual(r.body.feature_modes, { webcams: 'off' });
+        assert.equal((await admin({ action: 'set_features', features: { webcams: 'all' } }, 'wrong')).code, 401, 'needs the admin password');
+        assert.equal((await admin({ action: 'set_features', features: { webcams: 'maybe' } })).code, 400);
+        assert.equal((await admin({ action: 'set_features', features: { radar: 'all' } })).code, 400, 'unknown feature');
+        assert.equal((await admin({ action: 'set_features', features: ['webcams'] })).code, 400);
+        assert.equal((await admin({ action: 'update', code: 'FEA-T1', features: ['nope'] })).code, 400);
+        assert.equal((await admin({ action: 'update', code: 'FEA-T1', features: ['webcams', 'webcams'] })).code, 200);
+        assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, ['webcams']);
+        assert.equal((await cfg('FEA-T1')).body.features.webcams, false, 'a tester still sees nothing while it is off');
+        r = await admin({ action: 'set_features', features: { webcams: 'testers' } });
+        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers' });
+        assert.equal((await cfg('FEA-T1')).body.features.webcams, true, 'tester');
+        assert.equal((await cfg('FEA-N1')).body.features.webcams, false, 'not a tester');
+        assert.equal((await cfg()).body.features.webcams, false, 'no code');
+        assert.equal((await cfg()).body.feature_modes.webcams, 'testers');
+        await admin({ action: 'set_features', features: { webcams: 'all' } });
+        assert.equal((await cfg('FEA-N1')).body.features.webcams, true, 'everyone');
+        assert.equal((await cfg()).body.features.webcams, true);
+        await admin({ action: 'update', code: 'FEA-T1', features: [] });
+        assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, []);
+    } finally { delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
 });
 
 // ── weather: dashboard map layers from AWC (5.25.0) ───────────────────────

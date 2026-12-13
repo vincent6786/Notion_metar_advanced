@@ -5243,7 +5243,7 @@ test('dashboard tip: after the first default airport is saved, the Dashboard is 
     }
 });
 
-test('5.54.0 map webcams: off by default, zoom gate, fetch + markers, popup escaped with credit, errors shown', { timeout: 90000 }, async () => {
+test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + markers, popup escaped with credit, errors shown', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -5270,6 +5270,13 @@ test('5.54.0 map webcams: off by default, zoom gate, fetch + markers, popup esca
             _mapCamLayer = layer;
             const out = { defOff: mapLayerOn('webcams') };
             _mapCamUpdate(); out.offAdded = added.length;
+            // 5.54.3: not switched on by the admin → no switch in Layers and nothing drawn, even with the layer on
+            localStorage.setItem('efb_map_webcams', 'on'); zoom = 8;
+            const lp = document.getElementById('mapLayersPanel'); lp.hidden = false;
+            _mapLayersPanelFill(); out.rowWhenOff = !!document.querySelector('#mapLayersPanel input[onchange*="webcams"]');
+            _mapCamUpdate(); out.featOffAdded = added.length; zoom = 5;
+            window._features = { webcams: true };
+            _mapLayersPanelFill(); out.rowWhenOn = !!document.querySelector('#mapLayersPanel input[onchange*="webcams"]'); lp.hidden = true;
             localStorage.setItem('efb_map_webcams', 'on');
             _mapCamUpdate(); out.zoomMsg = _mapCam.status; out.zoomAdded = added.length;
             zoom = 8; _mapCamUpdate();
@@ -5284,6 +5291,8 @@ test('5.54.0 map webcams: off by default, zoom gate, fetch + markers, popup esca
             return out;
         });
         assert.equal(r.defOff, false, 'webcams start off');
+        assert.equal(r.rowWhenOff, false, 'no Webcams switch until the admin allows it'); assert.equal(r.featOffAdded, 0);
+        assert.equal(r.rowWhenOn, true, 'switch shown once allowed');
         assert.equal(r.offAdded, 0);
         assert.equal(r.zoomMsg, 'Zoom in to see webcams');
         assert.equal(r.zoomAdded, 0);
@@ -5398,7 +5407,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         // Layers button: in the map toolbar, panel opens with its switches, choices saved
         await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
         assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');
-        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 3, 'hazards, stations, webcams');
+        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 2, 'hazards, stations (webcams only when the admin allows it)');
         await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
         assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);
@@ -5856,6 +5865,55 @@ test('admin: named admin sees only their tabs; owner manages admins (create with
         await browser.close();
         server.close();
     }
+});
+
+test('admin → Tools: features in testing (Off / Testers / Everyone) and the tester tick on a user', { timeout: 60000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        let modes = { webcams: 'off' };
+        const sent = [];
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1000, height: 900 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            const body = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname === '/api/api-stats') return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (body.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, feature_modes: modes, features: { webcams: false } } });
+            if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (body.action === 'whoami') return route.fulfill({ json: { role: 'owner', name: null, perms: [], all_perms: ['codes', 'presets', 'stats', 'visibility', 'aircraft', 'runways', 'control', 'reports'] } });
+            if (body.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (body.action === 'aircraft_status') return route.fulfill({ json: { configured: false, branch: null } });
+            if (body.action === 'set_features') { sent.push(body.features); modes = { ...modes, ...body.features }; return route.fulfill({ json: { success: true, feature_modes: modes } }); }
+            if (body.action === 'user_detail') return route.fulfill({ json: { code: 'FEA-T1', name: 'Tess', active: true, days: [], hours: Array(24).fill(0), live_hours: Array(24).fill(0), airports: [], hidden_tools: [], hidden_themes: [], features: [] } });
+            if (body.action === 'update') { sent.push({ update: body.code, features: body.features }); return route.fulfill({ json: { success: true } }); }
+            return route.fulfill({ json: { success: true } });
+        });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.click('#tabBtnTools');
+        await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
+        assert.match(await page.textContent('#featureToggles'), /Webcams on the map[\s\S]*Off for everyone/);
+        await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
+        await page.waitForSelector('#featureToggles [data-mode="testers"].active');
+        assert.deepEqual(sent[0], { webcams: 'testers' });
+        assert.match(await page.textContent('#featureToggles'), /On for testers only/);
+        // the user's page: tick as a tester and save
+        await page.evaluate(() => { _drawerCode = 'FEA-T1'; loadUsage('FEA-T1', 30); });
+        await page.waitForSelector('#drawerUsage input[data-feature="webcams"]', { state: 'attached' });
+        assert.match(await page.textContent('#drawerUsage'), /Webcams on the map tester \(testers only\)/);
+        await page.evaluate(() => { const c = document.querySelector('#drawerUsage input[data-feature="webcams"]'); c.checked = true; c.dispatchEvent(new Event('change')); usageSaveFeatures(); });
+        await page.waitForFunction(() => /Saved/.test(document.getElementById('usageFeaturesMsg').textContent));
+        assert.deepEqual(sent[1], { update: 'FEA-T1', features: ['webcams'] });
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
 });
 
 test('admin → Runways: add (normalised), list, remove preferred runways', { timeout: 60000 }, async () => {
