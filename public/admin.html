@@ -460,6 +460,12 @@
   .wish-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
   .wish-t { white-space: pre-wrap; word-break: break-word; line-height: 1.45; margin-top: 2px; }
   .wish-bug { color: var(--sub); }
+  .wish-pick { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 4px 8px; }
+  .wish-pick label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; border-bottom: 1px solid var(--border); }
+  .wish-pick label:last-child { border-bottom: none; }
+  .wish-pick input { width: 18px; height: 18px; margin: 0; flex: none; }
+  .wish-people { font-size: 13px; margin: 8px 0; line-height: 1.6; }
+  .wish-people b { font-weight: 700; }
   .ctl-state { font-weight: 800; }
 
   /* ── Per-user app settings (preset) modal ── */
@@ -901,6 +907,16 @@
         <div class="card-title">🪙 Wishing pond</div>
         <div id="wishLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
         <input type="text" id="wishNote" maxlength="200" placeholder="Note at the top (optional), e.g. Planning next month — what would help you most?" style="margin-bottom:8px;">
+        <div class="u-sub" style="margin:0 0 4px;">Who is asked</div>
+        <div class="u-seg" id="wishWho" style="margin-bottom:8px;">
+          <button type="button" class="active" data-who="all" onclick="wishWho('all')">Everyone</button>
+          <button type="button" data-who="pick" onclick="wishWho('pick')">Chosen people</button>
+        </div>
+        <div id="wishPick" style="display:none;margin-bottom:8px;">
+          <input type="search" id="wishPickFind" placeholder="Find by name or code" oninput="wishPickRender()" style="margin-bottom:6px;">
+          <div id="wishPickList" class="wish-pick"></div>
+          <div id="wishPickCount" class="u-sub" style="margin-top:4px;">0 chosen</div>
+        </div>
         <div class="form-row">
           <select id="wishDays">
             <option value="7">Open for 7 days</option>
@@ -915,7 +931,7 @@
         </div>
         <div class="msg" id="wishMsg"></div>
         <div id="wishAnswers"></div>
-        <div class="u-note">Every user sees a short survey once, the next time they open the app: a face for how it is going, a wish, and anything that bugs them. They can send it (with or without their name) or skip. Starting a new round asks everyone again; closing keeps the answers.</div>
+        <div class="u-note">Everyone (or only the people you choose) sees a short survey once, the next time they open the app: a face for how it is going, a wish, and anything that bugs them. They can send it (with or without their name) or skip. Starting a new round asks everyone again; closing keeps the answers.</div>
       </div>
 
       <div class="card">
@@ -2606,6 +2622,35 @@ async function loadControl() {
 
 // ── Wishing pond (5.56.0): a one-time survey round for every user ─────────
 let _wish = null;
+let _wishWho = 'all';
+const _wishPicked = new Set();
+function wishWho(w) {
+  _wishWho = w === 'pick' ? 'pick' : 'all';
+  document.querySelectorAll('#wishWho button').forEach(b => b.classList.toggle('active', b.dataset.who === _wishWho));
+  document.getElementById('wishPick').style.display = _wishWho === 'pick' ? '' : 'none';
+  if (_wishWho === 'pick') wishPickLoad();
+}
+async function wishPickLoad() {
+  const box = document.getElementById('wishPickList');
+  if (!(window._allUsers || []).length) {
+    box.innerHTML = '<div class="u-sub" style="padding:6px 0;">Loading people…</div>';
+    try { const d = await adminCall({ action: 'list' }); window._allUsers = d.users || []; }
+    catch (e) { box.innerHTML = `<div class="u-sub" style="padding:6px 0;">⚠️ ${esc(e.message || 'Could not load people')} (needs the Codes permission)</div>`; return; }
+  }
+  wishPickRender();
+}
+function wishPickToggle(code, on) { if (on) _wishPicked.add(code); else _wishPicked.delete(code); wishPickCount(); }
+function wishPickCount() { document.getElementById('wishPickCount').textContent = `${_wishPicked.size} chosen`; }
+function wishPickRender() {
+  const q = document.getElementById('wishPickFind').value.trim().toLowerCase();
+  const users = (window._allUsers || []).filter(u => u.active !== false)
+    .filter(u => !q || String(u.name || '').toLowerCase().includes(q) || String(u.code).toLowerCase().includes(q))
+    .sort((a, b) => String(a.name || a.code).localeCompare(String(b.name || b.code)));
+  document.getElementById('wishPickList').innerHTML = users.length ? users.map(u =>
+    `<label><input type="checkbox" data-code="${esc(u.code)}" ${_wishPicked.has(u.code) ? 'checked' : ''} onchange="wishPickToggle(this.dataset.code, this.checked)"> <span>${esc(u.name || '—')} <span style="color:var(--sub)">(${esc(u.code)})</span></span></label>`).join('')
+    : '<div class="u-sub" style="padding:6px 0;">No one found</div>';
+  wishPickCount();
+}
 const WISH_FACES = ['', '😣', '😕', '😐', '🙂', '😍'];
 async function loadWish() {
   try { _wish = await adminCall({ action: 'wish_state' }); renderWish(); }
@@ -2619,6 +2664,11 @@ function renderWish() {
   if (w && st.live) live.innerHTML = `<b style="color:var(--success)">OPEN</b> since ${esc(wishDate(w.at))}, until ${esc(wishDate(w.expires))} · ${esc(tally)}<div class="ann-prev info">${esc(w.note || '')}</div>`;
   else if (w) live.innerHTML = `Closed. Last round (started ${esc(wishDate(w.at))}): ${esc(tally)}`;
   else live.textContent = 'No round yet.';
+  if (w && Array.isArray(st.people) && st.people.length) {
+    const grp = s => st.people.filter(p => p.status === s).map(p => esc(p.name || p.code)).join(', ') || '—';
+    live.insertAdjacentHTML('beforeend', `<div class="wish-people">For ${st.people.length} chosen ${st.people.length === 1 ? 'person' : 'people'}<br>
+      ✈️ <b>Sent:</b> ${grp('sent')}<br>🪙 <b>Skipped:</b> ${grp('skip')}<br>⏳ <b>Not yet:</b> ${grp('waiting')}</div>`);
+  }
   document.getElementById('wishStopBtn').style.display = w && st.live ? '' : 'none';
   document.getElementById('wishStartBtn').textContent = w && st.live ? 'Start over (new round)' : 'Start a new round';
   const box = document.getElementById('wishAnswers');
@@ -2640,11 +2690,15 @@ function wishCopy() {
 }
 async function wishStart() {
   const had = _wish && Array.isArray(_wish.answers) && _wish.answers.length;
-  if (!confirm('Every user will see the wishing pond once, the next time they open the app.' + (had ? ' The answers shown here now will no longer show after this (they are kept in the database for 180 days) — tap 📋 Copy all first if you need them.' : '') + ' Start?')) return;
+  const to = _wishWho === 'pick' ? [..._wishPicked] : null;
+  const msg0 = document.getElementById('wishMsg');
+  if (to && !to.length) { msg0.style.color = 'var(--warn)'; msg0.textContent = '⚠️ Tick at least one person'; return; }
+  if (!confirm((to ? `The ${to.length} chosen ${to.length === 1 ? 'person' : 'people'} will see the wishing pond once, the next time they open the app.` : 'Every user will see the wishing pond once, the next time they open the app.') + (had ? ' The answers shown here now will no longer show after this (they are kept in the database for 180 days) — tap 📋 Copy all first if you need them.' : '') + ' Start?')) return;
   const msg = document.getElementById('wishMsg'), btn = document.getElementById('wishStartBtn');
   btn.disabled = true;
   try {
-    await adminCall({ action: 'wish_start', note: document.getElementById('wishNote').value.trim(), days: Number(document.getElementById('wishDays').value) });
+    await adminCall({ action: 'wish_start', note: document.getElementById('wishNote').value.trim(), days: Number(document.getElementById('wishDays').value), ...(to ? { to } : {}) });
+    _wishPicked.clear(); wishWho('all');
     msg.style.color = 'var(--success)'; msg.textContent = '✅ Started';
     toast('🪙 Wishing pond is open');
     document.getElementById('wishNote').value = '';

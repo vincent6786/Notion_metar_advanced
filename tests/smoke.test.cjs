@@ -3817,10 +3817,12 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
                 if (b.action === 'wish_state') return route.fulfill({ json: wishState });
                 if (b.action === 'wish_start') { posts.push(b); wishState = { wish: { id: 'w2', note: b.note || 'default', open: true, at: new Date().toISOString(), expires: new Date(Date.now() + b.days * 86400e3).toISOString() }, live: true, answers: [
                     { at: new Date().toISOString(), mood: 5, wish: 'Winds aloft\n<img src=x onerror=alert(1)>', bug: 'Slow map', code: 'ALPHA-01', name: 'Ann' },
-                    { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true }], skips: 3 }; return route.fulfill({ json: { success: true, wish: wishState.wish } }); }
+                    { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true }], skips: 3,
+                    people: b.to ? b.to.map((c, i) => ({ code: c, name: c === 'ALPHA-01' ? 'Ann' : 'Cy', status: ['sent', 'waiting'][i] })) : null }; return route.fulfill({ json: { success: true, wish: wishState.wish } }); }
                 if (b.action === 'wish_stop') { posts.push(b); wishState = { ...wishState, live: false, wish: { ...wishState.wish, open: false } }; return route.fulfill({ json: wishState }); }
                 if (b.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
-                if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+                if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [
+                    { code: 'ALPHA-01', name: 'Ann', active: true }, { code: 'BRAVO-02', name: 'Bob', active: true }, { code: 'CHARLIE-03', name: 'Cy', active: true }, { code: 'DELTA-04', name: 'Old', active: false }] } });
                 return route.fulfill({ json: { valid: true, name: 'Test' } }); }
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
@@ -3879,12 +3881,30 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
         await page.click('#tabBtnControl');
         await page.waitForFunction(() => /No round yet/.test(document.getElementById('wishLive').textContent));
         assert.equal(await page.isVisible('#wishStopBtn'), false);
+        // chosen people: find, tick, untick; revoked codes are not listed
+        await page.click('#wishWho [data-who="pick"]');
+        await page.waitForSelector('#wishPickList input[data-code="ALPHA-01"]');
+        assert.equal(await page.locator('#wishPickList input').count(), 3, 'active people only');
+        await page.click('#wishStartBtn');
+        assert.match(await page.textContent('#wishMsg'), /Tick at least one person/);
+        await page.check('#wishPickList input[data-code="ALPHA-01"]');
+        await page.fill('#wishPickFind', 'char');
+        assert.equal(await page.locator('#wishPickList input').count(), 1);
+        await page.check('#wishPickList input[data-code="CHARLIE-03"]');
+        await page.fill('#wishPickFind', '');
+        await page.check('#wishPickList input[data-code="BRAVO-02"]');
+        await page.uncheck('#wishPickList input[data-code="BRAVO-02"]');
+        assert.equal(await page.textContent('#wishPickCount'), '2 chosen');
         await page.fill('#wishNote', 'What would help most?');
         await page.selectOption('#wishDays', '30');
         await page.click('#wishStartBtn');
         await page.waitForFunction(() => /OPEN/.test(document.getElementById('wishLive').textContent));
         const st = posts.find(p => p.action === 'wish_start');
         assert.equal(st.note, 'What would help most?'); assert.equal(st.days, 30); assert.equal(st.password, SECRET);
+        assert.deepEqual(st.to.slice().sort(), ['ALPHA-01', 'CHARLIE-03']);
+        const ppl = await page.textContent('.wish-people');
+        assert.match(ppl, /For 2 chosen people/); assert.match(ppl, /Sent: Ann/); assert.match(ppl, /Not yet: Cy/);
+        assert.equal(await page.isVisible('#wishPick'), false, 'back to Everyone after starting');
         const adm = await page.evaluate(() => ({ live: document.getElementById('wishLive').textContent, list: document.getElementById('wishAnswers').innerText,
             img: !!document.querySelector('#wishAnswers img'), n: document.querySelectorAll('.wish-a').length, noScroll: document.documentElement.scrollWidth <= innerWidth }));
         assert.match(adm.live, /2 wishes · 3 skipped/);

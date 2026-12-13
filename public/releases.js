@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.56.0",
+ "v": "5.56.1",
  "title": "Wishing Pond",
  "date": "2026-12-13",
  "sha": null,
  "prev": "c801532",
- "summary": "v5.56.0: wishing pond",
+ "summary": "v5.56.1: wishing pond",
  "commits": 1,
  "items": [
   {
@@ -21,7 +21,8 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "Wishing pond: admin console → Control starts a round (api/access wish_start: note, 7–60 days; efb:config:wish), closes it (wish_stop, answers kept) and reads it (wish_state: answers newest first, skip count). get_config returns wish {id, note} only to an active code that has not answered or skipped (efb:wish:<id>:u:<CODE>, set once with NX, 180 days). wish_answer: mood 1–5, wish ≤1000, bug ≤500, optional anonymous (no code or name stored with the answer); 409 when already answered, 410 when closed. App: opens once when no other pop-up is up (efb_wish_done); Send folds the note into a paper plane that flies off, Skip drops a coin in the pond; plain fade with reduced motion."
+  "Wishing pond: admin console → Control starts a round (api/access wish_start: note, 7–60 days; efb:config:wish), closes it (wish_stop, answers kept) and reads it (wish_state: answers newest first, skip count). get_config returns wish {id, note} only to an active code that has not answered or skipped (efb:wish:<id>:u:<CODE>, set once with NX, 180 days). wish_answer: mood 1–5, wish ≤1000, bug ≤500, optional anonymous (no code or name stored with the answer); 409 when already answered, 410 when closed. App: opens once when no other pop-up is up (efb_wish_done); Send folds the note into a paper plane that flies off, Skip drops a coin in the pond; plain fade with reduced motion.",
+  "5.56.1: a round can be for chosen people only (wish_start to: [codes], existing codes, max 200); others do not get it and cannot answer (403). wish_state lists the chosen people as sent / skip / waiting; the admin card has Everyone / Chosen people with a searchable list of active users."
  ],
  "stats": null
 },

@@ -226,12 +226,15 @@ function publicReport(r) {
 }
 
 // ── Wishing pond (5.56.0): a question round the admin starts; every user sees it once and can answer or skip ──
-// efb:config:wish = {id, note, open, at, expires, by}; per user efb:wish:<id>:u:<CODE> = 'sent' | 'skip' (set once);
+// efb:config:wish = {id, note, open, at, expires, by, to?: [CODES] (chosen people only; absent = everyone)}; per user efb:wish:<id>:u:<CODE> = 'sent' | 'skip' (set once);
 // answers in the list efb:wish:<id>:answers (newest first), skips counted in efb:wish:<id>:skips. Kept 180 days.
 const WISH_TTL = 180 * 86400;
 const WISH_NOTE_DEFAULT = 'What would make METAR GO better for you? Ideas, wishes, anything that bugs you.';
 function wishLive(w) {
     return !!(w && typeof w === 'object' && w.id && w.open && (!w.expires || Date.parse(w.expires) > Date.now()));
+}
+function wishFor(w, code) {   // a round for chosen people only (w.to) or for everyone
+    return !Array.isArray(w.to) || !w.to.length || w.to.includes(code);
 }
 function wishParse(list) {
     return (Array.isArray(list) ? list : []).map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { return null; } }).filter(r => r && typeof r === 'object');
@@ -495,7 +498,7 @@ export default async function handler(req, res) {
                     features = featuresFor(feature_modes, u);
                     replies = parseInt(unread, 10) || 0;
                     if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
-                    if (wishOpen && !wishDone) wish = { id: wishCfg.id, note: wishCfg.note || WISH_NOTE_DEFAULT };
+                    if (wishOpen && !wishDone && wishFor(wishCfg, c)) wish = { id: wishCfg.id, note: wishCfg.note || WISH_NOTE_DEFAULT };
                 }
             } catch (e) {}
         }
@@ -561,6 +564,7 @@ export default async function handler(req, res) {
         const [user, w] = await Promise.all([kv.get(`efb:users:${c}`), kv.get('efb:config:wish')]);
         if (!user || !user.active) return res.status(403).json({ error: 'Invalid code' });
         if (!wishLive(w) || String(body.id || '') !== String(w.id)) return res.status(410).json({ error: 'This wishing pond has closed' });
+        if (!wishFor(w, c)) return res.status(403).json({ error: 'This wishing pond is not for you' });
         const skip = body.skip === true;
         const wishText = cleanText(body.wish, 1000, true), bug = cleanText(body.bug, 500, true);
         const mood = [1, 2, 3, 4, 5].includes(Number(body.mood)) ? Number(body.mood) : null;
@@ -780,6 +784,16 @@ export default async function handler(req, res) {
         const days = Number.isFinite(d) && d > 0 ? Math.min(60, Math.round(d)) : 14;
         const w = { id: 'w' + Date.now().toString(36), note, open: true, at: new Date().toISOString(),
                     expires: new Date(Date.now() + days * 86400000).toISOString(), by: who.name || 'owner' };
+        if (body.to !== undefined && body.to !== null) {   // chosen people: existing access codes only, up to 200
+            if (!Array.isArray(body.to)) return res.status(400).json({ error: 'Pick people from the list' });
+            const codes = [...new Set(body.to.map(sanitizeCode).filter(c => c.length >= 4))].slice(0, 200);
+            if (!codes.length) return res.status(400).json({ error: 'Pick at least one person' });
+            const users = await kv.mget(...codes.map(c => `efb:users:${c}`));
+            const unknown = codes.filter((c, i) => !users[i]);
+            if (unknown.length) return res.status(400).json({ error: 'Unknown access code: ' + unknown.slice(0, 5).join(', ') });
+            w.to = codes;
+            w.to_names = Object.fromEntries(codes.map((c, i) => [c, String(users[i].name || '').slice(0, 40)]));
+        }
         await kv.set('efb:config:wish', w);
         return res.json({ success: true, wish: w });
     }
@@ -791,7 +805,13 @@ export default async function handler(req, res) {
             await kv.set('efb:config:wish', w);   // the round is kept so its answers can still be read
         }
         const [raw, skips] = await Promise.all([kv.lrange(`efb:wish:${w.id}:answers`, 0, 999).catch(() => []), kv.get(`efb:wish:${w.id}:skips`)]);
-        return res.json({ wish: w, live: wishLive(w), answers: wishParse(raw), skips: parseInt(skips, 10) || 0 });
+        // chosen people: who answered, skipped or has not seen it yet (an anonymous answer still shows as 'sent', not what was sent)
+        let people = null;
+        if (Array.isArray(w.to) && w.to.length) {
+            const st = await kv.mget(...w.to.map(c => `efb:wish:${w.id}:u:${c}`));
+            people = w.to.map((c, i) => ({ code: c, name: (w.to_names && w.to_names[c]) || '', status: st[i] === 'sent' || st[i] === 'skip' ? st[i] : 'waiting' }));
+        }
+        return res.json({ wish: w, live: wishLive(w), answers: wishParse(raw), skips: parseInt(skips, 10) || 0, people });
     }
 
     // ── MAINTENANCE — switch maintenance mode on/off (api/status.js reads it; MAINTENANCE_MODE env still works) ──

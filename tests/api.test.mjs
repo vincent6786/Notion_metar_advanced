@@ -1752,6 +1752,37 @@ test('wishing pond (5.56.0): admin starts a round, each user gets it once in get
     } finally { delete process.env.API_ADMIN_PASSWORD; }
 });
 
+test('wishing pond for chosen people: only listed codes get it and may answer; admin sees who answered, skipped or is waiting', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, n = 91) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
+    const cfg = (code) => call('access', { method: 'POST', headers: ip(92), body: { action: 'get_config', code } });
+    const answer = (code, body) => call('access', { method: 'POST', headers: ip(93), body: { action: 'wish_answer', code, ...body } });
+    try {
+        addUser('PICK-01', { name: 'Ann' }); addUser('PICK-02', { name: 'Bo' }); addUser('PICK-03', { name: 'Cy' }); addUser('PICK-04', { name: 'Di' });
+        assert.equal((await admin({ action: 'wish_start', to: [] })).code, 400, 'empty pick');
+        assert.equal((await admin({ action: 'wish_start', to: 'PICK-01' })).code, 400, 'not a list');
+        let r = await admin({ action: 'wish_start', to: ['PICK-01', 'NOPE-99'] });
+        assert.equal(r.code, 400); assert.match(r.body.error, /NOPE-99/);
+        r = await admin({ action: 'wish_start', to: ['pick-01', 'PICK-02', 'PICK-03', 'PICK-01'] });
+        assert.equal(r.code, 200);
+        const id = r.body.wish.id;
+        assert.deepEqual(r.body.wish.to, ['PICK-01', 'PICK-02', 'PICK-03']);
+        assert.equal((await cfg('PICK-01')).body.wish.id, id);
+        assert.equal((await cfg('PICK-04')).body.wish, null, 'not picked: not shown');
+        assert.equal((await answer('PICK-04', { id, wish: 'me too' })).code, 403, 'not picked: cannot answer');
+        assert.equal((await answer('PICK-01', { id, wish: 'Yes', anon: true })).code, 200);
+        assert.equal((await answer('PICK-02', { id, skip: true })).code, 200);
+        r = await admin({ action: 'wish_state' });
+        assert.deepEqual(r.body.people, [{ code: 'PICK-01', name: 'Ann', status: 'sent' }, { code: 'PICK-02', name: 'Bo', status: 'skip' }, { code: 'PICK-03', name: 'Cy', status: 'waiting' }]);
+        assert.equal(r.body.answers[0].name, undefined, 'anonymous answer still has no name');
+        // everyone round again: no people list
+        r = await admin({ action: 'wish_start' });
+        assert.equal(r.body.wish.to, undefined);
+        assert.ok((await cfg('PICK-04')).body.wish);
+        assert.equal((await admin({ action: 'wish_state' })).body.people, null);
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 test('admin: announcement shown through get_config until cleared or expired; maintenance switch drives /api/status; per-user hidden tools', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';
     const admin = (body, n = 84) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
