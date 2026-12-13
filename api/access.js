@@ -88,6 +88,7 @@ const ACTION_PERM = {
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
     control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
+    wish_start: 'control', wish_stop: 'control', wish_state: 'control',
     report_list: 'reports', report_update: 'reports',
 };
 function adminMay(who, action) {
@@ -98,7 +99,7 @@ function adminMay(who, action) {
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
 const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features',
-    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'report_update', 'set_pref_runways',
+    'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
     const target = body?.code ?? body?.id ?? body?.name ?? null;
@@ -222,6 +223,18 @@ function cleanReportContext(ctx, req) {
 function publicReport(r) {
     return { id: r.id, at: r.at, cat: r.cat, icao: (r.ctx && r.ctx.icao) || null, msg: r.msg, status: r.status,
              reply: r.reply || null, replied_at: r.replied_at || null, unread: !!(r.reply && !r.user_read) };
+}
+
+// ── Wishing pond (5.56.0): a question round the admin starts; every user sees it once and can answer or skip ──
+// efb:config:wish = {id, note, open, at, expires, by}; per user efb:wish:<id>:u:<CODE> = 'sent' | 'skip' (set once);
+// answers in the list efb:wish:<id>:answers (newest first), skips counted in efb:wish:<id>:skips. Kept 180 days.
+const WISH_TTL = 180 * 86400;
+const WISH_NOTE_DEFAULT = 'What would make METAR GO better for you? Ideas, wishes, anything that bugs you.';
+function wishLive(w) {
+    return !!(w && typeof w === 'object' && w.id && w.open && (!w.expires || Date.parse(w.expires) > Date.now()));
+}
+function wishParse(list) {
+    return (Array.isArray(list) ? list : []).map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (e) { return null; } }).filter(r => r && typeof r === 'object');
 }
 
 async function checkValidateRateLimit(ip) {
@@ -464,7 +477,9 @@ export default async function handler(req, res) {
     // Optional `code`: that user's own hidden tools are added to the global list. Also returns the
     // admin's announcement while it is live (the app shows it once per id).
     if (action === 'get_config') {
-        const [hidden, ann, hiddenAc, prefRwy, hiddenTh, feat] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features')]);
+        const [hidden, ann, hiddenAc, prefRwy, hiddenTh, feat, wishCfg] = await Promise.all([kv.get('efb:config:hidden_tools'), kv.get('efb:config:announcement'), kv.get('efb:config:hidden_aircraft'), kv.get('efb:config:pref_runways'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features'), kv.get('efb:config:wish')]);
+        const wishOpen = wishLive(wishCfg);
+        let wish = null;   // the wishing pond, only for a signed-in user who has not answered or skipped it yet
         const feature_modes = featureModes(feat);
         let features = featuresFor(feature_modes, null);
         let tools = Array.isArray(hidden) ? hidden : [];
@@ -473,13 +488,14 @@ export default async function handler(req, res) {
         const c = sanitizeCode(code);
         if (c.length >= 4) {
             try {
-                const [u, unread, pr] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`, `efb:users:${c}:preset`);
+                const [u, unread, pr, wishDone] = await kv.mget(`efb:users:${c}`, `efb:reports:unread:${c}`, `efb:users:${c}:preset`, wishOpen ? `efb:wish:${wishCfg.id}:u:${c}` : `efb:wish:none:u:${c}`);
                 if (u && u.active) {
                     if (Array.isArray(u.hidden_tools)) tools = [...new Set([...tools, ...u.hidden_tools])];
                     if (Array.isArray(u.hidden_themes)) themes = [...new Set([...themes, ...u.hidden_themes])];
                     features = featuresFor(feature_modes, u);
                     replies = parseInt(unread, 10) || 0;
                     if (pr && typeof pr === 'object' && pr.v && pr.settings) preset = { v: pr.v, settings: cleanPreset(pr.settings) };
+                    if (wishOpen && !wishDone) wish = { id: wishCfg.id, note: wishCfg.note || WISH_NOTE_DEFAULT };
                 }
             } catch (e) {}
         }
@@ -487,7 +503,7 @@ export default async function handler(req, res) {
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
         const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
-        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset });
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -536,6 +552,35 @@ export default async function handler(req, res) {
         p.del(`efb:reports:unread:${c}`);
         await p.exec();
         return res.json({ success: true, marked: changed });
+    }
+
+    // ── WISHING POND (user side) — answer or skip the live round, once per access code ──
+    if (action === 'wish_answer') {
+        const c = sanitizeCode(code);
+        if (c.length < 4) return res.status(400).json({ error: 'Code required' });
+        const [user, w] = await Promise.all([kv.get(`efb:users:${c}`), kv.get('efb:config:wish')]);
+        if (!user || !user.active) return res.status(403).json({ error: 'Invalid code' });
+        if (!wishLive(w) || String(body.id || '') !== String(w.id)) return res.status(410).json({ error: 'This wishing pond has closed' });
+        const skip = body.skip === true;
+        const wishText = cleanText(body.wish, 1000, true), bug = cleanText(body.bug, 500, true);
+        const mood = [1, 2, 3, 4, 5].includes(Number(body.mood)) ? Number(body.mood) : null;
+        if (!skip && !wishText && !bug && !mood) return res.status(400).json({ error: 'Write a wish first, or skip' });
+        const first = await kv.set(`efb:wish:${w.id}:u:${c}`, skip ? 'skip' : 'sent', { nx: true, ex: WISH_TTL });
+        if (first !== 'OK') return res.status(409).json({ error: 'Already answered' });
+        const p = kv.pipeline();
+        if (skip) {
+            p.incr(`efb:wish:${w.id}:skips`);
+            p.expire(`efb:wish:${w.id}:skips`, WISH_TTL);
+        } else {
+            const anon = body.anon === true;
+            const a = { at: new Date().toISOString(), mood, wish: wishText, bug, ...(anon ? { anon: true } : { code: c, name: user.name || '' }),
+                        dev: reportDevice(req.headers['user-agent']), ver: cleanText(req.headers['x-app-version'], 20) };
+            p.lpush(`efb:wish:${w.id}:answers`, JSON.stringify(a));
+            p.ltrim(`efb:wish:${w.id}:answers`, 0, 999);
+            p.expire(`efb:wish:${w.id}:answers`, WISH_TTL);
+        }
+        await p.exec();
+        return res.json({ success: true });
     }
 
     // ── Everything below requires admin password ──────────────────────────
@@ -726,6 +771,27 @@ export default async function handler(req, res) {
     if (action === 'clear_announcement') {
         await kv.set('efb:config:announcement', { cleared: new Date().toISOString() }, { ex: 86400 });
         return res.json({ success: true });
+    }
+
+    // ── WISHING POND (admin side) — start a new round (everyone sees it once), close it, read the answers ──
+    if (action === 'wish_start') {
+        const note = cleanText(body.note, 200) || WISH_NOTE_DEFAULT;
+        const d = Number(body.days);
+        const days = Number.isFinite(d) && d > 0 ? Math.min(60, Math.round(d)) : 14;
+        const w = { id: 'w' + Date.now().toString(36), note, open: true, at: new Date().toISOString(),
+                    expires: new Date(Date.now() + days * 86400000).toISOString(), by: who.name || 'owner' };
+        await kv.set('efb:config:wish', w);
+        return res.json({ success: true, wish: w });
+    }
+    if (action === 'wish_stop' || action === 'wish_state') {
+        let w = await kv.get('efb:config:wish');
+        if (!w || typeof w !== 'object' || !w.id) return res.json({ wish: null, live: false, answers: [], skips: 0 });
+        if (action === 'wish_stop' && w.open) {
+            w = { ...w, open: false, closed: new Date().toISOString() };
+            await kv.set('efb:config:wish', w);   // the round is kept so its answers can still be read
+        }
+        const [raw, skips] = await Promise.all([kv.lrange(`efb:wish:${w.id}:answers`, 0, 999).catch(() => []), kv.get(`efb:wish:${w.id}:skips`)]);
+        return res.json({ wish: w, live: wishLive(w), answers: wishParse(raw), skips: parseInt(skips, 10) || 0 });
     }
 
     // ── MAINTENANCE — switch maintenance mode on/off (api/status.js reads it; MAINTENANCE_MODE env still works) ──

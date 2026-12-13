@@ -1695,6 +1695,63 @@ test('admin: each weather request records last seen (version, device, app mode),
     });
 });
 
+test('wishing pond (5.56.0): admin starts a round, each user gets it once in get_config, answers or skips once, admin reads answers, closing hides it', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = (body, n = 87) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });
+    const cfg = (code) => call('access', { method: 'POST', headers: ip(88), body: { action: 'get_config', ...(code ? { code } : {}) } });
+    const answer = (code, body) => call('access', { method: 'POST', headers: { ...ip(89), 'x-app-version': '5.56.0' }, body: { action: 'wish_answer', code, ...body } });
+    try {
+        addUser('WISH-01', { name: 'Ann' }); addUser('WISH-02', { name: 'Bo' }); addUser('WISH-03', { name: 'Cy' }); addUser('WISH-04', { name: 'Di', active: false });
+        assert.equal((await cfg('WISH-01')).body.wish, null, 'no round yet');
+        assert.equal((await answer('WISH-01', { id: 'x', wish: 'hi' })).code, 410, 'nothing to answer');
+        assert.equal((await call('access', { method: 'POST', headers: ip(90), body: { action: 'wish_start', password: 'bad' } })).code, 401);
+        let r = await admin({ action: 'wish_start', note: 'Planning next month — what would help?', days: 7 });
+        assert.equal(r.code, 200);
+        const id = r.body.wish.id;
+        assert.ok(id && r.body.wish.open);
+        r = await cfg('wish-01');
+        assert.deepEqual(r.body.wish, { id, note: 'Planning next month — what would help?' });
+        assert.equal((await cfg()).body.wish, null, 'only for a signed-in user');
+        assert.equal((await cfg('WISH-04')).body.wish, null, 'not for a revoked code');
+        // answer: needs some content unless skipping; once only
+        assert.equal((await answer('WISH-01', { id, wish: '   ' })).code, 400);
+        assert.equal((await answer('WISH-04', { id, wish: 'x' })).code, 403);
+        assert.equal((await answer('WISH-01', { id: 'old', wish: 'x' })).code, 410, 'wrong round');
+        r = await answer('WISH-01', { id, mood: 5, wish: 'Winds aloft on the map\nplease', bug: 'Dark mode too dark' });
+        assert.equal(r.code, 200);
+        assert.equal((await cfg('WISH-01')).body.wish, null, 'answered: not shown again (any device)');
+        assert.equal((await answer('WISH-01', { id, wish: 'again' })).code, 409, 'once only');
+        assert.equal((await answer('WISH-02', { id, wish: 'Anonymous idea', mood: 9, anon: true })).code, 200);
+        assert.equal((await answer('WISH-03', { id, skip: true })).code, 200);
+        assert.equal((await cfg('WISH-03')).body.wish, null, 'skipped: not shown again');
+        assert.equal((await answer('WISH-03', { id, wish: 'changed my mind' })).code, 409);
+        // admin reads
+        r = await admin({ action: 'wish_state' });
+        assert.equal(r.code, 200); assert.equal(r.body.live, true); assert.equal(r.body.skips, 1); assert.equal(r.body.answers.length, 2);
+        const [anon, ann] = r.body.answers;   // newest first
+        assert.equal(ann.name, 'Ann'); assert.equal(ann.code, 'WISH-01'); assert.equal(ann.mood, 5); assert.equal(ann.wish, 'Winds aloft on the map\nplease'); assert.equal(ann.bug, 'Dark mode too dark'); assert.equal(ann.ver, '5.56.0');
+        assert.equal(anon.anon, true); assert.equal(anon.name, undefined); assert.equal(anon.code, undefined); assert.equal(anon.mood, null, 'bad mood dropped');
+        assert.ok(redis.store.get(`efb:wish:${id}:u:WISH-01`).exp > Date.now() + 100 * 86400000, 'answered flag kept ~180 days');
+        // close: hidden from users, answers still readable
+        r = await admin({ action: 'wish_stop' });
+        assert.equal(r.body.live, false); assert.equal(r.body.answers.length, 2);
+        assert.equal((await cfg('WISH-02')).body.wish, null);
+        addUser('WISH-05');
+        assert.equal((await cfg('WISH-05')).body.wish, null, 'closed: not shown to anyone');
+        assert.equal((await answer('WISH-05', { id, wish: 'late' })).code, 410);
+        // a new round reaches everyone again, including people who answered the last one
+        r = await admin({ action: 'wish_start' });
+        assert.notEqual(r.body.wish.id, id);
+        assert.match((await cfg('WISH-01')).body.wish.note, /better/, 'default note');
+        // expired rounds are not shown
+        redis.store.set('efb:config:wish', { v: JSON.stringify({ id: 'wx', note: 'n', open: true, expires: new Date(Date.now() - 1000).toISOString() }), exp: 0 });
+        assert.equal((await cfg('WISH-05')).body.wish, null, 'expired');
+        // a log line per start/stop
+        const log = (redis.store.get('efb:admin:log')?.v || []).map(x => JSON.parse(x).action);
+        assert.ok(log.includes('wish_start') && log.includes('wish_stop'));
+    } finally { delete process.env.API_ADMIN_PASSWORD; }
+});
+
 test('admin: announcement shown through get_config until cleared or expired; maintenance switch drives /api/status; per-user hidden tools', async () => {
     process.env.API_ADMIN_PASSWORD = 'pw';
     const admin = (body, n = 84) => call('access', { method: 'POST', headers: ip(n), body: { ...body, password: 'pw' } });

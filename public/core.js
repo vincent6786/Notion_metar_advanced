@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.55.1',  // ← set once in index.html
-            title: 'METAR GO — v5.55.1'
+            version: window.APP_VERSION || '5.56.0',  // ← set once in index.html
+            title: 'METAR GO — v5.56.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -2656,6 +2656,157 @@
             x.onclick = () => { try { localStorage.setItem('efb_announce_dismissed', String(a.id)); } catch (e) {} el.remove(); };
             el.append(ic, tx, x);
             document.body.appendChild(el);
+        }
+
+        // ── Wishing pond (5.56.0) ─────────────────────────────────────────
+        // A question round the admin starts (admin console → Control). get_config sends it only while this user has
+        // not answered or skipped it; it opens once, when no other pop-up is on screen. Send → the note folds into a
+        // paper plane and flies off; Skip → a coin drops into the pond. efb_wish_done keeps it from coming back here.
+        const WISH_DONE_KEY = 'efb_wish_done';
+        const WISH_MOODS = [['😣', 'Bad'], ['😕', 'Not great'], ['😐', 'OK'], ['🙂', 'Good'], ['😍', 'Love it']];
+        let _wishTimer = null;
+        function _wishDone(id) { try { localStorage.setItem(WISH_DONE_KEY, String(id)); } catch (e) {} }
+        function _wishReady() {
+            const vis = id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none'; };
+            const setup = [...document.querySelectorAll('.setup-overlay')].some(e => getComputedStyle(e).display !== 'none');
+            return !vis('launchScreen') && !vis('accessGate') && !setup &&   // the welcome hint (no airports yet) is not a pop-up: the pond sits above it
+                !document.querySelector('.modal-overlay.active, .whatsnew-overlay.active, .whatsnew-overlay.show, .rp-ov, #wishPond');
+        }
+        function showWishPond(w) {
+            clearTimeout(_wishTimer);
+            if (!w || !w.id || document.getElementById('wishPond')) return;
+            let done = null; try { done = localStorage.getItem(WISH_DONE_KEY); } catch (e) {}
+            if (done === String(w.id)) return;
+            let tries = 0;
+            const go = () => {
+                if (!_wishReady()) { if (++tries < 300) _wishTimer = setTimeout(go, 1000); return; }   // waits up to 5 min (What's New, set-up…)
+                _wishOpen(w);
+            };
+            _wishTimer = setTimeout(go, 1500);
+        }
+        function _wishEl(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = String(text); return el; }
+        function _wishOpen(w) {
+            const ov = _wishEl('div', 'wp-ov'); ov.id = 'wishPond';
+            ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'wpTitle');
+            const card = _wishEl('div', 'wp-card');
+            const pond = _wishEl('div', 'wp-pond'); pond.setAttribute('aria-hidden', 'true');
+            pond.innerHTML = '<i class="wp-ring"></i><i class="wp-ring"></i><span class="wp-coin">🪙</span>';
+            const title = _wishEl('div', 'wp-title', 'Wishing pond'); title.id = 'wpTitle';
+            const note = _wishEl('div', 'wp-note', w.note || 'What would make METAR GO better for you?');
+            const q1 = _wishEl('div', 'wp-q', 'How is METAR GO working for you?');
+            const moods = _wishEl('div', 'wp-moods'); moods.setAttribute('role', 'group'); moods.setAttribute('aria-label', 'How is it working for you');
+            let mood = null;
+            WISH_MOODS.forEach(([face, label], i) => {
+                const b = _wishEl('button', 'wp-mood', face); b.type = 'button'; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', 'false'); b.title = label;
+                b.onclick = () => { mood = mood === i + 1 ? null : i + 1; moods.querySelectorAll('.wp-mood').forEach((x, j) => { x.classList.toggle('on', mood === j + 1); x.setAttribute('aria-pressed', String(mood === j + 1)); }); };
+                moods.appendChild(b);
+            });
+            const q2 = _wishEl('label', 'wp-q', '✨ Make a wish — what would you like it to do?'); q2.htmlFor = 'wpWish';
+            const wish = _wishEl('textarea', 'wp-in'); wish.id = 'wpWish'; wish.maxLength = 1000; wish.rows = 3; wish.placeholder = 'I wish METAR GO could…';
+            const q3 = _wishEl('label', 'wp-q', 'Anything that bugs you? (optional)'); q3.htmlFor = 'wpBug';
+            const bug = _wishEl('textarea', 'wp-in'); bug.id = 'wpBug'; bug.maxLength = 500; bug.rows = 2; bug.placeholder = 'Something slow, confusing or missing…';
+            const anonL = _wishEl('label', 'wp-anon'); const anon = document.createElement('input'); anon.type = 'checkbox'; anon.id = 'wpAnon';
+            anonL.append(anon, document.createTextNode(' Send without my name'));
+            const msg = _wishEl('div', 'wp-msg'); msg.setAttribute('role', 'status');
+            const btns = _wishEl('div', 'wp-btns');
+            const skip = _wishEl('button', 'wp-skip', 'Skip'); skip.type = 'button';
+            const send = _wishEl('button', 'wp-send', 'Send my wish ✈️'); send.type = 'button';
+            btns.append(skip, send);
+            const small = _wishEl('div', 'wp-small', 'You will only see this once.');
+            card.append(pond, title, note, q1, moods, q2, wish, q3, bug, anonL, msg, btns, small);
+            ov.appendChild(card);
+            document.body.appendChild(ov);
+            requestAnimationFrame(() => ov.classList.add('in'));
+
+            const post = body => fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App-Version': String(window.APP_VERSION || '') },
+                body: JSON.stringify({ action: 'wish_answer', code: getStoredAccessCode() || undefined, id: w.id, ...body }) });
+            skip.onclick = () => {
+                skip.disabled = send.disabled = true;
+                _wishDone(w.id);
+                post({ skip: true }).catch(() => {});   // the animation does not wait for the network
+                _wishSkipFx(ov, card);
+            };
+            send.onclick = async () => {
+                const text = wish.value.trim(), b = bug.value.trim();
+                if (!text && !b && !mood) { msg.textContent = 'Write a wish or pick a face — or tap Skip.'; wish.focus(); return; }
+                skip.disabled = send.disabled = true; send.textContent = 'Sending…'; msg.textContent = '';
+                let st = 0;
+                try { st = (await post({ mood, wish: text, bug: b, anon: anon.checked })).status; } catch (e) { st = 0; }
+                if (st === 200 || st === 409) { _wishDone(w.id); _wishSendFx(ov, card); return; }
+                if (st === 410) { _wishDone(w.id); _wishClose(ov); if (typeof showToast === 'function') showToast('This wishing pond has closed — thank you anyway!', 4000); return; }
+                skip.disabled = send.disabled = false; send.textContent = 'Send my wish ✈️';
+                msg.textContent = st === 0 ? 'No connection — your text is still here, try again.' : 'Could not send — try again in a moment.';
+            };
+        }
+        function _wishClose(ov) {
+            ov.classList.remove('in'); ov.classList.add('out');
+            setTimeout(() => ov.remove(), 400);
+        }
+        const _wishCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+        const _wishAnim = (el, frames, opts) => (el.animate ? el.animate(frames, { fill: 'forwards', ...opts }).finished.catch(() => {}) : Promise.resolve());
+        function _wishThanks(ov, text) {
+            const t = _wishEl('div', 'wp-thanks', text); t.setAttribute('role', 'status');
+            ov.appendChild(t);
+            return _wishAnim(t, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 300, easing: 'ease-out' });
+        }
+        // Send: the card shrinks into a sheet of paper, folds in half, turns into a paper plane and flies off to the top right.
+        async function _wishSendFx(ov, card) {
+            const safety = setTimeout(() => ov.remove(), 6000);
+            if (_wishCalm() || !card.animate) {
+                card.style.visibility = 'hidden'; _wishThanks(ov, 'Wish sent ✨ Thank you!');
+                setTimeout(() => { _wishClose(ov); clearTimeout(safety); }, 1400); return;
+            }
+            const fx = _wishEl('div', 'wp-fx'); fx.setAttribute('aria-hidden', 'true');
+            fx.innerHTML = '<div class="wp-paper"><i class="wp-half l"></i><i class="wp-half r"></i></div>' +
+                '<svg class="wp-plane" viewBox="0 0 64 48" width="92" height="69"><path d="M2 22 L62 2 L40 46 L30 30 Z" fill="#fdfaf2" stroke="#8aa2bd" stroke-width="1.3" stroke-linejoin="round"/><path d="M62 2 L30 30 L27 43 L36 33.5" fill="#e4ddcc" stroke="#8aa2bd" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+            ov.appendChild(fx);
+            const paper = fx.querySelector('.wp-paper'), plane = fx.querySelector('.wp-plane');
+            const [l, r] = fx.querySelectorAll('.wp-half');
+            await Promise.all([
+                _wishAnim(card, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.35)' }], { duration: 320, easing: 'cubic-bezier(.4,0,.6,1)' }),
+                _wishAnim(paper, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.4,0,.6,1)' })
+            ]);
+            await Promise.all([   // fold in half (both sides toward the middle)
+                _wishAnim(l, [{ transform: 'rotateY(0)' }, { transform: 'rotateY(78deg)' }], { duration: 260, easing: 'ease-in' }),
+                _wishAnim(r, [{ transform: 'rotateY(0)' }, { transform: 'rotateY(-78deg)' }], { duration: 260, easing: 'ease-in' })
+            ]);
+            _wishAnim(paper, [{ opacity: 1 }, { opacity: 0 }], { duration: 120 });
+            await _wishAnim(plane, [{ opacity: 0, transform: 'scale(.5) rotate(25deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(-4deg)' }, { opacity: 1, transform: 'scale(1) rotate(0)' }], { duration: 260, easing: 'ease-out' });
+            const W = innerWidth, H = innerHeight;
+            _wishAnim(ov, [{ backgroundColor: 'rgba(6,18,36,.72)' }, { backgroundColor: 'rgba(6,18,36,.35)' }], { duration: 1100 });
+            await _wishAnim(plane, [
+                { transform: 'translate(0,0) rotate(0) scale(1)', opacity: 1 },
+                { transform: 'translate(-22px,14px) rotate(8deg) scale(1)', opacity: 1, offset: .15 },                     // wind-up
+                { transform: `translate(${W * .28}px,${-H * .12}px) rotate(-14deg) scale(.85)`, opacity: 1, offset: .55 },
+                { transform: `translate(${W * .75}px,${-H * .6}px) rotate(-28deg) scale(.4)`, opacity: 0 }
+            ], { duration: 1150, easing: 'cubic-bezier(.45,0,.55,1)' });
+            await _wishThanks(ov, 'Wish sent ✨ Thank you!');
+            setTimeout(() => { _wishClose(ov); clearTimeout(safety); }, 1100);
+        }
+        // Skip: the card sinks away, a coin drops into the pond and the water ripples.
+        async function _wishSkipFx(ov, card) {
+            const safety = setTimeout(() => ov.remove(), 6000);
+            if (_wishCalm() || !card.animate) {
+                card.style.visibility = 'hidden'; _wishThanks(ov, 'Maybe next time 🌊');
+                setTimeout(() => { _wishClose(ov); clearTimeout(safety); }, 1200); return;
+            }
+            const fx = _wishEl('div', 'wp-sink'); fx.setAttribute('aria-hidden', 'true');
+            fx.innerHTML = '<div class="wp-water"><i></i><i></i><i></i></div><span class="wp-drop">🪙</span>';
+            ov.appendChild(fx);
+            const water = fx.querySelector('.wp-water'), coin = fx.querySelector('.wp-drop'), rings = fx.querySelectorAll('.wp-water i');
+            await Promise.all([
+                _wishAnim(card, [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(60px) scale(.9)' }], { duration: 360, easing: 'ease-in' }),
+                _wishAnim(water, [{ opacity: 0, transform: 'translate(-50%,0) scale(.6)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)' }], { duration: 360, easing: 'ease-out' })
+            ]);
+            await _wishAnim(coin, [
+                { transform: 'translate(-50%,-140px) rotateY(0)', opacity: 0 },
+                { transform: 'translate(-50%,-140px) rotateY(0)', opacity: 1, offset: .15 },
+                { transform: 'translate(-50%,0) rotateY(720deg)', opacity: 1, offset: .9 },
+                { transform: 'translate(-50%,12px) rotateY(720deg) scale(.6)', opacity: 0 }
+            ], { duration: 620, easing: 'cubic-bezier(.5,0,.9,.6)' });
+            rings.forEach((ring, i) => _wishAnim(ring, [{ transform: 'scale(.15)', opacity: .9 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 1000, delay: i * 180, easing: 'ease-out' }));
+            await _wishThanks(ov, 'Maybe next time 🌊');
+            setTimeout(() => { _wishClose(ov); clearTimeout(safety); }, 1100);
         }
 
         function getStoredAccessCode() {

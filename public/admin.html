@@ -455,6 +455,11 @@
   .ann-prev { border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; margin: 8px 0; word-break: break-word; }
   .ann-prev.info { background: rgba(10,132,255,0.12); border: 1px solid rgba(10,132,255,0.35); }
   .ann-prev.warn { background: rgba(255,159,10,0.12); border: 1px solid rgba(255,159,10,0.4); }
+  .wish-moods { font-size: 15px; margin: 8px 0 2px; }
+  .wish-a { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+  .wish-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .wish-t { white-space: pre-wrap; word-break: break-word; line-height: 1.45; margin-top: 2px; }
+  .wish-bug { color: var(--sub); }
   .ctl-state { font-weight: 800; }
 
   /* ── Per-user app settings (preset) modal ── */
@@ -890,6 +895,27 @@
         </div>
         <div class="msg" id="annMsg"></div>
         <div class="u-note">Every user sees it once, at the bottom of the app; ✕ hides it on that phone.</div>
+      </div>
+
+      <div class="card" id="wishCard">
+        <div class="card-title">🪙 Wishing pond</div>
+        <div id="wishLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
+        <input type="text" id="wishNote" maxlength="200" placeholder="Note at the top (optional), e.g. Planning next month — what would help you most?" style="margin-bottom:8px;">
+        <div class="form-row">
+          <select id="wishDays">
+            <option value="7">Open for 7 days</option>
+            <option value="14" selected>Open for 14 days</option>
+            <option value="30">Open for 30 days</option>
+            <option value="60">Open for 60 days</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary" style="flex:1;" id="wishStartBtn" onclick="wishStart()">Start a new round</button>
+          <button class="btn btn-danger" id="wishStopBtn" onclick="wishStop()" style="display:none;">Close</button>
+        </div>
+        <div class="msg" id="wishMsg"></div>
+        <div id="wishAnswers"></div>
+        <div class="u-note">Every user sees a short survey once, the next time they open the app: a face for how it is going, a wish, and anything that bugs them. They can send it (with or without their name) or skip. Starting a new round asks everyone again; closing keeps the answers.</div>
       </div>
 
       <div class="card">
@@ -2569,12 +2595,70 @@ async function usageApplyLimit(n) {
 let _ctl = null;
 
 async function loadControl() {
+  loadWish();
   try {
     _ctl = await adminCall({ action: 'control_state' });
     renderControl();
   } catch (e) {
     document.getElementById('annLive').textContent = '⚠️ ' + (e.message || 'Failed to load');
   }
+}
+
+// ── Wishing pond (5.56.0): a one-time survey round for every user ─────────
+let _wish = null;
+const WISH_FACES = ['', '😣', '😕', '😐', '🙂', '😍'];
+async function loadWish() {
+  try { _wish = await adminCall({ action: 'wish_state' }); renderWish(); }
+  catch (e) { document.getElementById('wishLive').textContent = '⚠️ ' + (e.message || 'Failed to load'); }
+}
+function wishDate(iso) { return iso ? new Date(iso).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—'; }
+function renderWish() {
+  const st = _wish || {}, w = st.wish, list = Array.isArray(st.answers) ? st.answers : [];
+  const live = document.getElementById('wishLive');
+  const tally = `${list.length} ${list.length === 1 ? 'wish' : 'wishes'} · ${st.skips || 0} skipped`;
+  if (w && st.live) live.innerHTML = `<b style="color:var(--success)">OPEN</b> since ${esc(wishDate(w.at))}, until ${esc(wishDate(w.expires))} · ${esc(tally)}<div class="ann-prev info">${esc(w.note || '')}</div>`;
+  else if (w) live.innerHTML = `Closed. Last round (started ${esc(wishDate(w.at))}): ${esc(tally)}`;
+  else live.textContent = 'No round yet.';
+  document.getElementById('wishStopBtn').style.display = w && st.live ? '' : 'none';
+  document.getElementById('wishStartBtn').textContent = w && st.live ? 'Start over (new round)' : 'Start a new round';
+  const box = document.getElementById('wishAnswers');
+  if (!list.length) { box.innerHTML = ''; return; }
+  const moods = [1, 2, 3, 4, 5].map(m => { const n = list.filter(a => a.mood === m).length; return n ? `${WISH_FACES[m]} ${n}` : ''; }).filter(Boolean).join('  ');
+  box.innerHTML = (moods ? `<div class="wish-moods">${esc(moods)}</div>` : '') +
+    `<button class="btn" style="margin:6px 0;" onclick="wishCopy()">📋 Copy all</button>` +
+    list.map(a => `<div class="wish-a">
+      <div class="wish-h"><span>${a.mood ? WISH_FACES[a.mood] + ' ' : ''}<b>${a.anon ? 'Anonymous' : esc(a.name || a.code || '?')}</b>${a.anon || !a.code ? '' : ` <span style="color:var(--sub)">(${esc(a.code)})</span>`}</span><span style="color:var(--sub)">${esc(wishDate(a.at).slice(0, 10))}</span></div>
+      ${a.wish ? `<div class="wish-t">✨ ${esc(a.wish)}</div>` : ''}
+      ${a.bug ? `<div class="wish-t wish-bug">🐞 ${esc(a.bug)}</div>` : ''}
+    </div>`).join('');
+}
+function wishCopy() {
+  const list = (_wish && _wish.answers) || [];
+  const text = list.map(a => [`${a.anon ? 'Anonymous' : (a.name || a.code)}${a.mood ? ' ' + WISH_FACES[a.mood] : ''} — ${String(a.at || '').slice(0, 10)}`,
+    a.wish ? 'Wish: ' + a.wish : '', a.bug ? 'Bugs me: ' + a.bug : ''].filter(Boolean).join('\n')).join('\n\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('📋 Copied'), () => toast('Copy failed'));
+}
+async function wishStart() {
+  const had = _wish && Array.isArray(_wish.answers) && _wish.answers.length;
+  if (!confirm('Every user will see the wishing pond once, the next time they open the app.' + (had ? ' The answers shown here now will no longer show after this (they are kept in the database for 180 days) — tap 📋 Copy all first if you need them.' : '') + ' Start?')) return;
+  const msg = document.getElementById('wishMsg'), btn = document.getElementById('wishStartBtn');
+  btn.disabled = true;
+  try {
+    await adminCall({ action: 'wish_start', note: document.getElementById('wishNote').value.trim(), days: Number(document.getElementById('wishDays').value) });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Started';
+    toast('🪙 Wishing pond is open');
+    document.getElementById('wishNote').value = '';
+    await loadWish();
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; }
+  btn.disabled = false;
+}
+async function wishStop() {
+  const msg = document.getElementById('wishMsg');
+  try {
+    _wish = await adminCall({ action: 'wish_stop' });
+    msg.style.color = 'var(--success)'; msg.textContent = '✅ Closed — answers kept';
+    renderWish();
+  } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; }
 }
 
 function annPreview() {

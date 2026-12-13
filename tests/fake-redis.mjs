@@ -24,6 +24,7 @@ export function startFakeRedis() {
                 let exp = 0;
                 const ex = opts.findIndex(o => o.toLowerCase() === 'ex');
                 if (ex >= 0) exp = now() + Number(opts[ex + 1]) * 1000;
+                if (opts.some(o => o.toLowerCase() === 'nx') && live(k)) return null;   // SET … NX: only when the key is new
                 store.set(k, { v: args[1], exp });
                 return 'OK';
             }

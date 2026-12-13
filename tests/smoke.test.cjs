@@ -3796,6 +3796,111 @@ test('Admin features in the app: announcement shown once (✕ remembered), weath
     }
 });
 
+test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, sends (plane) or skips (coin), not again; admin starts, reads and closes rounds', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    const SECRET = 'S3cretPw-xyz';
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
+        const posts = [];
+        let wish = { id: 'w1', note: 'Planning next month — <b>what</b> would help?' };
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        let wishState = { wish: null, live: false, answers: [], skips: 0 };
+        await ctx.route(`${base}/api/**`, route => {
+            const req = route.request(), u = new URL(req.url());
+            if (whoamiMock(route, u, SECRET)) return;
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (u.pathname === '/api/access') { const b = req.postDataJSON() || {};
+                if (b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], wish } });
+                if (b.action === 'wish_answer') { posts.push(b); return route.fulfill({ json: { success: true } }); }
+                if (b.action === 'wish_state') return route.fulfill({ json: wishState });
+                if (b.action === 'wish_start') { posts.push(b); wishState = { wish: { id: 'w2', note: b.note || 'default', open: true, at: new Date().toISOString(), expires: new Date(Date.now() + b.days * 86400e3).toISOString() }, live: true, answers: [
+                    { at: new Date().toISOString(), mood: 5, wish: 'Winds aloft\n<img src=x onerror=alert(1)>', bug: 'Slow map', code: 'ALPHA-01', name: 'Ann' },
+                    { at: new Date().toISOString(), mood: 2, wish: 'Bigger buttons', bug: '', anon: true }], skips: 3 }; return route.fulfill({ json: { success: true, wish: wishState.wish } }); }
+                if (b.action === 'wish_stop') { posts.push(b); wishState = { ...wishState, live: false, wish: { ...wishState.wish, open: false } }; return route.fulfill({ json: wishState }); }
+                if (b.action === 'control_state') return route.fulfill({ json: { announcement: null, maintenance: { on: false, message: '', env: false }, hidden_tools: [] } });
+                if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+                return route.fulfill({ json: { valid: true, name: 'Test' } }); }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        page.on('dialog', d => d.accept());
+        await page.goto(base + '/', { waitUntil: 'load' });
+        // waits while another pop-up (What's New) is open
+        await page.waitForTimeout(2500);
+        const stacked = await page.evaluate(() => !!document.querySelector('.whatsnew-overlay.show, .whatsnew-overlay.active, .modal-overlay.active') && !!document.getElementById('wishPond'));
+        assert.equal(stacked, false, 'the pond does not open on top of another pop-up');
+        await page.evaluate(() => { const t = setInterval(() => document.querySelectorAll('.modal-overlay.active,.whatsnew-overlay').forEach(m => { m.classList.remove('active', 'show'); m.style.display = 'none'; }), 200); setTimeout(() => clearInterval(t), 15000); });
+        await page.waitForSelector('#wishPond.in', { timeout: 30000 });
+        const look = await page.evaluate(() => { const c = document.querySelector('#wishPond .wp-card').getBoundingClientRect(), w = getComputedStyle(document.getElementById('wpWish'));
+            return { note: document.querySelector('.wp-note').textContent, html: !!document.querySelector('.wp-note b'), inView: c.left >= 0 && c.right <= innerWidth && c.top >= 0,
+                     moods: document.querySelectorAll('.wp-mood').length, moodH: document.querySelector('.wp-mood').offsetHeight, sendH: document.querySelector('.wp-send').offsetHeight,
+                     paper: w.backgroundColor, font: parseFloat(w.fontSize), noScroll: document.documentElement.scrollWidth <= innerWidth }; });
+        // empty send is refused with a hint
+        await page.click('.wp-send');
+        assert.match(await page.textContent('.wp-msg'), /Write a wish or pick a face/);
+        assert.equal(posts.length, 0);
+        await page.click('.wp-mood >> nth=3');
+        assert.equal(await page.getAttribute('.wp-mood >> nth=3', 'aria-pressed'), 'true');
+        await page.fill('#wpWish', 'Winds aloft on the map');
+        await page.check('#wpAnon');
+        await page.click('.wp-send');
+        await page.waitForSelector('.wp-plane', { timeout: 5000 });
+        await page.waitForSelector('.wp-thanks', { timeout: 8000 });
+        assert.match(await page.textContent('.wp-thanks'), /Wish sent/);
+        await page.waitForSelector('#wishPond', { state: 'detached', timeout: 8000 });
+        assert.deepEqual(posts[0], { action: 'wish_answer', code: 'TEST-01', id: 'w1', mood: 4, wish: 'Winds aloft on the map', bug: '', anon: true });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_wish_done')), 'w1');
+        // the same round never opens again on this phone
+        await page.evaluate(() => showWishPond({ id: 'w1', note: 'again' }));
+        await page.waitForTimeout(2200);
+        assert.equal(await page.$('#wishPond'), null, 'not shown twice');
+        // a new round: Skip drops the coin, records a skip
+        await page.evaluate(() => showWishPond({ id: 'w9', note: 'Round two' }));
+        await page.waitForSelector('#wishPond.in', { timeout: 8000 });
+        await page.click('.wp-skip');
+        await page.waitForSelector('.wp-drop', { timeout: 3000 });
+        await page.waitForSelector('.wp-thanks', { timeout: 6000 });
+        assert.match(await page.textContent('.wp-thanks'), /Maybe next time/);
+        await page.waitForSelector('#wishPond', { state: 'detached', timeout: 8000 });
+        assert.deepEqual(posts[1], { action: 'wish_answer', code: 'TEST-01', id: 'w9', skip: true });
+        assert.equal(await page.evaluate(() => localStorage.getItem('efb_wish_done')), 'w9');
+        assert.deepEqual(errors, []);
+        assert.equal(look.note, 'Planning next month — <b>what</b> would help?'); assert.equal(look.html, false, 'note is text, not HTML');
+        assert.ok(look.inView, 'card fits the screen'); assert.equal(look.moods, 5); assert.ok(look.moodH >= 44 && look.sendH >= 44, 'tap targets');
+        assert.equal(look.paper, 'rgb(253, 250, 242)', 'note box stays paper in the season theme'); assert.ok(look.font >= 16, 'no zoom on focus (iOS)'); assert.ok(look.noScroll);
+
+        // admin console → Control → Wishing pond
+        await page.goto(base + '/admin.html', { waitUntil: 'load' });
+        await page.fill('#loginPassword', SECRET);
+        await page.click('#loginBtn');
+        await page.click('#tabBtnControl');
+        await page.waitForFunction(() => /No round yet/.test(document.getElementById('wishLive').textContent));
+        assert.equal(await page.isVisible('#wishStopBtn'), false);
+        await page.fill('#wishNote', 'What would help most?');
+        await page.selectOption('#wishDays', '30');
+        await page.click('#wishStartBtn');
+        await page.waitForFunction(() => /OPEN/.test(document.getElementById('wishLive').textContent));
+        const st = posts.find(p => p.action === 'wish_start');
+        assert.equal(st.note, 'What would help most?'); assert.equal(st.days, 30); assert.equal(st.password, SECRET);
+        const adm = await page.evaluate(() => ({ live: document.getElementById('wishLive').textContent, list: document.getElementById('wishAnswers').innerText,
+            img: !!document.querySelector('#wishAnswers img'), n: document.querySelectorAll('.wish-a').length, noScroll: document.documentElement.scrollWidth <= innerWidth }));
+        assert.match(adm.live, /2 wishes · 3 skipped/);
+        assert.equal(adm.n, 2); assert.match(adm.list, /Ann/); assert.match(adm.list, /Anonymous/); assert.match(adm.list, /Slow map/); assert.match(adm.list, /<img src=x/);
+        assert.equal(adm.img, false, 'answers are text, not HTML'); assert.ok(adm.noScroll, 'no horizontal scroll (control tab)');
+        await page.click('#wishStopBtn');
+        await page.waitForFunction(() => /Closed/.test(document.getElementById('wishLive').textContent));
+        assert.ok(posts.some(p => p.action === 'wish_stop'));
+        assert.equal(await page.locator('.wish-a').count(), 2, 'answers stay after closing');
+        assert.deepEqual(errors, []);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+});
+
 test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 0%), tap targets 30 px tall, no-MOS airport says why', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
