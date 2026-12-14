@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.0",
+ "title": "DA40 engine systems",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "32ab941",
+ "summary": "v5.63.0: da40 engine systems",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛩️",
+   "title": "More DA40 systems",
+   "desc": "New 3D pages: induction, ignition and oil."
+  }
+ ],
+ "notes": [
+  "DA40: three new self-contained pages in public/da40/ (induction.html 4.2 MB, ignition.html 3.7 MB, oil.html 3.6 MB; no external scripts, no storage access) added as DA40_PAGES entries in the Powerplant group, ordered engine, induction, fuel, ignition, oil, propeller. Learn card and admin label now read \"aircraft and engine systems\"."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.0",
  "title": "Learn & DA40",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "32ab941",
  "prev": "eb6ed41",
  "summary": "v5.62.0: learn & da40",
  "commits": 1,
@@ -4376,6 +4396,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.63": {
+  "title": "DA40 engine systems",
+  "highlights": [
+   "🛩️ More DA40 systems"
+  ]
+ },
  "5.62": {
   "title": "Learn & DA40",
   "highlights": [

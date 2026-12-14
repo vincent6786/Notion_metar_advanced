@@ -6035,8 +6035,11 @@ const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems'];   // in this order; a
 const DA40_PAGES = [
     { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
     { key: 'engine',    group: 'Powerplant', icon: '⚙️', short: 'Engine',    name: 'Lycoming IO-360-M1A',          file: '/da40/engine.html',    size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
-    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
-    { key: 'fuel',      group: 'Powerplant', icon: '⛽', short: 'Fuel',      name: 'Fuel & injection (RSA)',       file: '/da40/fuel.html',      size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' }
+    { key: 'induction', group: 'Powerplant', icon: '💨', short: 'Induction', name: 'Induction',                    file: '/da40/induction.html', size: '4.2 MB', desc: 'Air intake, alternate air, throttle and the path into the cylinder.' },
+    { key: 'fuel',      group: 'Powerplant', icon: '⛽', short: 'Fuel',      name: 'Fuel & injection (RSA)',       file: '/da40/fuel.html',      size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' },
+    { key: 'ignition',  group: 'Powerplant', icon: '⚡', short: 'Ignition',  name: 'Dual ignition',                file: '/da40/ignition.html',  size: '3.7 MB', desc: 'Magnetos, P-leads, spark and combustion; BOTH, L and R compared.' },
+    { key: 'oil',       group: 'Powerplant', icon: '🛢️', short: 'Oil',       name: 'Oil system',                   file: '/da40/oil.html',       size: '3.6 MB', desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
+    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' }
 ];
 let _da40Page = 'aircraft';   // last system opened (this session only); opening the tool always shows the grid first
 const _da40Esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
