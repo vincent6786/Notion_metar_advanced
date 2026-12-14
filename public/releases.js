@@ -7,21 +7,21 @@
 window.RELEASES = [
 {
  "v": "5.62.2",
- "title": "DA40 brakes & electrical",
+ "title": "More DA40 systems",
  "date": "2026-12-14",
  "sha": null,
  "prev": "55b0562",
- "summary": "v5.62.2: da40 brakes & electrical",
+ "summary": "v5.62.2: more da40 systems",
  "commits": 1,
  "items": [
   {
    "icon": "🛩️",
    "title": "More DA40 systems",
-   "desc": "New 3D pages: wheel brakes and electrical."
+   "desc": "New 3D pages: wheel brakes, electrical, engine starting and an engine lab."
   }
  ],
  "notes": [
-  "DA40: brakes.html (2.0 MB, Airframe) and electrical.html (2.2 MB, the first entry in the Systems group) added to DA40_PAGES; both checked for external scripts and storage access (none). The DA40 systems test now checks the empty-group rule by taking the Systems entries out for a moment."
+  "DA40: brakes.html (2.0 MB, Airframe), electrical.html (2.2 MB, the first entry in the Systems group), engine-lab.html (5.0 MB, after Engine) and starting.html (5.0 MB, after Ignition) added to DA40_PAGES; all checked for external scripts and storage access (none). The DA40 systems test now checks the empty-group rule by taking the Systems entries out for a moment."
  ],
  "stats": null
 },
