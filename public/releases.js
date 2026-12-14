@@ -21,7 +21,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). US Airspace (was Airspace Mins): classes cross-section, animated VFR minimums with a can-I-fly check, special-use areas, rules, quiz; old cards under QUICK REF. Best streaks in localStorage efb_hold_best / efb_vor_best / efb_as_best."
+  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). US Airspace (was Airspace Mins): classes cross-section, animated VFR minimums with a can-I-fly check, special-use areas, rules, quiz; old cards under QUICK REF. Best streaks in localStorage efb_hold_best / efb_vor_best / efb_as_best. Fixes: crosswind runway numbers (27 = 270°), E6B input checks, unit formats and swap, great-circle stale result, weather-terms ranking, Morse quiz rounds and tones, 1:60 inHg warning, open-in-browser links for embedded pages."
  ],
  "stats": null
 },
