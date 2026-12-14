@@ -6042,7 +6042,7 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 /* ===== Settings & Help hub (5.61.0) ===== */
 /* The gear at the end of the tab bar. A bottom-aligned bar keeps the tab underlines on the bar's border. */
 .tabs { align-items: flex-end; }
-.tab-gear { flex: 0 0 auto; position: sticky; right: 0; min-width: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0 8px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--bg); border: 0; color: #0a84ff; font-family: inherit; font-size: 22px; line-height: 1; font-weight: 400; cursor: pointer; -webkit-tap-highlight-color: transparent; font-variant-emoji: text; }
+.tab-gear { flex: 0 0 auto; position: sticky; right: 0; min-width: 44px; height: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0 8px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--bg); border: 0; color: #0a84ff; font-family: inherit; font-size: 22px; line-height: 1; font-weight: 400; cursor: pointer; -webkit-tap-highlight-color: transparent; font-variant-emoji: text; }
 .tab-gear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .tab-gear.active { color: #fff; text-shadow: 0 0 10px rgba(10,132,255,0.8); }
 .tab-gear.active::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 2px; border-radius: 2px; background: #0a84ff; }
@@ -6096,3 +6096,10 @@ body.has-staging-banner .hub-backdrop { top: 28px; }   /* preview builds: stay b
 @media (prefers-reduced-motion: reduce) { .hub-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 body.theme-daylight .hub-backdrop { background: rgba(17,24,39,0.35); }
 body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; }
+
+/* DA40 on phones (5.61.0): one compact info row; the description returns from 700px */
+@media (max-width: 699px) {
+    #da40Info { margin-bottom: 8px !important; }
+    #da40Info .da40-desc { display: none; }
+    #da40Info .da40-full { min-height: 32px !important; padding: 5px 10px !important; }
+}

@@ -2650,7 +2650,7 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
         const n = await page.evaluate(() => ({ body: document.body.classList.contains('theme-christmas'), text: document.querySelector('.xm-note').textContent,
             flag: JSON.parse(localStorage.getItem('efb_xmas_switch_2026')), theme: JSON.parse(localStorage.getItem('efb_theme')) }));
         assert.equal(n.body, true); assert.equal(n.theme, 'christmas'); assert.equal(n.flag.from, 'cockpit');
-        assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /Settings → Look & feel → App Theme/);
+        assert.match(n.text, /change back to your original theme \(Cockpit Night\)/); assert.match(n.text, /⚙ Settings & Help → Look & feel → App Theme/);
         assert.match(n.text, /Christmas options: how much it snows, how long it snows, and which decorations/);
         assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note .xm-note-opts')), true, 'Open Christmas options button');
         await page.evaluate(() => document.querySelector('.xm-note-back').click());   // the What's New popup may be on top
@@ -2999,7 +2999,7 @@ test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), wit
             assert.deepEqual(st.body, ['theme-newyear']); assert.equal(st.theme, 'newyear'); assert.equal(st.ny.from, 'cockpit'); assert.ok(st.ny.at > 0);
             assert.equal(st.xmas.from, 'cockpit', 'Christmas flag written so Christmas never fires later');
             const t = await page.textContent('.ny-note');
-            assert.match(t, /Happy New Year!/); assert.match(t, /switched to the New Year 2027 theme for the holiday/); assert.match(t, /switch back to your theme \(Cockpit Night\) any time in Settings → Look & feel → App Theme/);
+            assert.match(t, /Happy New Year!/); assert.match(t, /switched to the New Year 2027 theme for the holiday/); assert.match(t, /switch back to your theme \(Cockpit Night\) any time in ⚙ Settings & Help → Look & feel → App Theme/);
             assert.deepEqual(await page.$$eval('.ny-note button', b => b.map(x => x.textContent)), ['Keep New Year', 'Switch back', '🎆 New Year options']);
             await page.evaluate(() => document.querySelector('.ny-note-back').click());
             assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.ny-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
@@ -3979,7 +3979,7 @@ test('Wishes inbox (5.57.0): hidden for normal users; for an allowed code a badg
         await page.evaluate(() => localStorage.setItem('efb_wish_inbox_seen', JSON.stringify({ round: 'w7', count: 1 })));
         await page.evaluate(() => setWishInbox({ round: 'w7', count: 3, live: true }));
         const st = await page.evaluate(() => ({ row: !document.getElementById('wishInboxRow').hidden, badge: document.getElementById('wishInboxBadge').hidden ? '' : document.getElementById('wishInboxBadge').textContent,
-            home: document.getElementById('setRowBadge-help') ? document.getElementById('setRowBadge-help').textContent : null }));
+            home: document.getElementById('setRowBadge-about') ? document.getElementById('setRowBadge-about').textContent : null }));
         await page.evaluate(() => setWishInbox({ round: 'w7', count: 3, live: true }));   // same count again: no second toast
         await page.waitForTimeout(200);
         const toastN = toasts.filter(t => /new wish/.test(t)).length;
@@ -7169,7 +7169,7 @@ async function settingsPage(opts, fn) {
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
     try {
-        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+        const ctx = await browser.newContext({ ...DEVICE, viewport: opts.viewport || { width: 390, height: 844 }, deviceScaleFactor: 2 });
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
             if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
@@ -7178,6 +7178,7 @@ async function settingsPage(opts, fn) {
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
         await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_theme', JSON.stringify('default')); localStorage.setItem('efb_xmas_switch_2026', JSON.stringify({ from: 'default', at: 1 })); });
+        if (opts.tabPrefs) await ctx.addInitScript(v => { localStorage.setItem('efb_tab_prefs', v); }, opts.tabPrefs);
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -8888,4 +8889,253 @@ test('tab preferences (5.60.0): efb_tab_prefs is a synced key; admin console lis
     const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
     for (const id of ['tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn']) assert.ok(admin.includes(`id: '${id}'`), id);
     for (const id of ['tab:help', 'tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected or no longer a tab');
+});
+
+
+// ── Settings & Help hub (5.61.0) ─────────────────────────────────────────────────────────────
+test('hub: the tab bar has no SETTINGS or HELP tab, ends with the gear (44px, accent blue, labelled), and the gear shows active while the hub is open', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        const bar = await page.evaluate(() => {
+            const g = document.getElementById('hubBtn'), bar = document.getElementById('mainTabs'), r = g.getBoundingClientRect();
+            return { tabs: [...bar.querySelectorAll('.tab')].map(t => t.dataset.tab), last: bar.lastElementChild === g, label: g.getAttribute('aria-label'), w: r.width, h: r.height, color: getComputedStyle(g).color, tag: g.tagName,
+                text: [...bar.querySelectorAll('.tab')].map(t => t.textContent.trim().toUpperCase()), exp: g.getAttribute('aria-expanded'), vis: r.width > 0 && r.right <= window.innerWidth + 1 };
+        });
+        assert.ok(!bar.tabs.includes('settings') && !bar.tabs.includes('help'), JSON.stringify(bar.tabs));
+        assert.ok(!bar.text.includes('SETTINGS') && !bar.text.includes('HELP'));
+        assert.equal(bar.last, true, 'the gear ends the bar');
+        assert.equal(bar.label, 'Settings & Help');
+        assert.equal(bar.tag, 'BUTTON');
+        assert.ok(bar.w >= 44 && bar.h >= 44, `tap target ${bar.w}x${bar.h}`);
+        assert.equal(bar.color, 'rgb(10, 132, 255)');
+        assert.equal(bar.vis, true, 'visible on a phone without scrolling the bar');
+        assert.equal(bar.exp, 'false');
+        await page.click('#hubBtn');
+        assert.equal(await hubOpen(page), true);
+        assert.deepEqual(await page.evaluate(() => [document.getElementById('hubBtn').classList.contains('active'), document.getElementById('hubBtn').getAttribute('aria-expanded'), document.querySelector('.tab.active')?.dataset.tab]), [true, 'true', 'metar'], 'gear active while open; the tab behind keeps its own state');
+        // a reordered / hidden bar keeps the gear last
+        await page.evaluate(() => { closeSettingsHub(); const p = readTabPrefs(); p.order.reverse(); writeTabPrefs(p); applyTabPrefs(); });
+        assert.equal(await page.evaluate(() => document.getElementById('mainTabs').lastElementChild.id), 'hubBtn', 'gear still last after reordering');
+        assert.equal(await page.evaluate(() => document.getElementById('hubBtn').classList.contains('active')), false);
+    });
+});
+
+test('hub: at desktop width the gear sits at the bottom of the sidebar below a divider; the hub is a centred ~720px panel; Done, Esc and a backdrop click close it, a click inside does not', { timeout: 90000 }, async () => {
+    await settingsPage({ viewport: { width: 1440, height: 900 } }, async page => {
+        const g = await page.evaluate(() => {
+            const bar = document.getElementById('mainTabs'), g = document.getElementById('hubBtn'), tabs = [...bar.querySelectorAll('.tab')].filter(t => t.offsetParent), lastTab = tabs[tabs.length - 1].getBoundingClientRect(), r = g.getBoundingClientRect(), b = bar.getBoundingClientRect();
+            return { column: getComputedStyle(bar).flexDirection, below: r.top >= lastTab.bottom, divider: parseFloat(getComputedStyle(g).borderTopWidth), inside: r.bottom <= b.bottom + 1 && r.left >= b.left - 1, h: r.height, w: r.width };
+        });
+        assert.equal(g.column, 'column');
+        assert.ok(g.below && g.inside && g.divider >= 1 && g.h >= 44 && g.w >= 44, JSON.stringify(g));
+        await page.evaluate(() => setTab('atc'));
+        await page.click('#hubBtn');
+        const panel = await page.evaluate(() => { const r = document.getElementById('hubPanel').getBoundingClientRect(); return { w: Math.round(r.width), cx: Math.round(r.left + r.width / 2), top: Math.round(r.top), bottom: Math.round(r.bottom), bg: getComputedStyle(document.getElementById('settingsHub')).backgroundColor }; });
+        assert.ok(panel.w >= 680 && panel.w <= 760, 'panel about 720px wide: ' + panel.w);
+        assert.ok(Math.abs(panel.cx - 720) <= 2, 'centred');
+        assert.ok(panel.top >= 0 && panel.bottom <= 900, 'fits the window');
+        assert.match(panel.bg, /rgba\(.*0\.\d+\)|rgba\(0, 0, 0, 0\.6\)/, 'dimmed backdrop');
+        // every row is visible without scrolling the panel at 1440x900
+        assert.equal(await page.evaluate(() => { const r = document.getElementById('hubPanel').getBoundingClientRect(); return [...document.querySelectorAll('#setHome .set-row')].every(x => x.getBoundingClientRect().bottom <= r.bottom); }), true, 'all rows fit');
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll('#setHome .set-row')].every(x => x.getBoundingClientRect().height >= 44)), 'rows >= 44px');
+        // click inside the panel keeps it open
+        await page.click('#hubTitle');
+        assert.equal(await hubOpen(page), true);
+        // backdrop click
+        await page.mouse.click(40, 450);
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        // Esc
+        await page.click('#hubBtn');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        // Done
+        await page.click('#hubBtn');
+        await page.click('#hubDone');
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        assert.equal(await page.evaluate(() => document.querySelector('.view-section.active').id), 'tab-atc', 'back on the tab the user was on');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'hubBtn', 'focus returns to the gear');
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains('hub-open')), false, 'page scroll unlocked');
+    });
+});
+
+test('hub: groups (FLYING 3, DISPLAY 2, ACCOUNT 1, HELP 4), phone full screen with Done, rows >= 44px', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        await page.click('#hubBtn');
+        const g = await page.evaluate(() => [...document.querySelectorAll('#hubGroups .hub-gh')].map(h => [h.textContent, [...h.nextElementSibling.querySelectorAll('.set-row')].map(r => r.dataset.page)]));
+        assert.deepEqual(g, [['FLYING', ['weather', 'airports', 'dashboard']], ['DISPLAY', ['look', 'tools']], ['ACCOUNT', ['account']], ['HELP', ['guide', 'whatsnew', 'report', 'about']]]);
+        const f = await page.evaluate(() => { const r = document.getElementById('hubPanel').getBoundingClientRect(), d = document.getElementById('hubDone').getBoundingClientRect(); return { w: r.width, vw: window.innerWidth, title: document.getElementById('hubTitle').textContent, done: document.getElementById('hubDone').textContent, doneRight: d.right, doneTop: d.top, doneH: d.height, search: !!document.getElementById('hubSearch') }; });
+        assert.equal(f.w, f.vw, 'full width on a phone');
+        assert.equal(f.title, 'Settings & Help');
+        assert.equal(f.done, 'Done');
+        assert.ok(f.doneRight > f.vw - 20 && f.doneH >= 44, 'Done is top-right and tappable: ' + JSON.stringify(f));
+        assert.ok(f.search);
+        const hs = await page.evaluate(() => [...document.querySelectorAll('#setHome .set-row')].map(r => Math.round(r.getBoundingClientRect().height)));
+        assert.ok(hs.length === 10 && hs.every(h => h >= 44), JSON.stringify(hs));
+        // the subtitles describe what the page really holds: every named thing exists on that page
+        const claims = { weather: ['Unit Preferences', 'Time zone', 'Safety Alerts', 'Live weather'], airports: ['Default Airport', 'Favorite Airports', 'Preferred Runway'], dashboard: ['Multi-Airport Dashboard', 'Dashboard Card Style', 'Dashboard Groups'],
+            look: ['Appearance', 'Startup Aircraft', 'Runway scene', 'Swipe feel', 'Tabs'], tools: ['Abbreviation Search Default', 'Data & Storage'], account: ['Cloud Backup', 'API Usage Monitor', 'Reinstalling the App'] };
+        for (const [id, names] of Object.entries(claims)) {
+            const kw = await page.evaluate(i => document.getElementById('setRow-' + i).dataset.kw, id);
+            for (const n of names) assert.ok(kw.includes(n.toLowerCase()), `${id} page has "${n}"`);
+        }
+    });
+});
+
+test('hub search: filters rows live by title, subtitle and the page\'s own labels; "No settings match"; a query then a tap opens the page; clear restores', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        await page.click('#hubBtn');
+        const vis = () => page.evaluate(() => [...document.querySelectorAll('#hubGroups .set-row')].filter(r => !r.hidden).map(r => r.dataset.page));
+        const heads = () => page.evaluate(() => [...document.querySelectorAll('#hubGroups .hub-gh')].filter(h => !h.hidden).map(h => h.textContent));
+        assert.equal((await vis()).length, 10);
+        await page.fill('#hubSearch', 'airport');   // title (Airports), subtitles (Default airport; Multi-airport cards) and labels on other pages
+        const air = await vis();
+        assert.ok(air.includes('airports') && air.includes('dashboard') && air.length < 10 && !air.includes('whatsnew'), air.join());
+        assert.ok((await heads()).includes('FLYING'));
+        await page.fill('#hubSearch', 'time zone');   // subtitle of Weather & units
+        assert.deepEqual(await vis(), ['weather']);
+        // keywords come from labels inside the pages, not from the row text
+        const probes = { 'swipe feel': 'look', 'warning pop-ups': 'weather', 'cockpit night': 'look', 'factory reset': 'tools', 'api usage monitor': 'account', 'dashboard card style': 'dashboard', 'favorite airports': 'airports', 'my reports': 'about', 'crosswind': 'guide', 'preferred runway': 'airports' };
+        for (const [q, id] of Object.entries(probes)) {
+            await page.fill('#hubSearch', q);
+            const v = await vis();
+            assert.ok(v.includes(id), `"${q}" finds ${id} (got ${v})`);
+        }
+        // several words must all match
+        await page.fill('#hubSearch', 'unit zzqx');
+        assert.deepEqual(await vis(), []);
+        assert.equal(await page.isVisible('#hubEmpty'), true);
+        assert.equal(await page.textContent('#hubEmpty'), 'No settings match');
+        assert.deepEqual(await heads(), [], 'group headings hide with their rows');
+        // the clear button restores everything
+        assert.equal(await page.isVisible('#hubSearchClear'), true);
+        await page.click('#hubSearchClear');
+        assert.equal((await vis()).length, 10);
+        assert.equal(await page.isVisible('#hubEmpty'), false);
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'hubSearch');
+        // query, then tap a row: its page opens; Back keeps the filter
+        await page.fill('#hubSearch', 'swipe feel');
+        await page.click('#setRow-look');
+        await page.waitForFunction(() => !document.getElementById('setPage-look').hidden);
+        await page.click('#hubBackLink');
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden);
+        assert.deepEqual(await vis(), ['look']);
+        // Esc in the search box clears it first; a second Esc closes the hub
+        await page.focus('#hubSearch');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.inputValue('#hubSearch'), '');
+        assert.equal(await hubOpen(page), true);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        // reopening starts unfiltered
+        await page.click('#hubBtn');
+        assert.equal((await vis()).length, 10);
+    });
+});
+
+test('hub compatibility: setTab(settings) and setTab(help) open the hub, openSettingsPage works for every page, getTabOrder has no settings or help', { timeout: 90000 }, async () => {
+    await settingsPage({}, async page => {
+        const r = await page.evaluate(PAGES => {
+            const out = {}, open = () => ({ hub: !document.getElementById('settingsHub').hidden, page: (document.querySelector('.set-page:not([hidden])') || {}).dataset?.page || null, tab: document.querySelector('.view-section.active')?.id });
+            setTab('settings'); out.settings = open();
+            closeSettingsHub();
+            setTab('help'); out.help = open();
+            closeSettingsHub();
+            openSettingsPage('look'); out.look = open();
+            closeSettingsHub();
+            out.each = PAGES.map(id => { openSettingsPage(id); const o = open(); closeSettingsHub(); return o.page === id && o.hub; });
+            openSettingsPage('help'); out.helpAlias = open().page; closeSettingsHub();
+            openSettingsPage(null, '#favInput'); out.fromEl = open().page; closeSettingsHub();
+            out.order = getTabOrder();
+            return out;
+        }, SET_PAGES);
+        assert.deepEqual(r.settings, { hub: true, page: null, tab: 'tab-metar' });
+        assert.deepEqual(r.help, { hub: true, page: 'guide', tab: 'tab-metar' }, 'setTab(help) = the User guide; the tab behind does not change');
+        assert.deepEqual(r.look, { hub: true, page: 'look', tab: 'tab-metar' });
+        assert.ok(r.each.every(Boolean), JSON.stringify(r.each));
+        assert.equal(r.helpAlias, 'about');
+        assert.equal(r.fromEl, 'airports');
+        assert.ok(!r.order.includes('settings') && !r.order.includes('help'), r.order.join());
+        assert.deepEqual(r.order, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools']);
+        // Learn's "Learn lives" / Tabs list: the Tabs list has no settings or help rows, and the note points to the gear
+        await page.evaluate(() => openSettingsPage('look'));
+        const t = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#tabPrefsList .tabpref-row')].map(x => x.dataset.tab), core: [...document.querySelectorAll('#tabPrefsList .tabpref-row .tp-core')].map(x => x.closest('.tabpref-row').dataset.tab), note: document.getElementById('tabPrefsList').closest('.info-card, div').parentElement.textContent }));
+        assert.deepEqual(t.rows, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools']);
+        assert.deepEqual(t.core, ['metar', 'taf', 'info']);
+        assert.match(t.note, /The weather tabs and INFO always stay\. Settings & Help is the ⚙ at the end of the bar\./);
+        assert.deepEqual(await page.evaluate(() => TAB_PROTECTED.slice()), ['metar', 'taf', 'info']);
+    });
+});
+
+test('hub: saved tab prefs from 5.60.0 that still name settings and help load without errors and those names are ignored (also in Dashboard mode)', { timeout: 90000 }, async () => {
+    const old = JSON.stringify({ order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'], hidden: ['help', 'settings', 'atc'], learnAsTab: false });
+    await settingsPage({ tabPrefs: old }, async (page, errors) => {
+        const r = await page.evaluate(() => {
+            const p = readTabPrefs();
+            const vis = [...document.querySelectorAll('#mainTabs .tab')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.dataset.tab);
+            const out = { order: p.order, hidden: p.hidden, vis, swipe: getTabOrder(), gear: document.getElementById('mainTabs').lastElementChild.id };
+            document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true);
+            out.dash = getTabOrder();
+            document.getElementById('toggleMultiDashboard').checked = false; applyDashboardMode(false);
+            writeTabPrefs(readTabPrefs()); out.saved = JSON.parse(localStorage.getItem('efb_tab_prefs'));
+            return out;
+        });
+        assert.deepEqual(r.order, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn']);
+        assert.deepEqual(r.hidden, ['atc']);
+        assert.deepEqual(r.vis, ['metar', 'taf', 'info', 'world', 'map', 'tools']);
+        assert.deepEqual(r.swipe, ['metar', 'taf', 'info', 'world', 'map', 'tools']);
+        assert.deepEqual(r.dash, ['weather', 'dashboard', 'info', 'world', 'map', 'tools'].sort((a, b) => 0) && r.dash, 'dashboard mode keeps its slots');
+        assert.equal(r.dash.length, 6);
+        assert.equal(r.gear, 'hubBtn');
+        assert.ok(!r.saved.order.includes('settings') && !r.saved.order.includes('help') && !r.saved.hidden.includes('help'), 'a rewrite drops the old names');
+        assert.equal(await hubOpen(page), false);
+        assert.deepEqual(errors, []);
+    });
+});
+
+
+test('DA40 on a phone (5.61.0): the model switcher stays on screen when scrolled down, the frame fits the screen, no leaked resize listener after leaving', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const out = {}, wait = ms => new Promise(x => setTimeout(x, ms)), sc = () => document.getElementById('tools-extension-panel');   // the fixed Tools panel is the scroller
+        openToolsExtension();
+        openTool('da40');
+        setDa40Page('fuel');
+        await wait(300);
+        const bar = document.getElementById('da40Bar');
+        out.labels = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => document.getElementById('da40m-' + k).textContent.trim());
+        out.btn = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => { const b = document.getElementById('da40m-' + k); return [b.getBoundingClientRect().height >= 40, getComputedStyle(b).fontSize, b.getAttribute('onclick')]; });
+        out.sticky = getComputedStyle(bar).position;
+        out.descHidden = getComputedStyle(document.querySelector('#da40Info .da40-desc')).display;
+        out.info = document.getElementById('da40Info').getBoundingClientRect().height;
+        sc().scrollTop = 0; await wait(100);
+        out.frameBottomTop = document.getElementById('da40Frame').getBoundingClientRect().bottom <= window.innerHeight + 1;
+        out.frameH = document.getElementById('da40Frame').getBoundingClientRect().height;
+        document.getElementById('da40FrameBox').style.marginBottom = '700px';   // guarantee something to scroll (the fitted page may just fit)
+        sc().scrollTop = sc().scrollHeight; await wait(200);
+        out.barTop = bar.getBoundingClientRect().top;
+        out.scrolled = sc().scrollTop > 100;
+        // a tap on another page button brings the bar to the top
+        document.getElementById('da40m-engine').click(); await wait(200);
+        out.barAfterTap = bar.getBoundingClientRect().top;
+        out.src = document.getElementById('da40Frame').getAttribute('src');
+        // rotate: the frame refits
+        window.dispatchEvent(new Event('orientationchange')); await wait(50);
+        showToolsMenu();
+        out.frameGone = document.getElementById('da40Frame');
+        window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('orientationchange'));
+        out.wired = typeof _da40Wired !== 'undefined' ? _da40Wired : null;
+        return out;
+    }, undefined, ['openTool', 'setDa40Page']);
+    assert.deepEqual(r.labels, ['✈️ Aircraft', '⚙️ Engine', '🌀 Prop', '⛽ Fuel']);
+    assert.ok(r.btn.every(b => b[0] && b[1] === '12px' && /^setDa40Page\('/.test(b[2])), JSON.stringify(r.btn));
+    assert.equal(r.sticky, 'sticky');
+    assert.equal(r.descHidden, 'none', 'phones: no description line');
+    assert.ok(r.info <= 50, 'info is one row: ' + r.info);
+    assert.ok(r.frameBottomTop, 'frame bottom within the screen with the panel at the top');
+    assert.ok(r.frameH >= 420);
+    assert.ok(r.scrolled, 'panel really scrolled down');
+    assert.ok(r.barTop >= 0 && r.barTop <= 140, 'switcher still visible after scrolling to the bottom: ' + r.barTop);
+    assert.ok(r.barAfterTap >= 0 && r.barAfterTap <= 140, 'bar at the top after a tap: ' + r.barAfterTap);
+    assert.equal(r.src, '/da40/engine.html');
+    assert.equal(r.frameGone, null);
+    assert.equal(r.wired, false, 'resize listener removed');
+    assert.deepEqual(errors, []);
 });

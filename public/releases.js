@@ -18,10 +18,15 @@ window.RELEASES = [
    "icon": "⚙",
    "title": "Settings & Help in one place",
    "desc": "Settings and Help now open from the ⚙ at the end of the tab bar, grouped and searchable."
+  },
+  {
+   "icon": "🛩️",
+   "title": "DA40 easier on phones",
+   "desc": "The model switcher stays on screen and the 3D view fits your phone."
   }
  ],
  "notes": [
-  "The SETTINGS and HELP tabs are gone: #settingsHub (a full-screen sheet on phones, a 720px panel from 700px wide; Done, Esc or a backdrop click closes it) opens from the gear button #hubBtn at the end of #mainTabs (bottom of the sidebar from 820px). The list is grouped (Flying, Display, Account, Help) with a live search over each row's title, subtitle and a keyword list built from that page's own labels when the hub opens. Rows push the existing Settings pages (same markup and ids, moved into the hub), the User guide (the old HELP tab content, now #helpGuide) and About (Help & Feedback, Admin Console link, version); Tools & data holds Abbreviation Search Default and Data & Storage, formerly on Help & app. What's new opens the guide on Version History; Report a problem opens the report sheet. setTab('settings') and setTab('help') still work (they open the hub; help = User guide), openSettingsPage('help') opens About, getTabOrder no longer lists settings or help. Tab prefs: 'settings' and 'help' dropped from TAB_DEFAULT / TAB_PROTECTED and the Tabs list (old efb_tab_prefs entries are ignored); admin Tabs group loses tab:help. History: one entry for the hub, one more per open page."
+  "The SETTINGS and HELP tabs are gone: #settingsHub (a full-screen sheet on phones, a 720px panel from 700px wide; Done, Esc or a backdrop click closes it) opens from the gear button #hubBtn at the end of #mainTabs (bottom of the sidebar from 820px). The list is grouped (Flying, Display, Account, Help) with a live search over each row's title, subtitle and a keyword list built from that page's own labels when the hub opens. Rows push the existing Settings pages (same markup and ids, moved into the hub), the User guide (the old HELP tab content, now #helpGuide) and About (Help & Feedback, Admin Console link, version); Tools & data holds Abbreviation Search Default and Data & Storage, formerly on Help & app. What's new opens the guide on Version History; Report a problem opens the report sheet. setTab('settings') and setTab('help') still work (they open the hub; help = User guide), openSettingsPage('help') opens About, getTabOrder no longer lists settings or help. DA40 tool: the page switcher (#da40Bar) is sticky under the tool header, buttons have icons and labels, the frame height is window.innerHeight minus the frame box top minus 12 (min 420) and refits on resize / orientationchange (listener removed in da40Unload), phones show a one-row info line without the description. Tab prefs: 'settings' and 'help' dropped from TAB_DEFAULT / TAB_PROTECTED and the Tabs list (old efb_tab_prefs entries are ignored); admin Tabs group loses tab:help. History: one entry for the hub, one more per open page."
  ],
  "stats": null
 },

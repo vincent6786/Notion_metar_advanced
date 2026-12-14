@@ -4983,15 +4983,15 @@
              DA40 3D STUDY PAGES (public/da40/*.html in a sandboxed frame)
         ================================================================ -->
         <div id="tool-da40" class="tool-view" style="display:none;">
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:4px;margin-bottom:10px;">
-                <button id="da40m-aircraft" onclick="setDa40Page('aircraft')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">AIRCRAFT</button>
-                <button id="da40m-engine" onclick="setDa40Page('engine')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">ENGINE</button>
-                <button id="da40m-propeller" onclick="setDa40Page('propeller')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">PROPELLER</button>
-                <button id="da40m-fuel" onclick="setDa40Page('fuel')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">FUEL</button>
+            <div id="da40Bar" style="position:sticky;top:var(--da40-top,56px);z-index:9;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:4px;margin-bottom:10px;">
+                <button id="da40m-aircraft" onclick="setDa40Page('aircraft')" style="padding:6px 2px;min-height:40px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">✈️ Aircraft</button>
+                <button id="da40m-engine" onclick="setDa40Page('engine')" style="padding:6px 2px;min-height:40px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">⚙️ Engine</button>
+                <button id="da40m-propeller" onclick="setDa40Page('propeller')" style="padding:6px 2px;min-height:40px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">🌀 Prop</button>
+                <button id="da40m-fuel" onclick="setDa40Page('fuel')" style="padding:6px 2px;min-height:40px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">⛽ Fuel</button>
             </div>
             <div id="da40Info" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"></div>
             <!-- The sandboxed frame is created by setDa40Page() when the tool opens and removed when it is left -->
-            <div id="da40FrameBox" style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;min-height:460px;">
+            <div id="da40FrameBox" style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;min-height:420px;">
                 <div id="da40Loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0b0f14;color:#9aa4b2;font-size:13px;text-align:center;padding:20px;pointer-events:none;"></div>
             </div>
             <div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:10px;">Study models — simplified and illustrative. Use the approved aircraft and engine documents for flight and maintenance.</div>

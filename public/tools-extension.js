@@ -6047,21 +6047,25 @@ function setDa40Page(k) {
         if (b) { b.style.background = id === k ? '#e8a020' : 'transparent'; b.style.color = id === k ? '#000' : '#888'; }
     });
     const info = document.getElementById('da40Info');
-    if (info) info.innerHTML = `<div style="min-width:0;"><div style="font-size:13px;font-weight:800;color:#fff;">${p.name}</div><div style="font-size:11px;color:var(--sub-text);line-height:1.45;">${p.desc}</div></div>`
-        + `<a href="${p.file}" target="_blank" rel="noopener" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:8px 12px;border:1px solid #333;border-radius:10px;background:#111;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;">Full screen ↗</a>`;
+    if (info) info.innerHTML = `<div style="min-width:0;"><div class="da40-name" style="font-size:13px;font-weight:800;color:#fff;">${p.name}</div><div class="da40-desc" style="font-size:11px;color:var(--sub-text);line-height:1.45;">${p.desc}</div></div>`
+        + `<a class="da40-full" href="${p.file}" target="_blank" rel="noopener" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:8px 12px;border:1px solid #333;border-radius:10px;background:#111;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;">Full screen ↗</a>`;
     const box = document.getElementById('da40FrameBox'), load = document.getElementById('da40Loading');
     if (!box) return;
     let frame = document.getElementById('da40Frame');
-    if (frame && frame.getAttribute('src') === p.file) return;
+    const tapped = !!frame;   // a page button pressed while the model is open (not the first load)
+    if (frame && frame.getAttribute('src') === p.file) { _da40Scroll(tapped); return; }
     if (!frame) {
         frame = document.createElement('iframe');
         frame.id = 'da40Frame';
         frame.title = 'DA40 3D study model';
         frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
         frame.setAttribute('referrerpolicy', 'no-referrer');
-        frame.style.cssText = 'display:block;width:100%;height:calc(100vh - 230px);min-height:460px;border:0;background:#0b0f14;';
+        frame.style.cssText = 'display:block;width:100%;height:460px;min-height:420px;border:0;background:#0b0f14;';
         box.insertBefore(frame, box.firstChild);
+        if (!_da40Wired) { _da40Wired = true; window.addEventListener('resize', _da40Fit); window.addEventListener('orientationchange', _da40Fit); }
     }
+    _da40Fit();
+    _da40Scroll(tapped);
     if (load) {
         load.innerHTML = `<div style="font-size:26px;">🛩️</div><div style="font-weight:700;color:#ddd;">Loading 3D model…</div><div style="font-size:11px;">${p.size} the first time · saved for offline after that</div>`;
         load.style.display = 'flex';
@@ -6069,7 +6073,29 @@ function setDa40Page(k) {
     frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };
     frame.setAttribute('src', p.file);
 }
+// 5.61.0: the frame takes the screen space left under the switcher; the switcher sticks under the tool header.
+let _da40Wired = false;
+function _da40Scroller() { return document.getElementById('tools-extension-panel') || document.scrollingElement; }   // the fixed Tools panel is what scrolls
+function _da40Fit() {
+    const frame = document.getElementById('da40Frame'), box = document.getElementById('da40FrameBox');
+    if (!frame || !box || !box.offsetParent) return;
+    const sc = _da40Scroller(), hd = document.getElementById('tools-extension-header'), bar = document.getElementById('da40Bar');
+    if (bar && hd) bar.style.setProperty('--da40-top', (hd.offsetHeight + 4) + 'px');
+    // top of the frame box with the panel scrolled to the top = its viewport top now + how far the panel has scrolled
+    const top = box.getBoundingClientRect().top + (sc ? sc.scrollTop : 0);
+    frame.style.height = Math.max(420, Math.round(window.innerHeight - top - 12)) + 'px';
+}
+// After a page button is tapped, scroll so the switcher sits right under the tool header.
+function _da40Scroll(tapped) {
+    if (!tapped) return;
+    const bar = document.getElementById('da40Bar'), sc = _da40Scroller(), hd = document.getElementById('tools-extension-header');
+    if (!bar || !sc) return;
+    sc.scrollTop += bar.getBoundingClientRect().top - ((hd ? hd.offsetHeight : 0) + 4);
+}
 function da40Unload() {
+    window.removeEventListener('resize', _da40Fit);
+    window.removeEventListener('orientationchange', _da40Fit);
+    _da40Wired = false;
     const frame = document.getElementById('da40Frame');
     if (frame) { frame.onload = null; frame.remove(); }
 }

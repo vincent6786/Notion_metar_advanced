@@ -41,7 +41,9 @@ Tools
 - Crosswind calculator, great-circle distance, density altitude
 - METAR decoder, weather terms, METAR / TAF abbreviations
 - Learn box on the Tools tab: PPL references and trainers, Instrument trainers (Holding, VOR / CDI) and DA40 3D in one place; in Settings → Look & feel → Tabs it can instead be its own LEARN tab
-- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder ATC, CLOCK, MAP, TOOLS, HELP; METAR/TAF (or Dashboard/Weather), INFO and Settings always stay. Admins can hide tabs for everyone in the Admin Console (Tools → Tabs)
+- Settings & Help in one place (5.61.0): the SETTINGS and HELP tabs are replaced by a ⚙ button at the end of the tab bar (bottom of the sidebar on wide screens). It opens a full-screen sheet on phones and a centred panel from 700px (Done, Esc or a backdrop click closes it) with a live search and four groups: Flying (Weather & units, Airports, Dashboard), Display (Look & feel, Tools & data), Account (Account & backup) and Help (User guide, What's new, Report a problem, About). Tapping a row pushes that page with a ‹ Settings & Help back link
+- DA40 3D on phones: the Aircraft / Engine / Prop / Fuel switcher stays on screen and the 3D view is sized to the space left
+- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder ATC, CLOCK, MAP, TOOLS; METAR/TAF (or Dashboard/Weather) and INFO always stay. Admins can hide tabs for everyone in the Admin Console (Tools → Tabs)
 - DA40 3D study models (Tools → Learn → Aircraft): the aircraft with its controls and systems, the Lycoming IO-360-M1A engine and the MT constant-speed propeller and the fuel and injection system, each a self-contained page in `public/da40/` shown in a sandboxed frame and saved for offline use after first open
 - On iPad and desktop the tools show more cards per row, and tools with a picture put it beside the details
 - US Airspace study guide: tap-through cross-section of classes A–G (entry, equipment, speed, chart symbols), animated VFR cloud-clearance pictures with a "can I fly here?" check, special-use areas, general rules with a cruising-altitude calculator, a quiz, and the original minimums cards
@@ -65,7 +67,7 @@ Access, admin and reports
 - Access codes with per-user hourly limits, optional access gate
 - Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather, dashboard grouping, time zone and warning pop-ups, applied once on the user's next launch)
 - Announcements bar and a maintenance page
-- Report a problem from any airport card or Settings, and read the admin's replies under My reports; a toast with an Open button says when a new reply arrives
+- Report a problem from any airport card or ⚙ Settings & Help, and read the admin's replies under My reports; a toast with an Open button says when a new reply arrives
 - Wishing pond: the admin starts a one-time suggestion survey for everyone or for chosen people; each user sees it once and can send a wish (paper-plane animation) or skip (coin-in-pond animation). The admin reads the wishes in the console and can reply to one person, which lands in that user's My reports. The owner can also give up to five access codes a wishes inbox inside the app
 - Features in Testing: the admin sets each new feature (webcams, AviationWX) to Off, Testers or Everyone, and marks which codes are testers
 
