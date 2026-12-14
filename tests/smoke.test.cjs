@@ -858,7 +858,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         assert.match(p.modal, /See full version history/);
         await page.$eval('.whatsnew-link', e => e.click());
         const after = await page.evaluate(() => [document.getElementById('whatsNewModal').classList.contains('active'),
-            localStorage.getItem('efb_seen_version'), document.getElementById('tab-help').offsetParent !== null]);
+            localStorage.getItem('efb_seen_version'), document.getElementById('helpGuide').offsetParent !== null]);
         assert.deepEqual(after, [false, LATEST, true]);
         assert.deepEqual(errors, []);
         await ctx.close();
@@ -1067,7 +1067,7 @@ test('index.html versions its code files with ?v= and exposes Force update', { t
         await page.goto(base + '/', { waitUntil: 'load' });
         const r = await page.evaluate(() => ({
             fn: typeof forceAppUpdate,
-            btn: !!document.querySelector('#tab-settings button[onclick="forceAppUpdate()"], button#forceUpdateBtn')
+            btn: !!document.querySelector('#settingsHub button[onclick="forceAppUpdate()"], button#forceUpdateBtn')
         }));
         assert.equal(r.fn, 'function');
         assert.equal(r.btn, true);
@@ -1910,7 +1910,7 @@ test('forecast overlay + how-to guides: map-only buttons, overlay inside the map
         assert.ok(g.n >= 5 && g.n <= 8, `5-8 bullets (got ${g.n})`);
         await click('#guideMore');
         await page.waitForTimeout(400);
-        const h = await page.evaluate(() => ({ help: document.getElementById('tab-help').classList.contains('active'), open: document.getElementById('helpMapForecast').closest('.help-section').classList.contains('open'), sheet: getComputedStyle(document.getElementById('guideModal')).display }));
+        const h = await page.evaluate(() => ({ help: !document.getElementById('settingsHub').hidden && !document.getElementById('setPage-guide').hidden, open: document.getElementById('helpMapForecast').closest('.help-section').classList.contains('open'), sheet: getComputedStyle(document.getElementById('guideModal')).display }));
         assert.deepEqual(h, { help: true, open: true, sheet: 'none' });
         // trend "?" in both headers
         for (const sel of ['#tab-taf .guide-q', '#weather-trend-pane .guide-q']) {
@@ -1921,7 +1921,7 @@ test('forecast overlay + how-to guides: map-only buttons, overlay inside the map
             assert.ok(t.n >= 5 && t.n <= 8);
             await page.evaluate(() => document.getElementById('guideMore').click());
             await page.waitForTimeout(300);
-            assert.ok(await page.evaluate(() => document.getElementById('tab-help').classList.contains('active') && document.getElementById('helpTrend').closest('.help-section').classList.contains('open')));
+            assert.ok(await page.evaluate(() => !document.getElementById('settingsHub').hidden && !document.getElementById('setPage-guide').hidden && document.getElementById('helpTrend').closest('.help-section').classList.contains('open')));
         }
         // Help entries are filled from the same GUIDES object
         const helpTxt = await page.evaluate(() => ['helpMapForecast', 'helpRouteBriefing', 'helpTrend'].map(id => document.getElementById(id).querySelector('[data-guide]').textContent.length));
@@ -4913,12 +4913,12 @@ test('app name on iPad / desktop: logo + METAR GO top-left, tap goes back to the
         assert.ok(box.top < box.sBottom, 'on the top row');
         assert.ok(box.fits, 'METAR GO not cut off');
         // Tap from another tab: back to METAR (Dashboard off) …
-        await page.evaluate(() => { setTab('settings'); window.scrollTo(0, 400); });
+        await page.evaluate(() => { setTab('info'); window.scrollTo(0, 400); });
         await page.click('#appBrand');
         await page.waitForFunction(() => document.getElementById('tab-metar').classList.contains('active'));
         await page.waitForFunction(() => window.scrollY === 0);
         // … or to the Dashboard when Dashboard mode is on
-        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; setTab('settings'); });
+        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; setTab('info'); });
         await page.click('#appBrand');
         await page.waitForFunction(() => document.getElementById('tab-dashboard')?.classList.contains('active'));
         // iPad portrait (834) still fits; phones don't show it
@@ -7162,8 +7162,8 @@ test('small data-honesty fixes: E6B autofill leaves unknown fields blank, wxSeve
 });
 
 // ── Settings menu (5.44.0) ───────────────────────────────────────────────────────────────────
-// Every id that was inside #tab-settings before the menu rebuild (5.43.0): each must still exist exactly once.
-const SETTINGS_IDS_5_43 = ["adminConsoleLink", "aeroDefaultMode", "apiQuickStats", "apiStatusLabel", "cardStyleDetailed", "cardStyleRaw", "cgList", "cgNewNameInput", "cloudPinDisplay", "cloudPinRow", "dashCardStyleSection", "dashCustomGroupsSection", "dashGroupContinent", "dashGroupCountry", "dashGroupCustom", "dashGroupNone", "defaultIcaoInput", "favInput", "favSettingsList", "forceUpdateBtn", "lastSyncTime", "launchAircraftCur", "launchAircraftFold", "launchAircraftList", "launchAircraftRow", "myReportsBadge", "myReportsRow", "nyOptions", "prefRunwayIcaoLabel", "prefRunwaySection", "prefRunwaySelect", "reinstallCard", "reportProblemRow", "riCode", "riCodeRow", "riCodeShow", "riLink", "riLocalWarn", "riPin", "riPinRow", "riPinShow", "riStepPin", "runwayBody", "runwayCur", "runwayFold", "runwayRow", "saveMsg", "showCodeBtn", "storageModeCard", "storageModeLabel", "syncStatus", "tab-settings", "themeSelect", "themeSwatch", "toggleMultiDashboard", "toggleNoGoBanner", "tzBody", "tzCur", "tzFold", "tzRow", "unitAltFt", "unitAltM", "unitPrefsTitle", "unitPressHpa", "unitPressInhg", "unitTempC", "unitTempF", "unitVisKm", "unitVisSm", "unitWindKmh", "unitWindKt", "unitWindMs", "warnPopBody", "warnPopCur", "warnPopFold", "warnPopRow", "wxBody", "wxCur", "wxFold", "wxRow", "xmasOptions"];
+// Every id that was inside #tab-settings before the menu rebuild (5.43.0): each must still exist exactly once (5.61.0: inside #settingsHub; the wrapper id tab-settings itself is gone).
+const SETTINGS_IDS_5_43 = ["adminConsoleLink", "aeroDefaultMode", "apiQuickStats", "apiStatusLabel", "cardStyleDetailed", "cardStyleRaw", "cgList", "cgNewNameInput", "cloudPinDisplay", "cloudPinRow", "dashCardStyleSection", "dashCustomGroupsSection", "dashGroupContinent", "dashGroupCountry", "dashGroupCustom", "dashGroupNone", "defaultIcaoInput", "favInput", "favSettingsList", "forceUpdateBtn", "lastSyncTime", "launchAircraftCur", "launchAircraftFold", "launchAircraftList", "launchAircraftRow", "myReportsBadge", "myReportsRow", "nyOptions", "prefRunwayIcaoLabel", "prefRunwaySection", "prefRunwaySelect", "reinstallCard", "reportProblemRow", "riCode", "riCodeRow", "riCodeShow", "riLink", "riLocalWarn", "riPin", "riPinRow", "riPinShow", "riStepPin", "runwayBody", "runwayCur", "runwayFold", "runwayRow", "saveMsg", "showCodeBtn", "storageModeCard", "storageModeLabel", "syncStatus", "themeSelect", "themeSwatch", "toggleMultiDashboard", "toggleNoGoBanner", "tzBody", "tzCur", "tzFold", "tzRow", "unitAltFt", "unitAltM", "unitPrefsTitle", "unitPressHpa", "unitPressInhg", "unitTempC", "unitTempF", "unitVisKm", "unitVisSm", "unitWindKmh", "unitWindKt", "unitWindMs", "warnPopBody", "warnPopCur", "warnPopFold", "warnPopRow", "wxBody", "wxCur", "wxFold", "wxRow", "xmasOptions"];
 async function settingsPage(opts, fn) {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -7191,21 +7191,24 @@ async function settingsPage(opts, fn) {
         server.close();
     }
 }
-const SET_PAGES = ['airports', 'weather', 'look', 'dashboard', 'account', 'help'];
+// 5.61.0: the hub's pages (each .set-page keeps its 5.44.0 markup and ids) and the rows that open them, in list order.
+const SET_PAGES = ['weather', 'airports', 'dashboard', 'look', 'tools', 'account', 'guide', 'about'];
+const HUB_ROWS = ['weather', 'airports', 'dashboard', 'look', 'tools', 'account', 'guide', 'whatsnew', 'report', 'about'];
 const setOpenPage = page => page.evaluate(() => (document.querySelector('.set-page:not([hidden])') || {}).dataset?.page || null);
+const hubOpen = page => page.evaluate(() => !document.getElementById('settingsHub').hidden);
 
-test('settings menu: the list shows six rows with summaries; each row opens its page and Back returns', { timeout: 90000 }, async () => {
+test('settings hub: the list shows ten rows in four groups with subtitles; each page row opens its page and the back link returns', { timeout: 90000 }, async () => {
     await settingsPage({}, async page => {
-        await page.evaluate(() => { localStorage.setItem('efb_default_station', JSON.stringify('RCTP')); localStorage.setItem('efb_favorites', JSON.stringify(['RJBB', 'KSFO'])); localStorage.setItem('efb_wind_unit', 'kmh'); localStorage.setItem('efb_press_unit', 'inhg'); setTab('settings'); });
-        const rows = await page.$$eval('#setHome .set-row', els => els.map(e => ({ id: e.dataset.page, name: e.querySelector('.set-rn').textContent, sum: e.querySelector('.set-rs').textContent, h: e.getBoundingClientRect().height, tag: e.tagName })));
-        assert.deepEqual(rows.map(r => r.id), SET_PAGES);
-        assert.ok(rows.every(r => r.tag === 'BUTTON' && r.h >= 44 && r.sum.trim().length > 0), JSON.stringify(rows));
-        assert.equal(rows[0].sum, 'RCTP · 2 favourites');
-        assert.match(rows[1].sum, /^km\/h · inHg · ft · UTC$/);
-        assert.match(rows[2].sum, /^Default \(Dark\) · runway off$/);
-        assert.equal(rows[3].sum, 'Off');
-        assert.equal(rows[4].sum, 'This device only');
-        assert.equal(rows[5].sum, 'v' + LATEST);
+        await page.evaluate(() => { setTab('settings'); });
+        assert.equal(await hubOpen(page), true);
+        const groups = await page.$$eval('#hubGroups .hub-gh', els => els.map(e => e.textContent));
+        assert.deepEqual(groups, ['FLYING', 'DISPLAY', 'ACCOUNT', 'HELP']);
+        const rows = await page.$$eval('#setHome .set-row', els => els.map(e => ({ id: e.dataset.page, name: e.querySelector('.set-rn').textContent, sum: e.querySelector('.set-rs').textContent, h: e.getBoundingClientRect().height, tag: e.tagName, icon: !!e.querySelector('.set-ic'), chev: !!e.querySelector('.set-chev') })));
+        assert.deepEqual(rows.map(r => r.id), HUB_ROWS);
+        assert.ok(rows.every(r => r.tag === 'BUTTON' && r.h >= 44 && r.sum.trim().length > 0 && r.icon && r.chev), JSON.stringify(rows));
+        assert.deepEqual(rows.map(r => r.name), ['Weather & units', 'Airports', 'Dashboard', 'Look & feel', 'Tools & data', 'Account & backup', 'User guide', 'What’s new', 'Report a problem', 'About']);
+        assert.equal(rows[0].sum, 'Units, time zone, safety alerts, live weather');
+        assert.equal(rows[9].sum, 'METAR GO v' + LATEST + ' · Training Edition');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
         assert.equal(await page.evaluate(() => document.querySelectorAll('#setHome ~ .set-page:not([hidden])').length), 0);
         for (const id of SET_PAGES) {
@@ -7213,97 +7216,121 @@ test('settings menu: the list shows six rows with summaries; each row opens its 
             await page.waitForFunction(i => document.getElementById('setHome').hidden && !document.getElementById('setPage-' + i).hidden && document.getElementById('setPage-' + i).className === 'set-page', id);
             assert.equal(await setOpenPage(page), id);
             assert.equal(await page.evaluate(i => document.activeElement && document.activeElement.id, id), 'setTitle-' + id, 'heading focused');
-            assert.equal(await page.isVisible(`#setPage-${id} .set-back`), true);
-            await page.click(`#setPage-${id} .set-back`);
+            assert.equal(await page.isVisible('#hubBackLink'), true);
+            assert.match(await page.textContent('#hubBackLink'), /Settings & Help/);
+            assert.ok(await page.evaluate(i => parseFloat(getComputedStyle(document.getElementById('setTitle-' + i)).fontSize) >= 26, id), 'big page title');
+            await page.click('#hubBackLink');
             await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
             assert.equal(await page.evaluate(i => document.activeElement && document.activeElement.id, id), 'setRow-' + id, 'row focused on return');
+            assert.equal(await page.isVisible('#hubBackLink'), false);
         }
-        // dashboard on → summary follows the card style
-        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; localStorage.setItem('efb_dash_card_style', 'detailed'); renderSettingsHome(); });
-        assert.equal(await page.textContent('#setSum-dashboard'), 'On · Detailed');
-        // tab bar always reopens on the list
+        // the two action rows: What's new = User guide on Version History, Report a problem = the report sheet over the hub
+        await page.click('#setRow-whatsnew');
+        await page.waitForFunction(() => !document.getElementById('setPage-guide').hidden && document.getElementById('helpWhatsNewSection').classList.contains('open'));
+        await page.click('#hubBackLink');
+        await page.waitForFunction(() => !document.getElementById('setHome').hidden);
+        await page.click('#setRow-report');
+        await page.waitForSelector('#reportSheet');
+        assert.equal(await hubOpen(page), true, 'the report sheet opens over the hub');
+        await page.evaluate(() => document.querySelector('.rp-ov')?.remove());
+        // Done closes the hub from a page and from the list; the tab behind is the one the user was on
+        await page.evaluate(() => { setTab('atc'); openSettingsPage('look'); });
+        await page.click('#hubDone');
+        assert.equal(await hubOpen(page), false);
+        assert.equal(await page.evaluate(() => document.querySelector('.view-section.active').id), 'tab-atc', 'Done returns to the tab the user was on');
+        // dashboard switch inside the hub keeps the hub open and the tab behind follows the mode
+        await page.evaluate(() => { openSettingsPage('dashboard'); });
+        await page.evaluate(async () => { document.getElementById('toggleMultiDashboard').checked = true; await toggleMultiDashboard(); });
+        assert.equal(await hubOpen(page), true, 'toggling Dashboard mode does not close the hub');
+        assert.equal(await page.evaluate(() => document.querySelector('.view-section.active').id), 'tab-dashboard');
+        // setTab('settings') reopens on the list
+        await page.evaluate(() => { closeSettingsHub(); });
         await page.evaluate(() => openSettingsPage('look'));
-        await page.evaluate(() => { setTab('metar'); setTab('settings'); });
+        await page.evaluate(() => { setTab('settings'); });
+        await page.waitForFunction(() => !document.querySelector('.set-page:not([hidden])') && !document.getElementById('setHome').hidden);
         assert.equal(await setOpenPage(page), null);
         assert.equal(await page.isVisible('#setHome'), true);
     });
 });
 
-test('settings menu: deep links land on the right page; Back / popstate closes it; the app history is intact', { timeout: 90000 }, async () => {
+test('settings hub: deep links land on the right page; Back / popstate closes it; Done unwinds the history; the app history is intact', { timeout: 90000 }, async () => {
     await settingsPage({}, async page => {
         const start = await page.evaluate(() => history.length);
         await page.evaluate(() => openSettingsPage('weather', '#unitPrefsTitle'));
         await page.waitForFunction(() => !document.getElementById('setPage-weather').hidden);
-        assert.equal(await page.evaluate(() => document.getElementById('tab-settings').classList.contains('active')), true);
+        assert.equal(await hubOpen(page), true);
         assert.equal(await page.evaluate(() => history.state && history.state.setPage), 'weather');
-        assert.equal(await page.evaluate(() => history.length), start + 1);
-        // Units ⚙ button
-        await page.evaluate(() => { setTab('metar'); });
-        // leaving Settings closes the page with history.back(), which finishes later; wait for it so the next pushState
-        // is not raced (5.48.1: WebKit on CI navigated away mid-test, 'Execution context was destroyed')
-        await page.waitForFunction(() => !(history.state && history.state.setPage));
-        assert.equal(await setOpenPage(page), null, 'leaving Settings closes the page');
+        assert.equal(await page.evaluate(() => history.length), start + 2, 'one entry for the hub, one for the page');
+        // Done closes everything and pops both entries
+        await page.click('#hubDone');
+        await page.waitForFunction(() => !(history.state && (history.state.hub || history.state.setPage)));
+        assert.equal(await hubOpen(page), false);
+        assert.equal(await setOpenPage(page), null, 'closing the hub closes the page');
         await page.evaluate(() => openUnitSettings());
         await page.waitForFunction(() => !document.getElementById('setPage-weather').hidden);
         // element given, no page: the page is found from the element; a fold is opened
         await page.evaluate(() => openSettingsPage(null, '#launchAircraftFold'));
         await page.waitForFunction(() => !document.getElementById('setPage-look').hidden && document.getElementById('setPage-weather').hidden);
+        await page.evaluate(() => closeSettingsHub());
+        await page.waitForFunction(() => !(history.state && (history.state.hub || history.state.setPage)));
         // Christmas note → options
-        await page.evaluate(() => { setTab('metar'); });
-        // leaving Settings closes the page with history.back(), which finishes later; wait for it so the next pushState
-        // is not raced (5.48.1: WebKit on CI navigated away mid-test, 'Execution context was destroyed')
-        await page.waitForFunction(() => !(history.state && history.state.setPage));
         await page.evaluate(() => openSettingsPage('look', '#xmasOptions'));
         assert.equal(await setOpenPage(page), 'look');
-        // hardware / browser Back
+        // hardware / browser Back: page → list → closed
         await page.goBack();
         await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
-        assert.equal(await page.evaluate(() => document.getElementById('tab-settings').classList.contains('active')), true, 'still on Settings');
-        // Back button in the page uses history too
+        assert.equal(await hubOpen(page), true, 'Back from a page lands on the list');
+        await page.goBack();
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        // the back link uses history too
         await page.evaluate(() => openSettingsPage('account'));
         await page.waitForFunction(() => !document.getElementById('setPage-account').hidden);
-        await page.click('#setPage-account .set-back');
+        await page.click('#hubBackLink');
         await page.waitForFunction(() => !document.getElementById('setHome').hidden);
         assert.equal(await page.evaluate(() => history.state && history.state.setPage || null), null);
-        // a synthetic popstate with no setPage closes an open page as well
-        await page.evaluate(() => openSettingsPage('help'));
+        assert.equal(await hubOpen(page), true);
+        // a synthetic popstate with an entry that is not ours closes the hub (and so the open page)
+        await page.evaluate(() => openSettingsPage('about'));
         await page.evaluate(() => { history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
-        await page.waitForFunction(() => !document.getElementById('setHome').hidden && !document.querySelector('.set-page:not([hidden])'));
-        // swipe/tab navigation away after a deep link drops the history entry again
-        const h0 = await page.evaluate(() => history.length);
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden && !document.querySelector('.set-page:not([hidden])'));
+        await page.waitForTimeout(200);
+        // Esc closes
         await page.evaluate(() => openSettingsPage('look'));
-        await page.evaluate(() => setTab('metar'));
-        await page.waitForTimeout(300);
-        assert.equal(await page.evaluate(() => history.state && history.state.setPage || null), null);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.getElementById('settingsHub').hidden);
+        await page.waitForFunction(() => !(history.state && (history.state.hub || history.state.setPage)));
     });
 });
 
-test('settings menu: every control id from before the rebuild exists exactly once; Admin Console hidden for non-admin; My reports badge mirrored on the list', { timeout: 90000 }, async () => {
+test('settings hub: every control id from before the rebuild exists exactly once inside the hub; Admin Console hidden for non-admin; My reports badge mirrored on the About row', { timeout: 90000 }, async () => {
     await settingsPage({ replies: 2 }, async page => {
-        const counts = await page.evaluate(ids => ids.map(id => [id, document.querySelectorAll('#tab-settings [id="' + id + '"]').length, document.querySelectorAll('[id="' + id + '"]').length]), SETTINGS_IDS_5_43);
-        assert.deepEqual(counts.filter(c => (c[0] !== 'tab-settings' && c[1] !== 1) || c[2] !== 1), [], 'ids in #tab-settings exactly once');
-        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-settings .set-page').length), 6);
+        const counts = await page.evaluate(ids => ids.map(id => [id, document.querySelectorAll('#settingsHub [id="' + id + '"]').length, document.querySelectorAll('[id="' + id + '"]').length]), SETTINGS_IDS_5_43);
+        assert.deepEqual(counts.filter(c => c[1] !== 1 || c[2] !== 1), [], 'ids in #settingsHub exactly once');
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#settingsHub .set-page').length), 8);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-settings, #tab-help, #mainTabs [data-tab="settings"], #mainTabs [data-tab="help"]').length), 0, 'no SETTINGS / HELP tab left');
         // which page each control lives on
-        const where = await page.evaluate(() => Object.fromEntries(['defaultIcaoInput', 'favInput', 'prefRunwaySection', 'unitVisSm', 'unitWindMs', 'tzFold', 'toggleNoGoBanner', 'warnPopFold', 'wxFold', 'themeSelect', 'launchAircraftFold', 'runwayFold', 'toggleMultiDashboard', 'dashCardStyleSection', 'dashCustomGroupsSection', 'storageModeCard', 'apiStatusLabel', 'reinstallCard', 'reportProblemRow', 'myReportsRow', 'aeroDefaultMode', 'forceUpdateBtn', 'adminConsoleLink'].map(id => [id, document.getElementById(id).closest('.set-page').dataset.page])));
+const where = await page.evaluate(() => Object.fromEntries(['defaultIcaoInput', 'favInput', 'prefRunwaySection', 'unitVisSm', 'unitWindMs', 'tzFold', 'toggleNoGoBanner', 'warnPopFold', 'wxFold', 'themeSelect', 'launchAircraftFold', 'runwayFold', 'toggleMultiDashboard', 'dashCardStyleSection', 'dashCustomGroupsSection', 'storageModeCard', 'apiStatusLabel', 'reinstallCard', 'reportProblemRow', 'myReportsRow', 'aeroDefaultMode', 'forceUpdateBtn', 'adminConsoleLink'].map(id => [id, document.getElementById(id).closest('.set-page').dataset.page])));
         assert.deepEqual(where, { defaultIcaoInput: 'airports', favInput: 'airports', prefRunwaySection: 'airports', unitVisSm: 'weather', unitWindMs: 'weather', tzFold: 'weather', toggleNoGoBanner: 'weather', warnPopFold: 'weather', wxFold: 'weather',
             themeSelect: 'look', launchAircraftFold: 'look', runwayFold: 'look', toggleMultiDashboard: 'dashboard', dashCardStyleSection: 'dashboard', dashCustomGroupsSection: 'dashboard',
-            storageModeCard: 'account', apiStatusLabel: 'account', reinstallCard: 'account', reportProblemRow: 'help', myReportsRow: 'help', aeroDefaultMode: 'help', forceUpdateBtn: 'help', adminConsoleLink: 'help' });
-        // Admin Console link: read at the moment the Help page opens
-        await page.evaluate(() => { window._isAdminSession = false; openSettingsPage('help'); });
+            storageModeCard: 'account', apiStatusLabel: 'account', reinstallCard: 'account', reportProblemRow: 'about', myReportsRow: 'about', aeroDefaultMode: 'tools', forceUpdateBtn: 'tools', adminConsoleLink: 'about' });
+        // Admin Console link: read at the moment the About page opens
+        await page.evaluate(() => { window._isAdminSession = false; openSettingsPage('about'); });
         assert.equal(await page.isVisible('#adminConsoleLink'), false, 'hidden for a normal user');
         assert.match(await page.textContent('#setVersion'), new RegExp('METAR GO v' + LATEST.replace(/\./g, '\\.')));
         await page.evaluate(() => { closeSettingsPage(); });
         await page.waitForFunction(() => !document.getElementById('setHome').hidden);
-        await page.evaluate(() => { window._isAdminSession = true; openSettingsPage('help'); });
+        await page.evaluate(() => { window._isAdminSession = true; openSettingsPage('about'); });
         assert.equal(await page.isVisible('#adminConsoleLink'), true, 'shown in an admin session');
         await page.evaluate(() => { window._isAdminSession = false; });
-        // My reports badge: mirrored on the Help & app row
+        // openSettingsPage('help') is the 5.44.0 name of the page that now lives under About
+        assert.equal(await page.evaluate(() => { openSettingsPage('help'); return document.querySelector('.set-page:not([hidden])').dataset.page; }), 'about');
+        // My reports badge: mirrored on the About row
         await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '2 replies'; }, null, { timeout: 15000 });
-        await page.evaluate(() => { setTab('metar'); setTab('settings'); });
-        assert.equal(await page.isVisible('#setRowBadge-help'), true);
-        assert.equal(await page.textContent('#setRowBadge-help'), '2 replies');
+        await page.evaluate(() => { closeSettingsHub(); setTab('metar'); setTab('settings'); });
+        assert.equal(await page.isVisible('#setRowBadge-about'), true);
+        assert.equal(await page.textContent('#setRowBadge-about'), '2 replies');
         await page.evaluate(() => setReportReplies(0));
-        assert.equal(await page.isVisible('#setRowBadge-help'), false, 'badge follows the count');
+        assert.equal(await page.isVisible('#setRowBadge-about'), false, 'badge follows the count');
     });
 });
 
@@ -7363,19 +7390,19 @@ test('first run: each "Let\'s Get Set Up" row closes the Welcome overlay too and
 test('help search: filters items, hides empty sections and Version History, marks hits, reports no match, clear restores', { timeout: 90000 }, async () => {
     await settingsPage({}, async page => {
         await page.evaluate(() => setTab('help'));
-        const countVisible = () => page.evaluate(() => [...document.querySelectorAll('#tab-help .help-item')].filter(i => i.offsetParent !== null || !i.hidden).filter(i => !i.hidden && !i.closest('[hidden]')).length);
+        const countVisible = () => page.evaluate(() => [...document.querySelectorAll('#helpGuide .help-item')].filter(i => i.offsetParent !== null || !i.hidden).filter(i => !i.hidden && !i.closest('[hidden]')).length);
         const before = await countVisible();
         assert.ok(before >= 90, 'help items present: ' + before);
         await page.fill('#helpSearch', 'backup code');
-        await page.waitForFunction(() => document.querySelectorAll('#tab-help mark.help-hit').length > 0);
+        await page.waitForFunction(() => document.querySelectorAll('#helpGuide mark.help-hit').length > 0);
         const r = await page.evaluate(() => {
-            const vis = [...document.querySelectorAll('#tab-help .help-item')].filter(i => !i.hidden && !i.closest('[hidden]'));
+            const vis = [...document.querySelectorAll('#helpGuide .help-item')].filter(i => !i.hidden && !i.closest('[hidden]'));
             return {
                 n: vis.length,
                 allBoth: vis.every(i => /backup/i.test(i.textContent) && /code/i.test(i.textContent)),
-                emptySecsShown: [...document.querySelectorAll('#tab-help .help-section')].filter(s => !s.hidden && ![...s.querySelectorAll('.help-item')].some(i => !i.hidden)).length,
+                emptySecsShown: [...document.querySelectorAll('#helpGuide .help-section')].filter(s => !s.hidden && ![...s.querySelectorAll('.help-item')].some(i => !i.hidden)).length,
                 wnHidden: document.getElementById('helpWhatsNewSection').hidden,
-                marks: [...document.querySelectorAll('#tab-help mark.help-hit')].map(m => m.textContent.toLowerCase()),
+                marks: [...document.querySelectorAll('#helpGuide mark.help-hit')].map(m => m.textContent.toLowerCase()),
                 status: document.getElementById('helpSearchStatus').textContent,
                 fontSize: getComputedStyle(document.getElementById('helpSearch')).fontSize,
             };
@@ -7401,11 +7428,11 @@ test('help search: filters items, hides empty sections and Version History, mark
         assert.equal(await countVisible(), before);
         // × clears and refocuses
         await page.fill('#helpSearch', 'backup code');
-        await page.waitForFunction(() => document.querySelectorAll('#tab-help mark.help-hit').length > 0);
+        await page.waitForFunction(() => document.querySelectorAll('#helpGuide mark.help-hit').length > 0);
         await page.click('#helpSearchClear');
         assert.equal(await page.evaluate(() => document.activeElement.id), 'helpSearch');
         assert.equal(await countVisible(), before);
-        assert.equal(await page.evaluate(() => document.querySelectorAll('#tab-help mark.help-hit').length + document.querySelectorAll('#tab-help [hidden]').length - document.querySelectorAll('#helpSearchClear[hidden]').length), 0, 'no marks or hidden leftovers');
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#helpGuide mark.help-hit').length + document.querySelectorAll('#helpGuide [hidden]').length - document.querySelectorAll('#helpSearchClear[hidden]').length), 0, 'no marks or hidden leftovers');
         assert.equal(await page.evaluate(() => document.getElementById('helpWhatsNewSection').hidden), false);
     });
 });
@@ -7524,7 +7551,7 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
     }
 });
 
-test('swipes: inside a Settings page a swipe never changes tab (right = back to the list, left = nothing); the list still swipes to HELP', { timeout: 90000 }, async () => {
+test('swipes: inside the Settings & Help hub a swipe never changes the tab behind (right on a page = back to the list, left = nothing; the list does not swipe tabs)', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -7552,20 +7579,23 @@ test('swipes: inside a Settings page a swipe never changes tab (right = back to 
             for (let i = 1; i <= 5; i++) fire('touchmove', x0 + (x1 - x0) * i / 5, 'touches');
             fire('touchend', x1, 'changedTouches');
         }, [sel, x0, x1]);
-        const state = () => page.evaluate(() => ({ tab: document.querySelector('.view-section.active')?.id, sub: (document.querySelector('#tab-settings .set-page:not([hidden])') || {}).dataset?.page || null }));
+        const state = () => page.evaluate(() => ({ tab: document.querySelector('.view-section.active')?.id, sub: (document.querySelector('#settingsHub .set-page:not([hidden])') || {}).dataset?.page || null }));
         await page.evaluate(() => openSettingsPage('look'));
         await page.waitForFunction(() => !document.getElementById('setPage-look').hidden);
         await page.waitForTimeout(500);
         await swipe('#setPage-look', 320, 60);   // left
         await page.waitForTimeout(300);
-        assert.deepEqual(await state(), { tab: 'tab-settings', sub: 'look' }, 'swipe left inside a page: nothing');
+        assert.deepEqual(await state(), { tab: 'tab-metar', sub: 'look' }, 'swipe left inside a page: nothing');
         await swipe('#setPage-look', 60, 320);   // right
-        await page.waitForFunction(() => document.querySelectorAll('#tab-settings .set-page:not([hidden])').length === 0, null, { timeout: 5000 });
-        assert.deepEqual(await state(), { tab: 'tab-settings', sub: null }, 'swipe right inside a page: back to the list');
+        await page.waitForFunction(() => document.querySelectorAll('#settingsHub .set-page:not([hidden])').length === 0, null, { timeout: 5000 });
+        assert.deepEqual(await state(), { tab: 'tab-metar', sub: null }, 'swipe right inside a page: back to the list');
         await page.waitForTimeout(500);
-        await swipe('#setHome', 320, 60);        // left on the list → next tab (HELP)
+        await swipe('#setHome', 320, 60);        // left on the list: the tab behind stays (5.61.0: the hub is not a tab)
         await page.waitForTimeout(300);
-        assert.equal((await state()).tab, 'tab-help', 'the Settings list still swipes between tabs');
+        assert.deepEqual(await state(), { tab: 'tab-metar', sub: null }, 'the hub list does not swipe tabs');
+        await page.evaluate(() => closeSettingsHub());
+        await swipe('#tab-metar', 320, 60);      // with the hub closed the tabs swipe as before
+        await page.waitForFunction(() => document.querySelector('.view-section.active')?.id === 'tab-taf', null, { timeout: 5000 });
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -8510,7 +8540,7 @@ test('5.51.0 Appearance: Light shows the Daylight look over any theme and keeps 
     }
 });
 
-test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INFO, CLOCK, TOOLS and HELP tabs; dark inline panels turn light', { timeout: 120000 }, async () => {
+test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INFO, CLOCK and TOOLS tabs and the Settings & Help hub (User guide); dark inline panels turn light', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -8552,7 +8582,7 @@ test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INF
             const bgOf = el => { const st = []; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { st.push(c); if (c[3] >= 0.99) break; } }
                 let col = parse(getComputedStyle(document.documentElement).backgroundColor); if (!col || col[3] < 1) col = [255, 255, 255, 1]; for (let k = st.length - 1; k >= 0; k--) col = blend(st[k], col); return col; };
             const bad = [];
-            for (const el of document.querySelectorAll('.view-section.active *')) {
+            for (const el of document.querySelectorAll('.view-section.active *, #settingsHub:not([hidden]) *')) {
                 if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1)) continue;
                 const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
                 let hid = false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.2) { hid = true; break; } } if (hid) continue;
@@ -8563,7 +8593,7 @@ test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INF
             return bad;
         };
         for (const t of ['metar', 'taf', 'info', 'world', 'tools', 'help']) {
-            await page.evaluate(n => { setTab(n); window.scrollTo(0, 0); }, t);
+            await page.evaluate(n => { closeSettingsHub(); setTab(n); window.scrollTo(0, 0); }, t);   // 5.61.0: 'help' is now the User guide page in the hub
             await page.waitForTimeout(400);
             const bad = await page.evaluate(SCAN);
             assert.deepEqual(bad, [], `${t}: text under 3:1 in Daylight`);
@@ -8738,7 +8768,7 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
         // protected tabs: prefs and admin list cannot hide them
         set({ order: TAB_DEFAULT, hidden: ['metar', 'taf', 'info', 'settings', 'dashboard', 'weather'] });
         window._hiddenTools = ['tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']; applyTabPrefs();
-        out.prot = [vis().filter(n => ['metar', 'taf', 'info', 'settings'].includes(n)), getTabOrder().filter(n => ['metar', 'taf', 'info', 'settings'].includes(n)), readTabPrefs().hidden];
+        out.prot = [vis().filter(n => ['metar', 'taf', 'info'].includes(n)), getTabOrder().filter(n => ['metar', 'taf', 'info'].includes(n)), readTabPrefs().hidden];
         // admin-hidden CLOCK
         set({ order: TAB_DEFAULT.slice(), hidden: [] });
         window._hiddenTools = ['tab:world']; window._isAdminSession = false; applyTabPrefs();
@@ -8786,11 +8816,11 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
         }
         return out;
     }, undefined, ['applyTabPrefs', 'toggleTabShown', 'applyDashboardMode', 'resetTabPrefs']);
-    const DEF = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'settings', 'help'];
+    const DEF = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools'];   // 5.61.0: no settings / help (Settings & Help is the gear)
     assert.deepEqual(r.def, [DEF, DEF]);
-    const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools', 'settings', 'help'];
+    const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools'];
     assert.deepEqual(r.custom, [CUSTOM, CUSTOM], 'ATC hidden, MAP moved up: bar order and swipe order agree');
-    assert.deepEqual(r.prot, [['metar', 'taf', 'info', 'settings'], ['metar', 'taf', 'info', 'settings'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
+    assert.deepEqual(r.prot, [['metar', 'taf', 'info'], ['metar', 'taf', 'info'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
     assert.deepEqual(r.adminUser, [false, false], 'admin tab:world hides CLOCK for a normal user');
     assert.deepEqual(r.adminRow, [true, false], 'user list shows Hidden by admin, no switch');
     assert.deepEqual(r.adminAdmin, [true, true, 'hidden', false], 'admin still sees CLOCK, with a hidden marker');
@@ -8798,17 +8828,17 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
     assert.deepEqual(r.fallback, ['tab-metar', false]);
     assert.equal(r.progOpen, 'tab-atc', 'setTab can still open a hidden tab');
     assert.deepEqual(r.rows, DEF);
-    assert.deepEqual(r.core, ['metar', 'taf', 'info', 'settings']);
-    assert.deepEqual(r.sw, ['atc', 'world', 'map', 'tools', 'help']);
+    assert.deepEqual(r.core, ['metar', 'taf', 'info']);
+    assert.deepEqual(r.sw, ['atc', 'world', 'map', 'tools']);
     assert.equal(r.tap, true, 'reorder buttons are at least 36px');
-    assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools,settings,help', 'MAP moved one place up');
+    assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools', 'MAP moved one place up');
     assert.deepEqual(r.atcHidden, [false, false, ['atc']]);
     assert.deepEqual(r.offMode, ['taf', 'metar', 'info']);
     assert.deepEqual(r.dash, [['weather', 'dashboard', 'info'], ['weather', 'dashboard', 'info'], ['WEATHER', 'DASHBOARD']], 'dashboard mode: same slots, DASHBOARD/WEATHER labels');
     assert.deepEqual(r.back, ['taf', 'metar', 'info']);
     assert.deepEqual(r.reset[0], DEF);
-    assert.deepEqual(r.reset[1], { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'], hidden: [], learnAsTab: false });
-    assert.deepEqual(r.garbage, [DEF.join(','), DEF.join(','), DEF.join(','), DEF.join(','), 'metar,taf,info,world,map,tools,settings,help', DEF.join(',')], 'unknown names ignored, protected tabs never hidden');
+    assert.deepEqual(r.reset[1], { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'], hidden: [], learnAsTab: false });
+    assert.deepEqual(r.garbage, [DEF.join(','), DEF.join(','), DEF.join(','), DEF.join(','), 'metar,taf,info,world,map,tools', DEF.join(',')], 'unknown names ignored, protected tabs never hidden');
     assert.deepEqual(errors, []);
 });
 
@@ -8841,7 +8871,7 @@ test('Learn as its own tab (5.60.0): switch moves Learn from the Tools box to a 
         return out;
     }, undefined, ['applyTabPrefs', 'setLearnPlace', 'openTool', 'toggleTabShown']);
     assert.deepEqual(r.off, [false, true, 'tools-extension-panel']);
-    assert.deepEqual(r.on, ['metar,taf,info,atc,world,map,tools,learn,settings,help', false, 'learnTabMount', true, true]);
+    assert.deepEqual(r.on, ['metar,taf,info,atc,world,map,tools,learn', false, 'learnTabMount', true, true]);
     assert.deepEqual(r.tab, ['tab-learn', 'block', 9]);
     assert.deepEqual(r.open, [true, 'block']);
     assert.deepEqual(r.back, [false, 'block', 'tab-learn'], 'back from a Learn tool returns to the Learn tab grid');
@@ -8856,6 +8886,6 @@ test('tab preferences (5.60.0): efb_tab_prefs is a synced key; admin console lis
     const core = fs.readFileSync(path.join(__dirname, '..', 'public', 'core.js'), 'utf8');
     assert.match(core, /efb_tab_prefs: 'json'/);
     const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
-    for (const id of ['tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn', 'tab:help']) assert.ok(admin.includes(`id: '${id}'`), id);
-    for (const id of ['tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected');
+    for (const id of ['tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn']) assert.ok(admin.includes(`id: '${id}'`), id);
+    for (const id of ['tab:help', 'tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected or no longer a tab');
 });

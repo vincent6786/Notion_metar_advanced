@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.60.0',  // ← set once in index.html
-            title: 'METAR GO — v5.60.0'
+            version: window.APP_VERSION || '5.61.0',  // ← set once in index.html
+            title: 'METAR GO — v5.61.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -110,7 +110,7 @@
                     '<b>CLOUD L/M/H</b> = low, middle and high cloud cover. <b>RAIN</b> = chance of rain %, with ⚡ for storms. <b>FREEZING LVL</b> = height of 0°C. <b>MODEL MSLP / DA</b> = the model\'s sea-level pressure (not an altimeter setting: use the METAR QNH) and density altitude.',
                     'The line under the title says when this data was <b>downloaded</b>. It turns <b style="color:var(--warn);">amber</b> after 1 hour and <b style="color:var(--danger);">red</b> after 3 hours: reopen the airport to refresh it.',
                     '<b>COMPARE MODELS</b> (below the strips, or <b>Models</b> in the title bar) = the flight category from five models (Auto, GFS, ECMWF, ICON, JMA). <b>AGREEMENT</b>: <b style="color:#32d74b;">green</b> all the same, <b style="color:#ff9f0a;">amber</b> one category apart, <b style="color:#ff453a;">red</b> two or more apart or the wind differs by 10 kt or more. Striped = ceiling only (that model gives no visibility). Tap an hour to see every model next to the TAF.',
-                    'Tap the chart for an hour-by-hour detail sheet. Change units in Settings (<b>Units ⚙</b>).'
+                    'Tap the chart for an hour-by-hour detail sheet. Change units in ⚙ Settings &amp; Help (<b>Units ⚙</b>).'
                 ],
                 more: [
                     'Open-Meteo is a computer model, not an official forecast. <b>Advisory only: use the METAR and TAF for decisions.</b>'
@@ -2993,7 +2993,7 @@
             const ok = _rpEl('div', 'rp-ok'); ok.id = 'reportSent';
             ok.appendChild(_rpEl('div', 'tick', '✓'));
             ok.appendChild(_rpEl('h2', '', 'Thanks — report sent'));
-            ok.appendChild(_rpEl('p', '', "You'll see a reply under Settings → Help & app → My reports."));
+            ok.appendChild(_rpEl('p', '', "You'll see a reply under ⚙ Settings & Help → About → My reports."));
             sh.appendChild(ok);
             const done = _rpEl('button', 'rp-btn', 'Done'); done.type = 'button'; done.onclick = () => ov.remove();
             sh.appendChild(done);
@@ -3031,7 +3031,7 @@
             if (done.includes('efb_time_zone')) call('tzRefresh');
             if (done.includes('efb_warn_popup')) call('renderWarnPopPicker');
             if (typeof renderMultiDashboard === 'function' && (done.includes('efb_dash_group_mode') || done.includes('efb_dash_card_style'))) { try { renderMultiDashboard(); } catch (e) {} }
-            if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in Settings.', 6000);
+            if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in ⚙ Settings & Help.', 6000);
             return done.length > 0;
         }
 

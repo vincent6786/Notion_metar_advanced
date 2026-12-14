@@ -2506,7 +2506,7 @@
             const show = () => {
                 const ls = document.getElementById('launchScreen');
                 if (ls && ls.style.display !== 'none' && tries++ < 60) return setTimeout(show, 300);
-                if (typeof showToast === 'function') showToast('The holiday season is over: your theme is back to ' + name + '. Pick any theme in Settings → Look & feel.', 6000);
+                if (typeof showToast === 'function') showToast('The holiday season is over: your theme is back to ' + name + '. Pick any theme in ⚙ Settings & Help → Look & feel.', 6000);
             };
             setTimeout(show, 300);
         }
@@ -2597,6 +2597,9 @@
         window.addEventListener('resize', _setWindyHeight);
 
         function setTab(name) {
+                    // 5.61.0: SETTINGS and HELP are no longer tabs; the old calls open the Settings & Help hub (help = the User guide page)
+                    if (name === 'settings') { if (typeof openSettingsHub === 'function') openSettingsHub(); return; }
+                    if (name === 'help') { if (typeof openSettingsPage === 'function') openSettingsPage('guide'); return; }
                     if (typeof mapFullscreen === 'function' && name !== 'dashboard') mapFullscreen(false);
                     // Scroll content area back to top on every tab switch
                     const scroller = document.getElementById('content-scroll');
@@ -2622,7 +2625,6 @@
                         }
 
                     });
-                    if (typeof _settingsOnTab === 'function') _settingsOnTab(name);   // 5.44.0: Settings opens on its list; leaving closes an open page
                     if (name === 'learn' && typeof _learnBestBadges === 'function') _learnBestBadges();
                     if (name === 'world') updateClock();
                     if (name === 'map')   setTimeout(() => initWindyMap(), 50);
@@ -3828,11 +3830,11 @@
         // ================================================================
         // localStorage efb_tab_prefs = {order:[...], hidden:[...], learnAsTab:bool}. The order is kept in "slots":
         // 'metar' is the METAR slot and also DASHBOARD's, 'taf' is TAF's and WEATHER's, so one order survives
-        // switching Dashboard mode on and off. Protected tabs (the weather pair + settings) can never be hidden,
+        // switching Dashboard mode on and off. Protected tabs (the weather pair + INFO; Settings & Help is the gear, not a tab) can never be hidden,
         // whatever the user prefs or the admin list ('tab:x' ids in window._hiddenTools) say.
-        const TAB_DEFAULT   = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'];
-        const TAB_PROTECTED = ['metar', 'taf', 'info', 'settings'];
-        const TAB_LABELS    = { metar: 'METAR', taf: 'TAF', info: 'INFO', atc: 'ATC', world: 'CLOCK', map: 'MAP', tools: 'TOOLS', learn: 'LEARN', settings: 'SETTINGS', help: 'HELP' };
+        const TAB_DEFAULT   = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'];
+        const TAB_PROTECTED = ['metar', 'taf', 'info'];   // slots: 'metar' is also DASHBOARD and 'taf' is also WEATHER (_tabSlot), so those stay in dashboard mode
+        const TAB_LABELS    = { metar: 'METAR', taf: 'TAF', info: 'INFO', atc: 'ATC', world: 'CLOCK', map: 'MAP', tools: 'TOOLS', learn: 'LEARN' };
         function _tabSlot(n) { return n === 'dashboard' ? 'metar' : n === 'weather' ? 'taf' : n; }
         function _tabDash() { return !!document.getElementById('toggleMultiDashboard')?.checked; }
         function readTabPrefs() {
@@ -3879,6 +3881,7 @@
             p.order.forEach(slot => (slot === 'metar' ? ['metar', 'dashboard'] : slot === 'taf' ? ['taf', 'weather'] : [slot]).forEach(n => { if (by[n]) want.push(by[n]); }));
             const have = [...bar.querySelectorAll('.tab[data-tab]')];
             if (want.length !== have.length || want.some((el, i) => el !== have[i])) want.forEach(el => bar.appendChild(el));
+            const gear = document.getElementById('hubBtn'); if (gear && bar.lastElementChild !== gear) bar.appendChild(gear);   // 5.61.0: the gear always ends the bar
             const nowHidden = [];
             p.order.forEach(slot => {
                 const hid = tabHiddenFor(slot, p);
@@ -4099,6 +4102,7 @@
             function blocked(t) {
                 return t.closest('.quick-select-row') ||
                        t.closest('.tabs') ||
+                       t.closest('#settingsHub') ||            // 5.61.0: the Settings & Help hub: the tab behind must not change
                        t.closest('#tools-extension-panel') ||
                        t.closest('#windsAloftModal') ||        // modal content — don't swipe
                        t.closest('.modal-overlay') ||          // 5.48.1: any open dialog (large wind rose and its slider, nearby, AWOS …) — the tab behind must not change
@@ -4268,10 +4272,9 @@
                 if (!isHoriz) { locked = true; return; }
                 e.preventDefault();
                 lastX = x; lastT = now;
-                // Follow the finger (not inside a Settings sub-page, where a swipe only goes back)
-                let subPage = null; try { subPage = _setPage; } catch (err) {}
+                // Follow the finger
                 const cur = document.querySelector('.view-section.active');
-                if (cur && F && F.style !== 'instant' && !reduced() && !(cur.id === 'tab-settings' && subPage)) {
+                if (cur && F && F.style !== 'instant' && !reduced()) {
                     const sc = scroller();
                     pagerOn = F.style === 'pager' && !!sc && getComputedStyle(sc).display !== 'contents';
                     baseY = restY(cur); dragEl = cur; dragW = cur.offsetWidth || 0; dragEl.style.transition = 'none'; dragEl.style.willChange = 'transform, opacity';
@@ -4291,11 +4294,6 @@
                 const cur   = document.querySelector('.view-section.active')?.id.replace('tab-', '');
                 const idx   = order.indexOf(cur);
                 if (idx === -1) { springBack(); return; }
-
-                // 5.44.1: inside a Settings sub-page a swipe never changes tab. Swipe right goes back to the
-                // Settings list (like the ‹ Settings button); swipe left does nothing.
-                let subPage = null; try { subPage = _setPage; } catch (err) {}
-                if (cur === 'settings' && subPage) { if (dx > 0) closeSettingsPage(); return; }
 
                 // swipe right (dx > 0) → go to previous tab; left → next tab
                 const next = dx > 0
@@ -7134,7 +7132,7 @@
             const groups = (typeof getCustomGroups === 'function') ? getCustomGroups() : [];
             if (groups.length === 0) {
                 listEl.innerHTML = `<div style="color:var(--sub-text);font-size:13px;line-height:1.6;text-align:center;padding:18px 8px;">
-                    No custom groups yet.<br>Create one in Settings → Dashboard → Dashboard Groups.</div>`;
+                    No custom groups yet.<br>Create one in ⚙ Settings & Help → Dashboard → Dashboard Groups.</div>`;
                 return;
             }
             const myGroupIds = new Set(((typeof getGroupsForAirport === 'function') ? getGroupsForAirport(icao) : []).map(g => g.id));
@@ -7497,7 +7495,8 @@
             // we open stays hidden under it.
             const wo = document.getElementById('welcomeOverlay');
             if (wo && !wo.classList.contains('hidden')) dismissWelcomeOverlay();
-            if (tab === 'settings') openSettingsPage(null, document.getElementById(targetId)); else setTab(tab);   // 5.44.0: Settings controls live on sub-pages
+            if (tab === 'settings') openSettingsPage(null, document.getElementById(targetId));   // 5.44.0: Settings controls live on pages (5.61.0: in the hub)
+            else { try { closeSettingsHub(); } catch (e) {} setTab(tab); }
             setTimeout(() => {
                 const el = document.getElementById(targetId);
                 if (!el) return;
@@ -7517,63 +7516,51 @@
     
 
         // ================================================================
-        // SETTINGS MENU (5.44.0): a home list of six groups; each opens a sub-page that slides in.
-        //   openSettingsPage(id, focusEl?)  switch to Settings, open a page, optionally scroll/focus an element in it
-        //   closeSettingsPage()             back to the list (also what the browser/Android Back does: history entry per open page)
-        //   renderSettingsHome()            recompute the grey summaries (runs every time the list is shown)
+        // SETTINGS & HELP HUB (5.61.0): replaces the SETTINGS and HELP tabs. The gear at the end of the tab bar opens it
+        // (a full-screen sheet on a phone, a centred panel from 700px). The list groups the old Settings pages (markup and ids
+        // unchanged, they just live in #settingsHub now) plus the User guide, What's new, Report a problem and About.
+        //   openSettingsHub() / closeSettingsHub()   open on the list / close (Done, Esc, backdrop)
+        //   openSettingsPage(id, focusEl?)           open the hub on a page, optionally scroll/focus an element in it
+        //   closeSettingsPage()                      back to the list (also the browser/Android Back: one history entry per level)
+        //   renderSettingsHome()                     refresh the dynamic subtitles/badge (runs every time the list is shown)
+        // setTab('settings') and setTab('help') still work: they open the hub (help = the User guide page).
         // ================================================================
-        let _setPage = null;        // id of the open sub-page, null = list
-        let _setDeep = false;       // true while openSettingsPage() calls setTab('settings')
+        let _setPage = null;        // id of the open page, null = the list
+        let _hubOpen = false;
+        let _hubHist = 0;           // history entries this hub pushed (1 = hub, 2 = hub + page)
+        let _hubFrom = null;        // element that had focus when the hub opened
         let _setFinish = null;      // completes a running slide at once
-        let _setSilent = 0;         // popstate events caused by our own history.back() that must be ignored
+        let _setSilent = 0;         // popstate events caused by our own history.go()/back() that must be ignored
         const SET_SLIDE_MS = 240;
+        const SET_ALIAS = { help: 'about', settings: null };   // 5.44.0 name of the Help & app page -> its 5.61.0 home (the rest of it is 'tools')
 
         function _setEl(id) { return document.getElementById(id); }
         function _setReduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
         function _setScrollTop() {
-            const sc = _setEl('content-scroll'); if (sc) sc.scrollTop = 0;
-            try { window.scrollTo(0, 0); } catch (e) {}
+            const sc = _setEl('hubBody'); if (sc) sc.scrollTop = 0;
         }
 
         function renderSettingsHome() {
-            const ls = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-            const sum = (id, t) => { const el = _setEl('setSum-' + id); if (el) el.textContent = t; };
-            // Airports
-            let def = ls('efb_default_station');
-            try { if (def) def = JSON.parse(def); } catch (e) {}
-            if (!def || typeof def !== 'string') def = (_setEl('defaultIcaoInput') && _setEl('defaultIcaoInput').value.trim().toUpperCase()) || '';
-            let nFav = 0; try { nFav = getFavorites().length; } catch (e) {}
-            sum('airports', (def ? def : 'No default') + ' · ' + nFav + (nFav === 1 ? ' favourite' : ' favourites'));
-            // Weather & units
-            const wind = { kt: 'kt', kmh: 'km/h', ms: 'm/s' }[ls('efb_wind_unit') || 'kt'] || 'kt';
-            const press = { hpa: 'hPa', inhg: 'inHg' }[ls('efb_press_unit') || 'hpa'] || 'hPa';
-            const alt = { ft: 'ft', m: 'm' }[ls('efb_alt_unit') || 'ft'] || 'ft';
-            const tzv = ls('efb_time_zone');
-            const tz = tzv === 'airport' ? 'Airport' : tzv === 'device' ? 'Phone' : 'UTC';
-            sum('weather', [wind, press, alt, tz].join(' · '));
-            // Look & feel
-            const sel = _setEl('themeSelect');
-            const opt = sel && sel.options[sel.selectedIndex];
-            const theme = (opt ? (opt.dataset.label || opt.textContent) : 'Default').replace(/^[^A-Za-z]+/, '').trim() || 'Default';
-            const rw = ls('efb_runway');
-            const ap = (typeof getAppearance === 'function') ? getAppearance() : 'dark';
-            sum('look', (ap === 'light' ? 'Light' : ap === 'auto' ? 'Auto' : theme) + ' · runway ' + (rw === 'off' ? 'off' : 'on'));
-            // Dashboard
-            const dash = _setEl('toggleMultiDashboard');
-            const dashOn = !!(dash && dash.checked);
-            const style = (ls('efb_dash_card_style') || 'raw') === 'detailed' ? 'Detailed' : 'Raw';
-            sum('dashboard', dashOn ? 'On · ' + style : 'Off');
-            // Account & backup
-            sum('account', ls('efb_storage_mode') === 'cloud' ? 'Cloud backup on' : 'This device only');
-            // Help & app
             const ver = window.APP_VERSION || '';
-            sum('help', 'v' + ver);
+            const txt = {
+                weather: 'Units, time zone, safety alerts, live weather',
+                airports: 'Default airport, favourites, preferred runway',
+                dashboard: 'Multi-airport cards, card style, groups',
+                look: 'Theme, aircraft, runway, swipe feel, tabs',
+                tools: 'Abbreviation search, update, reset',
+                account: 'Cloud backup, API usage, reinstalling the app',
+                guide: 'Search help topics for every feature',
+                whatsnew: 'Version history of every release',
+                report: 'Wrong data, something broken, or an idea',
+                about: 'METAR GO' + (ver ? ' v' + ver : '') + ' · Training Edition'
+            };
+            Object.keys(txt).forEach(k => { const el = _setEl('setSum-' + k); if (el) el.textContent = txt[k]; });
             renderSettingsBadge();
         }
 
-        /** Mirror the "My reports" unread badge onto the Help & app row. */
+        /** Mirror the "My reports" / wishes unread badge onto the About row (that is where My reports lives). */
         function renderSettingsBadge() {
-            const dst = _setEl('setRowBadge-help');
+            const dst = _setEl('setRowBadge-about');
             if (!dst) return;
             const txt = ['myReportsBadge', 'wishInboxBadge'].map(_setEl).filter(b => b && !b.hidden && b.textContent.trim()).map(b => b.textContent.trim());   // report replies, new wishes (5.57.0)
             dst.textContent = txt.join(' · ');
@@ -7581,13 +7568,56 @@
         }
 
         function _settingsOnPageOpen(id) {
-            if (id === 'help') {
+            if (id === 'about') {
                 const link = _setEl('adminConsoleLink');
                 if (link) link.hidden = !window._isAdminSession;   // read the flag only
                 const v = _setEl('setVersion');
                 if (v) v.textContent = 'METAR GO v' + (window.APP_VERSION || '');
             }
         }
+
+        // ── Search: rows filter live on title + subtitle + a keyword list built from the page's own labels ──
+        const _HUB_STATIC_KW = {
+            whatsnew: 'release notes changelog updates new features version history what is new',
+            report: 'report problem bug feedback wrong data broken idea wish suggestion contact my reports'
+        };
+        function _hubNorm(t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+        /** Keywords for one page row: the label text of everything on that page (headings, labels, folds, buttons, options). */
+        function _hubKeywords(id) {
+            const pg = _setEl('setPage-' + id);
+            if (!pg) return _HUB_STATIC_KW[id] || '';
+            const seen = new Set();
+            pg.querySelectorAll('.set-page-title, .section-title, .conv-lbl, .sf-title, label, summary, button, option, h3, .help-section-title, .help-q, .tabpref-row > div:first-child, [aria-label]').forEach(el => {
+                const t = _hubNorm(el.tagName === 'OPTION' || !el.getAttribute('aria-label') ? el.textContent : el.getAttribute('aria-label'));
+                if (t && t.length < 90) seen.add(t);
+            });
+            return [...seen].join(' | ');
+        }
+        function _hubBuildKeywords() {
+            document.querySelectorAll('#hubGroups .set-row').forEach(r => { r.dataset.kw = _hubKeywords(r.dataset.page) || _HUB_STATIC_KW[r.dataset.page] || ''; });
+        }
+        function hubFilter(q) {
+            q = _hubNorm(q);
+            const words = q.split(' ').filter(Boolean);
+            const inp = _setEl('hubSearch'), clr = _setEl('hubSearchClear');
+            if (clr) clr.hidden = !(inp && inp.value);
+            let shown = 0;
+            document.querySelectorAll('#hubGroups .set-row').forEach(r => {
+                const hay = _hubNorm((r.querySelector('.set-rn') || {}).textContent + ' ' + (r.querySelector('.set-rs') || {}).textContent + ' ' + (r.dataset.kw || ''));
+                const hit = words.every(w => hay.includes(w));
+                r.hidden = !hit;
+                if (hit) shown++;
+            });
+            document.querySelectorAll('#hubGroups .set-list').forEach(l => {
+                const any = !!l.querySelector('.set-row:not([hidden])');
+                l.hidden = !any;
+                const h = l.previousElementSibling; if (h && h.classList.contains('hub-gh')) h.hidden = !any;
+            });
+            const none = _setEl('hubEmpty'); if (none) none.hidden = shown > 0;
+            return shown;
+        }
+
+        function _hubView() { const p = _setEl('hubPanel'); if (p) p.dataset.view = _setPage ? 'page' : 'list'; const b = _setEl('hubBackLink'); if (b) b.hidden = !_setPage; }
 
         function _setHideNow(id) {
             const pg = id && _setEl('setPage-' + id);
@@ -7601,6 +7631,7 @@
             const prev = _setPage;
             if (prev && prev !== id) _setHideNow(prev);
             _setPage = id;
+            _hubView();
             _settingsOnPageOpen(id);
             _setScrollTop();
             const done = () => {
@@ -7625,6 +7656,7 @@
             const anim = animate === true;
             const home = _setEl('setHome'), page = _setEl('setPage-' + id);
             _setPage = null;
+            _hubView();
             renderSettingsHome();
             home.hidden = false;
             _setScrollTop();
@@ -7645,21 +7677,62 @@
             setTimeout(() => { if (_setFinish === done) done(); }, SET_SLIDE_MS + 30);
         }
 
-        /** Open a Settings page. id: airports | weather | look | dashboard | account | help (empty/null: found from focusEl, else the list). */
+        /** Show the hub on its list (no history, no focus rules: the callers add those). */
+        function _hubShow() {
+            const hub = _setEl('settingsHub'); if (!hub) return false;
+            if (_hubOpen) return true;
+            _hubOpen = true;
+            _hubFrom = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+            hub.hidden = false;
+            document.documentElement.classList.add('hub-open');
+            const g = _setEl('hubBtn'); if (g) { g.classList.add('active'); g.setAttribute('aria-expanded', 'true'); }
+            const home = _setEl('setHome'); if (home) { home.hidden = false; home.className = 'set-home'; }
+            const inp = _setEl('hubSearch'); if (inp) inp.value = '';
+            renderSettingsHome();
+            _hubBuildKeywords();
+            hubFilter('');
+            _setScrollTop();
+            return true;
+        }
+
+        function openSettingsHub() {
+            if (_hubOpen) { if (_setPage) { _setClose('quiet'); if (history.state && history.state.setPage) { _setSilent++; _hubHist = 1; history.back(); } } return; }
+            if (!_hubShow()) return;
+            try { history.pushState({ hub: 1 }, ''); _hubHist = 1; } catch (e) { _hubHist = 0; }
+            try { _setEl('hubTitle').focus({ preventScroll: true }); } catch (e) {}
+        }
+
+        /** Close the hub (Done, Esc, backdrop). The tab behind is whatever was showing: nothing changes there. */
+        function closeSettingsHub() {
+            if (!_hubOpen) return;
+            if (_setFinish) _setFinish();
+            if (_setPage) _setClose('quiet');
+            _hubOpen = false;
+            const hub = _setEl('settingsHub'); if (hub) hub.hidden = true;
+            document.documentElement.classList.remove('hub-open');
+            const g = _setEl('hubBtn'); if (g) { g.classList.remove('active'); g.setAttribute('aria-expanded', 'false'); }
+            const n = _hubHist; _hubHist = 0;
+            if (n > 0 && history.state && history.state.hub) { _setSilent++; try { history.go(-n); } catch (e) { _setSilent--; } }
+            const back = g || _hubFrom;
+            try { if (back && back.focus) back.focus({ preventScroll: true }); } catch (e) {}
+            _hubFrom = null;
+        }
+
+        /** Open a page of the hub. id: weather | airports | dashboard | look | tools | account | guide | about ('help' = about). Empty/null: found from focusEl, else the list. */
         function openSettingsPage(id, focusEl) {
             const fe = typeof focusEl === 'string' ? document.querySelector(focusEl) : focusEl;
+            if (id && Object.prototype.hasOwnProperty.call(SET_ALIAS, id)) id = SET_ALIAS[id];
             if (!id && fe && fe.closest) { const pg = fe.closest('.set-page'); if (pg) id = pg.dataset.page; }
             if (!id || !_setEl('setPage-' + id)) id = null;
-            const wasOpen = _setPage;
-            _setDeep = true;
-            try { setTab('settings'); } finally { _setDeep = false; }
-            if (!id) { if (_setPage) _setClose(false); else renderSettingsHome(); return; }
-            const hs = history.state;
+            const wasHub = _hubOpen, wasOpen = _setPage;
+            if (!_hubShow()) return;
+            if (!wasHub) { try { history.pushState({ hub: 1 }, ''); _hubHist = 1; } catch (e) { _hubHist = 0; } }
+            if (!id) { if (_setPage) _setClose(false); if (!wasHub) { try { _setEl('hubTitle').focus({ preventScroll: true }); } catch (e) {} } return; }
             try {
-                if (wasOpen || (hs && hs.setPage)) history.replaceState({ setPage: id }, '');
-                else history.pushState({ setPage: id }, '');
+                if (wasOpen || (history.state && history.state.setPage)) history.replaceState({ hub: 1, setPage: id }, '');
+                else { history.pushState({ hub: 1, setPage: id }, ''); _hubHist = Math.max(_hubHist, 1) + 1; }
             } catch (e) {}
-            _setShow(id, !wasOpen);
+            _setShow(id, !wasOpen && wasHub);
             if (id === 'look') { try { renderSwipeFeel(); } catch (e) {} }
             if (fe) {
                 const reveal = () => {
@@ -7669,40 +7742,96 @@
                         fe.scrollIntoView({ block: 'center', behavior: 'smooth' });
                     } catch (e) {}
                 };
-                setTimeout(reveal, (wasOpen || _setReduced()) ? 30 : SET_SLIDE_MS + 60);
+                setTimeout(reveal, (wasOpen || !wasHub || _setReduced()) ? 30 : SET_SLIDE_MS + 60);
             }
         }
 
-        /** "‹ Settings": back to the list. */
+        /** "‹ Settings & Help": back to the list. */
         function closeSettingsPage() {
             if (!_setPage) return;
             if (history.state && history.state.setPage) { history.back(); return; }   // popstate handler closes it
             _setClose(true);
         }
 
-        /** Called from setTab(): the Settings tab always opens on its list (unless openSettingsPage is deep-linking); leaving it closes an open page. */
-        function _settingsOnTab(name) {
-            if (name === 'settings') {
-                if (_setDeep) return;
-                if (_setPage) { _setClose(false); if (history.state && history.state.setPage) { _setSilent++; history.back(); } }
-                else renderSettingsHome();
-                const h = _setEl('setHome'); if (h) { h.hidden = false; h.className = 'set-home'; }
-            } else if (_setPage) {
-                _setClose('quiet');
-                if (history.state && history.state.setPage) { _setSilent++; history.back(); }
+        /** HELP → What's new: the User guide with the version history open. */
+        function openHubWhatsNew() {
+            openSettingsPage('guide');
+            const inp = _setEl('helpSearch');
+            if (inp && inp.value) { inp.value = ''; try { filterHelp(''); } catch (e) {} }
+            const sec = _setEl('helpWhatsNewSection');
+            if (sec) {
+                document.querySelectorAll('.help-section.open').forEach(x => { if (x !== sec) x.classList.remove('open'); });
+                sec.classList.add('open');
+                setTimeout(() => { try { sec.scrollIntoView({ block: 'start' }); } catch (e) {} }, 60);
             }
         }
+        /** HELP → Report a problem: the existing report sheet, on top of the hub. */
+        function openHubReport() { if (typeof openReport === 'function') openReport(); }
 
         window.addEventListener('popstate', e => {
             if (_setSilent > 0) { _setSilent--; return; }
-            const sp = e.state && e.state.setPage;
-            if (sp && _setEl('setPage-' + sp) && document.getElementById('tab-settings').classList.contains('active')) { if (sp !== _setPage) { if (_setPage) _setHideNow(_setPage); _setShow(sp, false); } return; }
-            if (_setPage) _setClose(true);
+            const st = e.state;
+            if (st && st.hub) {   // one of our entries (Back from a page, or Forward)
+                if (!_hubOpen) _hubShow();
+                if (st.setPage && _setEl('setPage-' + st.setPage)) {
+                    _hubHist = 2;
+                    if (st.setPage !== _setPage) { if (_setPage) _setHideNow(_setPage); _setShow(st.setPage, false); }
+                    return;
+                }
+                _hubHist = 1;
+                if (_setPage) _setClose(true);
+                return;
+            }
+            if (_hubOpen) { _hubHist = 0; closeSettingsHub(); }   // an entry that is not ours: the hub is over
         });
-        try { if (history.state && history.state.setPage) history.replaceState(null, ''); } catch (e) {}   // a reload keeps the old entry: drop its marker
+        try { if (history.state && (history.state.hub || history.state.setPage)) history.replaceState(null, ''); } catch (e) {}   // a reload keeps the old entry: drop its marker
+
+        document.addEventListener('keydown', e => {
+            if (!_hubOpen) return;
+            if (e.key === 'Escape') {
+                if (e.defaultPrevented) return;   // the guide's own search field clears itself on Esc
+                // a dialog opened from the hub (report sheet, What's New, in-app browser ...) takes Esc first
+                if (document.querySelector('.rp-ov, .wp-ov, .modal-overlay.active')) return;
+                const inp = _setEl('hubSearch');
+                if (inp && document.activeElement === inp && inp.value) { inp.value = ''; hubFilter(''); e.preventDefault(); return; }
+                e.preventDefault(); closeSettingsHub(); return;
+            }
+            if (e.key === 'Tab') {   // keep keyboard focus inside the panel
+                if (document.querySelector('.rp-ov, .wp-ov, .modal-overlay.active')) return;
+                const f = [...document.querySelectorAll('#hubPanel button, #hubPanel input, #hubPanel select, #hubPanel textarea, #hubPanel summary, #hubPanel a[href], #hubPanel [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+                if (!f.length) return;
+                const first = f[0], last = f[f.length - 1];
+                if (e.shiftKey && (document.activeElement === first || !document.getElementById('hubPanel').contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        });
+        (function wireHub() {
+            const setup = () => {
+                const hub = _setEl('settingsHub'), inp = _setEl('hubSearch'), clr = _setEl('hubSearchClear');
+                if (!hub || hub._wired) return;
+                hub._wired = true;
+                hub.addEventListener('click', e => { if (e.target === hub) closeSettingsHub(); });   // backdrop (desktop panel)
+                if (inp) inp.addEventListener('input', () => hubFilter(inp.value));
+                if (clr) clr.addEventListener('click', () => { inp.value = ''; hubFilter(''); inp.focus(); });
+                // swipe right inside a page goes back to the list (the tabs behind never move: blocked() ignores the hub)
+                let sx = 0, sy = 0, on = false;
+                hub.addEventListener('touchstart', e => { on = !!_setPage && e.touches.length === 1 && !e.target.closest('input[type="range"], .wa-scroll, [data-noswipe]'); sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+                hub.addEventListener('touchend', e => {
+                    if (!on) return; on = false;
+                    const dx = e.changedTouches[0].clientX - sx, dy = Math.abs(e.changedTouches[0].clientY - sy);
+                    if (dx > 80 && dy < 50) closeSettingsPage();
+                }, { passive: true });
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+        })();
+        window.openSettingsHub = openSettingsHub;
+        window.closeSettingsHub = closeSettingsHub;
         window.openSettingsPage = openSettingsPage;
         window.closeSettingsPage = closeSettingsPage;
         window.renderSettingsHome = renderSettingsHome;
+        window.openHubWhatsNew = openHubWhatsNew;
+        window.openHubReport = openHubReport;
+        window.hubFilter = hubFilter;
 
         // ================================================================
         // TAF TRACK RECORD (5.26.0): each past hour's worst METAR vs the TAF in force then.
@@ -7919,7 +8048,7 @@ function _helpMark(el, re) {
     });
 }
 function filterHelp(q) {
-    const tab = document.getElementById('tab-help');
+    const tab = document.getElementById('helpGuide');
     if (!tab) return;
     const status = document.getElementById('helpSearchStatus');
     const clearBtn = document.getElementById('helpSearchClear');

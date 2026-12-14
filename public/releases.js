@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.61.0",
+ "title": "Settings & Help",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "284850c",
+ "summary": "v5.61.0: settings & help",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⚙",
+   "title": "Settings & Help in one place",
+   "desc": "Settings and Help now open from the ⚙ at the end of the tab bar, grouped and searchable."
+  }
+ ],
+ "notes": [
+  "The SETTINGS and HELP tabs are gone: #settingsHub (a full-screen sheet on phones, a 720px panel from 700px wide; Done, Esc or a backdrop click closes it) opens from the gear button #hubBtn at the end of #mainTabs (bottom of the sidebar from 820px). The list is grouped (Flying, Display, Account, Help) with a live search over each row's title, subtitle and a keyword list built from that page's own labels when the hub opens. Rows push the existing Settings pages (same markup and ids, moved into the hub), the User guide (the old HELP tab content, now #helpGuide) and About (Help & Feedback, Admin Console link, version); Tools & data holds Abbreviation Search Default and Data & Storage, formerly on Help & app. What's new opens the guide on Version History; Report a problem opens the report sheet. setTab('settings') and setTab('help') still work (they open the hub; help = User guide), openSettingsPage('help') opens About, getTabOrder no longer lists settings or help. Tab prefs: 'settings' and 'help' dropped from TAB_DEFAULT / TAB_PROTECTED and the Tabs list (old efb_tab_prefs entries are ignored); admin Tabs group loses tab:help. History: one entry for the hub, one more per open page."
+ ],
+ "stats": null
+},
+{
  "v": "5.60.0",
  "title": "Learn & Tabs",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "284850c",
  "prev": "093215e",
  "summary": "v5.60.0: learn & tabs",
  "commits": 1,
@@ -4326,6 +4346,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.61": {
+  "title": "Settings & Help",
+  "highlights": [
+   "⚙ Settings & Help in one place"
+  ]
+ },
  "5.60": {
   "title": "Learn & Tabs",
   "highlights": [

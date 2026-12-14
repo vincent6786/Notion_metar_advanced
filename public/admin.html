@@ -870,7 +870,7 @@
       <div id="rwList"><div class="empty">Loading…</div></div>
     </div>
 
-    <!-- ── REPORTS TAB — what users send from Settings → Help & app → Report a problem ── -->
+    <!-- ── REPORTS TAB — what users send from ⚙ Settings & Help → Report a problem ── -->
     <div id="tabReports" style="display:none;">
       <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
         <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
@@ -943,7 +943,7 @@
         <div id="wishAnswers"></div>
         <div id="wishInboxBox" style="display:none;margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
           <div class="u-sub" style="margin-bottom:4px;">📥 Read wishes in the app (owner only)</div>
-          <div class="u-note" style="margin:0 0 6px;">These access codes get a 🪙 Wishes inbox in the app (Settings → Help &amp; app), with a badge when new wishes arrive. Read only: replies are still written here. Up to 5 codes.</div>
+          <div class="u-note" style="margin:0 0 6px;">These access codes get a 🪙 Wishes inbox in the app (⚙ Settings &amp; Help → About), with a badge when new wishes arrive. Read only: replies are still written here. Up to 5 codes.</div>
           <div id="wishInboxList" style="font-size:13px;margin-bottom:6px;"></div>
           <div style="display:flex;gap:8px;">
             <input type="text" id="wishInboxAdd" placeholder="Access code, e.g. your own" style="flex:1;text-transform:uppercase;">
@@ -1625,7 +1625,6 @@ const ADMIN_TABS = [
   { id: 'tab:map', icon: '🗺️', name: 'MAP' },
   { id: 'tab:tools', icon: '🧰', name: 'TOOLS' },
   { id: 'tab:learn', icon: '📚', name: 'LEARN (when users put it in the tab bar)' },
-  { id: 'tab:help', icon: '💬', name: 'HELP' },
 ];
 
 const ADMIN_THEMES = [
@@ -2046,7 +2045,7 @@ async function acSave() {
 }
 
 // ── Admin call helper (new features) ─────────────────────────────────────
-// ── Reports (from users: Settings → Help & app → Report a problem) ─────────────────────
+// ── Reports (from users: ⚙ Settings & Help → Report a problem) ─────────────────────
 let _reports = [];
 let _reportFilter = 'all';
 const RP_CAT_NAME = { data: 'Wrong weather data', broken: 'Something broken', idea: 'Idea' };
@@ -2082,7 +2081,7 @@ function renderReports() {
   const el = document.getElementById('reportsList');
   if (!el) return;
   const list = _reports.filter(r => _reportFilter === 'all' || r.status === _reportFilter);
-  if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from Settings → Help &amp; app → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from ⚙ Settings &amp; Help → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
   el.innerHTML = list.map(r => {
     const ctx = r.ctx || {};
     const dev = [ctx.ver, ctx.dev, ctx.mode, ctx.screen].filter(Boolean).join(' · ');
