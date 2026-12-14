@@ -5984,3 +5984,11 @@ body.cockpit-dark .sw-chip.on { color: #000; }
     .as-in, .as-fly, .as-fly2, .as-drift, .as-twinkle, .as-grow, .as-pulse { animation: none !important; }
     .as-pos { transition: none; }
 }
+
+/* ===== Tools on iPad / desktop (5.59.0): more cards per row, tools in a readable centred column ===== */
+@media (min-width: 700px) {
+    #tools-menu { max-width: 1080px; margin-left: auto; margin-right: auto; }
+    #tools-menu div[style*="grid-template-columns:1fr 1fr"] { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important; }
+    #tools-menu .tool-card { min-height: 120px; }
+    #tools-extension-panel .tool-view { max-width: 760px; margin-left: auto; margin-right: auto; }
+}
