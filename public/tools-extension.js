@@ -5994,9 +5994,19 @@ function setDa40Page(k) {
     const info = document.getElementById('da40Info');
     if (info) info.innerHTML = `<div style="min-width:0;"><div style="font-size:13px;font-weight:800;color:#fff;">${p.name}</div><div style="font-size:11px;color:var(--sub-text);line-height:1.45;">${p.desc}</div></div>`
         + `<a href="${p.file}" target="_blank" rel="noopener" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:8px 12px;border:1px solid #333;border-radius:10px;background:#111;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;">Full screen ↗</a>`;
-    const frame = document.getElementById('da40Frame'), load = document.getElementById('da40Loading');
-    if (!frame) return;
-    if (frame.getAttribute('src') === p.file) return;
+    const box = document.getElementById('da40FrameBox'), load = document.getElementById('da40Loading');
+    if (!box) return;
+    let frame = document.getElementById('da40Frame');
+    if (frame && frame.getAttribute('src') === p.file) return;
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = 'da40Frame';
+        frame.title = 'DA40 3D study model';
+        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.style.cssText = 'display:block;width:100%;height:calc(100vh - 230px);min-height:460px;border:0;background:#0b0f14;';
+        box.insertBefore(frame, box.firstChild);
+    }
     if (load) {
         load.innerHTML = `<div style="font-size:26px;">🛩️</div><div style="font-weight:700;color:#ddd;">Loading 3D model…</div><div style="font-size:11px;">${p.size} the first time · saved for offline after that</div>`;
         load.style.display = 'flex';
@@ -6006,5 +6016,5 @@ function setDa40Page(k) {
 }
 function da40Unload() {
     const frame = document.getElementById('da40Frame');
-    if (frame && frame.getAttribute('src') !== 'about:blank') { frame.onload = null; frame.setAttribute('src', 'about:blank'); }
+    if (frame) { frame.onload = null; frame.remove(); }
 }

@@ -4897,8 +4897,8 @@
                 <button id="da40m-propeller" onclick="setDa40Page('propeller')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">PROPELLER</button>
             </div>
             <div id="da40Info" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"></div>
-            <div style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;">
-                <iframe id="da40Frame" title="DA40 3D study model" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="about:blank" style="display:block;width:100%;height:calc(100vh - 230px);min-height:460px;border:0;background:#0b0f14;"></iframe>
+            <!-- The sandboxed frame is created by setDa40Page() when the tool opens and removed when it is left -->
+            <div id="da40FrameBox" style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;min-height:460px;">
                 <div id="da40Loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0b0f14;color:#9aa4b2;font-size:13px;text-align:center;padding:20px;pointer-events:none;"></div>
             </div>
             <div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:10px;">Study models — simplified and illustrative. Use the approved aircraft and engine documents for flight and maintenance.</div>
