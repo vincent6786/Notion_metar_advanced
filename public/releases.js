@@ -6,12 +6,12 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.63.0",
+ "v": "5.62.1",
  "title": "DA40 engine systems",
  "date": "2026-12-14",
  "sha": null,
  "prev": "32ab941",
- "summary": "v5.63.0: da40 engine systems",
+ "summary": "v5.62.1: da40 engine systems",
  "commits": 1,
  "items": [
   {
@@ -4396,17 +4396,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
- "5.63": {
-  "title": "DA40 engine systems",
-  "highlights": [
-   "🛩️ More DA40 systems"
-  ]
- },
  "5.62": {
   "title": "Learn & DA40",
   "highlights": [
    "📚 Compact Learn",
-   "🛩️ DA40 systems"
+   "🛩️ DA40 systems",
+   "🛩️ More DA40 systems"
   ]
  },
  "5.61": {
