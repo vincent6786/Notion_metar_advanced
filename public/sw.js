@@ -134,6 +134,13 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    // ── DA40 3D study pages (Tools → DA40, several MB each): served from the cache
+    // when saved and refreshed in the background; never replaced by the app shell.
+    if (url.pathname.startsWith('/da40/')) {
+        event.respondWith(da40Page(request, event));
+        return;
+    }
+
     // ── Navigations: network-first so a new deploy is never hidden by the cache ──
     if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
         event.respondWith(networkFirstNavigation(request));
@@ -225,6 +232,22 @@ async function networkFirstApi(request) {
             JSON.stringify({ error: 'offline', _offline: true }),
             { status: 503, headers: { 'Content-Type': 'application/json' } }
         );
+    }
+}
+
+// ── Strategy: DA40 pages — cached copy first, refreshed in the background ──
+async function da40Page(request, event) {
+    const cache = await caches.open(STATIC_CACHE);
+    const path = new URL(request.url).pathname;
+    const hit = await cache.match(path);
+    const net = fetch(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin' })).then(async res => {
+        if (res.ok && res.type === 'basic') { try { await cache.put(path, res.clone()); } catch (e) { /* quota: non-fatal */ } }
+        return res;
+    });
+    if (hit) { event.waitUntil(net.catch(() => {})); return hit; }
+    try { return await net; } catch (err) {
+        return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:48px 20px;background:#0b0f14;color:#9aa4b2;font:15px -apple-system,system-ui,sans-serif;text-align:center;">Offline. Open this DA40 page once while online and it will be saved for offline use.</body>',
+            { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
 }
 
