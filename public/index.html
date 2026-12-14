@@ -4089,8 +4089,8 @@
                 
                 <div class="conv-lbl" style="margin-bottom:8px;">CONVERT FROM</div>
                 <div class="conv-row" style="margin-bottom:0px;">
-                    <input type="number" id="conv-input" class="conv-inp" placeholder="Enter value" oninput="convertUnit()" style="flex:2;">
-                    <select id="conv-from" class="stealth-select" onchange="convertUnit()" style="flex:1; margin-left:8px;"></select>
+                    <input type="number" id="conv-input" class="conv-inp" placeholder="Enter value" oninput="convertUnit()" style="flex:1.2; min-width:0;">
+                    <select id="conv-from" class="stealth-select" onchange="convertUnit()" style="flex:1.6; min-width:0; margin-left:8px;"></select>
                 </div>
 
                 <div style="display:flex; align-items:center; gap:10px; margin:10px 0;">
@@ -4159,13 +4159,13 @@
                     </div>
                     <div style="flex:1">
                         <div class="conv-lbl">CAS / IAS (kts)</div>
-                        <input type="number" id="e6bIas" class="conv-inp" placeholder="0" oninput="calcE6B()">
+                        <input type="number" id="e6bIas" class="conv-inp" inputmode="numeric" placeholder="0" oninput="calcE6B()">
                     </div>
                 </div>
                 <div class="conv-row" style="align-items:flex-end;">
                     <div style="flex:1">
                         <div class="conv-lbl">Altimeter (QNH)</div>
-                        <input type="number" id="e6bQnh" class="conv-inp" placeholder="1013" oninput="calcE6B()">
+                        <input type="number" id="e6bQnh" class="conv-inp" inputmode="decimal" placeholder="1013" oninput="calcE6B()">
                     </div>
                     <div style="width:80px;">
                         <select id="unitQnh" class="stealth-select" onchange="calcE6B()" style="height:38px; font-size:13px;">
@@ -4204,7 +4204,7 @@
                         <div class="ic-val" id="resISA">--</div>
                     </div>
                     <div onclick="showFormulaModal('tas')" style="cursor:pointer; -webkit-tap-highlight-color:transparent;">
-                        <div class="ic-lbl" style="display:flex; align-items:center; gap:4px;">True Airspeed <span style="font-size:9px; color:#555;">ⓘ</span></div>
+                        <div class="ic-lbl" style="display:flex; align-items:center; gap:4px;">TAS (approx.) <span style="font-size:9px; color:#555;">ⓘ</span></div>
                         <div class="ic-val" id="resTAS" style="color:var(--success);">--</div>
                     </div>
                     <div onclick="showFormulaModal('cloudbase')" style="cursor:pointer; -webkit-tap-highlight-color:transparent;">
@@ -4226,7 +4226,7 @@
                 <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; padding:8px 10px; background:#111; border-radius:8px; border:1px solid #2a2a2a;">
                     <div style="font-size:10px; color:var(--sub-text); font-weight:700; flex:1;">MAG VARIATION</div>
                     <input type="text" id="wtMagVar" class="conv-inp"
-                           placeholder="e.g. 14W or 3E"
+                           placeholder="14W"
                            autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
                            style="width:96px; text-align:center; padding:5px 8px; font-size:13px; font-family:'SF Mono',monospace; border-left:3px solid #ff9f0a;"
                            oninput="wtMagVarChanged()">
@@ -4245,13 +4245,13 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl" style="color:#0a84ff;">Mag Course (°)</div>
-                        <input type="number" id="wtMc" class="conv-inp" placeholder="--" min="0" max="360"
+                        <input type="number" id="wtMc" class="conv-inp" inputmode="numeric" placeholder="--" min="0" max="360"
                                style="border-left:3px solid #0a84ff;"
                                oninput="wtMcChanged()">
                     </div>
                     <div style="flex:1">
                         <div class="conv-lbl" style="color:#32d74b;">True Course (°)</div>
-                        <input type="number" id="wtCourse" class="conv-inp" placeholder="360" min="0" max="360"
+                        <input type="number" id="wtCourse" class="conv-inp" inputmode="numeric" placeholder="360" min="0" max="360"
                                style="border-left:3px solid #32d74b;"
                                oninput="wtTcChanged()">
                     </div>
@@ -4261,7 +4261,7 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl" style="color:#0a84ff;">TAS (kts)</div>
-                        <input type="number" id="wtTas" class="conv-inp" placeholder="100"
+                        <input type="number" id="wtTas" class="conv-inp" inputmode="numeric" placeholder="100"
                                style="border-left:3px solid #0a84ff;"
                                oninput="calcWindTriangle()">
                     </div>
@@ -4272,13 +4272,13 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl" style="color:#ff453a;">Wind FROM (°T)</div>
-                        <input type="number" id="wtWindDir" class="conv-inp" placeholder="270" min="0" max="360"
+                        <input type="number" id="wtWindDir" class="conv-inp" inputmode="numeric" placeholder="270" min="0" max="360"
                                style="border-left:3px solid #ff453a;"
                                oninput="calcWindTriangle()">
                     </div>
                     <div style="flex:1">
                         <div class="conv-lbl" style="color:#ff453a;">Wind Speed (kts)</div>
-                        <input type="number" id="wtWindSpd" class="conv-inp" placeholder="15"
+                        <input type="number" id="wtWindSpd" class="conv-inp" inputmode="numeric" placeholder="15"
                                style="border-left:3px solid #ff453a;"
                                oninput="calcWindTriangle()">
                     </div>
@@ -4340,7 +4340,7 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl">Fuel on Board</div>
-                        <input type="number" id="fuelQty" class="conv-inp" placeholder="40" oninput="calcFuel()">
+                        <input type="number" id="fuelQty" class="conv-inp" inputmode="decimal" placeholder="40" oninput="calcFuel()">
                     </div>
                     <div style="width:80px;">
                         <select id="fuelUnit" class="stealth-select" onchange="calcFuel()" style="height:38px; font-size:13px;">
@@ -4354,7 +4354,7 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl">Burn Rate</div>
-                        <input type="number" id="fuelBurn" class="conv-inp" placeholder="8.5" oninput="calcFuel()">
+                        <input type="number" id="fuelBurn" class="conv-inp" inputmode="decimal" placeholder="8.5" oninput="calcFuel()">
                     </div>
                     <div style="width:80px;">
                         <select id="fuelBurnUnit" class="stealth-select" onchange="calcFuel()" style="height:38px; font-size:13px;">
@@ -4368,11 +4368,11 @@
                 <div class="conv-row">
                     <div style="flex:1">
                         <div class="conv-lbl">Reserve (min)</div>
-                        <input type="number" id="fuelRes" class="conv-inp" placeholder="45" oninput="calcFuel()">
+                        <input type="number" id="fuelRes" class="conv-inp" inputmode="decimal" placeholder="45" oninput="calcFuel()">
                     </div>
                     <div style="flex:1">
                         <div class="conv-lbl">Ground Speed (kts)</div>
-                        <input type="number" id="fuelGs" class="conv-inp" placeholder="90" oninput="calcFuel()">
+                        <input type="number" id="fuelGs" class="conv-inp" inputmode="decimal" placeholder="90" oninput="calcFuel()">
                     </div>
                 </div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:15px; padding-top:15px; border-top:1px solid #333;">
@@ -4393,6 +4393,7 @@
                         <div class="ic-val" id="resFuelReserve">--</div>
                     </div>
                 </div>
+                <div id="fuelResWarn" style="display:none; color:#ff453a; font-size:12px; font-weight:700; margin-top:10px;">Reserve exceeds fuel on board</div>
             </div>
 
         </div>
@@ -4415,7 +4416,7 @@
              METAR DECODER (e6bx.com)
         ================================================================ -->
         <div id="tool-metar-decoder" class="tool-view" style="display:none;">
-            <div id="decoderFrame" style="background:#fff;border-radius:10px;overflow:hidden;">
+            <div id="decoderFrame" style="border-radius:10px;overflow:hidden;">
                 <!-- Loaded by initMetarDecoder() -->
             </div>
             <div style="margin-top:10px;font-size:10px;color:#555;text-align:center;">Powered by <a href="https://e6bx.com" target="_blank" style="color:var(--accent);text-decoration:none;">e6bx.com</a></div>
@@ -4429,7 +4430,7 @@
             <div class="info-card" style="margin-bottom:12px;">
                 <div class="conv-lbl" style="margin-bottom:6px;">FROM</div>
                 <input type="text" id="gc-from" class="conv-inp"
-                       placeholder="ICAO · IATA · lat, lon"
+                       placeholder="KJFK, JFK or 40.64,-73.78"
                        autocomplete="off" autocorrect="off" spellcheck="false"
                        oninput="gcResolveInput('gc-from','gc-from-name')"
                        onkeydown="if(event.key==='Enter')calculateGreatCircle()">
@@ -4441,7 +4442,7 @@
 
                 <div class="conv-lbl" style="margin-bottom:6px;">TO</div>
                 <input type="text" id="gc-to" class="conv-inp"
-                       placeholder="ICAO · IATA · lat, lon"
+                       placeholder="KJFK, JFK or 40.64,-73.78"
                        autocomplete="off" autocorrect="off" spellcheck="false"
                        oninput="gcResolveInput('gc-to','gc-to-name')"
                        onkeydown="if(event.key==='Enter')calculateGreatCircle()">
@@ -4502,7 +4503,7 @@
                 <button id="cw-btn-type" onclick="cwSetMode('type')"
                         style="flex:1;padding:9px;border:none;border-radius:8px;font-size:13px;
                                font-weight:700;cursor:pointer;transition:all 0.2s;
-                               background:transparent;color:#555;">
+                               background:transparent;color:#888;">
                     ⌨️ Type In
                 </button>
             </div>
@@ -4550,7 +4551,7 @@
                 </div>
 
                 <!-- Interaction hint -->
-                <div style="text-align:center;font-size:10px;color:#333;margin-bottom:10px;letter-spacing:0.3px;">
+                <div style="text-align:center;font-size:11px;color:var(--sub-text);margin-bottom:10px;letter-spacing:0.3px;">
                     Drag inner disc → runway heading &nbsp;·&nbsp; Drag outer ring → wind direction
                 </div>
 
@@ -4566,7 +4567,7 @@
                 <!-- Gust + Limit row -->
                 <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
                     <div class="conv-lbl" style="margin:0;white-space:nowrap;font-size:12px;">Gust (kt):</div>
-                    <input type="number" id="cw-gust-v" class="conv-inp" placeholder="--" min="0"
+                    <input type="number" id="cw-gust-v" class="conv-inp" inputmode="numeric" placeholder="--" min="0"
                            style="flex:1;height:34px;font-size:13px;" oninput="cwOnGustChange(this.value)">
                     <div class="conv-lbl" style="margin:0;white-space:nowrap;font-size:12px;">Limit:</div>
                     <select id="cw-limit-v" class="stealth-select" onchange="cwOnLimitChange(this.value)"
@@ -4612,25 +4613,26 @@
                 <div class="info-card" style="margin-bottom:12px;">
                     <div class="conv-row">
                         <div style="flex:1">
-                            <div class="conv-lbl" style="margin-bottom:6px;">Runway (°)</div>
-                            <input type="number" id="cw-rwy" class="conv-inp" placeholder="360"
+                            <div class="conv-lbl" style="margin-bottom:6px;">Runway (number or °)</div>
+                            <input type="number" id="cw-rwy" class="conv-inp" placeholder="27" inputmode="numeric"
                                    min="0" max="360" oninput="calcCrosswind()" onkeydown="if(event.key==='Enter')calcCrosswind()">
+                            <div id="cw-rwy-hint" style="font-size:11px;color:var(--sub-text);margin-top:4px;min-height:14px;"></div>
                         </div>
                         <div style="flex:1">
                             <div class="conv-lbl" style="margin-bottom:6px;">Wind Dir (°)</div>
-                            <input type="number" id="cw-wdir" class="conv-inp" placeholder="270"
+                            <input type="number" id="cw-wdir" class="conv-inp" inputmode="numeric" placeholder="270"
                                    min="0" max="360" oninput="calcCrosswind()" onkeydown="if(event.key==='Enter')calcCrosswind()">
                         </div>
                     </div>
                     <div class="conv-row">
                         <div style="flex:1">
                             <div class="conv-lbl" style="margin-bottom:6px;">Wind Speed (kt)</div>
-                            <input type="number" id="cw-wspd" class="conv-inp" placeholder="10"
+                            <input type="number" id="cw-wspd" class="conv-inp" inputmode="numeric" placeholder="10"
                                    min="0" oninput="calcCrosswind()" onkeydown="if(event.key==='Enter')calcCrosswind()">
                         </div>
                         <div style="flex:1">
                             <div class="conv-lbl" style="margin-bottom:6px;">Gust (kt) <span style="color:#555;font-weight:400;">optional</span></div>
-                            <input type="number" id="cw-gust" class="conv-inp" placeholder="--"
+                            <input type="number" id="cw-gust" class="conv-inp" inputmode="numeric" placeholder="--"
                                    min="0" oninput="calcCrosswind()" onkeydown="if(event.key==='Enter')calcCrosswind()">
                         </div>
                     </div>
@@ -4726,7 +4728,7 @@
                     </button>
                 </div>
                 
-                <div id="wx-results" style="max-height:60vh; overflow-y:auto;">
+                <div id="wx-results">
                     <!-- Results populated by JavaScript -->
                 </div>
             </div>

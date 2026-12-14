@@ -483,8 +483,8 @@ const unitConversions = {
     },
     // Fuel Volume
     fuelVolume: {
-        usgal: { label: 'US Gallons (gal)', toLiters: 3.78541 },
-        impgal: { label: 'Imperial Gallons (gal)', toLiters: 4.54609 },
+        usgal: { label: 'US Gallons (gal)', short: 'US gal', toLiters: 3.78541 },
+        impgal: { label: 'Imperial Gallons (gal)', short: 'imp gal', toLiters: 4.54609 },
         liter: { label: 'Liters (L)', toLiters: 1 },
         quart: { label: 'Quarts (qt)', toLiters: 0.946353 }
     },
@@ -492,14 +492,14 @@ const unitConversions = {
     weight: {
         lbs: { label: 'Pounds (lbs)', toKG: 0.453592 },
         kg: { label: 'Kilograms (kg)', toKG: 1 },
-        tons: { label: 'Tons (US)', toKG: 907.185 },
+        tons: { label: 'Tons (US)', short: 't (US)', toKG: 907.185 },
         mt: { label: 'Metric Tons (t)', toKG: 1000 }
     },
     // Fuel Flow
     fuelFlow: {
         gph: { label: 'Gallons/Hour (GPH)', toLPH: 3.78541 },
         lph: { label: 'Liters/Hour (L/h)', toLPH: 1 },
-        pph: { label: 'Pounds/Hour (PPH)', toLPH: 0 }  // Special case
+        pph: { label: 'PPH (Avgas 6.0 lb/gal)', short: 'PPH', toLPH: 3.78541 / 6.0 }  // Avgas 6.0 lb per US gal
     },
     // Energy
     energy: {
@@ -510,7 +510,7 @@ const unitConversions = {
         kcal: { label: 'Kilocalories (kcal)', toJoules: 4184 },
         wh: { label: 'Watt-hours (Wh)', toJoules: 3600 },
         kwh: { label: 'Kilowatt-hours (kWh)', toJoules: 3600000 },
-        btu: { label: 'BTU (British Thermal Unit)', toJoules: 1055.06 },
+        btu: { label: 'BTU (British Thermal Unit)', short: 'BTU', toJoules: 1055.06 },
         ftlb: { label: 'Foot-pounds (ft·lb)', toJoules: 1.35582 }
     },
     // Power
@@ -534,6 +534,7 @@ function convertUnit() {
     
     if (isNaN(inputValue)) {
         resultEl.textContent = '-- --';
+        delete resultEl.dataset.raw;
         return;
     }
     
@@ -562,11 +563,6 @@ function convertUnit() {
         const fromKG = unitConversions.weight[toUnit].toKG;
         result = (inputValue * toKG) / fromKG;
     } else if (category === 'fuelFlow') {
-        if (fromUnit === 'pph' || toUnit === 'pph') {
-            // PPH requires fuel density - show note
-            resultEl.innerHTML = '<div style="font-size:11px; color:var(--sub-text);">PPH conversion requires fuel density</div>';
-            return;
-        }
         const toLPH = unitConversions.fuelFlow[fromUnit].toLPH;
         const fromLPH = unitConversions.fuelFlow[toUnit].toLPH;
         result = (inputValue * toLPH) / fromLPH;
@@ -581,10 +577,26 @@ function convertUnit() {
     }
     
     // Format result
-    const lab = unitConversions[category][toUnit].label, ab = /\(([^)]+)\)\s*$/.exec(lab);
-    const unitLabel = ab ? ab[1] : lab;
-    const decimals = result < 10 ? 3 : result < 100 ? 2 : result < 1000 ? 1 : 0;
-    resultEl.textContent = result.toFixed(decimals) + ' ' + unitLabel;
+    resultEl.dataset.raw = String(result);   // unrounded value, used by swapUnits
+    const toDef = unitConversions[category][toUnit];
+    if (category === 'altitude' && toUnit === 'fl') {
+        resultEl.textContent = 'FL' + String(Math.round(result)).padStart(3, '0');
+        return;
+    }
+    const lab = toDef.label, ab = /\(([^)]+)\)\s*$/.exec(lab);
+    const unitLabel = toDef.short || (ab ? ab[1] : lab);
+    const absR = Math.abs(result);
+    let numTxt;
+    if (absR === 0) numTxt = '0';
+    else if (absR < 0.001) numTxt = result.toPrecision(3);
+    else {
+        // temperatures keep 2 decimals up to 1000 so -273.15 stays exact
+        const decimals = absR < 10 ? 3 : absR < 100 ? 2 : absR < 1000 ? (category === 'temperature' ? 2 : 1) : 0;
+        numTxt = result.toFixed(decimals);
+        if (numTxt.indexOf('.') >= 0) numTxt = numTxt.replace(/0+$/, '').replace(/\.$/, '');
+        if (numTxt === '-0') numTxt = '0';
+    }
+    resultEl.textContent = numTxt + ' ' + unitLabel;
 }
 
 function convertTemperature(value, from, to) {
@@ -639,9 +651,12 @@ function swapUnits() {
     toSelect.value   = prevFrom;
 
     // If there is a numeric result, move it into the input field
+    const rawVal   = resultEl.dataset.raw;
     const resultText = resultEl.textContent || '';
     const numMatch   = resultText.match(/^-?[\d.]+(?:e-?\d+)?/i);
-    if (numMatch && inputEl.value !== '') {
+    if (rawVal !== undefined && isFinite(+rawVal) && inputEl.value !== '') {
+        inputEl.value = +(+rawVal).toPrecision(10);
+    } else if (numMatch && inputEl.value !== '') {
         inputEl.value = parseFloat(numMatch[0]);
     }
 
@@ -666,6 +681,11 @@ function gcResolveInput(inputId, nameId) {
     if (!inputEl || !nameEl) return;
     const raw = inputEl.value;
     const val = raw.trim();
+    // Input changed: the previous numbers no longer match what is typed
+    const gcRes = document.getElementById('gc-result');
+    if (gcRes) gcRes.style.display = 'none';
+    const gcErr = document.getElementById('gc-error');
+    if (gcErr) gcErr.style.display = 'none';
     const looksLikeCoords = /^-?\d/.test(val);
     if (!looksLikeCoords) inputEl.value = raw.toUpperCase();
     if (!val) { nameEl.textContent = ''; return; }
@@ -736,6 +756,7 @@ function calculateGreatCircle() {
     const distKm = R * c;
     const distNM = distKm / 1.852;
     const distMi = distKm / 1.60934;
+    if (distNM < 0.05) { showError('Departure and destination are the same'); return; }
     const y1 = Math.sin(dLon)*Math.cos(lat2);
     const x1 = Math.cos(lat1)*Math.sin(lat2) - Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
     const initialBearing = (Math.atan2(y1,x1)*180/Math.PI+360)%360;
@@ -743,15 +764,16 @@ function calculateGreatCircle() {
     const x2 = Math.cos(lat2)*Math.sin(lat1) - Math.sin(lat2)*Math.cos(lat1)*Math.cos(-dLon);
     const finalBearing = (Math.atan2(y2,x2)*180/Math.PI+180)%360;   // reverse azimuth (dest → origin) + 180 = arrival track
     const fmt = (n,d=0) => n.toLocaleString('en-US',{maximumFractionDigits:d});
+    const fmtBrg = b => { let v = Math.round(b * 10) / 10; if (v <= 0 || v >= 360) v = 360; return v.toFixed(1).padStart(5, '0') + '°'; };
     document.getElementById('gc-nm').textContent      = fmt(distNM,1);
     document.getElementById('gc-km').textContent      = fmt(distKm,1);
     document.getElementById('gc-mi').textContent      = fmt(distMi,1);
-    document.getElementById('gc-initial').textContent = fmt(initialBearing,1)+'°';
-    document.getElementById('gc-final').textContent   = fmt(finalBearing,1)+'°';
+    document.getElementById('gc-initial').textContent = fmtBrg(initialBearing);
+    document.getElementById('gc-final').textContent   = fmtBrg(finalBearing);
     const fromLabel = from.icao||from.iata||`${from.lat.toFixed(2)},${from.lon.toFixed(2)}`;
     const toLabel   = to.icao||to.iata||`${to.lat.toFixed(2)},${to.lon.toFixed(2)}`;
     const routeEl = document.getElementById('gc-route-label');
-    if (routeEl) routeEl.textContent = `${fromLabel} → ${toLabel}  ·  ${fmt(distNM,1)} NM  ·  Initial ${fmt(initialBearing,1)}°T`;
+    if (routeEl) routeEl.textContent = `${fromLabel} → ${toLabel}  ·  ${fmt(distNM,1)} NM  ·  Initial ${fmtBrg(initialBearing)}T`;
     const resultEl = document.getElementById('gc-result');
     if (resultEl) resultEl.style.display = 'block';
     setTimeout(() => gcRenderMap(from, to, lat1, lon1, lat2, lon2, c), 60);
@@ -760,7 +782,13 @@ function calculateGreatCircle() {
 function gcInitMap() {
     if (gcMapInstance) { setTimeout(() => gcMapInstance.invalidateSize(), 80); return; }
     const el = document.getElementById('gc-map');
-    if (!el || typeof L === 'undefined') return;
+    if (!el) return;
+    if (typeof L === 'undefined') {
+        el.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--sub-text);font-size:13px;padding:0 16px;">Map unavailable offline</div>';
+        el.dataset.noMap = '1';
+        return;
+    }
+    if (el.dataset.noMap) { el.innerHTML = ''; delete el.dataset.noMap; }
     gcMapInstance = L.map('gc-map', { center:[20,100], zoom:2, zoomControl:true, attributionControl:true, worldCopyJump:true });
     addBaseTiles(gcMapInstance);
 }
@@ -838,11 +866,24 @@ function searchWeatherTerms() {
     }
     
     // Find matching terms
-    const matches = metarAbbreviations.filter(item => 
-        item.code.toUpperCase().includes(searchInput) || 
-        item.meaning.toUpperCase().includes(searchInput) ||
-        item.category.toUpperCase().includes(searchInput)
-    );
+    // Rank: exact code, code starts-with, code contains, meaning contains, category (stable within a rank)
+    const rankOf = item => {
+        const code = item.code.toUpperCase();
+        if (code === searchInput) return 0;
+        if (code.startsWith(searchInput)) return 1;
+        if (code.includes(searchInput)) return 2;
+        if (item.meaning.toUpperCase().includes(searchInput)) return 3;
+        if (item.category.toUpperCase().includes(searchInput)) return 4;
+        return -1;
+    };
+    const ranked = [];
+    metarAbbreviations.forEach((item, i) => {
+        const r = rankOf(item);
+        if (r >= 0) ranked.push({ item, r, i });
+    });
+    ranked.sort((a, b) => (a.r - b.r) || (a.i - b.i));
+    const matches = ranked.map(x => x.item);
+    const WX_MAX = 60;
     
     if (matches.length === 0) {
         resultsEl.innerHTML = '<div style="color:var(--sub-text); padding:20px; text-align:center;">No matching weather terms found</div>';
@@ -872,7 +913,7 @@ function searchWeatherTerms() {
         </div>
     `;
     
-    matches.forEach(item => {
+    matches.slice(0, WX_MAX).forEach(item => {
         html += `
             <div style="background:#111; padding:12px; border-radius:8px; border:1px solid #2a2a2a; margin-bottom:8px;">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
@@ -883,6 +924,9 @@ function searchWeatherTerms() {
             </div>
         `;
     });
+    if (matches.length > WX_MAX) {
+        html += `<div style="text-align:center;padding:20px;color:#444;font-size:12px;">Showing ${WX_MAX} of ${matches.length} — refine your search</div>`;
+    }
     
     resultsEl.innerHTML = html;
 }
@@ -1631,8 +1675,21 @@ function calcE6B() {
     let rawTemp = parseFloat(document.getElementById('e6bTemp').value);
     let rawDew  = parseFloat(document.getElementById('e6bDew').value);
 
-    if (isNaN(rawQnh))  rawQnh  = (uQnh === 'inhg') ? 29.92 : 1013;
+    const altBlank  = document.getElementById('e6bAlt').value.trim() === '';
+    const qnhBlank  = document.getElementById('e6bQnh').value.trim() === '';
+    const tempBlank = isNaN(rawTemp);
+    const allBlank  = altBlank && qnhBlank && tempBlank;
+    if (isNaN(rawQnh))  rawQnh  = (uQnh === 'inhg') ? 29.92 : 1013.25;
     if (isNaN(rawTemp)) rawTemp = (uTemp === 'f') ? 59 : 15;
+    // Plausible altimeter settings only: hPa 600-1100, inHg 17.7-32.5
+    const qnhOk = uQnh === 'inhg' ? (rawQnh >= 17.7 && rawQnh <= 32.5) : (rawQnh >= 600 && rawQnh <= 1100);
+    if (allBlank || !qnhOk) {
+        ['resPA', 'resISA', 'resDA', 'resTAS', 'resCloud', 'resFrz'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.innerText = '--'; el.style.color = ''; }
+        });
+        return;
+    }
 
     let qnhHpa = uQnh === 'inhg' ? rawQnh * 33.8639 : rawQnh;
     let tempC  = uTemp === 'f' ? (rawTemp - 32) * 5/9 : rawTemp;
@@ -1645,7 +1702,7 @@ function calcE6B() {
     const tas     = ias * (1 + ((pa / 1000) * 0.02));   // rule of thumb: +2 % per 1,000 ft pressure altitude (approx.)
     let cloudBase = "--", freezingLvl = "--";
     if (dewC !== null) { cloudBase = `${Math.max(0, Math.round(((tempC - dewC) / 2.5) * 1000))} ft`; }
-    if (tempC > 0) { freezingLvl = `${Math.round(alt + (tempC / 2) * 1000)} ft`; } else { freezingLvl = "Surface"; }
+    if (!tempBlank) { freezingLvl = tempC > 0 ? `${Math.round(alt + (tempC / 2) * 1000)} ft` : "Surface"; }
 
     const paEl = document.getElementById('resPA');
     if (paEl) paEl.innerText = `${Math.round(pa)} ft`;
@@ -1916,7 +1973,7 @@ function calcWindTriangle() {
     const weEl  = document.getElementById('resWe');
     const xwEl  = document.getElementById('resXw');
 
-    const clearAll = () => [hdgEl,mhEl,gsEl,wcaEl,weEl,xwEl].forEach(el => { if (el) el.innerText = '--'; });
+    const clearAll = () => [hdgEl,mhEl,gsEl,wcaEl,weEl,xwEl].forEach(el => { if (el) { el.innerText = '--'; el.style.fontSize = ''; } });
 
     if (isNaN(tc) || isNaN(tas) || isNaN(wd) || isNaN(ws) || tas <= 0) {
         clearAll();
@@ -1934,7 +1991,8 @@ function calcWindTriangle() {
 
     if (Math.abs(sinWca) > 1) {
         // Wind too strong for TAS — no solution
-        [hdgEl,mhEl,gsEl,wcaEl,weEl,xwEl].forEach(el => { if (el) el.innerText = 'N/A'; });
+        clearAll();
+        if (hdgEl) { hdgEl.innerText = 'Wind ≥ TAS: no solution'; hdgEl.style.color = '#ff453a'; hdgEl.style.fontSize = '13px'; }
         wtDrawSvg(null);
         return;
     }
@@ -1955,22 +2013,22 @@ function calcWindTriangle() {
     const xw     = ws * Math.sin(toRad(wd - tc));   // + = from right
 
     // ── Results ──
-    if (hdgEl) { hdgEl.innerText = `${Math.round(hdg).toString().padStart(3,'0')}°T`; hdgEl.style.color = '#e8a020'; }
-    if (mhEl)  { mhEl.innerText  = `${Math.round(mh).toString().padStart(3,'0')}°M`;  mhEl.style.color  = '#e8a020'; }
+    if (hdgEl) { hdgEl.style.fontSize = ''; hdgEl.innerText = `${((Math.round(hdg) % 360) || 360).toString().padStart(3,'0')}°T`; hdgEl.style.color = '#e8a020'; }
+    if (mhEl)  { mhEl.innerText  = `${((Math.round(mh) % 360) || 360).toString().padStart(3,'0')}°M`;  mhEl.style.color  = '#e8a020'; }
     if (gsEl)  { gsEl.innerText  = `${Math.round(gs)} kt`; gsEl.style.color = '#32d74b'; }
     if (wcaEl) {
         const s = wca >= 0 ? '+' : '';
-        wcaEl.innerText = `${s}${wca.toFixed(1)}° (${wca >= 0 ? 'R' : 'L'})`;
+        wcaEl.innerText = Math.abs(wca) < 0.05 ? '0°' : `${s}${wca.toFixed(1)}° (${wca >= 0 ? 'R' : 'L'})`;
         wcaEl.style.color = '#ff453a';
     }
     if (weEl) {
         const s = effect >= 0 ? '+' : '';
-        weEl.innerText = `${s}${Math.round(effect)} kt (${effect >= 0 ? 'tailwind' : 'headwind'})`;
+        weEl.innerText = Math.round(effect) === 0 ? '0 kt' : `${s}${Math.round(effect)} kt (${effect >= 0 ? 'tailwind' : 'headwind'})`;
         weEl.style.color = effect >= 0 ? '#32d74b' : '#ff453a';
     }
     if (xwEl) {
         const xwAbs = Math.abs(xw);
-        xwEl.innerText = `${xwAbs.toFixed(1)} kt ${xw > 0 ? 'from R' : 'from L'}`;
+        xwEl.innerText = xwAbs < 0.05 ? '0 kt' : `${xwAbs.toFixed(1)} kt ${xw > 0 ? 'from R' : 'from L'}`;
         xwEl.style.color = xwAbs > tas * 0.15 ? '#ff453a' : 'var(--sub-text)';
     }
 
@@ -2148,6 +2206,8 @@ function calcFuel() {
     const rangeEl   = document.getElementById('resFuelRange');
     const resEl     = document.getElementById('resFuelReserve');
 
+    const resWarn = document.getElementById('fuelResWarn');
+    if (resWarn) resWarn.style.display = 'none';
     if (isNaN(qty) || isNaN(burn) || burn <= 0) {
         [totalEl, usableEl, rangeEl, resEl].forEach(el => { if (el) el.innerText = '--'; });
         return;
@@ -2162,6 +2222,7 @@ function calcFuel() {
     const burnGph = burn * (burnGphMap[bUnit]  || 1);
     const resGal  = burnGph * (resMin / 60);
 
+    if (resWarn && resGal >= qtyGal) resWarn.style.display = 'block';
     const totalHrs  = qtyGal / burnGph;
     const usableHrs = Math.max(0, (qtyGal - resGal) / burnGph);
 
@@ -2182,6 +2243,7 @@ function calcFuel() {
     if (rangeEl) {
         if (!isNaN(gs) && gs > 0) {
             rangeEl.innerText = `${Math.round(usableHrs * gs)} NM`;
+            rangeEl.style.color = '';
         } else {
             rangeEl.innerText = 'Enter GS';
             rangeEl.style.color = 'var(--sub-text)';
@@ -2262,7 +2324,7 @@ function cwSetMode(mode, skipSave) {
     const btnT = document.getElementById('cw-btn-type');
 
     const activeStyle  = 'background:#e8a020;color:#000;';
-    const inactiveStyle = 'background:transparent;color:#555;';
+    const inactiveStyle = 'background:transparent;color:#888;';
 
     if (mode === 'visual') {
         if (vis)  vis.style.display  = 'block';
@@ -2532,7 +2594,7 @@ function cwUpdateStats() {
     const r1l = document.getElementById('cw-rwy1-label');
     const r1h = document.getElementById('cw-rwy1-hdw');
     const r1x = document.getElementById('cw-rwy1-xw');
-    if (r1l) { r1l.textContent = `RWY ${String(rn1).padStart(2,'0')}  HDG ${_cw.rwyHdg}°`; }
+    if (r1l) { r1l.textContent = `RWY ${String(rn1).padStart(2,'0')}  HDG ${(((_cw.rwyHdg % 360) + 360) % 360) || 360}°`; }
     if (r1h) {
         r1h.textContent = `${hw1 >= 0 ? 'Headwind' : 'Tailwind'}: ${Math.abs(hw1).toFixed(1)} kt`;
         r1h.style.color = hw1 < 0 ? '#ff453a' : '#e8a020';
@@ -2559,7 +2621,7 @@ function cwUpdateStats() {
 
     // Wind readout
     const rd = document.getElementById('cw-wind-readout');
-    if (rd) rd.textContent = `${String(_cw.wdir).padStart(3,'0')}° / ${_cw.wspd} KT${_cw.gust ? ' G' + _cw.gust + ' KT' : ''}`;
+    if (rd) rd.textContent = `${String((((_cw.wdir % 360) + 360) % 360) || 360).padStart(3,'0')}° / ${_cw.wspd} KT${_cw.gust ? ' G' + _cw.gust + ' KT' : ''}`;
 
     // Status banner
     const stEl = document.getElementById('cw-status-v');
@@ -2616,6 +2678,7 @@ function cwOnSpeedChange(val) {
 }
 function cwOnGustChange(val) {
     _cw.gust = val ? parseFloat(val) : null;
+    if (_cw.gust !== null && !(_cw.gust >= 0)) _cw.gust = null;
     const gustInp = document.getElementById('cw-gust');
     if (gustInp) gustInp.value = val;
     cwDraw(); cwUpdateStats();
@@ -2671,7 +2734,7 @@ function cwBindDrag(canvas) {
             if (_cw.rwyHdg > 360) _cw.rwyHdg -= 360;
             // Sync type-in field
             const rwyInp = document.getElementById('cw-rwy');
-            if (rwyInp) rwyInp.value = _cw.rwyHdg;
+            if (rwyInp) rwyInp.value = Math.round(_cw.rwyHdg / 10) || 36; // type-in field takes a runway number (1-36)
         }
         // Sync wind dir type-in
         const wdirInp = document.getElementById('cw-wdir');
@@ -2702,6 +2765,13 @@ function cwBindDrag(canvas) {
 // ── TYPE-IN mode calculation (unchanged logic, new container IDs) ─────────
 function calcCrosswind() {
     const rwyRaw  = document.getElementById('cw-rwy')?.value.trim();
+    const rwyHint = document.getElementById('cw-rwy-hint');
+    if (rwyHint) {
+        const rv = parseFloat(rwyRaw);
+        if (!rwyRaw || isNaN(rv)) rwyHint.textContent = '';
+        else if (/^\d+$/.test(rwyRaw) && rv >= 1 && rv <= 36) rwyHint.textContent = `RWY ${String(rv).padStart(2,'0')} = ${rv * 10}°`;
+        else { const dg = ((rv % 360) + 360) % 360; rwyHint.textContent = `${String(dg || 360).padStart(3,'0')}° = RWY ${String(Math.round(dg / 10) || 36).padStart(2,'0')}`; }
+    }
     const wdirRaw = document.getElementById('cw-wdir')?.value.trim();
     const wspdRaw = document.getElementById('cw-wspd')?.value.trim();
     const gustRaw = document.getElementById('cw-gust')?.value.trim();
@@ -2714,20 +2784,26 @@ function calcCrosswind() {
         if (empty)  empty.style.display  = 'block';
         return;
     }
-    const rwy   = parseFloat(rwyRaw);
+    let rwy     = parseFloat(rwyRaw);
+    // Whole numbers 1-36 are runway numbers (27 = 270°); anything else is degrees
+    if (/^\d+$/.test(rwyRaw) && rwy >= 1 && rwy <= 36) rwy *= 10;
+    if (!isNaN(rwy)) rwy = ((rwy % 360) + 360) % 360;
     const wdir  = parseFloat(wdirRaw);
     const wspd  = parseFloat(wspdRaw);
-    const gust  = gustRaw ? parseFloat(gustRaw) : null;
+    let gust    = gustRaw ? parseFloat(gustRaw) : null;
+    if (gust !== null && !(gust >= 0)) gust = null;   // negative / invalid gust = empty
     const limit = limitEl ? parseFloat(limitEl.value) : 0;
 
-    if (isNaN(rwy) || isNaN(wdir) || isNaN(wspd)) {
+    if (isNaN(rwy) || isNaN(wdir) || isNaN(wspd) || wspd < 0) {
         if (result) result.style.display = 'none';
         if (empty)  empty.style.display  = 'block';
         return;
     }
 
     // Sync visual mode state so compass updates if user switches
-    _cw.rwyHdg = rwy; _cw.wdir = wdir; _cw.wspd = wspd; _cw.gust = gust; _cw.limit = limit;
+    _cw.rwyHdg = rwy || 360; _cw.wdir = wdir; _cw.wspd = wspd; _cw.gust = gust; _cw.limit = limit;
+    const gustVis = document.getElementById('cw-gust-v');
+    if (gustVis) gustVis.value = gust !== null ? gust : '';
     const slider = document.getElementById('cw-vslider');
     if (slider) slider.value = Math.min(wspd, 50);
 
@@ -2767,7 +2843,7 @@ function calcCrosswind() {
             statusEl.textContent = `⚠️ TAILWIND — ${Math.abs(headwind).toFixed(1)} kt — Check POH limits`;
             statusEl.style.cssText = 'text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:0.5px;margin-bottom:12px;background:rgba(255,159,10,0.15);border:1px solid rgba(255,159,10,0.5);color:#ff9f0a;';
         } else if (limit > 0) {
-            statusEl.textContent = `✓ GO — Crosswind ${xwAbs.toFixed(1)} kt within ${limit} kt limit`;
+            statusEl.textContent = `✓ GO — Crosswind ${checkXW.toFixed(1)} kt${gustHW !== null ? ' (gust)' : ''} within ${limit} kt limit`;
             statusEl.style.cssText = 'text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:800;letter-spacing:0.5px;margin-bottom:12px;background:rgba(50,215,75,0.12);border:1px solid rgba(50,215,75,0.4);color:var(--success);';
         } else {
             statusEl.textContent = `Crosswind ${xwAbs.toFixed(1)} kt · ${headwind>=0?'Headwind':'Tailwind'} ${Math.abs(headwind).toFixed(1)} kt`;
@@ -3604,7 +3680,7 @@ function set160Mode(m) {
     if (m === 'quiz') _160.quizQ = null;
     ['ref','calc','example','quiz'].forEach(id => {
         const b = document.getElementById('r60m-' + id);
-        if (b) { b.style.background = id === m ? 'var(--accent)' : 'transparent'; b.style.color = id === m ? '#fff' : '#888'; }
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
     });
     render160();
 }
@@ -4044,6 +4120,10 @@ function calcAlt160() {
     const oat = parseFloat(document.getElementById('r60_altOAT')?.value);
     const el = document.getElementById('r60_altResult');
     if (!el) return;
+    if (qnh > 25 && qnh < 35) {
+        el.innerHTML = '<span style="color:#ff9f0a;font-weight:700;">Looks like inHg — enter hPa (e.g. 1013)</span>';
+        return;
+    }
 
     const row = (label, val, color) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a1a1a;"><span style="color:#888;font-size:12px;">${label}</span><span style="color:${color||'#fff'};font-size:13px;font-weight:700;">${val}</span></div>`;
     let html = '';
@@ -4366,27 +4446,28 @@ function renderTriInputs() {
     let html;
     if (_triMode === 'find_heading') {
         html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_trk','TC — True Course (°)','100%') + _inp('tri_tas','TAS (kt)','100%') +
+            _inp('tri_trk','True course °','100%') + _inp('tri_tas','TAS (kt)','100%') +
             '</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_wdir','Wind FROM (°)','100%') + _inp('tri_wspd','Wind Speed (kt)','100%') +
+            _inp('tri_wdir','Wind from °','100%') + _inp('tri_wspd','Wind Speed (kt)','100%') +
             '</div>' +
-            '<input id="tri_var" type="number" placeholder="Variation (+ East / − West)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
+            '<input id="tri_var" type="number" placeholder="Variation (+E / −W)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
     } else if (_triMode === 'find_track') {
         html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_hdg','TH — True Heading (°)','100%') + _inp('tri_tas','TAS (kt)','100%') +
+            _inp('tri_hdg','True heading °','100%') + _inp('tri_tas','TAS (kt)','100%') +
             '</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_wdir','Wind FROM (°)','100%') + _inp('tri_wspd','Wind Speed (kt)','100%') +
+            _inp('tri_wdir','Wind from °','100%') + _inp('tri_wspd','Wind Speed (kt)','100%') +
             '</div>' +
-            '<input id="tri_var" type="number" placeholder="Variation (+ East / − West)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
+            '<input id="tri_var" type="number" placeholder="Variation (+E / −W)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
     } else {
         html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_hdg','TH — True Heading (°)','100%') + _inp('tri_tas','TAS (kt)','100%') +
+            _inp('tri_hdg','True heading °','100%') + _inp('tri_tas','TAS (kt)','100%') +
             '</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-            _inp('tri_trk','TT — True Track (°)','100%') + _inp('tri_gs','GS (kt)','100%') +
+            _inp('tri_trk','True track °','100%') + _inp('tri_gs','GS (kt)','100%') +
             '</div>' +
-            '<input id="tri_var" type="number" placeholder="Variation (+ East / − West)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
+            '<input id="tri_var" type="number" placeholder="Variation (+E / −W)" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-bottom:8px;" oninput="r60AutoCalc()">';
     }
     el.innerHTML = html;
+    calcTri();   // show the "enter all values" hint instead of an empty box
 }
 
 function calcTri() {
@@ -4402,7 +4483,7 @@ function calcTri() {
 
     if (_triMode === 'find_track') {
         hdg = v('tri_hdg'); tas = v('tri_tas'); wdir = v('tri_wdir'); wspd = v('tri_wspd');
-        if ([hdg,tas,wdir,wspd].some(isNaN)) { el.innerHTML = '<span style="color:#555;">Enter all values…</span>'; drawTri(null); return; }
+        if ([hdg,tas,wdir,wspd].some(isNaN)) { el.innerHTML = '<span style="color:var(--sub-text);">Enter all values to see the triangle</span>'; drawTri(null); return; }
         const wRad = toRad(wdir + 180);
         const hRad = toRad(hdg);
         const gx = tas * Math.sin(hRad) + wspd * Math.sin(wRad);
@@ -4411,7 +4492,7 @@ function calcTri() {
         trk = normDeg(toDeg(Math.atan2(gx, gy)));
     } else if (_triMode === 'find_heading') {
         trk = v('tri_trk'); tas = v('tri_tas'); wdir = v('tri_wdir'); wspd = v('tri_wspd');
-        if ([trk,tas,wdir,wspd].some(isNaN)) { el.innerHTML = '<span style="color:#555;">Enter all values…</span>'; drawTri(null); return; }
+        if ([trk,tas,wdir,wspd].some(isNaN)) { el.innerHTML = '<span style="color:var(--sub-text);">Enter all values to see the triangle</span>'; drawTri(null); return; }
         const wRad = toRad(wdir + 180);
         const wwFromTrk = wdir - trk;
         const sinWCA = (wspd * Math.sin(toRad(wwFromTrk))) / tas;
@@ -4424,7 +4505,7 @@ function calcTri() {
         gs = Math.sqrt(gx * gx + gy * gy);
     } else { // find_wind
         hdg = v('tri_hdg'); tas = v('tri_tas'); trk = v('tri_trk'); gs = v('tri_gs');
-        if ([hdg,tas,trk,gs].some(isNaN)) { el.innerHTML = '<span style="color:#555;">Enter all values…</span>'; drawTri(null); return; }
+        if ([hdg,tas,trk,gs].some(isNaN)) { el.innerHTML = '<span style="color:var(--sub-text);">Enter all values to see the triangle</span>'; drawTri(null); return; }
         const hRad = toRad(hdg), tRad = toRad(trk);
         const wx = gs * Math.sin(tRad) - tas * Math.sin(hRad);
         const wy = gs * Math.cos(tRad) - tas * Math.cos(hRad);
@@ -4739,7 +4820,13 @@ function applyToolVisibility() {
 function initMetarDecoder() {
     const frame = document.getElementById('decoderFrame');
     if (!frame) return;
-    frame.innerHTML = `<iframe src="https://e6bx.com/metar-decoder/" 
+    const decUrl = 'https://e6bx.com/metar-decoder/';
+    const linkRow = `<a href="${decUrl}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#111;border:1px solid #333;border-radius:10px;padding:8px 14px;margin-bottom:8px;min-height:36px;box-sizing:border-box;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;"><span>Blank below? Open the decoder in the browser</span><span>↗</span></a>`;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        frame.innerHTML = `<div style="background:#111;color:var(--sub-text);border-radius:10px;padding:20px 14px;text-align:center;font-size:13px;">Offline — the decoder needs a connection.</div>`;
+        return;
+    }
+    frame.innerHTML = linkRow + `<iframe src="${decUrl}" 
         style="width:100%;height:70vh;min-height:500px;border:none;border-radius:10px;background:#fff;" 
         allow="clipboard-read; clipboard-write" loading="lazy"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`;

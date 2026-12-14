@@ -6715,6 +6715,74 @@ test('US airspace study tool: minimums model, can-I-fly check, cruising altitude
     assert.deepEqual(errors, []);
 });
 
+test('tools audit fixes: crosswind runway numbers, E6B input checks, unit formats and swap, weather-terms ranking, Morse quiz rounds (5.59.0)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        const $ = id => document.getElementById(id);
+        // Crosswind, Type In: runway number 27 = 270°
+        const cw = (rwy, dir, spd, gust) => {
+            $('cw-rwy').value = rwy; $('cw-wdir').value = dir; $('cw-wspd').value = spd; $('cw-gust').value = gust || '';
+            calcCrosswind();
+            return { hw: $('cw-hw').textContent, hwl: $('cw-hw-lbl').textContent, xw: $('cw-xw').textContent, xwl: $('cw-xw-lbl').textContent, hint: $('cw-rwy-hint').textContent, shown: $('cw-result').style.display };
+        };
+        out.cwTail = cw('27', '030', '20');
+        out.cwHead = cw('27', '300', '20');
+        out.cwDeg = cw('270', '300', '20');
+        out.cwNeg = cw('27', '300', '-5').shown;
+        // E6B atmosphere
+        const e6b = (alt, qnh, temp) => { $('e6bAlt').value = alt; $('e6bQnh').value = qnh; $('e6bTemp').value = temp; calcE6B(); return ['resPA', 'resISA', 'resDA', 'resTAS', 'resFrz'].map(i => $(i).innerText); };
+        out.e6bBadQnh = e6b('1000', '0', '15');
+        out.e6bBlank = e6b('', '', '');
+        out.e6bOk = e6b('1000', '1013', '15')[0];
+        // Unit converter
+        $('conv-category').value = 'distance'; updateUnitSelectors();
+        const conv = (from, to, val) => { $('conv-from').value = from; $('conv-to').value = to; $('conv-input').value = val; convertUnit(); return $('conv-result').textContent; };
+        out.ftNm = conv('ft', 'nm', 1);
+        out.nmSm = conv('nm', 'sm', 1);
+        conv('ft', 'nm', 1000); swapUnits();
+        out.swapIn = $('conv-input').value; out.swapRes = $('conv-result').textContent; out.swapFrom = $('conv-from').value;
+        $('conv-category').value = 'temperature'; updateUnitSelectors();
+        out.cF = conv('c', 'f', -40);
+        out.kC = conv('k', 'c', 0);
+        // Weather terms ranking
+        $('wx-search').value = 'RA'; searchWeatherTerms();
+        out.wxFirst = document.querySelector('#wx-results div[style*="monospace"]').textContent.trim();
+        // Morse quiz rounds
+        startMorseQuiz();
+        out.q1 = $('morseQNum').textContent;
+        const wrong = () => answerMorseQuiz('~', '#', 'char2code');
+        for (let i = 0; i < 9; i++) { wrong(); nextMorseQuiz(); }
+        wrong();
+        out.nextTxt = $('morseNextBtn').textContent;
+        $('morseNextBtn').onclick();
+        out.qReset = $('morseQNum').textContent;
+        wrong(); nextMorseQuiz();
+        out.q2 = $('morseQNum').textContent;
+        return out;
+    }, undefined, ['calcCrosswind', 'calcE6B', 'convertUnit', 'swapUnits', 'searchWeatherTerms', 'startMorseQuiz', 'answerMorseQuiz', 'nextMorseQuiz']);
+    assert.deepEqual([r.cwTail.hw, r.cwTail.hwl, r.cwTail.xw, r.cwTail.xwl], ['10.0', 'Tailwind ⚠️', '17.3', 'Crosswind (from right)'], '270° runway, wind 030/20 = 120° off: 10 kt tailwind, 17.3 kt crosswind');
+    assert.match(r.cwTail.hint, /RWY 27 = 270°/);
+    assert.deepEqual([r.cwHead.hw, r.cwHead.hwl, r.cwHead.xw, r.cwHead.xwl], ['17.3', 'Headwind', '10.0', 'Crosswind (from right)'], 'wind 300/20 on runway 27: 17.3 headwind, 10.0 from the right');
+    assert.equal(r.cwDeg.hw, '17.3', 'typing 270 degrees still works');
+    assert.equal(r.cwNeg, 'none', 'negative wind speed gives no result');
+    assert.deepEqual(r.e6bBadQnh, ['--', '--', '--', '--', '--'], 'QNH 0 hPa is out of range');
+    assert.deepEqual(r.e6bBlank, ['--', '--', '--', '--', '--'], 'all-blank fields show --');
+    assert.match(r.e6bOk, /ft$/);
+    assert.equal(r.ftNm, '0.000165 NM');
+    assert.equal(r.nmSm, '1.151 SM');
+    assert.equal(r.swapIn, '0.1645788337', 'swap moves the unrounded result into the input');
+    assert.equal(r.swapRes, '1000 ft', '1000 ft -> NM, swap -> back to exactly 1000 ft');
+    assert.equal(r.swapFrom, 'nm');
+    assert.equal(r.cF, '-40 °F');
+    assert.equal(r.kC, '-273.15 °C');
+    assert.equal(r.wxFirst, 'RA');
+    assert.equal(r.q1, '1');
+    assert.match(r.nextTxt, /^New round/);
+    assert.equal(r.qReset, '1');
+    assert.equal(r.q2, '2');
+    assert.deepEqual(errors, []);
+});
+
 test('TAF coverage: a BECMG / FM base state holds after its window until the next base period (tafCategoryAt, tafStateAt, mapCategoryAt, crosscheck); omitted elements inherit', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(() => {
         const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });
