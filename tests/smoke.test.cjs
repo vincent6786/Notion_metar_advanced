@@ -8626,9 +8626,9 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
         showToolsMenu();
         out.files = await Promise.all(['aircraft', 'engine', 'propeller', 'fuel'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
         window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
-        out.headHidden = document.getElementById('toolsAircraftHead').style.display;
+        out.headHidden = document.getElementById('learnAircraftHead').style.display;
         window._hiddenTools = []; applyToolVisibility();
-        out.headShown = document.getElementById('toolsAircraftHead').style.display;
+        out.headShown = document.getElementById('learnAircraftHead').style.display;
         return out;
     }, undefined, ['openTool', 'initDa40', 'openToolsExtension']);
     assert.equal(r.before, false, 'no sandboxed frame on the page until DA40 is opened');
@@ -8648,4 +8648,214 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
     assert.equal(r.headHidden, 'none');
     assert.equal(r.headShown, '');
     assert.deepEqual(errors, []);
+});
+
+// ── 5.60.0: Learn box + tab preferences ─────────────────────────────────────────────────────────────────────
+const LEARN_IDS = ['airspace-mins', 'training-area', 'e6b-trainer', 'morse-trainer', 'weather-terms', 'abbreviations', 'holding-entry', 'vor-trainer', 'da40'];
+const TOOLS_IDS = ['unit-converter', 'e6b-calculator', 'great-circle', 'metar-decoder', 'crosswind'];
+
+test('Learn box (5.60.0): cards moved to #learn-menu, back arrow returns to the Learn grid, admin hide hides cards and empty headings, counts, Best streak line', { timeout: 90000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const L = ['airspace-mins', 'training-area', 'e6b-trainer', 'morse-trainer', 'weather-terms', 'abbreviations', 'holding-entry', 'vor-trainer', 'da40'];
+        const T = ['unit-converter', 'e6b-calculator', 'great-circle', 'metar-decoder', 'crosswind'];
+        const q = (menu, id) => document.querySelector(menu + ' .tool-card[data-tool-id="' + id + '"]');
+        const disp = id => document.getElementById(id).style.display;
+        const out = {};
+        out.moved = L.map(id => !!q('#learn-menu', id) && !q('#tools-menu', id));
+        out.kept = T.map(id => !!q('#tools-menu', id) && !q('#learn-menu', id));
+        out.toolsAll = [...document.querySelectorAll('#tools-menu .tool-card')].length;
+        out.toolsHeads = document.querySelectorAll('#tools-menu .menu-head').length;
+        out.learnHeads = [...document.querySelectorAll('#learn-menu .menu-head')].map(h => h.textContent.trim());
+        out.boxText = document.getElementById('learnBox').innerText.replace(/\s+/g, ' ');
+        out.onclick = document.querySelector('#learn-menu .tool-card[data-tool-id="da40"]').getAttribute('onclick');
+        localStorage.setItem('efb_hold_best', '7'); localStorage.setItem('efb_vor_best', 'junk');
+        window._hiddenTools = []; window._isAdminSession = false; applyToolVisibility();
+        out.counts = [document.getElementById('toolsCardCount').textContent, document.getElementById('learnCardCount').textContent];
+        openToolsExtension('learn');
+        out.title = document.getElementById('extension-header-title').textContent;
+        out.d1 = [disp('learn-menu'), disp('tools-menu')];
+        out.best = [q('#learn-menu', 'holding-entry').querySelector('.learn-best')?.textContent, !!q('#learn-menu', 'vor-trainer').querySelector('.learn-best')];
+        openTool('holding-entry');
+        out.inTool = [getComputedStyle(document.getElementById('tool-holding-entry')).display, disp('learn-menu')];
+        document.getElementById('back-to-menu-btn').click();
+        out.back = [disp('learn-menu'), disp('tools-menu'), document.getElementById('extension-header-title').textContent, getComputedStyle(document.getElementById('tool-holding-entry')).display];
+        closeToolsExtension(); openToolsExtension();
+        out.toolsView = [disp('learn-menu'), disp('tools-menu'), document.getElementById('extension-header-title').textContent];
+        closeToolsExtension();
+        window._hiddenTools = ['da40', 'tab:info', 'crosswind']; applyToolVisibility();
+        out.hideDa = [q('#learn-menu', 'da40').style.display, disp('learnAircraftHead'), document.querySelector('#learn-menu .menu-head').style.display];
+        out.counts2 = [document.getElementById('toolsCardCount').textContent, document.getElementById('learnCardCount').textContent];
+        window._hiddenTools = ['holding-entry', 'vor-trainer']; applyToolVisibility();
+        const heads = [...document.querySelectorAll('#learn-menu .menu-head')];
+        out.irHead = heads.map(h => h.style.display);
+        window._isAdminSession = true; applyToolVisibility();
+        out.admin = [document.getElementById('learnCardCount').textContent, !!q('#learn-menu', 'holding-entry').querySelector('.admin-hidden-badge'), heads.map(h => h.style.display)];
+        return out;
+    }, undefined, ['openTool', 'openToolsExtension', 'applyToolVisibility']);
+    assert.deepEqual(r.moved, LEARN_IDS.map(() => true), 'every Learn card is in #learn-menu and not in #tools-menu');
+    assert.deepEqual(r.kept, TOOLS_IDS.map(() => true));
+    assert.equal(r.toolsAll, 5);
+    assert.equal(r.toolsHeads, 0, 'no empty Trainers / Aircraft headings left in the tools menu');
+    assert.deepEqual(r.learnHeads, ['PPL', 'Instrument (IR)', 'Aircraft']);
+    assert.match(r.boxText, /Learn/);
+    assert.match(r.boxText, /Trainers, references & DA40 3D/);
+    assert.equal(r.onclick, "openTool('da40')");
+    assert.deepEqual(r.counts, ['5', '9']);
+    assert.equal(r.title, 'Learn');
+    assert.deepEqual(r.d1, ['block', 'none']);
+    assert.deepEqual(r.best, ['🔥 Best 7', false], 'Best line from efb_hold_best; junk or missing value shows nothing');
+    assert.deepEqual(r.inTool, ['block', 'none']);
+    assert.deepEqual(r.back, ['block', 'none', 'Learn', 'none'], 'the header back arrow returns to the Learn grid');
+    assert.deepEqual(r.toolsView, ['none', 'block', 'Aviation Tools']);
+    assert.deepEqual(r.hideDa, ['none', 'none', ''], 'DA40 hidden: card and its Aircraft heading go, PPL heading stays');
+    assert.deepEqual(r.counts2, ['4', '8'], 'tools count only #tools-menu cards; tab: ids never count');
+    assert.deepEqual(r.irHead, ['', 'none', ''], 'Instrument heading hides when both its cards are hidden');
+    assert.deepEqual(r.admin, ['9', true, ['', '', '']], 'admin still sees hidden cards (badge) and headings');
+    assert.deepEqual(errors, []);
+});
+
+test('Learn box (5.60.0): wide screens reuse the tools grid rules', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        openToolsExtension('learn');
+        const m = document.getElementById('learn-menu');
+        const grid = m.querySelector('div[style*="grid-template-columns"]');
+        return { max: getComputedStyle(m).maxWidth, cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length };
+    }, undefined, ['openToolsExtension'], { width: 1440, height: 900 });
+    assert.equal(r.max, '1080px');
+    assert.ok(r.cols >= 3, 'auto-fill grid at 1440, got ' + r.cols);
+    assert.deepEqual(errors, []);
+});
+
+test('tab preferences (5.60.0): hide + reorder change the bar and the swipe order; core tabs are protected; admin tab: ids; fallback; dashboard mapping; reset; garbage', { timeout: 90000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const vis = () => [...document.querySelectorAll('#mainTabs .tab')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.dataset.tab);
+        const set = o => { localStorage.setItem('efb_tab_prefs', JSON.stringify(o)); applyTabPrefs(); };
+        const out = {};
+        window._hiddenTools = []; window._isAdminSession = false; applyTabPrefs();
+        out.def = [vis(), getTabOrder()];
+        set({ order: ['metar', 'map', 'taf', 'info', 'atc', 'world', 'tools', 'settings', 'help'], hidden: ['atc'] });
+        out.custom = [vis(), getTabOrder()];
+        // protected tabs: prefs and admin list cannot hide them
+        set({ order: TAB_DEFAULT, hidden: ['metar', 'taf', 'settings', 'dashboard', 'weather'] });
+        window._hiddenTools = ['tab:metar', 'tab:taf', 'tab:settings', 'tab:dashboard', 'tab:weather']; applyTabPrefs();
+        out.prot = [vis().filter(n => ['metar', 'taf', 'settings'].includes(n)), getTabOrder().filter(n => ['metar', 'taf', 'settings'].includes(n)), readTabPrefs().hidden];
+        // admin-hidden CLOCK
+        set({ order: TAB_DEFAULT.slice(), hidden: [] });
+        window._hiddenTools = ['tab:world']; window._isAdminSession = false; applyTabPrefs();
+        out.adminUser = [vis().includes('world'), getTabOrder().includes('world')];
+        const row = () => document.querySelector('#tabPrefsList .tabpref-row[data-tab="world"]');
+        out.adminRow = [row().textContent.includes('Hidden by admin'), !!row().querySelector('.tp-sw')];
+        window._isAdminSession = true; applyTabPrefs();
+        out.adminAdmin = [vis().includes('world'), getTabOrder().includes('world'), document.querySelector('#mainTabs .tab[data-tab="world"] .tab-hmark')?.textContent, !!document.querySelector('#mainTabs .tab[data-tab="info"] .tab-hmark')];
+        window._hiddenTools = []; window._isAdminSession = false; applyTabPrefs();
+        out.markGone = !document.querySelector('.tab-hmark');
+        // fallback: hiding the tab you are on goes to the first core tab
+        setTab('info');
+        toggleTabShown('info', false);
+        out.fallback = [document.querySelector('.view-section.active').id, vis().includes('info')];
+        setTab('tools'); setTab('info');   // programmatic open of a hidden tab is still allowed
+        out.progOpen = document.querySelector('.view-section.active').id;
+        toggleTabShown('info', true);
+        // Settings UI
+        setTab('settings'); openSettingsPage('look');
+        const rows = [...document.querySelectorAll('#tabPrefsList .tabpref-row')];
+        out.rows = rows.map(x => x.dataset.tab);
+        out.core = rows.filter(x => x.querySelector('.tp-core')).map(x => x.dataset.tab);
+        out.sw = rows.filter(x => x.querySelector('.tp-sw')).map(x => x.dataset.tab);
+        out.tap = rows.every(x => [...x.querySelectorAll('button')].every(b => b.offsetWidth >= 36 && b.offsetHeight >= 36));
+        document.querySelector('.tabpref-row[data-tab="map"] .tp-up').click();
+        out.moved = vis().join(',');
+        document.querySelector('.tabpref-row[data-tab="atc"] .tp-sw').click();
+        out.atcHidden = [vis().includes('atc'), getTabOrder().includes('atc'), JSON.parse(localStorage.getItem('efb_tab_prefs')).hidden];
+        // dashboard mode keeps the order through the metar↔dashboard / taf↔weather slots
+        set({ order: ['taf', 'metar', 'info', 'atc', 'world', 'map', 'tools', 'settings', 'help'], hidden: [] });
+        const tog = document.getElementById('toggleMultiDashboard');
+        out.offMode = vis().slice(0, 3);
+        tog.checked = true; applyDashboardMode(true);
+        out.dash = [getTabOrder().slice(0, 3), vis().slice(0, 3), [...document.querySelectorAll('#tabPrefsList .tabpref-row')].slice(0, 2).map(x => x.innerText.split('\n')[0].trim())];
+        tog.checked = false; applyDashboardMode(false);
+        out.back = getTabOrder().slice(0, 3);
+        // reset
+        resetTabPrefs();
+        out.reset = [getTabOrder(), JSON.parse(localStorage.getItem('efb_tab_prefs'))];
+        // garbage never throws and falls back to the default
+        out.garbage = [];
+        for (const g of ['{{{', '[1,2]', 'null', '{"order":"x","hidden":5}', '{"order":["nope",7,"info"],"hidden":["metar","zzz","atc"]}', '"str"']) {
+            localStorage.setItem('efb_tab_prefs', g);
+            try { applyTabPrefs(); out.garbage.push(getTabOrder().join(',')); } catch (e) { out.garbage.push('THROW ' + e.message); }
+        }
+        return out;
+    }, undefined, ['applyTabPrefs', 'toggleTabShown', 'applyDashboardMode', 'resetTabPrefs']);
+    const DEF = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'settings', 'help'];
+    assert.deepEqual(r.def, [DEF, DEF]);
+    const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools', 'settings', 'help'];
+    assert.deepEqual(r.custom, [CUSTOM, CUSTOM], 'ATC hidden, MAP moved up: bar order and swipe order agree');
+    assert.deepEqual(r.prot, [['metar', 'taf', 'settings'], ['metar', 'taf', 'settings'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
+    assert.deepEqual(r.adminUser, [false, false], 'admin tab:world hides CLOCK for a normal user');
+    assert.deepEqual(r.adminRow, [true, false], 'user list shows Hidden by admin, no switch');
+    assert.deepEqual(r.adminAdmin, [true, true, 'hidden', false], 'admin still sees CLOCK, with a hidden marker');
+    assert.equal(r.markGone, true);
+    assert.deepEqual(r.fallback, ['tab-metar', false]);
+    assert.equal(r.progOpen, 'tab-info', 'setTab can still open a hidden tab');
+    assert.deepEqual(r.rows, DEF);
+    assert.deepEqual(r.core, ['metar', 'taf', 'settings']);
+    assert.deepEqual(r.sw, ['info', 'atc', 'world', 'map', 'tools', 'help']);
+    assert.equal(r.tap, true, 'reorder buttons are at least 36px');
+    assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools,settings,help', 'MAP moved one place up');
+    assert.deepEqual(r.atcHidden, [false, false, ['atc']]);
+    assert.deepEqual(r.offMode, ['taf', 'metar', 'info']);
+    assert.deepEqual(r.dash, [['weather', 'dashboard', 'info'], ['weather', 'dashboard', 'info'], ['WEATHER', 'DASHBOARD']], 'dashboard mode: same slots, DASHBOARD/WEATHER labels');
+    assert.deepEqual(r.back, ['taf', 'metar', 'info']);
+    assert.deepEqual(r.reset[0], DEF);
+    assert.deepEqual(r.reset[1], { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'], hidden: [], learnAsTab: false });
+    assert.deepEqual(r.garbage, [DEF.join(','), DEF.join(','), DEF.join(','), DEF.join(','), 'metar,taf,info,world,map,tools,settings,help', DEF.join(',')], 'unknown names ignored, protected tabs never hidden');
+    assert.deepEqual(errors, []);
+});
+
+test('Learn as its own tab (5.60.0): switch moves Learn from the Tools box to a LEARN tab and back; admin tab:learn falls back to the box', { timeout: 90000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const vis = () => [...document.querySelectorAll('#mainTabs .tab')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.dataset.tab);
+        const boxShown = () => getComputedStyle(document.getElementById('learnBox')).display !== 'none';
+        const out = {};
+        window._hiddenTools = []; window._isAdminSession = false; applyTabPrefs();
+        out.off = [vis().includes('learn'), boxShown(), document.getElementById('learn-menu').parentNode.id];
+        setLearnPlace(true);
+        out.on = [vis().join(','), boxShown(), document.getElementById('learn-menu').parentNode.id, getTabOrder().indexOf('learn') === getTabOrder().indexOf('tools') + 1, JSON.parse(localStorage.getItem('efb_tab_prefs')).learnAsTab];
+        setTab('learn');
+        out.tab = [document.querySelector('.view-section.active').id, getComputedStyle(document.getElementById('learn-menu')).display, document.querySelectorAll('#tab-learn .tool-card').length];
+        openTool('holding-entry');
+        out.open = [toolsExtensionState.isOpen, getComputedStyle(document.getElementById('tool-holding-entry')).display];
+        document.getElementById('back-to-menu-btn').click();
+        out.back = [toolsExtensionState.isOpen, getComputedStyle(document.getElementById('learn-menu')).display, document.querySelector('.view-section.active').id];
+        // hide LEARN in the tab list: Learn is back in the Tools box
+        toggleTabShown('learn', false);
+        out.userHide = [vis().includes('learn'), boxShown(), document.querySelector('.view-section.active').id];
+        toggleTabShown('learn', true);
+        // admin hides tab:learn while the user picked tab mode
+        window._hiddenTools = ['tab:learn']; applyTabPrefs();
+        out.adminHide = [vis().includes('learn'), boxShown(), document.getElementById('learn-menu').parentNode.id];
+        window._hiddenTools = []; applyTabPrefs();
+        out.again = [vis().includes('learn'), boxShown()];
+        setLearnPlace(false);
+        out.offAgain = [vis().includes('learn'), boxShown(), document.getElementById('learn-menu').parentNode.id];
+        return out;
+    }, undefined, ['applyTabPrefs', 'setLearnPlace', 'openTool', 'toggleTabShown']);
+    assert.deepEqual(r.off, [false, true, 'tools-extension-panel']);
+    assert.deepEqual(r.on, ['metar,taf,info,atc,world,map,tools,learn,settings,help', false, 'learnTabMount', true, true]);
+    assert.deepEqual(r.tab, ['tab-learn', 'block', 9]);
+    assert.deepEqual(r.open, [true, 'block']);
+    assert.deepEqual(r.back, [false, 'block', 'tab-learn'], 'back from a Learn tool returns to the Learn tab grid');
+    assert.deepEqual(r.userHide, [false, true, 'tab-metar']);
+    assert.deepEqual(r.adminHide, [false, true, 'tools-extension-panel']);
+    assert.deepEqual(r.again, [true, false]);
+    assert.deepEqual(r.offAgain, [false, true, 'tools-extension-panel']);
+    assert.deepEqual(errors, []);
+});
+
+test('tab preferences (5.60.0): efb_tab_prefs is a synced key; admin console lists the Tabs group (global only)', () => {
+    const core = fs.readFileSync(path.join(__dirname, '..', 'public', 'core.js'), 'utf8');
+    assert.match(core, /efb_tab_prefs: 'json'/);
+    const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
+    for (const id of ['tab:info', 'tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn', 'tab:help']) assert.ok(admin.includes(`id: '${id}'`), id);
+    for (const id of ['tab:metar', 'tab:taf', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected');
 });

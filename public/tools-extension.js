@@ -198,6 +198,7 @@ function enableHorizontalScroll() {
 /**
  * Open the tools extension panel
  */
+let _toolsOpening = false;
 function openToolsExtension(view) {
     console.log('Opening tools extension...', view || 'tools');
     toolsExtensionState.view = (view === 'resources' || view === 'briefing' || view === 'learn') ? view : 'tools';
@@ -241,7 +242,8 @@ function openToolsExtension(view) {
         toolsExtensionState.isFullScreen = false;
         
         // Show the tools menu by default
-        showToolsMenu();
+        _toolsOpening = true;
+        try { showToolsMenu(); } finally { _toolsOpening = false; }
         
         // Hide full-screen button (not needed in overlay mode)
         const fullscreenBtn = document.getElementById('fullscreen-toggle');
@@ -304,6 +306,7 @@ function closeToolsExtension() {
 
         // Clean up Morse tones, abbreviations scroll listener and back-to-top button
         _leaveToolCleanup();
+        _learnSync();
         
         console.log('Extension closed, overlay removed');
     }
@@ -321,8 +324,21 @@ function _leaveToolCleanup() {
     document.getElementById('aero-top-btn')?.remove();
 }
 
+// With Learn as its own tab, #learn-menu lives in #tab-learn and always stays shown there.
+function _learnSync() {
+    const lm = document.getElementById('learn-menu');
+    if (lm && lm.closest('#tab-learn')) lm.style.display = 'block';
+}
+
 function showToolsMenu() {
     _leaveToolCleanup();
+    // Back from a Learn tool when Learn is a tab: close the panel, the Learn tab's grid is right behind it
+    if (!_toolsOpening && toolsExtensionState.view === 'learn' && document.querySelector('#tab-learn #learn-menu')) {
+        toolsExtensionState.currentTool = null;
+        document.querySelectorAll('.tool-view').forEach(v => v.style.display = 'none');
+        closeToolsExtension();
+        return;
+    }
     const menu = document.getElementById('tools-menu');
     const learn = document.getElementById('learn-menu');
     const resources = document.getElementById('my-resources-panel');
@@ -355,6 +371,8 @@ function showToolsMenu() {
  * Open a specific tool
  */
 function openTool(toolName) {
+    // Learn as a tab: the cards sit on the page, the tool itself opens in the panel
+    if (!toolsExtensionState.isOpen && typeof openToolsExtension === 'function') openToolsExtension(document.querySelector('#learn-menu .tool-card[data-tool-id="' + toolName + '"]') ? 'learn' : 'tools');
     const menu = document.getElementById('tools-menu');
     const toolView = document.getElementById(`tool-${toolName}`);
     
@@ -394,6 +412,7 @@ function openTool(toolName) {
             'metar-decoder': 'METAR Decoder'
         };
         updateExtensionHeader(toolTitles[toolName] || 'Tool', true);
+        _learnSync();
         
         // Initialize specific tools
         if (toolName === 'unit-converter') {

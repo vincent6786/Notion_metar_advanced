@@ -2623,6 +2623,7 @@
 
                     });
                     if (typeof _settingsOnTab === 'function') _settingsOnTab(name);   // 5.44.0: Settings opens on its list; leaving closes an open page
+                    if (name === 'learn' && typeof _learnBestBadges === 'function') _learnBestBadges();
                     if (name === 'world') updateClock();
                     if (name === 'map')   setTimeout(() => initWindyMap(), 50);
                     if (name === 'taf' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache), 50);
@@ -2746,6 +2747,7 @@
                 tabDashboard?.classList.add('hidden');
                 tabWeather?.classList.add('hidden');
             }
+            if (typeof applyTabPrefs === 'function') applyTabPrefs();   // tab list labels follow the mode
             // ── NEW: show/hide Dashboard Card Style section in Settings ──
             const cardSection = document.getElementById('dashCardStyleSection');
             if (cardSection) {
@@ -3821,11 +3823,142 @@
         let touchStartY = 0;
         let touchEndY = 0;
 
-        function getTabOrder() {
-            const enabled = document.getElementById('toggleMultiDashboard')?.checked;
-            if (enabled) return ['dashboard', 'weather', 'info', 'atc', 'world', 'map', 'tools', 'settings', 'help'];
-            return ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'settings', 'help'];
+        // ================================================================
+        // TAB PREFERENCES (5.60.0): hide / reorder tabs, Learn as its own tab
+        // ================================================================
+        // localStorage efb_tab_prefs = {order:[...], hidden:[...], learnAsTab:bool}. The order is kept in "slots":
+        // 'metar' is the METAR slot and also DASHBOARD's, 'taf' is TAF's and WEATHER's, so one order survives
+        // switching Dashboard mode on and off. Protected tabs (the weather pair + settings) can never be hidden,
+        // whatever the user prefs or the admin list ('tab:x' ids in window._hiddenTools) say.
+        const TAB_DEFAULT   = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'];
+        const TAB_PROTECTED = ['metar', 'taf', 'settings'];
+        const TAB_LABELS    = { metar: 'METAR', taf: 'TAF', info: 'INFO', atc: 'ATC', world: 'CLOCK', map: 'MAP', tools: 'TOOLS', learn: 'LEARN', settings: 'SETTINGS', help: 'HELP' };
+        function _tabSlot(n) { return n === 'dashboard' ? 'metar' : n === 'weather' ? 'taf' : n; }
+        function _tabDash() { return !!document.getElementById('toggleMultiDashboard')?.checked; }
+        function readTabPrefs() {
+            let raw = null;
+            try { raw = JSON.parse(localStorage.getItem('efb_tab_prefs')); } catch (e) { raw = null; }
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = {};
+            const order = [];
+            (Array.isArray(raw.order) ? raw.order : []).forEach(n => { n = typeof n === 'string' ? _tabSlot(n) : null; if (n && TAB_DEFAULT.includes(n) && !order.includes(n)) order.push(n); });
+            TAB_DEFAULT.forEach((n, i) => {   // tabs missing from a saved order go back next to their default neighbour
+                if (order.includes(n)) return;
+                let at = -1;
+                for (let j = i - 1; j >= 0; j--) { const k = order.indexOf(TAB_DEFAULT[j]); if (k !== -1) { at = k; break; } }
+                order.splice(at + 1, 0, n);
+            });
+            const hidden = [];
+            (Array.isArray(raw.hidden) ? raw.hidden : []).forEach(n => { n = typeof n === 'string' ? _tabSlot(n) : null; if (n && TAB_DEFAULT.includes(n) && !TAB_PROTECTED.includes(n) && !hidden.includes(n)) hidden.push(n); });
+            return { order, hidden, learnAsTab: raw.learnAsTab === true };
         }
+        function writeTabPrefs(p) {
+            const v = { order: p.order, hidden: p.hidden, learnAsTab: !!p.learnAsTab };
+            try { if (typeof syncPref === 'function') syncPref('efb_tab_prefs', v); } catch (e) {}
+            try { localStorage.setItem('efb_tab_prefs', JSON.stringify(v)); } catch (e) {}
+        }
+        function _tabAdminHidden(n) { return Array.isArray(window._hiddenTools) && window._hiddenTools.includes('tab:' + n); }
+        // true when the tab is not in the bar (swipe order, bar, Learn placement). Learn is only a tab when chosen and not hidden.
+        function tabHiddenFor(n, p) {
+            n = _tabSlot(n); p = p || readTabPrefs();
+            if (TAB_PROTECTED.includes(n) || !TAB_DEFAULT.includes(n)) return false;
+            if (n === 'learn' && !p.learnAsTab) return true;
+            return p.hidden.includes(n) || (_tabAdminHidden(n) && !window._isAdminSession);
+        }
+        function getTabOrder() {
+            const p = readTabPrefs(), dash = _tabDash();
+            return p.order.filter(n => !tabHiddenFor(n, p)).map(n => dash && n === 'metar' ? 'dashboard' : dash && n === 'taf' ? 'weather' : n);
+        }
+        let _tabHiddenPrev = null;
+        function applyTabPrefs() {
+            const bar = document.getElementById('mainTabs');
+            if (!bar) return;
+            const p = readTabPrefs(), admin = !!window._isAdminSession;
+            const by = {};
+            bar.querySelectorAll('.tab[data-tab]').forEach(t => { by[t.dataset.tab] = t; });
+            const want = [];
+            p.order.forEach(slot => (slot === 'metar' ? ['metar', 'dashboard'] : slot === 'taf' ? ['taf', 'weather'] : [slot]).forEach(n => { if (by[n]) want.push(by[n]); }));
+            const have = [...bar.querySelectorAll('.tab[data-tab]')];
+            if (want.length !== have.length || want.some((el, i) => el !== have[i])) want.forEach(el => bar.appendChild(el));
+            const nowHidden = [];
+            p.order.forEach(slot => {
+                const hid = tabHiddenFor(slot, p);
+                if (hid) nowHidden.push(slot);
+                const mark = admin && !hid && _tabAdminHidden(slot) && !TAB_PROTECTED.includes(slot);
+                (slot === 'metar' ? ['metar', 'dashboard'] : slot === 'taf' ? ['taf', 'weather'] : [slot]).forEach(n => {
+                    const el = by[n]; if (!el) return;
+                    el.classList.toggle('tab-user-hidden', hid);
+                    const m = el.querySelector('.tab-hmark');
+                    if (mark && !m) { const s = document.createElement('span'); s.className = 'tab-hmark'; s.textContent = 'hidden'; el.appendChild(s); }
+                    else if (!mark && m) m.remove();
+                });
+            });
+            // Learn: tab mode moves #learn-menu into the Learn tab and hides the Tools-page box; otherwise the reverse
+            const learnTab = !tabHiddenFor('learn', p);
+            const box = document.getElementById('learnBox'); if (box) box.style.display = learnTab ? 'none' : '';
+            const lm = document.getElementById('learn-menu'), mount = document.getElementById('learnTabMount'), ref = document.getElementById('my-resources-panel');
+            if (lm && mount && ref) {
+                if (learnTab && lm.parentNode !== mount) mount.appendChild(lm);
+                else if (!learnTab && lm.parentNode === mount) ref.parentNode.insertBefore(lm, ref);
+                if (learnTab) lm.style.display = 'block';
+                else if (lm.parentNode !== mount) { const open = typeof toolsExtensionState !== 'undefined' && toolsExtensionState.isOpen && toolsExtensionState.view === 'learn' && !toolsExtensionState.currentTool; lm.style.display = open ? 'block' : 'none'; }
+            }
+            // The page the user is on just left the bar: go to the first core weather tab (a tab opened by code stays as it is)
+            const cur = document.querySelector('.view-section.active')?.id.replace('tab-', '');
+            if (cur) {
+                const slot = _tabSlot(cur);
+                if (nowHidden.includes(slot) && (_tabHiddenPrev === null || !_tabHiddenPrev.includes(slot)) && typeof setTab === 'function') setTab(_tabDash() ? 'dashboard' : 'metar');
+            }
+            _tabHiddenPrev = nowHidden;
+            if (typeof renderTabPrefs === 'function') renderTabPrefs(p);
+        }
+        function renderTabPrefs(p) {
+            const list = document.getElementById('tabPrefsList');
+            if (!list) return;
+            p = p || readTabPrefs();
+            const dash = _tabDash(), admin = !!window._isAdminSession;
+            document.querySelectorAll('#learnPlaceSeg button').forEach(b => { const on = (b.dataset.l === 'tab') === p.learnAsTab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+            const rows = p.order.filter(n => n !== 'learn' || p.learnAsTab);
+            const btn = 'width:38px;height:38px;border-radius:8px;border:1px solid #333;background:#111;color:#e8a020;font-size:14px;font-weight:700;cursor:pointer;flex-shrink:0;';
+            list.innerHTML = rows.map((n, i) => {
+                const label = dash && n === 'metar' ? 'DASHBOARD' : dash && n === 'taf' ? 'WEATHER' : TAB_LABELS[n];
+                const prot = TAB_PROTECTED.includes(n), byAdmin = !prot && _tabAdminHidden(n) && !admin;
+                let ctl;
+                if (prot) ctl = '<span class="tp-core" style="font-size:10px;font-weight:700;color:#888;letter-spacing:0.5px;text-transform:uppercase;min-width:84px;text-align:center;">🔒 Core</span>';
+                else if (byAdmin) ctl = '<span class="tp-admin" style="font-size:10px;font-weight:700;color:#ff9f0a;letter-spacing:0.3px;min-width:84px;text-align:center;">Hidden by admin</span>';
+                else ctl = '<label class="toggle-switch" style="flex-shrink:0;"><input type="checkbox" class="tp-sw" ' + (p.hidden.includes(n) ? '' : 'checked ') + 'aria-label="Show ' + label + '" onchange="toggleTabShown(\'' + n + '\', this.checked)"><span class="toggle-slider"></span></label>';
+                return '<div class="tabpref-row" data-tab="' + n + '" style="display:flex;align-items:center;gap:8px;padding:6px 0;' + (i ? 'border-top:1px solid #222;' : '') + '">' +
+                    '<div style="flex:1;font-size:13px;font-weight:700;' + (p.hidden.includes(n) || byAdmin ? 'opacity:0.5;' : '') + '">' + label + '</div>' + ctl +
+                    '<button type="button" class="tp-up" style="' + btn + '" aria-label="Move ' + label + ' up" onclick="moveTab(\'' + n + '\',-1)"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+                    '<button type="button" class="tp-down" style="' + btn + '" aria-label="Move ' + label + ' down" onclick="moveTab(\'' + n + '\',1)"' + (i === rows.length - 1 ? ' disabled' : '') + '>▼</button></div>';
+            }).join('');
+        }
+        function toggleTabShown(n, shown) {
+            n = _tabSlot(n);
+            if (TAB_PROTECTED.includes(n)) return;
+            const p = readTabPrefs();
+            p.hidden = p.hidden.filter(x => x !== n);
+            if (!shown) p.hidden.push(n);
+            writeTabPrefs(p); applyTabPrefs();
+        }
+        function moveTab(n, dir) {
+            const p = readTabPrefs();
+            const rows = p.order.filter(x => x !== 'learn' || p.learnAsTab);
+            const i = rows.indexOf(_tabSlot(n)), j = i + dir;
+            if (i === -1 || j < 0 || j >= rows.length) return;
+            const a = p.order.indexOf(rows[i]), b = p.order.indexOf(rows[j]);
+            [p.order[a], p.order[b]] = [p.order[b], p.order[a]];
+            writeTabPrefs(p); applyTabPrefs();
+        }
+        function setLearnPlace(asTab) {
+            const p = readTabPrefs();
+            p.learnAsTab = !!asTab;
+            if (asTab) p.hidden = p.hidden.filter(x => x !== 'learn');
+            writeTabPrefs(p); applyTabPrefs();
+        }
+        function resetTabPrefs() {   // back to the default order, nothing hidden, Learn in the Tools page
+            writeTabPrefs({ order: TAB_DEFAULT.slice(), hidden: [], learnAsTab: false }); applyTabPrefs();
+        }
+        try { applyTabPrefs(); } catch (e) { console.warn('[Tabs] apply failed', e); }   // before first paint: this script runs after the tab bar is parsed
         function handleSwipe() {
             const swipeThreshold = 80;  // Minimum swipe distance
             const verticalThreshold = 50; // Maximum vertical movement

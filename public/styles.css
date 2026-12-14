@@ -6033,3 +6033,8 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 @media (min-width: 700px) {
     #tools-extension-panel #tool-da40 { max-width: 1400px; }
 }
+
+/* ===== Hide / reorder tabs (5.60.0) ===== */
+.tab.tab-user-hidden { display: none !important; }
+.tab .tab-hmark { display: inline-block; margin-left: 4px; font-size: 8px; font-weight: 800; letter-spacing: 0.3px; color: #ff9f0a; text-transform: uppercase; vertical-align: super; }
+.tabpref-row button:disabled { opacity: 0.3; cursor: default; }

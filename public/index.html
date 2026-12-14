@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.59.0">
+    <link rel="stylesheet" href="/styles.css?v=5.60.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.59.0';</script>
+    <script>window.APP_VERSION = '5.60.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.59.0"></script>
+<script src="/init.js?v=5.60.0"></script>
 
     
 
@@ -133,7 +133,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.59.0"></script>
+            <script src="/aircraft/list.js?v=5.60.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -182,7 +182,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.59.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.60.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -878,13 +878,14 @@
         <div id="tabDashboard" data-tab="dashboard" class="tab hidden" onclick="setTab('dashboard')">DASHBOARD</div>
         <div id="tabWeather"   data-tab="weather" class="tab hidden" onclick="setTab('weather')">WEATHER</div>
         <!-- Always visible -->
-        <div class="tab" data-tab="info" onclick="setTab(\'info\')">INFO</div>
-        <div class="tab" data-tab="atc" onclick="setTab(\'atc\')">ATC</div>
-        <div class="tab" data-tab="world" onclick="setTab(\'world\')">CLOCK</div>
-        <div class="tab" data-tab="map" onclick="setTab(\'map\')">MAP</div>
-        <div class="tab" data-tab="tools" onclick="setTab(\'tools\')">TOOLS</div>
-        <div class="tab" data-tab="settings" onclick="setTab(\'settings\')">SETTINGS</div>
-        <div class="tab" data-tab="help" onclick="setTab(\'help\')">HELP</div>
+        <div class="tab" data-tab="info" onclick="setTab('info')">INFO</div>
+        <div class="tab" data-tab="atc" onclick="setTab('atc')">ATC</div>
+        <div class="tab" data-tab="world" onclick="setTab('world')">CLOCK</div>
+        <div class="tab" data-tab="map" onclick="setTab('map')">MAP</div>
+        <div class="tab" data-tab="tools" onclick="setTab('tools')">TOOLS</div>
+        <div class="tab tab-user-hidden" data-tab="learn" onclick="setTab('learn')">LEARN</div>
+        <div class="tab" data-tab="settings" onclick="setTab('settings')">SETTINGS</div>
+        <div class="tab" data-tab="help" onclick="setTab('help')">HELP</div>
     </div>
 
     <!-- ================================================================
@@ -2551,7 +2552,7 @@
         </div>
 
         <!-- Learn — trainers, references & DA40 3D, its own box right after the tools collection -->
-        <div class="info-card" style="background:linear-gradient(135deg, rgba(191,90,242,0.12) 0%, rgba(191,90,242,0.05) 100%); border:1px solid rgba(191,90,242,0.35); cursor:pointer; transition:all 0.3s; margin-top:12px;" onclick="openToolsExtension('learn')">
+        <div class="info-card" id="learnBox" style="background:linear-gradient(135deg, rgba(191,90,242,0.12) 0%, rgba(191,90,242,0.05) 100%); border:1px solid rgba(191,90,242,0.35); cursor:pointer; transition:all 0.3s; margin-top:12px;" onclick="openToolsExtension('learn')">
             <div style="display:flex; align-items:center; justify-content:space-between;">
                 <div style="flex:1;">
                     <div style="display:flex; align-items:center; gap:12px;">
@@ -2601,6 +2602,15 @@
     </div>
 
 
+
+    <!-- ================================================================
+         TAB: LEARN (only in the tab bar when Settings → Look & feel → Tabs says "As its own tab";
+         #learn-menu is moved in here then, and back to the tools panel otherwise)
+    ================================================================ -->
+    <div id="tab-learn" class="view-section">
+        <div class="section-title" style="margin-top:0;">Learn</div>
+        <div id="learnTabMount"></div>
+    </div>
 
     <!-- ================================================================
          TAB: SETTINGS
@@ -2888,6 +2898,11 @@
             <div class="section-title" style="margin-top:20px;">Tabs</div>
             <div id="tabPrefsBox" style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
                 <div style="font-size:11px;color:var(--sub-text);line-height:1.5;margin-bottom:8px;">Hide or reorder the tabs in the bar. The weather tabs and Settings always stay.</div>
+                <div style="font-weight:700;margin-bottom:6px;">Learn lives</div>
+                <div id="learnPlaceSeg" class="appearance-seg" role="group" aria-label="Where Learn lives" style="margin-bottom:12px;">
+                    <button type="button" data-l="box" onclick="setLearnPlace(false)" aria-pressed="true">In Tools page</button>
+                    <button type="button" data-l="tab" onclick="setLearnPlace(true)" aria-pressed="false">As its own tab</button>
+                </div>
                 <div id="tabPrefsList"></div>
                 <button type="button" id="tabPrefsReset" onclick="resetTabPrefs()" style="margin-top:10px;background:#111;border:1px solid #333;color:#e8a020;padding:10px 16px;border-radius:8px;font-size:10px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;cursor:pointer;min-height:36px;">Reset tabs</button>
             </div>
@@ -3929,7 +3944,7 @@
                 </div>
 
             </div>
-            <div class="menu-head" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Aircraft</div>
+            <div id="learnAircraftHead" class="menu-head" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Aircraft</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
 
                 <div onclick="openTool('da40')" class="tool-card" data-tool-id="da40" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
@@ -5181,14 +5196,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.59.0"></script>
-<script src="/core.js?v=5.59.0"></script>
-<script src="/app.js?v=5.59.0"></script>
+<script src="/releases.js?v=5.60.0"></script>
+<script src="/core.js?v=5.60.0"></script>
+<script src="/app.js?v=5.60.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.59.0"></script>
-<script src="/airportfrequencies.js?v=5.59.0"></script>
-<script src="/metar-db.js?v=5.59.0"></script>
-<script src="/tools-extension.js?v=5.59.0"></script>
+<script src="/airport-db.js?v=5.60.0"></script>
+<script src="/airportfrequencies.js?v=5.60.0"></script>
+<script src="/metar-db.js?v=5.60.0"></script>
+<script src="/tools-extension.js?v=5.60.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

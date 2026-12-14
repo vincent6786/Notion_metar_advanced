@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.60.0",
+ "title": "Learn & Tabs",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "093215e",
+ "summary": "v5.60.0: learn & tabs",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📚",
+   "title": "Learn box in Tools",
+   "desc": "Trainers, references and DA40 3D moved to their own Learn box."
+  },
+  {
+   "icon": "🗂️",
+   "title": "Arrange your tabs",
+   "desc": "Hide or reorder tabs in Settings; core weather tabs always stay. Learn can also be its own tab."
+  }
+ ],
+ "notes": [
+  "Tools: new Learn box (view 'learn', #learn-menu) holds PPL / Instrument / Aircraft cards moved out of #tools-menu; section headings hide when all their cards are hidden; Best streak line on Holding, VOR / CDI and US Airspace. Tabs: Settings → Look & feel → Tabs (efb_tab_prefs {order, hidden, learnAsTab}, synced); METAR/DASHBOARD and TAF/WEATHER share one order slot each; METAR, TAF, DASHBOARD, WEATHER and SETTINGS cannot be hidden. Admin Console: Tabs group ('tab:x' ids in the global hidden-tools list). Learn as its own tab: #learn-menu moves into #tab-learn; falls back to the Tools-page box when the tab is hidden."
+ ],
+ "stats": null
+},
+{
  "v": "5.59.0",
  "title": "Tools Update",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "093215e",
  "prev": "2e0cb2b",
  "summary": "v5.59.0: tools update",
  "commits": 2,
@@ -4301,6 +4326,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.60": {
+  "title": "Learn & Tabs",
+  "highlights": [
+   "📚 Learn box in Tools",
+   "🗂️ Arrange your tabs"
+  ]
+ },
  "5.59": {
   "title": "Tools Update",
   "highlights": [

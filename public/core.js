@@ -57,8 +57,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.59.0',  // ← set once in index.html
-            title: 'METAR GO — v5.59.0'
+            version: window.APP_VERSION || '5.60.0',  // ← set once in index.html
+            title: 'METAR GO — v5.60.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -753,6 +753,7 @@
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json', efb_rose_arcs: 'json',
             efb_xmas_switch_2026: 'json', efb_ny_switch_2027: 'json', efb_season_end_2027: 'json', efb_seasonal_pick: 'str', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
             efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str',
+            efb_tab_prefs: 'json',   // tab order / hidden tabs / Learn placement (5.60.0)
             efb_preset_applied: 'str'   // so an admin preset applied on one device is not re-applied (over the user's later changes) on another
         };
         const SYNC_PENDING_KEY = 'efb_sync_pending';

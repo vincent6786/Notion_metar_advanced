@@ -1617,6 +1617,18 @@ const ADMIN_TOOLS = [
   { id: 'da40', icon: '🛩️', name: 'DA40 3D (aircraft, engine, propeller, fuel)' },
 ];
 
+// Tabs group (5.60.0): ids 'tab:x' live in the same hidden_tools list. Global only: the server's per-user
+// hidden_tools check (api/access.js) allows [A-Za-z0-9_-] ids, so 'tab:x' cannot be saved per user without an api change.
+const ADMIN_TABS = [
+  { id: 'tab:info', icon: '📑', name: 'INFO' },
+  { id: 'tab:atc', icon: '🎙️', name: 'ATC' },
+  { id: 'tab:world', icon: '🕐', name: 'CLOCK' },
+  { id: 'tab:map', icon: '🗺️', name: 'MAP' },
+  { id: 'tab:tools', icon: '🧰', name: 'TOOLS' },
+  { id: 'tab:learn', icon: '📚', name: 'LEARN (when users put it in the tab bar)' },
+  { id: 'tab:help', icon: '💬', name: 'HELP' },
+];
+
 const ADMIN_THEMES = [
   { id: 'cockpit', icon: '🔴', name: 'Cockpit Night' },
   { id: 'sectional', icon: '🗺️', name: 'Sectional Chart' },
@@ -1664,7 +1676,9 @@ async function loadToolsConfig() {
 function renderToolToggles() {
   const el = document.getElementById('toolToggles');
   if (!el) return;
-  el.innerHTML = ADMIN_TOOLS.map(t => {
+  const head = '<div style="font-size:11px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:var(--sub);margin:16px 0 8px;">Tabs <span style="font-weight:500;text-transform:none;letter-spacing:0;">· METAR, TAF, Dashboard, Weather and Settings can never be hidden</span></div>';
+  el.innerHTML = ADMIN_TOOLS.concat([{ head: true }], ADMIN_TABS).map(t => {
+    if (t.head) return head;
     const visible = !_hiddenTools.includes(t.id);
     return `<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
       <div style="display:flex;align-items:center;gap:12px;">
