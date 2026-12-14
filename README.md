@@ -41,6 +41,7 @@ Tools
 - Crosswind calculator, great-circle distance, density altitude
 - METAR decoder, weather terms, METAR / TAF abbreviations, airspace minimums
 - Morse trainer and a training area tool
+- Holding entry trainer (IR): quiz, calculator and rules for direct, parallel and teardrop entries, right or left turns, with a north-up picture of the pattern and entry sectors
 - My Resources box for your own links
 
 Settings, themes and launch screen

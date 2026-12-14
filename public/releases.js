@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.58.0",
+ "title": "Holding Entry Trainer",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "2e0cb2b",
+ "summary": "v5.58.0: holding entry trainer",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔁",
+   "title": "Holding entry trainer",
+   "desc": "Tools → Trainers: practise direct, parallel and teardrop entries."
+  }
+ ],
+ "notes": [
+  "tools-extension.js: holding entry trainer (quiz, calc, rules) with a north-up picture; right and left turns; ±5° edges accept either entry; best streak in localStorage efb_hold_best."
+ ],
+ "stats": null
+},
+{
  "v": "5.57.4",
  "title": "Admin Feature Update",
  "date": "2026-12-13",
- "sha": null,
+ "sha": "2e0cb2b",
  "prev": "555bfe5",
  "summary": "v5.57.4: admin feature update",
  "commits": 2,
@@ -4281,6 +4301,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.58": {
+  "title": "Holding Entry Trainer",
+  "highlights": [
+   "🔁 Holding entry trainer for instrument practice"
+  ]
+ },
  "5.57": {
   "title": "User Feature Update",
   "highlights": [

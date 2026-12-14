@@ -6524,6 +6524,64 @@ async function inApp(fn, arg, ready = ['renderGoNoGo'], viewport = { width: 390,
     }
 }
 
+test('holding entry trainer: right/left sectors, 5° edges, quiz feedback, calc and rules (5.58.0)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const e = (c, h, t) => holdEntry(c, h, t).entry, ok = (c, h, t) => [...holdEntry(c, h, t).ok].sort().join(',');
+        const out = {
+            r90: e(360, 90, 'R'), r135: e(360, 135, 'R'), r225: e(360, 225, 'R'), r270: e(360, 270, 'R'), r0: e(360, 360, 'R'),
+            l225: e(360, 225, 'L'), l135: e(360, 135, 'L'), l270: e(360, 270, 'L'), w255: e(40, 255, 'R'),
+            edge: ok(360, 290, 'R'), edge2: ok(360, 112, 'R'), opp: ok(360, 180, 'R'), mid: ok(360, 45, 'R'),
+            deg: holdDeg(0) + holdDeg(5) + holdDeg(-10),
+            tear: holdSteps(360, 'R', 'teardrop'), tearL: holdSteps(360, 'L', 'teardrop'),
+        };
+        openToolsExtension();
+        openTool('holding-entry');
+        out.visible = getComputedStyle(document.getElementById('tool-holding-entry')).display;
+        out.svgBefore = document.querySelectorAll('#holdContent svg text').length;   // only N before answering
+        _hold.q = { inbound: 40, heading: 255, turns: 'R' }; _hold.answered = false; renderHold();
+        out.q = document.getElementById('holdQuestion').innerText;
+        holdAnswer('teardrop');
+        out.fb = document.getElementById('holdFeedback').innerText;
+        out.score = document.getElementById('holdScore').innerText;
+        out.disabled = [...document.querySelectorAll('.hold-ans')].every(b => b.disabled);
+        out.labels = document.querySelectorAll('#holdContent svg text').length;
+        holdNewQuestion();
+        out.fresh = !_hold.answered && !document.getElementById('holdFeedback');
+        setHoldMode('calc');
+        const fill = (c, h) => { document.getElementById('holdCalcIn').value = c; document.getElementById('holdCalcHdg').value = h; holdCalc(); return document.getElementById('holdCalcOut').innerText; };
+        out.calcR = fill(360, 135);
+        setHoldTurns('L');
+        out.calcL = fill(360, 135);
+        setHoldMode('rules');
+        out.rules = document.getElementById('holdContent').innerText;
+        return out;
+    }, undefined, ['openTool', 'holdEntry', 'openToolsExtension']);
+    assert.deepEqual([r.r90, r.r135, r.r225, r.r270, r.r0], ['direct', 'teardrop', 'parallel', 'parallel', 'direct']);
+    assert.deepEqual([r.l225, r.l135, r.l270], ['teardrop', 'parallel', 'direct'], 'left turns are the mirror image');
+    assert.equal(r.w255, 'parallel');
+    assert.equal(r.edge, 'direct,parallel');
+    assert.equal(r.edge2, 'direct,teardrop');
+    assert.equal(r.opp, 'parallel,teardrop');
+    assert.equal(r.mid, 'direct');
+    assert.equal(r.deg, '360°005°350°');
+    assert.match(r.tear, /turn to 150°/);
+    assert.match(r.tearL, /turn to 210°/);
+    assert.equal(r.visible, 'block');
+    assert.equal(r.svgBefore, 1, 'sectors stay hidden until answered');
+    assert.match(r.q, /040°.*right turns/s);
+    assert.match(r.q, /255°/);
+    assert.match(r.fb, /Not quite — Parallel entry/);
+    assert.match(r.fb, /145° left of the inbound course 040°/);
+    assert.equal(r.score, 'Score 0/1');
+    assert.equal(r.disabled, true);
+    assert.equal(r.labels, 4, 'N + three sector labels after answering');
+    assert.equal(r.fresh, true);
+    assert.match(r.calcR, /Teardrop entry/);
+    assert.match(r.calcL, /Parallel entry/);
+    assert.match(r.rules, /Left turns/);
+    assert.deepEqual(errors, []);
+});
+
 test('TAF coverage: a BECMG / FM base state holds after its window until the next base period (tafCategoryAt, tafStateAt, mapCategoryAt, crosscheck); omitted elements inherit', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(() => {
         const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });

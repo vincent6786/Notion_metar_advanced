@@ -374,6 +374,7 @@ function openTool(toolName) {
             'crosswind': 'Crosswind Calculator',
             'airspace-mins': 'VFR Airspace Minimums',
             'training-area': 'Training Area',
+            'holding-entry': 'Holding Entry Trainer',
             'metar-decoder': 'METAR Decoder'
         };
         updateExtensionHeader(toolTitles[toolName] || 'Tool', true);
@@ -399,6 +400,8 @@ function openTool(toolName) {
             initAirspaceMins();
         } else if (toolName === 'training-area') {
             init160Rule();
+        } else if (toolName === 'holding-entry') {
+            initHoldTrainer();
         } else if (toolName === 'metar-decoder') {
             initMetarDecoder();
         }
@@ -4973,4 +4976,189 @@ function renderBriefing() {
         }
     }
     list.innerHTML = html;
+}
+
+// ========================= HOLDING ENTRY TRAINER (5.58.0) =========================
+// Sectors for a right-hand pattern, d = heading to the fix − inbound course (−179…180):
+//   direct −70…+110 · teardrop (offset) more than 110 right · parallel more than 70 left.
+// Left-hand pattern = mirror image (d → −d). Within 5° of a sector edge either neighbour counts.
+const _hold = { mode: 'quiz', turns: 'R', q: null, answered: false, score: 0, total: 0, streak: 0 };
+const HOLD_NAMES = { direct: 'Direct', parallel: 'Parallel', teardrop: 'Teardrop' };
+const HOLD_BEST_KEY = 'efb_hold_best';
+
+function holdNorm(a) { return ((Math.round(a) % 360) + 360) % 360; }
+function holdDeg(a) { const v = holdNorm(a); return String(v === 0 ? 360 : v).padStart(3, '0') + '°'; }
+function holdRel(h, c) { const d = holdNorm(h - c); return d > 180 ? d - 360 : d; }
+
+function holdEntry(inbound, heading, turns) {
+    const d = holdRel(heading, inbound), r = turns === 'L' ? -d : d;   // r = as if right turns
+    const entry = (r >= -70 && r <= 110) ? 'direct' : (r > 110 ? 'teardrop' : 'parallel');
+    const ok = new Set([entry]);
+    if (Math.abs(r + 70) <= 5) { ok.add('direct'); ok.add('parallel'); }
+    if (Math.abs(r - 110) <= 5) { ok.add('direct'); ok.add('teardrop'); }
+    if (Math.abs(r) >= 175) { ok.add('teardrop'); ok.add('parallel'); }
+    return { entry, ok, d };
+}
+
+function holdWhy(inbound, heading, turns) {
+    const d = holdRel(heading, inbound), side = d >= 0 ? 'right' : 'left';
+    const rule = turns === 'R'
+        ? 'Right turns: direct from 70° left to 110° right of the inbound course, teardrop beyond 110° right, parallel beyond 70° left.'
+        : 'Left turns: direct from 110° left to 70° right of the inbound course, teardrop beyond 110° left, parallel beyond 70° right.';
+    return `Heading ${holdDeg(heading)} is ${Math.abs(d)}° ${d === 0 ? 'on' : side + ' of'} the inbound course ${holdDeg(inbound)}. ${rule}`;
+}
+
+function holdSteps(inbound, turns, entry) {
+    const out = holdNorm(inbound + 180), dir = turns === 'R' ? 'right' : 'left', other = turns === 'R' ? 'left' : 'right';
+    const tear = holdNorm(out + (turns === 'R' ? -30 : 30));
+    if (entry === 'direct') return `Cross the fix and turn ${dir} to the outbound heading ${holdDeg(out)}. Fly the outbound leg, then turn ${dir} to intercept the inbound course ${holdDeg(inbound)}.`;
+    if (entry === 'parallel') return `Cross the fix and turn to the outbound heading ${holdDeg(out)}, parallel to the inbound course on the non-holding side. After about 1 minute turn ${other} (more than 180°) toward the holding side to intercept the inbound course ${holdDeg(inbound)} or return to the fix.`;
+    return `Cross the fix and turn to ${holdDeg(tear)}, 30° from the outbound heading ${holdDeg(out)} into the holding side. After about 1 minute turn ${dir} to intercept the inbound course ${holdDeg(inbound)}.`;
+}
+
+// North-up picture: the pattern turned to the inbound course, the aircraft on its way to the fix,
+// and (once answered) the three entry sectors.
+function holdSvg(inbound, heading, turns, reveal) {
+    const rad = b => b * Math.PI / 180;
+    const P = (b, r) => [(r * Math.sin(rad(b))).toFixed(1), (-r * Math.cos(rad(b))).toFixed(1)];
+    const W = (b, r) => [(150 + r * Math.sin(rad(b))).toFixed(1), (150 - r * Math.cos(rad(b))).toFixed(1)];
+    const g = `rotate(${holdNorm(inbound)} 150 150) translate(150 150)${turns === 'L' ? ' scale(-1 1)' : ''}`;
+    const R = 122, wedge = (b1, b2, fill) => { const [x1, y1] = P(b1, R), [x2, y2] = P(b2, R); return `<path d="M0 0L${x1} ${y1}A${R} ${R} 0 0 1 ${x2} ${y2}Z" fill="${fill}"/>`; };
+    let sectors = '', labels = '';
+    if (reveal) {
+        const [lx1, ly1] = P(110, R), [lx2, ly2] = P(290, R), [nx, ny] = P(0, R);
+        sectors = wedge(110, 290, 'rgba(52,199,89,0.16)') + wedge(290, 360, 'rgba(232,160,32,0.2)') + wedge(0, 110, 'rgba(10,132,255,0.18)')
+            + `<path d="M${lx1} ${ly1}L${lx2} ${ly2}M0 0L${nx} ${ny}" stroke="#777" stroke-width="1" stroke-dasharray="4 4" fill="none"/>`;
+        const lab = (b, text, color) => { const [x, y] = W(holdNorm(inbound + (turns === 'L' ? -b : b)), 88); return `<text x="${x}" y="${y}" text-anchor="middle" font-size="11" font-weight="800" fill="${color}">${text}</text>`; };
+        labels = lab(200, 'DIRECT', '#34c759') + lab(325, 'TEARDROP', '#e8a020') + lab(55, 'PARALLEL', '#0a84ff');
+    }
+    let plane = '';
+    if (heading != null) {
+        const [ax, ay] = W(holdNorm(heading + 180), 126);
+        plane = `<path d="M${ax} ${ay}L150 150" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.6"/>`
+            + `<g transform="translate(${ax} ${ay}) rotate(${holdNorm(heading)}) scale(1.3)"><path d="M0 -12L2 -4L11 2L11 4.5L2 1.5L1 8L4.5 10.5L4.5 12L0 11L-4.5 12L-4.5 10.5L-1 8L-2 1.5L-11 4.5L-11 2L-2 -4Z" fill="#fff"/></g>`;
+    }
+    return `<svg viewBox="0 0 300 300" role="img" aria-label="Holding pattern, inbound ${holdDeg(inbound)}, ${turns === 'R' ? 'right' : 'left'} turns" style="width:100%;max-width:300px;display:block;margin:0 auto;">`
+        + `<circle cx="150" cy="150" r="140" fill="#0a0a0a" stroke="#333"/>`
+        + `<text x="150" y="24" text-anchor="middle" font-size="12" font-weight="800" fill="#888">N</text>`
+        + `<g transform="${g}">${sectors}`
+        + `<path d="M0 72L0 0A22 22 0 0 1 44 0L44 72A22 22 0 0 1 0 72" fill="none" stroke="#e8a020" stroke-width="2.5"/>`
+        + `<path d="M-5 40L5 40L0 30Z" fill="#e8a020"/></g>`
+        + labels + `<path d="M150 143L157 155L143 155Z" fill="none" stroke="#fff" stroke-width="2"/>` + plane + `</svg>`;
+}
+
+function _holdSeg(id, items, current, fn) {
+    return `<div id="${id}" style="display:grid;grid-template-columns:repeat(${items.length},1fr);background:#0a0a0a;border-radius:8px;padding:3px;gap:2px;border:1px solid #2a2a2a;margin-bottom:12px;">`
+        + items.map(([v, label]) => `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:${v === current ? 'var(--accent)' : 'transparent'};color:${v === current ? '#fff' : '#888'};">${label}</button>`).join('')
+        + `</div>`;
+}
+
+function holdBest() { try { return Number(localStorage.getItem(HOLD_BEST_KEY)) || 0; } catch (e) { return 0; } }
+
+function initHoldTrainer() { setHoldMode(_hold.mode); }
+
+function setHoldMode(m) {
+    _hold.mode = m;
+    ['quiz', 'calc', 'rules'].forEach(id => {
+        const b = document.getElementById('holdm-' + id);
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
+    });
+    if (m === 'quiz' && !_hold.q) holdNewQuestion(false);
+    renderHold();
+}
+
+function setHoldTurns(t) {
+    _hold.turns = t;
+    if (_hold.mode === 'quiz') holdNewQuestion(false);
+    renderHold();
+}
+
+function holdNewQuestion(render = true) {
+    const turns = _hold.turns === 'M' ? (Math.random() < 0.5 ? 'R' : 'L') : _hold.turns;
+    _hold.q = { inbound: _rand(1, 72) * 5, heading: _rand(1, 72) * 5, turns };
+    _hold.answered = false;
+    if (render) renderHold();
+}
+
+function holdAnswer(choice) {
+    if (!_hold.q || _hold.answered) return;
+    const q = _hold.q, res = holdEntry(q.inbound, q.heading, q.turns), right = res.ok.has(choice);
+    _hold.answered = { choice, right };
+    _hold.total++;
+    if (right) { _hold.score++; _hold.streak++; } else _hold.streak = 0;
+    if (_hold.streak > holdBest()) { try { localStorage.setItem(HOLD_BEST_KEY, String(_hold.streak)); } catch (e) { /* private mode */ } }
+    renderHold();
+}
+
+function holdCalc() {
+    const c = parseFloat(document.getElementById('holdCalcIn')?.value), h = parseFloat(document.getElementById('holdCalcHdg')?.value);
+    const out = document.getElementById('holdCalcOut'), pic = document.getElementById('holdCalcPic');
+    if (!out || !pic) return;
+    if (!isFinite(c) || !isFinite(h) || c < 0 || c > 360 || h < 0 || h > 360) {
+        pic.innerHTML = holdSvg(isFinite(c) ? c : 360, null, _hold.turns === 'L' ? 'L' : 'R', true);
+        out.innerHTML = '<span style="color:#888;">Enter the inbound course and your heading to the fix (0–360).</span>';
+        return;
+    }
+    const t = _hold.turns === 'L' ? 'L' : 'R', res = holdEntry(c, h, t);
+    pic.innerHTML = holdSvg(c, h, t, true);
+    const alt = [...res.ok].filter(e => e !== res.entry);
+    out.innerHTML = `<div style="font-size:18px;font-weight:800;color:#e8a020;margin-bottom:6px;">${HOLD_NAMES[res.entry]} entry</div>`
+        + (alt.length ? `<div style="font-size:11px;color:#888;margin-bottom:6px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} is also fine.</div>` : '')
+        + `<div style="margin-bottom:6px;">${holdWhy(c, h, t)}</div><div>${holdSteps(c, t, res.entry)}</div>`;
+}
+
+function renderHold() {
+    const el = document.getElementById('holdContent');
+    if (!el) return;
+    const best = holdBest();
+    if (_hold.mode === 'rules') {
+        el.innerHTML = `<div style="margin-bottom:12px;">${holdSvg(360, null, 'R', true)}</div>`
+            + _card('Which entry?', 'Compare your heading to the fix with the <b>inbound course</b>.<br>'
+                + '<b>Right turns:</b> direct from 70° left to 110° right · teardrop beyond 110° right · parallel beyond 70° left.<br>'
+                + '<b>Left turns:</b> the mirror image — direct from 110° left to 70° right · teardrop beyond 110° left · parallel beyond 70° right.<br>'
+                + 'Within about 5° of a sector edge either entry is acceptable.')
+            + _card('Direct', 'Cross the fix, turn in the direction of the hold to the outbound heading, fly the outbound leg, turn to intercept the inbound course.')
+            + _card('Parallel', 'Cross the fix, turn to the outbound heading on the non-holding side, fly about 1 minute, turn more than 180° toward the holding side to intercept the inbound course or return to the fix.')
+            + _card('Teardrop (offset)', 'Cross the fix, turn to a heading 30° from the outbound heading into the holding side, fly about 1 minute, turn in the direction of the hold to intercept the inbound course.')
+            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div>`;
+        return;
+    }
+    const turnsSeg = _holdSeg('holdTurns', _hold.mode === 'quiz' ? [['R', 'RIGHT'], ['L', 'LEFT'], ['M', 'MIXED']] : [['R', 'RIGHT TURNS'], ['L', 'LEFT TURNS']],
+        _hold.mode === 'calc' && _hold.turns === 'M' ? 'R' : _hold.turns, 'setHoldTurns');
+    if (_hold.mode === 'calc') {
+        if (_hold.turns === 'M') _hold.turns = 'R';
+        el.innerHTML = turnsSeg
+            + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
+            + `<label style="font-size:11px;color:#888;">Inbound course<input id="holdCalcIn" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 040" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
+            + `<label style="font-size:11px;color:#888;">Heading to the fix<input id="holdCalcHdg" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 255" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
+            + `</div><div id="holdCalcPic" style="margin:12px 0;"></div>` + _result('holdCalcOut');
+        holdCalc();
+        return;
+    }
+    const q = _hold.q, a = _hold.answered, res = holdEntry(q.inbound, q.heading, q.turns);
+    const btn = e => {
+        let bg = '#1a1a1a', bd = '#444', col = '#fff';
+        if (a) {
+            if (res.ok.has(e)) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; }
+            else if (a.choice === e) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; }
+            else col = '#666';
+        }
+        return `<button type="button" class="hold-ans" data-entry="${e}" onclick="holdAnswer('${e}')" ${a ? 'disabled' : ''} style="padding:12px 4px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:13px;font-weight:800;cursor:${a ? 'default' : 'pointer'};">${HOLD_NAMES[e]}</button>`;
+    };
+    let feedback = '';
+    if (a) {
+        const alt = [...res.ok].filter(e => e !== res.entry);
+        feedback = `<div id="holdFeedback" style="background:#0a0a0a;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:12px 14px;margin-top:12px;font-size:12px;color:#ccc;line-height:1.7;">`
+            + `<div style="font-size:15px;font-weight:800;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'} — ${HOLD_NAMES[res.entry]} entry</div>`
+            + (alt.length ? `<div style="color:#888;margin-bottom:4px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} also counts.</div>` : '')
+            + `<div style="margin-bottom:4px;">${holdWhy(q.inbound, q.heading, q.turns)}</div><div>${holdSteps(q.inbound, q.turns, res.entry)}</div></div>`
+            + `<button type="button" id="holdNext" onclick="holdNewQuestion()" style="width:100%;margin-top:12px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>`;
+    }
+    el.innerHTML = turnsSeg
+        + `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="holdScore">Score ${_hold.score}/${_hold.total}</span><span>Streak ${_hold.streak} · Best ${best}</span></div>`
+        + `<div id="holdQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">`
+        + `Hold on inbound course <b style="color:#e8a020;">${holdDeg(q.inbound)}</b>, <b>${q.turns === 'R' ? 'right' : 'left'} turns</b>.<br>You are heading <b style="color:#e8a020;">${holdDeg(q.heading)}</b> to the fix. Which entry?</div>`
+        + holdSvg(q.inbound, q.heading, q.turns, !!a)
+        + `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;">${btn('direct')}${btn('parallel')}${btn('teardrop')}</div>`
+        + feedback;
 }
