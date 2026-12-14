@@ -3902,6 +3902,18 @@
                 </div>
 
             </div>
+
+            <!-- AIRCRAFT SECTION -->
+            <div id="toolsAircraftHead" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Aircraft</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+
+                <div onclick="openTool('da40')" class="tool-card" data-tool-id="da40" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">🛩️</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">DA40</div>
+                    <div style="font-size:11px; color:var(--sub-text);">3D aircraft, engine &amp; propeller</div>
+                </div>
+
+            </div>
         </div>
 
         <!-- ================================================================
@@ -4875,6 +4887,23 @@
         <!-- ================================================================
              VOR / CDI TRAINER
         ================================================================ -->
+        <!-- ================================================================
+             DA40 3D STUDY PAGES (public/da40/*.html in a sandboxed frame)
+        ================================================================ -->
+        <div id="tool-da40" class="tool-view" style="display:none;">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:4px;margin-bottom:10px;">
+                <button id="da40m-aircraft" onclick="setDa40Page('aircraft')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">AIRCRAFT</button>
+                <button id="da40m-engine" onclick="setDa40Page('engine')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">ENGINE</button>
+                <button id="da40m-propeller" onclick="setDa40Page('propeller')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">PROPELLER</button>
+            </div>
+            <div id="da40Info" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;"></div>
+            <div style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;">
+                <iframe id="da40Frame" title="DA40 3D study model" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="about:blank" style="display:block;width:100%;height:calc(100vh - 230px);min-height:460px;border:0;background:#0b0f14;"></iframe>
+                <div id="da40Loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0b0f14;color:#9aa4b2;font-size:13px;text-align:center;padding:20px;pointer-events:none;"></div>
+            </div>
+            <div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:10px;">Study models — simplified and illustrative. Use the approved aircraft and engine documents for flight and maintenance.</div>
+        </div>
+
         <div id="tool-vor-trainer" class="tool-view" style="display:none;">
             <div style="display:grid;grid-template-columns:repeat(4,1fr);background:#111;border-radius:10px;padding:3px;gap:2px;border:1px solid #333;margin-bottom:12px;">
                 <button id="vorm-read" onclick="setVorMode('read')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">READ</button>

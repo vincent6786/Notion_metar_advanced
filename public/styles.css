@@ -6028,3 +6028,8 @@ body.cockpit-dark .sw-chip.on { color: #000; }
     .tl-split > .tl-fig, .tl-split > #asDetail { margin-top: 0 !important; }
     #tools-extension-panel #triCanvasEl { max-width: 440px !important; margin-top: 0 !important; }
 }
+
+/* DA40 3D pages: use the full width on iPad and desktop (the 3D view needs the room) */
+@media (min-width: 700px) {
+    #tools-extension-panel #tool-da40 { max-width: 1400px; }
+}

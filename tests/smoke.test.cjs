@@ -8604,3 +8604,44 @@ test('tools split layout: figure beside details on wide screens, stacked on phon
     }
     assert.deepEqual(phone.errors, []);
 });
+
+test('DA40 3D tool: tabs load the matching page in a scripts-only sandboxed frame, leaving the tool unloads it, admin hide removes the heading (5.59.0)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const out = {};
+        openToolsExtension();
+        openTool('da40');
+        const f = document.getElementById('da40Frame');
+        out.title = document.getElementById('extension-header-title')?.innerText;
+        out.src1 = f.getAttribute('src');
+        out.sandbox = f.getAttribute('sandbox');
+        out.loading = getComputedStyle(document.getElementById('da40Loading')).display;
+        out.full = document.querySelector('#da40Info a').getAttribute('href');
+        setDa40Page('engine'); out.src2 = f.getAttribute('src');
+        setDa40Page('propeller'); out.src3 = f.getAttribute('src');
+        out.btn = [document.getElementById('da40m-propeller').style.color, document.getElementById('da40m-aircraft').style.color];
+        showToolsMenu(); out.afterLeave = f.getAttribute('src');
+        openTool('da40'); out.reopen = f.getAttribute('src');
+        showToolsMenu();
+        out.files = await Promise.all(['aircraft', 'engine', 'propeller'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
+        window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
+        out.headHidden = document.getElementById('toolsAircraftHead').style.display;
+        window._hiddenTools = []; applyToolVisibility();
+        out.headShown = document.getElementById('toolsAircraftHead').style.display;
+        return out;
+    }, undefined, ['openTool', 'initDa40', 'openToolsExtension']);
+    assert.equal(r.title, 'DA40 3D');
+    assert.equal(r.src1, '/da40/aircraft.html');
+    assert.ok(!/allow-same-origin/.test(r.sandbox), 'no same-origin: the page cannot read the app storage');
+    assert.match(r.sandbox, /allow-scripts/);
+    assert.equal(r.loading, 'flex');
+    assert.equal(r.full, '/da40/aircraft.html');
+    assert.equal(r.src2, '/da40/engine.html');
+    assert.equal(r.src3, '/da40/propeller.html');
+    assert.deepEqual(r.btn, ['rgb(0, 0, 0)', 'rgb(136, 136, 136)']);
+    assert.equal(r.afterLeave, 'about:blank');
+    assert.equal(r.reopen, '/da40/propeller.html', 'reopening keeps the last tab');
+    assert.deepEqual(r.files, [200, 200, 200]);
+    assert.equal(r.headHidden, 'none');
+    assert.equal(r.headShown, '');
+    assert.deepEqual(errors, []);
+});

@@ -315,6 +315,7 @@ function closeToolsExtension() {
 // Stop anything a tool left running (Morse tones, the abbreviations back-to-top button).
 function _leaveToolCleanup() {
     try { stopMorse(); } catch (e) { /* Morse not loaded */ }
+    try { da40Unload(); } catch (e) { /* DA40 not loaded */ }
     const aeroRoot = document.getElementById('aero-root');
     if (aeroRoot?._aeroScrollCleanup) { aeroRoot._aeroScrollCleanup(); }
     document.getElementById('aero-top-btn')?.remove();
@@ -383,6 +384,7 @@ function openTool(toolName) {
             'training-area': 'Training Area',
             'holding-entry': 'Holding Trainer',
             'vor-trainer': 'VOR / CDI Trainer',
+            'da40': 'DA40 3D',
             'metar-decoder': 'METAR Decoder'
         };
         updateExtensionHeader(toolTitles[toolName] || 'Tool', true);
@@ -412,6 +414,8 @@ function openTool(toolName) {
             initHoldTrainer();
         } else if (toolName === 'vor-trainer') {
             initVorTrainer();
+        } else if (toolName === 'da40') {
+            initDa40();
         } else if (toolName === 'metar-decoder') {
             initMetarDecoder();
         }
@@ -4816,6 +4820,10 @@ function applyToolVisibility() {
             }
         }
     });
+    // The Aircraft heading only shows while its DA40 card does
+    const acHead = document.getElementById('toolsAircraftHead');
+    const da40Card = document.querySelector('.tool-card[data-tool-id="da40"]');
+    if (acHead && da40Card) acHead.style.display = da40Card.style.display === 'none' ? 'none' : '';
 }
 
 // Tool visibility is managed in the Admin Console (admin.html); the app only
@@ -5961,4 +5969,42 @@ function renderAs() {
     else if (_as.tab === 'special') el.innerHTML = asSpecialHtml() + foot;
     else if (_as.tab === 'rules') { el.innerHTML = asRulesHtml() + foot; asCruiseCalc(); }
     else if (_as.tab === 'quiz') el.innerHTML = asQuizHtml() + foot;
+}
+
+
+// ========================= DA40 3D STUDY PAGES (5.59.0) =========================
+// Three self-contained three.js pages in public/da40/. They run in a sandboxed frame
+// (scripts only, no same-origin), so they cannot read the app's storage. A page loads
+// only when its tab is opened and is unloaded when the tool is left (stops the 3D render).
+const DA40_PAGES = {
+    aircraft:  { file: '/da40/aircraft.html',  name: 'DA40-180 explorer',            size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
+    engine:    { file: '/da40/engine.html',    name: 'Lycoming IO-360-M1A',          size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
+    propeller: { file: '/da40/propeller.html', name: 'MTV-12-B constant-speed prop', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' }
+};
+let _da40Page = 'aircraft';
+function initDa40() { setDa40Page(_da40Page); }
+function setDa40Page(k) {
+    if (!DA40_PAGES[k]) k = 'aircraft';
+    _da40Page = k;
+    const p = DA40_PAGES[k];
+    Object.keys(DA40_PAGES).forEach(id => {
+        const b = document.getElementById('da40m-' + id);
+        if (b) { b.style.background = id === k ? '#e8a020' : 'transparent'; b.style.color = id === k ? '#000' : '#888'; }
+    });
+    const info = document.getElementById('da40Info');
+    if (info) info.innerHTML = `<div style="min-width:0;"><div style="font-size:13px;font-weight:800;color:#fff;">${p.name}</div><div style="font-size:11px;color:var(--sub-text);line-height:1.45;">${p.desc}</div></div>`
+        + `<a href="${p.file}" target="_blank" rel="noopener" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:8px 12px;border:1px solid #333;border-radius:10px;background:#111;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;">Full screen ↗</a>`;
+    const frame = document.getElementById('da40Frame'), load = document.getElementById('da40Loading');
+    if (!frame) return;
+    if (frame.getAttribute('src') === p.file) return;
+    if (load) {
+        load.innerHTML = `<div style="font-size:26px;">🛩️</div><div style="font-weight:700;color:#ddd;">Loading 3D model…</div><div style="font-size:11px;">${p.size} the first time · saved for offline after that</div>`;
+        load.style.display = 'flex';
+    }
+    frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };
+    frame.setAttribute('src', p.file);
+}
+function da40Unload() {
+    const frame = document.getElementById('da40Frame');
+    if (frame && frame.getAttribute('src') !== 'about:blank') { frame.onload = null; frame.setAttribute('src', 'about:blank'); }
 }

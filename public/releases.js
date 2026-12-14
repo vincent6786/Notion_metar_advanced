@@ -17,11 +17,11 @@ window.RELEASES = [
   {
    "icon": "🧰",
    "title": "Tools updated",
-   "desc": "New instrument trainers and a US airspace study guide in Tools."
+   "desc": "New trainers, a US airspace guide and DA40 3D models in Tools."
   }
  ],
  "notes": [
-  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). US Airspace (was Airspace Mins): classes cross-section, animated VFR minimums with a can-I-fly check, special-use areas, rules, quiz; old cards under QUICK REF. Best streaks in localStorage efb_hold_best / efb_vor_best / efb_as_best. Fixes: crosswind runway numbers (27 = 270°), E6B input checks, unit formats and swap, great-circle stale result, weather-terms ranking, Morse quiz rounds and tones, 1:60 inHg warning, open-in-browser links for embedded pages."
+  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). US Airspace (was Airspace Mins): classes cross-section, animated VFR minimums with a can-I-fly check, special-use areas, rules, quiz; old cards under QUICK REF. Best streaks in localStorage efb_hold_best / efb_vor_best / efb_as_best. Fixes: crosswind runway numbers (27 = 270°), E6B input checks, unit formats and swap, great-circle stale result, weather-terms ranking, Morse quiz rounds and tones, 1:60 inHg warning, open-in-browser links for embedded pages. DA40 3D (Tools → Aircraft): aircraft, engine and propeller pages in public/da40/, scripts-only sandboxed frame, loaded per tab, cached by the SW (da40Page). iPad/desktop: menu auto-fill grid; tools in a 760 px column, picture beside details at 1000 px+ (.tl-split)."
  ],
  "stats": null
 },
