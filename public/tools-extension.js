@@ -12,7 +12,7 @@ let toolsExtensionState = {
     currentTool: null,
     previousTab: 'tools',
     isFullScreen: false,
-    view: 'tools'   // 'tools' (tool grid) or 'resources' (My Resources) — set by openToolsExtension
+    view: 'tools'   // 'tools' (tool grid), 'learn' (Learn grid), 'resources' (My Resources) or 'briefing' — set by openToolsExtension
 };
 
 // Great Circle map state
@@ -200,7 +200,7 @@ function enableHorizontalScroll() {
  */
 function openToolsExtension(view) {
     console.log('Opening tools extension...', view || 'tools');
-    toolsExtensionState.view = (view === 'resources' || view === 'briefing') ? view : 'tools';
+    toolsExtensionState.view = (view === 'resources' || view === 'briefing' || view === 'learn') ? view : 'tools';
 
     // Keep main tools tab visible (don't hide it)
     const toolsTab = document.getElementById('tab-tools');
@@ -324,6 +324,7 @@ function _leaveToolCleanup() {
 function showToolsMenu() {
     _leaveToolCleanup();
     const menu = document.getElementById('tools-menu');
+    const learn = document.getElementById('learn-menu');
     const resources = document.getElementById('my-resources-panel');
     const briefing = document.getElementById('briefing-panel');
     const toolViews = document.querySelectorAll('.tool-view');
@@ -336,15 +337,18 @@ function showToolsMenu() {
     // opened for.
     const view = toolsExtensionState.view || 'tools';
     if (menu)      menu.style.display      = view === 'tools'     ? 'block' : 'none';
+    if (learn)     learn.style.display     = view === 'learn'     ? 'block' : 'none';
     if (resources) resources.style.display = view === 'resources' ? 'block' : 'none';
     if (briefing)  briefing.style.display  = view === 'briefing'  ? 'block' : 'none';
 
     if (view === 'resources' && typeof loadMyResources === 'function') loadMyResources();
     if (view === 'briefing'  && typeof renderBriefing   === 'function') renderBriefing();
+    if (view === 'learn') _learnBestBadges();
 
     updateExtensionHeader(
         view === 'resources' ? 'My Resources' :
-        view === 'briefing'  ? 'Pre-Flight Briefing' : 'Aviation Tools', false);
+        view === 'briefing'  ? 'Pre-Flight Briefing' :
+        view === 'learn'     ? 'Learn' : 'Aviation Tools', false);
 }
 
 /**
@@ -356,6 +360,8 @@ function openTool(toolName) {
     
     if (menu && toolView) {
         menu.style.display = 'none';
+        const learnMenu = document.getElementById('learn-menu');
+        if (learnMenu) learnMenu.style.display = 'none';
         const resources = document.getElementById('my-resources-panel');
         if (resources) resources.style.display = 'none';
         const briefing = document.getElementById('briefing-panel');
@@ -4796,8 +4802,12 @@ async function fetchToolVisibility() {
 
 function applyToolVisibility() {
     const cards = document.querySelectorAll('.tool-card[data-tool-id]');
-    const countEl = document.getElementById('toolsCardCount');   // "N tools for pilots" on the Tools tab
-    if (countEl) countEl.textContent = [...cards].filter(c => window._isAdminSession || !window._hiddenTools.includes(c.dataset.toolId)).length;
+    const shown = c => window._isAdminSession || !window._hiddenTools.includes(c.dataset.toolId);
+    // "N tools for pilots" counts the Tools menu only; the Learn box counts its own grid. ('tab:x' ids never match a card.)
+    const countEl = document.getElementById('toolsCardCount');
+    if (countEl) countEl.textContent = [...document.querySelectorAll('#tools-menu .tool-card[data-tool-id]')].filter(shown).length;
+    const learnEl = document.getElementById('learnCardCount');
+    if (learnEl) learnEl.textContent = [...document.querySelectorAll('#learn-menu .tool-card[data-tool-id]')].filter(shown).length;
     cards.forEach(card => {
         const id = card.dataset.toolId;
         const isHidden = window._hiddenTools.includes(id);
@@ -4820,10 +4830,35 @@ function applyToolVisibility() {
             }
         }
     });
-    // The Aircraft heading only shows while its DA40 card does
-    const acHead = document.getElementById('toolsAircraftHead');
-    const da40Card = document.querySelector('.tool-card[data-tool-id="da40"]');
-    if (acHead && da40Card) acHead.style.display = da40Card.style.display === 'none' ? 'none' : '';
+    // A section heading only shows while at least one card in the grid after it is visible
+    document.querySelectorAll('#tools-menu .menu-head, #learn-menu .menu-head').forEach(head => {
+        const grid = head.nextElementSibling;
+        const any = grid && [...grid.querySelectorAll('.tool-card')].some(c => c.style.display !== 'none');
+        head.style.display = any ? '' : 'none';
+    });
+    _learnBestBadges();
+    if (typeof applyTabPrefs === 'function') applyTabPrefs();   // admin-hidden tabs ('tab:x' ids) ride in the same list
+}
+
+// "Best N" streak line on the Learn cards that keep a best streak (Holding, VOR / CDI, US Airspace). Morse keeps no best.
+function _learnBestBadges() {
+    const keys = { 'holding-entry': 'efb_hold_best', 'vor-trainer': 'efb_vor_best', 'airspace-mins': 'efb_as_best' };
+    for (const id in keys) {
+        const card = document.querySelector('#learn-menu .tool-card[data-tool-id="' + id + '"]');
+        if (!card) continue;
+        let n = 0; try { n = Number(localStorage.getItem(keys[id])) || 0; } catch (e) { n = 0; }
+        let el = card.querySelector('.learn-best');
+        if (n > 0) {
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'learn-best';
+                el.style.cssText = 'font-size:10px;color:#bf5af2;font-weight:800;letter-spacing:0.4px;margin-top:6px;';
+                const badge = card.querySelector('.admin-hidden-badge');
+                card.insertBefore(el, badge || null);
+            }
+            el.textContent = '🔥 Best ' + n;
+        } else if (el) el.remove();
+    }
 }
 
 // Tool visibility is managed in the Admin Console (admin.html); the app only

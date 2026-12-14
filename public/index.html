@@ -872,19 +872,19 @@
     ================================================================ -->
     <div class="tabs" id="mainTabs">
         <!-- Default state (toggle OFF): METAR + TAF separate, no dashboard -->
-        <div id="tabMetar"     class="tab active" onclick="setTab('metar')">METAR</div>
-        <div id="tabTaf"       class="tab"        onclick="setTab('taf')">TAF</div>
+        <div id="tabMetar"     data-tab="metar" class="tab active" onclick="setTab('metar')">METAR</div>
+        <div id="tabTaf"       data-tab="taf" class="tab"        onclick="setTab('taf')">TAF</div>
         <!-- Enhanced state (toggle ON): combined WEATHER + DASHBOARD -->
-        <div id="tabDashboard" class="tab hidden" onclick="setTab('dashboard')">DASHBOARD</div>
-        <div id="tabWeather"   class="tab hidden" onclick="setTab('weather')">WEATHER</div>
+        <div id="tabDashboard" data-tab="dashboard" class="tab hidden" onclick="setTab('dashboard')">DASHBOARD</div>
+        <div id="tabWeather"   data-tab="weather" class="tab hidden" onclick="setTab('weather')">WEATHER</div>
         <!-- Always visible -->
-        <div class="tab" onclick="setTab('info')">INFO</div>
-        <div class="tab" onclick="setTab('atc')">ATC</div>
-        <div class="tab" onclick="setTab('world')">CLOCK</div>
-        <div class="tab" onclick="setTab('map')">MAP</div>
-        <div class="tab" onclick="setTab('tools')">TOOLS</div>
-        <div class="tab" onclick="setTab('settings')">SETTINGS</div>
-        <div class="tab" onclick="setTab('help')">HELP</div>
+        <div class="tab" data-tab="info" onclick="setTab(\'info\')">INFO</div>
+        <div class="tab" data-tab="atc" onclick="setTab(\'atc\')">ATC</div>
+        <div class="tab" data-tab="world" onclick="setTab(\'world\')">CLOCK</div>
+        <div class="tab" data-tab="map" onclick="setTab(\'map\')">MAP</div>
+        <div class="tab" data-tab="tools" onclick="setTab(\'tools\')">TOOLS</div>
+        <div class="tab" data-tab="settings" onclick="setTab(\'settings\')">SETTINGS</div>
+        <div class="tab" data-tab="help" onclick="setTab(\'help\')">HELP</div>
     </div>
 
     <!-- ================================================================
@@ -2535,7 +2535,7 @@
                         <div style="font-size:28px;">🛠️</div>
                         <div>
                             <div style="font-size:15px; font-weight:800; color:var(--text);">Aviation Tools Collection</div>
-                            <div style="font-size:11px; color:var(--sub-text);"><span id="toolsCardCount">11</span> tools for pilots - tap to explore</div>
+                            <div style="font-size:11px; color:var(--sub-text);"><span id="toolsCardCount">5</span> tools for pilots - tap to explore</div>
                         </div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
@@ -2543,13 +2543,26 @@
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">CROSSWIND</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">DISTANCE</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">DECODER</span>
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">AIRSPACE</span>
                         <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">CONVERTER</span>
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">TRAINERS</span>
-                        <span style="font-size:10px; padding:4px 8px; background:rgba(10,132,255,0.2); border-radius:4px; color:var(--accent); font-weight:700;">WX TERMS</span>
                     </div>
                 </div>
                 <div style="font-size:20px; color:var(--accent); margin-left:12px;">→</div>
+            </div>
+        </div>
+
+        <!-- Learn — trainers, references & DA40 3D, its own box right after the tools collection -->
+        <div class="info-card" style="background:linear-gradient(135deg, rgba(191,90,242,0.12) 0%, rgba(191,90,242,0.05) 100%); border:1px solid rgba(191,90,242,0.35); cursor:pointer; transition:all 0.3s; margin-top:12px;" onclick="openToolsExtension('learn')">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+                <div style="flex:1;">
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <div style="font-size:28px;">📚</div>
+                        <div>
+                            <div style="font-size:15px; font-weight:800; color:var(--text);">Learn</div>
+                            <div style="font-size:11px; color:var(--sub-text);">Trainers, references &amp; DA40 3D · <span id="learnCardCount">9</span> items</div>
+                        </div>
+                    </div>
+                </div>
+                <div style="font-size:20px; color:#bf5af2; margin-left:12px;">→</div>
             </div>
         </div>
 
@@ -2871,6 +2884,12 @@
                         <div id="runwayBody"></div>
                     </div>
                 </details>
+            </div>
+            <div class="section-title" style="margin-top:20px;">Tabs</div>
+            <div id="tabPrefsBox" style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
+                <div style="font-size:11px;color:var(--sub-text);line-height:1.5;margin-bottom:8px;">Hide or reorder the tabs in the bar. The weather tabs and Settings always stay.</div>
+                <div id="tabPrefsList"></div>
+                <button type="button" id="tabPrefsReset" onclick="resetTabPrefs()" style="margin-top:10px;background:#111;border:1px solid #333;color:#e8a020;padding:10px 16px;border-radius:8px;font-size:10px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;cursor:pointer;min-height:36px;">Reset tabs</button>
             </div>
         </div>
             </div>
@@ -3803,47 +3822,33 @@
         ================================================================ -->
         <div id="tools-menu">
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-                
+
                 <!-- Unit Converter -->
                 <div onclick="openTool('unit-converter')" class="tool-card" data-tool-id="unit-converter" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">📏</div>
                     <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Unit Converter</div>
                     <div style="font-size:11px; color:var(--sub-text);">10 categories: speed, energy, power, more</div>
                 </div>
-                
+
                 <!-- E6B Flight Computer -->
                 <div onclick="openTool('e6b-calculator')" class="tool-card" data-tool-id="e6b-calculator" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">✈️</div>
                     <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">E6B Calculator</div>
                     <div style="font-size:11px; color:var(--sub-text);">DA, TAS, cloud base, freezing</div>
                 </div>
-                
+
                 <!-- Great Circle -->
                 <div onclick="openTool('great-circle')" class="tool-card" data-tool-id="great-circle" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">🌍</div>
                     <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Great Circle</div>
                     <div style="font-size:11px; color:var(--sub-text);">Distance & bearing calc</div>
                 </div>
-                
+
                 <!-- METAR Decoder -->
                 <div onclick="openTool('metar-decoder')" class="tool-card" data-tool-id="metar-decoder" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">🔍</div>
                     <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">METAR Decoder</div>
                     <div style="font-size:11px; color:var(--sub-text);">Decode any raw METAR string</div>
-                </div>
-                
-                <!-- Weather Terms -->
-                <div onclick="openTool('weather-terms')" class="tool-card" data-tool-id="weather-terms" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
-                    <div style="font-size:32px; margin-bottom:12px;">🌦️</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Weather Terms</div>
-                    <div style="font-size:11px; color:var(--sub-text);">METAR abbreviations & symbols</div>
-                </div>
-                
-                <!-- Abbreviations -->
-                <div onclick="openTool('abbreviations')" class="tool-card" data-tool-id="abbreviations" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
-                    <div style="font-size:32px; margin-bottom:12px;">📖</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Abbreviations</div>
-                    <div style="font-size:11px; color:var(--sub-text);">Aviation terminology</div>
                 </div>
 
                 <!-- Crosswind Calculator -->
@@ -3853,24 +3858,28 @@
                     <div style="font-size:11px; color:var(--sub-text);">Headwind & crosswind components</div>
                 </div>
 
+            </div>
+        </div>
+
+        <!-- ================================================================
+             LEARN MENU (trainers, references & DA40 3D) — its own box on the Tools page
+        ================================================================ -->
+        <div id="learn-menu" style="display:none;">
+            <div class="menu-head" style="margin-top:0;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">PPL</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+
                 <!-- Airspace Minimums -->
                 <div onclick="openTool('airspace-mins')" class="tool-card" data-tool-id="airspace-mins" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">📋</div>
                     <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">US Airspace</div>
                     <div style="font-size:11px; color:var(--sub-text);">Classes, VFR mins &amp; special use</div>
                 </div>
-                
-            </div>
 
-            <!-- TRAINERS SECTION -->
-            <div style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Trainers</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-
-                <!-- Morse Code Trainer -->
-                <div onclick="openTool('morse-trainer')" class="tool-card" data-tool-id="morse-trainer" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
-                    <div style="font-size:32px; margin-bottom:12px;">📡</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Morse Code</div>
-                    <div style="font-size:11px; color:var(--sub-text);">Learn &amp; practice aviation Morse</div>
+                <!-- Training Area -->
+                <div onclick="openTool('training-area')" class="tool-card" data-tool-id="training-area" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">📐</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Training Area</div>
+                    <div style="font-size:11px; color:var(--sub-text);">1:60 rule, wind triangle &amp; more</div>
                 </div>
 
                 <!-- E6B Trainer -->
@@ -3880,12 +3889,30 @@
                     <div style="font-size:11px; color:var(--sub-text);">Interactive UND simulator</div>
                 </div>
 
-                <!-- Training Area -->
-                <div onclick="openTool('training-area')" class="tool-card" data-tool-id="training-area" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
-                    <div style="font-size:32px; margin-bottom:12px;">📐</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Training Area</div>
-                    <div style="font-size:11px; color:var(--sub-text);">1:60 rule, wind triangle &amp; more</div>
+                <!-- Morse Code Trainer -->
+                <div onclick="openTool('morse-trainer')" class="tool-card" data-tool-id="morse-trainer" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">📡</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Morse Code</div>
+                    <div style="font-size:11px; color:var(--sub-text);">Learn &amp; practice aviation Morse</div>
                 </div>
+
+                <!-- Weather Terms -->
+                <div onclick="openTool('weather-terms')" class="tool-card" data-tool-id="weather-terms" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">🌦️</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Weather Terms</div>
+                    <div style="font-size:11px; color:var(--sub-text);">METAR abbreviations & symbols</div>
+                </div>
+
+                <!-- Abbreviations -->
+                <div onclick="openTool('abbreviations')" class="tool-card" data-tool-id="abbreviations" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">📖</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Abbreviations</div>
+                    <div style="font-size:11px; color:var(--sub-text);">Aviation terminology</div>
+                </div>
+
+            </div>
+            <div class="menu-head" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Instrument (IR)</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
 
                 <!-- Holding Entry Trainer -->
                 <div onclick="openTool('holding-entry')" class="tool-card" data-tool-id="holding-entry" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
@@ -3902,9 +3929,7 @@
                 </div>
 
             </div>
-
-            <!-- AIRCRAFT SECTION -->
-            <div id="toolsAircraftHead" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Aircraft</div>
+            <div class="menu-head" style="margin-top:20px;margin-bottom:10px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">Aircraft</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
 
                 <div onclick="openTool('da40')" class="tool-card" data-tool-id="da40" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
