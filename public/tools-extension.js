@@ -372,7 +372,7 @@ function openTool(toolName) {
             'e6b-trainer': 'E6B Trainer (UND)',
             'morse-trainer': 'Morse Code Trainer',
             'crosswind': 'Crosswind Calculator',
-            'airspace-mins': 'VFR Airspace Minimums',
+            'airspace-mins': 'US Airspace',
             'training-area': 'Training Area',
             'holding-entry': 'Holding Trainer',
             'vor-trainer': 'VOR / CDI Trainer',
@@ -398,7 +398,7 @@ function openTool(toolName) {
         } else if (toolName === 'great-circle') {
             gcInitMap();
         } else if (toolName === 'airspace-mins') {
-            initAirspaceMins();
+            initAirspace();
         } else if (toolName === 'training-area') {
             init160Rule();
         } else if (toolName === 'holding-entry') {
@@ -5427,4 +5427,415 @@ function renderVor() {
     el.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="vorScore">Score ${_vor.score}/${_vor.total}</span><span>Streak ${_vor.streak} · Best ${vorBest()}</span></div>`
         + `<div id="vorQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">${body}</div>`
         + picBefore + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">${buttons}</div>` + feedback;
+}
+
+// ========================= US AIRSPACE STUDY TOOL (5.59.0) =========================
+// Tabs: CLASSES (cross-section + details) · WX MINS (animated cloud clearance + "can I fly here?") ·
+// SPECIAL (special-use and other areas) · RULES · QUIZ · REF (the original minimums cards).
+// Study summary of FAA rules; the tool tells users to verify against the current FAR/AIM and charts.
+const _as = { tab: 'classes', cls: null, wxCls: 'D', band: 'low', night: false, vis: 3, below: 300, horiz: 0, quiz: null, score: 0, total: 0, streak: 0 };
+const AS_BEST_KEY = 'efb_as_best';
+const AS_COLORS = { A: '#ff453a', B: '#0a84ff', C: '#ff6b8a', D: '#5ac8fa', E: '#bf5af2', G: '#ffd60a' };
+
+const AS_CLASS = {
+    A: { name: 'Class A', alt: '18,000 ft MSL up to and including FL600', where: 'Over the 48 states and Alaska, and within 12 NM of the coast.',
+        wx: 'VFR is not allowed — IFR only.',
+        enter: ['Instrument rating and an IFR clearance', 'Altimeter set to 29.92 inHg at and above 18,000 ft MSL'],
+        equip: ['Mode C transponder and ADS-B Out'],
+        speed: ['The 250 kt limit applies only below 10,000 ft MSL'],
+        chart: 'Not shown on VFR sectionals (it is on IFR high-altitude charts).',
+        tip: 'As a VFR pilot your ceiling is 17,999 ft MSL.' },
+    B: { name: 'Class B', alt: 'Surface to 10,000 ft MSL (typical), shaped like an upside-down wedding cake', where: 'Around the busiest airports, e.g. LAX, ORD, JFK. Each one is individually designed.',
+        wx: '3 SM visibility, clear of clouds.',
+        enter: ['An ATC clearance — you must hear “cleared into the Class Bravo”', 'Two-way radio', 'Private pilot certificate, or a student, sport or recreational pilot with the specific instructor endorsement (some primary airports do not allow student pilot operations)'],
+        equip: ['Mode C transponder and ADS-B Out inside Class B and within the 30 NM Mode C veil, surface to 10,000 ft MSL', 'For IFR: a VOR or TACAN receiver'],
+        speed: ['250 kt below 10,000 ft MSL', '200 kt in the airspace under a Class B shelf or in a VFR corridor through it'],
+        chart: 'Solid blue lines. “100/40” means ceiling 10,000 ft / floor 4,000 ft MSL. A thin magenta circle marks the 30 NM Mode C veil.',
+        tip: 'Talking to ATC is not a clearance. No “cleared into the Class Bravo” — stay out.' },
+    C: { name: 'Class C', alt: 'Surface to 4,000 ft above the airport (charted in MSL)', where: '5 NM core from the surface; 10 NM shelf from 1,200 ft AGL; a 20 NM outer area where radar service is offered (participation voluntary).',
+        wx: '3 SM · 500 ft below · 1,000 ft above · 2,000 ft horizontal.',
+        enter: ['Two-way radio communication established before entering: ATC answers using your call sign — even “N123AB, standby” counts', '“Aircraft calling, standby” does NOT count — stay out'],
+        equip: ['Mode C transponder and ADS-B Out inside Class C, and above it up to 10,000 ft MSL'],
+        speed: ['200 kt at or below 2,500 ft AGL within 4 NM of the primary airport', '250 kt below 10,000 ft MSL'],
+        chart: 'Solid magenta lines. “40/12” means ceiling 4,000 ft / floor 1,200 ft MSL; “SFC” = surface.',
+        tip: 'Once ATC uses your call sign you may enter — no clearance needed (unlike Class B).' },
+    D: { name: 'Class D', alt: 'Surface to 2,500 ft above the airport (charted in MSL)', where: 'Around airports with an operating control tower; usually about 4 NM radius, tailored to the airport.',
+        wx: '3 SM · 500 ft below · 1,000 ft above · 2,000 ft horizontal.',
+        enter: ['Two-way radio communication established with the tower before entering (same call-sign rule as Class C)'],
+        equip: ['No transponder required for Class D itself (other rules, such as a Mode C veil, may still apply)'],
+        speed: ['200 kt at or below 2,500 ft AGL within 4 NM of the primary airport', '250 kt below 10,000 ft MSL'],
+        chart: 'Dashed blue lines. The ceiling is in a box, e.g. [25] = 2,500 ft MSL; [-25] means up to but not including 2,500 ft.',
+        tip: 'When the tower closes, the airspace usually becomes Class E or G — the Chart Supplement says which.' },
+    E: { name: 'Class E', alt: 'Controlled airspace that is not A, B, C or D — from a floor of the surface, 700 ft AGL, 1,200 ft AGL or 14,500 ft MSL up to 17,999 ft MSL, and again above FL600', where: 'Surface areas at some airports; transition areas (700 ft floor) near instrument approaches; Victor airways from 1,200 ft AGL, 4 NM either side of centreline.',
+        wx: 'Below 10,000 ft MSL: 3 SM · 500 below · 1,000 above · 2,000 horizontal. At or above 10,000 ft MSL: 5 SM · 1,000 below · 1,000 above · 1 SM horizontal.',
+        enter: ['No ATC contact needed for VFR', 'IFR flights need a clearance'],
+        equip: ['Mode C transponder and ADS-B Out at and above 10,000 ft MSL (not needed at or below 2,500 ft AGL)'],
+        speed: ['250 kt below 10,000 ft MSL'],
+        chart: 'Dashed magenta = Class E from the surface. Magenta vignette (faded edge) = floor 700 ft AGL. Blue vignette = floor 1,200 ft AGL next to Class G. Other floors are labelled with their altitude.',
+        tip: 'Most of the sky you cruise in is Class E — and its VFR minimums change at 10,000 ft MSL.' },
+    G: { name: 'Class G', alt: 'Surface up to the floor of the Class E above (often 700 or 1,200 ft AGL; 14,500 ft MSL in remote areas)', where: 'Uncontrolled airspace — ATC does not separate traffic here.',
+        wx: 'Changes with day/night and height — see WX MINS. Day below 1,200 ft AGL: 1 SM, clear of clouds. Night: 3 SM · 500 below · 1,000 above · 2,000 horizontal.',
+        enter: ['No ATC requirements'],
+        equip: ['None required by the airspace'],
+        speed: ['250 kt below 10,000 ft MSL'],
+        chart: 'Not drawn — it is what is left under the Class E floors; the vignettes show where Class E starts.',
+        tip: 'Night in Class G below 1,200 ft AGL is a classic exam trap: 3 SM, 152 — except 1 SM and clear of clouds in the traffic pattern within ½ SM of the runway.' }
+};
+
+// Altitude → y for the cross-section (not to scale: low levels stretched so they can be seen).
+function _asY(ft) {
+    const P = [[0, 248], [700, 234], [1200, 222], [2500, 202], [4000, 182], [10000, 140], [14500, 118], [18000, 98], [60000, 40]];
+    for (let i = 1; i < P.length; i++) if (ft <= P[i][0]) { const [a, ya] = P[i - 1], [b, yb] = P[i]; return ya + (yb - ya) * (ft - a) / (b - a); }
+    return 40;
+}
+
+function asSectionSvg(sel) {
+    const y = _asY, op = c => (!sel || sel === c) ? 1 : 0.35, st = c => sel === c ? ' stroke="#fff" stroke-width="2"' : '';
+    const reg = (c, inner) => `<g class="as-reg${sel === c ? ' as-pulse' : ''}" data-cls="${c}" onclick="asPick('${c}')" style="cursor:pointer;opacity:${op(c)};">${inner}</g>`;
+    const fill = c => `fill="${AS_COLORS[c]}" fill-opacity="0.28"`;
+    const cake = (cx, levels) => { // levels: [[halfWidth, floorFt]] from the core outward
+        let L = [], R = [];
+        levels.forEach(([hw, f], i) => { const top = y(levels[0][2] || 10000); L.push([cx - hw, y(f)]); });
+        return '';
+    };
+    const B = 115, C = 229, D = 302;
+    const bPts = [[B - 60, y(4000)], [B - 60, y(10000)], [B + 60, y(10000)], [B + 60, y(4000)], [B + 38, y(4000)], [B + 38, y(2500)], [B + 18, y(2500)], [B + 18, y(0)], [B - 18, y(0)], [B - 18, y(2500)], [B - 38, y(2500)], [B - 38, y(4000)]];
+    const cPts = [[C - 40, y(1200)], [C - 40, y(4000)], [C + 40, y(4000)], [C + 40, y(1200)], [C + 18, y(1200)], [C + 18, y(0)], [C - 18, y(0)], [C - 18, y(1200)]];
+    const pts = a => a.map(p => p[0].toFixed(0) + ',' + p[1].toFixed(1)).join(' ');
+    const ticks = [[0, 'SFC'], [700, '700'], [1200, '1,200'], [2500, '2,500'], [4000, '4,000'], [10000, '10,000'], [14500, '14,500'], [18000, 'FL180'], [60000, 'FL600']];
+    void cake;
+    return `<svg viewBox="0 0 400 262" role="img" aria-label="US airspace cross-section" style="width:100%;display:block;">`
+        + `<rect x="0" y="0" width="400" height="262" rx="10" fill="#070b14"/>`
+        + ticks.map(([f, t]) => `<line x1="48" x2="396" y1="${y(f).toFixed(1)}" y2="${y(f).toFixed(1)}" stroke="#1c2433" stroke-width="1"/><text x="44" y="${(y(f) + 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="700" fill="#6b7a90">${t}</text>`).join('')
+        + reg('E', `<rect x="50" y="${y(18000)}" width="346" height="${(y(1200) - y(18000)).toFixed(1)}" ${fill('E')}${st('E')}/><rect x="330" y="${y(1200)}" width="66" height="${(y(700) - y(1200)).toFixed(1)}" ${fill('E')}/><rect x="50" y="30" width="346" height="10" ${fill('E')}/><text x="372" y="${y(7000)}" text-anchor="middle" font-size="15" font-weight="900" fill="${AS_COLORS.E}">E</text><text x="390" y="38" text-anchor="end" font-size="7.5" font-weight="700" fill="${AS_COLORS.E}">E above FL600</text>`)
+        + reg('G', `<rect x="50" y="${y(1200)}" width="280" height="${(y(0) - y(1200)).toFixed(1)}" fill="${AS_COLORS.G}" fill-opacity="0.2"${st('G')}/><rect x="330" y="${y(700)}" width="66" height="${(y(0) - y(700)).toFixed(1)}" fill="${AS_COLORS.G}" fill-opacity="0.2"/><text x="362" y="${y(250)}" text-anchor="middle" font-size="12" font-weight="900" fill="${AS_COLORS.G}">G</text>`)
+        + reg('A', `<rect x="50" y="40" width="346" height="${(y(18000) - 40).toFixed(1)}" ${fill('A')}${st('A')}/><text x="222" y="${(y(30000)).toFixed(1)}" text-anchor="middle" font-size="18" font-weight="900" fill="${AS_COLORS.A}">A</text>`)
+        + reg('B', `<polygon points="${pts(bPts)}" ${fill('B')} stroke="${AS_COLORS.B}" stroke-width="${sel === 'B' ? 2.5 : 1.5}"/><text x="${B}" y="${y(6500)}" text-anchor="middle" font-size="16" font-weight="900" fill="${AS_COLORS.B}">B</text>`)
+        + reg('C', `<polygon points="${pts(cPts)}" ${fill('C')} stroke="${AS_COLORS.C}" stroke-width="${sel === 'C' ? 2.5 : 1.5}"/><text x="${C}" y="${y(2700)}" text-anchor="middle" font-size="15" font-weight="900" fill="${AS_COLORS.C}">C</text>`)
+        + reg('D', `<rect x="${D - 18}" y="${y(2500)}" width="36" height="${(y(0) - y(2500)).toFixed(1)}" ${fill('D')} stroke="${AS_COLORS.D}" stroke-width="${sel === 'D' ? 2.5 : 1.5}" stroke-dasharray="5 3"/><text x="${D}" y="${y(900)}" text-anchor="middle" font-size="14" font-weight="900" fill="${AS_COLORS.D}">D</text>`)
+        + `<rect x="48" y="248" width="348" height="14" fill="#1b1610"/>`
+        + [[B, 'Hub'], [C, 'Radar'], [D, 'Tower'], [362, 'No tower']].map(([x, t]) => `<rect x="${x - 9}" y="246" width="18" height="3" rx="1" fill="#ddd"/><text x="${x}" y="259" text-anchor="middle" font-size="7.5" font-weight="700" fill="#8a7a66">${t}</text>`).join('')
+        + `<g class="as-fly" style="pointer-events:none;"><g transform="translate(0 ${y(5500).toFixed(1)})"><path d="M-12 0L6 -1.5L12 0L6 1.5Z M-2 -1L-6 -7L-3 -7L4 -1Z M-2 1L-6 7L-3 7L4 1Z M-11 -1L-13 -4L-11 -4L-8 -1Z" fill="#fff"/></g></g>`
+        + `<text x="394" y="${y(2500) + 12}" text-anchor="end" font-size="7" fill="#555">not to scale</text></svg>`;
+}
+
+function asDetailHtml(c) {
+    const d = AS_CLASS[c], col = AS_COLORS[c];
+    const list = a => a.map(t => `<div style="display:flex;gap:6px;margin-bottom:4px;"><span style="color:${col};">▸</span><span>${t}</span></div>`).join('');
+    const sec = (title, body) => `<div style="margin-top:10px;"><div style="font-size:9px;color:#777;font-weight:800;letter-spacing:.6px;margin-bottom:4px;">${title}</div><div style="font-size:12px;color:#ccc;line-height:1.55;">${body}</div></div>`;
+    return `<div class="as-in" id="asDetail" style="border:1px solid ${col}55;border-radius:12px;overflow:hidden;margin-top:12px;">`
+        + `<div style="background:${col}22;padding:12px 14px;display:flex;gap:12px;align-items:center;"><div style="width:36px;height:36px;border-radius:8px;background:${col};color:${c === 'G' ? '#000' : '#fff'};font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${c}</div>`
+        + `<div><div style="font-size:14px;font-weight:800;color:#fff;">${d.name}</div><div style="font-size:11px;color:#aaa;">${d.alt}</div></div></div>`
+        + `<div style="padding:4px 14px 14px;background:#0a0a0c;">`
+        + sec('WHERE', d.where) + sec('VFR WEATHER MINIMUMS', d.wx + (c !== 'A' ? ` <a href="#" onclick="asGoWx('${c}');return false;" style="color:${col};font-weight:700;">See it animated →</a>` : ''))
+        + sec('TO ENTER', list(d.enter)) + sec('EQUIPMENT', list(d.equip)) + sec('SPEED', list(d.speed)) + sec('ON THE CHART', d.chart)
+        + `<div style="margin-top:12px;background:${col}14;border:1px solid ${col}44;border-radius:8px;padding:9px 11px;font-size:12px;color:#ddd;line-height:1.5;">💡 ${d.tip}</div>`
+        + `</div></div>`;
+}
+
+function _asChips(items, current, fn, color) {
+    return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">` + items.map(([v, label, col]) => {
+        const on = v === current, c = col || color || 'var(--accent)';
+        return `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:6px 12px;border-radius:20px;border:1px solid ${on ? c : '#3a3a3c'};background:${on ? c : '#1c1c1e'};color:${on ? (c === AS_COLORS.G ? '#000' : '#fff') : '#aaa'};font-size:11px;font-weight:800;cursor:pointer;">${label}</button>`;
+    }).join('') + `</div>`;
+}
+
+// ── VFR weather minimums model ──
+function asBands(cls) {
+    if (cls === 'E') return [['low', 'Below 10,000 MSL'], ['high', '10,000 MSL and up']];
+    if (cls === 'G') return [['surface', 'Up to 1,200 AGL'], ['mid', '1,200 AGL – 10,000 MSL'], ['high', '10,000 MSL and up']];
+    return null;
+}
+function asMins(cls, band, night) {
+    const S152 = { vis: 3, below: 500, above: 1000, horiz: 2000, mn: '3-152' }, S111 = { vis: 5, below: 1000, above: 1000, horiz: 5280, mn: '5-111' };
+    if (cls === 'A') return null;
+    if (cls === 'B') return { vis: 3, clear: true, mn: '3 · clear' };
+    if (cls === 'C' || cls === 'D') return S152;
+    if (cls === 'E') return band === 'high' ? S111 : S152;
+    if (band === 'high') return S111;
+    if (band === 'surface') return night ? Object.assign({ pattern: true }, S152) : { vis: 1, clear: true, mn: '1 · clear' };
+    return night ? S152 : { vis: 1, below: 500, above: 1000, horiz: 2000, mn: '1-152' };
+}
+function _asFt(n) { return Number(n).toLocaleString('en-US') + ' ft'; }
+function _asH(m) { return m.horiz === 5280 ? '1 SM' : _asFt(m.horiz); }
+function asMinsText(m) { return m.clear ? `${m.vis} SM · clear of clouds` : `${m.vis} SM · ${_asFt(m.below)} below · ${_asFt(m.above)} above · ${_asH(m)} horizontal`; }
+
+function asSteps(m, cls, band) {
+    const km = Math.round(m.vis * 1.609 * 10) / 10, steps = [];
+    steps.push(`<b>See ${m.vis} SM ahead.</b> Pick a landmark about ${m.vis} statute mile${m.vis > 1 ? 's' : ''} (${km} km) away. If you can't see it, you are below VFR minimums — turn back or land.`);
+    if (m.clear) steps.push(`<b>Stay clear of clouds.</b> You may fly close to a cloud, but never into it — not even its edge.`);
+    else {
+        steps.push(`<b>Stay ${_asFt(m.below)} below the cloud base.</b> Example: base at 3,000 ft → fly no higher than ${_asFt(3000 - m.below)}.`);
+        steps.push(`<b>Stay ${_asFt(m.above)} above the tops</b> if you fly over clouds.`);
+        const sec = Math.round(m.horiz / (100 * 1.688));
+        steps.push(`<b>Stay ${_asH(m)} away sideways.</b> At 100 kt that is about ${sec} seconds of flying — start turning away early.`);
+    }
+    return steps;
+}
+function asWhy(m) {
+    if (m.clear && m.vis === 3) return 'In Class B every aircraft is under ATC control and separated, so “clear of clouds” is enough.';
+    if (m.clear) return 'Low and slow in uncontrolled airspace by day: you mainly need to see the ground and terrain, and IFR traffic is not expected to pop out of clouds here.';
+    return 'IFR aircraft can come out of a cloud at any moment. The buffer gives you time to see and avoid them: room below for traffic descending out of the base, above for traffic climbing out of the tops, and sideways for traffic flying through.';
+}
+
+function asWxSvg(m, night, check) {
+    const base = 100, topY = 60, L = 150, R = 240, vs = 0.05, hs = 0.0145;
+    const sky = night ? ['#03050c', '#101a36'] : ['#0e3a66', '#3a7fc0'];
+    let env = '', labels = '';
+    if (!m.clear) {
+        const hx = m.horiz * hs, by = base + m.below * vs, ay = topY - m.above * vs;
+        const inside = check && !(check.below >= m.below || check.horiz >= m.horiz);
+        env = `<rect class="as-in" x="${(L - hx).toFixed(1)}" y="${ay.toFixed(1)}" width="${(R - L + 2 * hx).toFixed(1)}" height="${(by - ay).toFixed(1)}" rx="10" fill="${inside ? 'rgba(255,69,58,0.16)' : 'rgba(255,214,10,0.10)'}" stroke="${inside ? '#ff453a' : '#ffd60a'}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+        labels = `<g fill="none" stroke="#ffd60a" stroke-width="1.2"><path class="as-in" style="animation-delay:.2s" d="M196 ${base}V${by.toFixed(1)}M192 ${(by - 4).toFixed(1)}L196 ${by.toFixed(1)}L200 ${(by - 4).toFixed(1)}"/><path class="as-in" style="animation-delay:.35s" d="M196 ${topY}V${ay.toFixed(1)}M192 ${(ay + 4).toFixed(1)}L196 ${ay.toFixed(1)}L200 ${(ay + 4).toFixed(1)}"/><path class="as-in" style="animation-delay:.5s" d="M${R} 80H${(R + hx).toFixed(1)}M${(R + hx - 4).toFixed(1)} 76L${(R + hx).toFixed(1)} 80L${(R + hx - 4).toFixed(1)} 84"/></g>`
+            + `<g font-size="10" font-weight="800" fill="#ffd60a"><text class="as-in" style="animation-delay:.2s" x="202" y="${((base + by) / 2 + 4).toFixed(1)}">${_asFt(m.below)} below</text><text class="as-in" style="animation-delay:.35s" x="202" y="${((topY + ay) / 2 + 4).toFixed(1)}">${_asFt(m.above)} above</text><text class="as-in" style="animation-delay:.5s" x="${R + 4}" y="72">${_asH(m)}</text></g>`;
+    } else {
+        env = `<rect class="as-in" x="${L - 4}" y="${topY - 6}" width="${R - L + 8}" height="${base - topY + 10}" rx="16" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+        labels = `<text class="as-in" x="${R + 8}" y="${base + 2}" font-size="10" font-weight="800" fill="#ffd60a">clear of clouds</text>`;
+    }
+    if (check) labels = '';
+    const stars = night ? [[30, 20], [80, 40], [300, 25], [320, 60], [60, 70], [270, 15]].map(([x, y2], i) => `<circle class="as-twinkle" style="animation-delay:${i * 0.4}s" cx="${x}" cy="${y2}" r="1.3" fill="#fff"/>`).join('') + `<circle cx="300" cy="140" r="0"/><path d="M318 30a10 10 0 1 0 8 16a8 8 0 1 1 -8 -16Z" fill="#f5f0c8"/>`
+        : `<circle cx="310" cy="32" r="12" fill="#ffd66b" opacity="0.9"/>`;
+    const cloud = `<g class="as-drift"><rect x="${L}" y="84" width="${R - L}" height="16" rx="8" fill="#e9eef5"/><circle cx="168" cy="86" r="16" fill="#e9eef5"/><circle cx="192" cy="76" r="20" fill="#f4f7fb"/><circle cx="216" cy="74" r="16" fill="#f4f7fb"/><circle cx="230" cy="86" r="12" fill="#e9eef5"/></g>`;
+    const plane = `<path d="M-14 0L8 -2L14 0L8 2Z M-3 -1L-8 -8L-4 -8L5 -1Z M-3 1L-8 8L-4 8L5 1Z M-13 -1L-15 -5L-12 -5L-9 -1Z" fill="#fff"/>`;
+    let ac;
+    if (check) {
+        const x = Math.min(330, R + check.horiz * hs), yy = Math.min(196, base + Math.max(8, check.below * vs));
+        ac = `<g class="as-pos" style="transform:translate(${x.toFixed(1)}px,${yy.toFixed(1)}px);">${plane}</g>`;
+    } else {
+        const yy = m.clear ? base + 10 : Math.min(190, base + m.below * vs + 22);
+        ac = `<g class="as-fly2"><g transform="translate(0 ${yy.toFixed(1)})">${plane}</g></g>`;
+    }
+    return `<svg viewBox="0 0 340 220" role="img" aria-label="Cloud clearance: ${asMinsText(m)}" style="width:100%;display:block;border-radius:12px;">`
+        + `<defs><linearGradient id="asSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>`
+        + `<rect width="340" height="220" fill="url(#asSky)"/>` + stars + `<rect y="204" width="340" height="16" fill="${night ? '#0b120b' : '#2f4a2a'}"/>`
+        + env + cloud + labels + ac + `<text x="334" y="215" text-anchor="end" font-size="8" fill="rgba(255,255,255,.5)">not to scale</text></svg>`;
+}
+
+function asVisBar(m, vis) {
+    const pct = v => Math.min(100, v * 10);
+    return `<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;font-size:10px;color:#888;font-weight:700;margin-bottom:4px;"><span>FLIGHT VISIBILITY</span><span>need ${m.vis} SM${vis != null ? ` · you ${vis} SM` : ''}</span></div>`
+        + `<div style="position:relative;height:12px;background:#1c1c1e;border-radius:6px;overflow:hidden;"><div class="as-grow" style="position:absolute;left:0;top:0;bottom:0;width:${pct(m.vis)}%;background:linear-gradient(90deg,#ffd60a55,#ffd60a);border-radius:6px;"></div>`
+        + (vis != null ? `<div style="position:absolute;top:-2px;bottom:-2px;left:calc(${pct(vis)}% - 2px);width:4px;border-radius:2px;background:${vis >= m.vis ? '#34c759' : '#ff453a'};transition:left .3s;"></div>` : '')
+        + `</div><div style="display:flex;justify-content:space-between;font-size:9px;color:#555;margin-top:2px;"><span>0</span><span>5 SM</span><span>10 SM</span></div></div>`;
+}
+
+function asCheck(m, vis, below, horiz) {
+    const visOk = vis >= m.vis;
+    let cloudOk, why;
+    if (m.clear) {
+        cloudOk = below > 0 || horiz > 0;
+        why = cloudOk ? 'You are outside the cloud — that is all “clear of clouds” asks.' : 'You are touching the cloud — not allowed.';
+    } else if (below >= m.below) { cloudOk = true; why = `${_asFt(below)} below the base — at least ${_asFt(m.below)} is needed.`; }
+    else if (horiz >= m.horiz) { cloudOk = true; why = `${_asFt(horiz)} to the side is outside the ${_asH(m)} buffer, so being only ${_asFt(below)} below is fine.`; }
+    else { cloudOk = false; why = `Only ${_asFt(below)} below and ${_asFt(horiz)} to the side — you are inside the buffer. Descend to ${_asFt(m.below)} below the base or move ${_asH(m)} away.`; }
+    return { ok: visOk && cloudOk, visOk, cloudOk, visWhy: `Flight visibility ${vis} SM ${visOk ? '≥' : '<'} ${m.vis} SM.`, why };
+}
+
+function asWxHtml() {
+    const cls = _as.wxCls, bands = asBands(cls);
+    if (bands && !bands.some(b => b[0] === _as.band)) _as.band = bands[0][0];
+    const m = asMins(cls, _as.band, _as.night), col = AS_COLORS[cls];
+    let h = _asChips(['B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), cls, 'asSetWxCls')
+        + (bands ? _asChips(bands, _as.band, 'asSetBand', '#636366') : '')
+        + _asChips([['day', '☀️ DAY'], ['night', '🌙 NIGHT']], _as.night ? 'night' : 'day', 'asSetNight', '#636366');
+    h += `<div class="as-in" style="display:flex;align-items:center;gap:10px;margin:4px 0 10px;"><div style="font-size:22px;font-weight:900;color:#fff;white-space:nowrap;font-family:'SF Mono',monospace;">${m.mn}</div><div id="asWxText" style="font-size:12px;color:#ccc;line-height:1.4;">${asMinsText(m)}</div></div>`;
+    const ck = _as.tab === 'wx' && _as.checkOn ? { below: _as.below, horiz: _as.horiz } : null;
+    h += `<div id="asWxPic">${asWxSvg(m, _as.night, ck)}</div>` + asVisBar(m, ck ? _as.vis : null);
+    h += _asChips([['learn', '📖 LEARN'], ['check', '🧪 CAN I FLY HERE?']], _as.checkOn ? 'check' : 'learn', 'asSetCheck', col);
+    if (_as.checkOn) {
+        const r = asCheck(m, _as.vis, _as.below, _as.horiz);
+        const sl = (id, label, val, min, max, step, unit) => `<label style="display:block;font-size:11px;color:#aaa;margin-top:8px;">${label}: <b id="${id}Val" style="color:#fff;">${val.toLocaleString('en-US')} ${unit}</b><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="asSlide()" style="width:100%;accent-color:${col};"></label>`;
+        h += sl('asVis', 'Flight visibility', _as.vis, 0, 10, 0.5, 'SM') + sl('asBelow', 'Distance below the cloud base', _as.below, 0, 2000, 50, 'ft') + sl('asHoriz', 'Distance to the side of the cloud', _as.horiz, 0, 6000, 100, 'ft');
+        h += `<div id="asCheckOut" style="margin-top:12px;border:2px solid ${r.ok ? '#34c759' : '#ff453a'};border-radius:10px;padding:12px 14px;background:#0a0a0a;font-size:12px;color:#ccc;line-height:1.6;">`
+            + `<div style="font-size:16px;font-weight:900;color:${r.ok ? '#34c759' : '#ff453a'};margin-bottom:4px;">${r.ok ? '✓ Legal VFR' : '✗ Below VFR minimums'}</div>`
+            + `<div>${r.visOk ? '✓' : '✗'} ${r.visWhy}</div><div>${r.cloudOk ? '✓' : '✗'} ${r.why}</div></div>`;
+    } else {
+        h += `<div class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-top:4px;"><div style="font-size:11px;font-weight:800;color:${col};letter-spacing:.5px;margin-bottom:6px;">HOW TO FLY IT</div>`
+            + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:${cls === 'G' ? '#000' : '#fff'};font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
+            + `<div style="font-size:11px;color:#999;line-height:1.55;border-top:1px solid #222;padding-top:8px;"><b style="color:#bbb;">Why:</b> ${asWhy(m)}</div>`
+            + (m.pattern ? `<div style="font-size:11px;color:#ff9f0a;line-height:1.55;margin-top:8px;">⚠️ Exception: in the traffic pattern within ½ SM of the runway you may use 1 SM and clear of clouds.</div>` : '')
+            + (cls === 'G' && _as.band === 'high' || cls === 'E' && _as.band === 'high' ? `<div style="font-size:11px;color:#999;margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
+            + `</div>`;
+    }
+    return h;
+}
+
+// ── Special-use and other airspace ──
+function _asSym(kind) {
+    const hatch = c => `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M4 8H60" stroke="${c}" stroke-width="2"/>${[8, 16, 24, 32, 40, 48, 56].map(x => `<path d="M${x} 8L${x - 3} 16" stroke="${c}" stroke-width="1.5"/>`).join('')}</svg>`;
+    const line = (c, w, dash, txt) => `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M4 11H60" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>${txt ? `<text x="32" y="8" text-anchor="middle" font-size="7" font-weight="800" fill="${c}">${txt}</text>` : ''}</svg>`;
+    return ({ blue: hatch('#3a7fd0'), magenta: hatch('#c0408a'), nsa: line('#c0408a', 3.5, '8 4'), mtr: line('#9a9a9a', 2, '', 'VR1234'), trsa: line('#9a9a9a', 3, ''),
+        veil: `<svg width="64" height="22" viewBox="0 0 64 22"><circle cx="32" cy="11" r="9" fill="none" stroke="#c0408a" stroke-width="1"/><circle cx="32" cy="11" r="2" fill="#3a7fd0"/></svg>`,
+        tfr: `<svg width="64" height="22" viewBox="0 0 64 22"><rect x="6" y="3" width="52" height="16" rx="3" fill="#3a0d0d" stroke="#ff453a"/><text x="32" y="14.5" text-anchor="middle" font-size="8" font-weight="900" fill="#ff453a">NOTAM</text></svg>`,
+        adiz: `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M4 11H60" stroke="#3a7fd0" stroke-width="1.5"/>${[10, 22, 34, 46, 58].map(x => `<circle cx="${x}" cy="11" r="2.2" fill="#3a7fd0"/>`).join('')}</svg>`,
+        para: `<div style="font-size:20px;line-height:22px;width:64px;text-align:center;">🪂</div>`,
+        route: `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M6 15C20 3 40 19 56 7" stroke="#bbb" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><path d="M52 4L58 6L54 11" stroke="#bbb" stroke-width="1.5" fill="none"/></svg>`,
+        none: `<div style="font-size:10px;color:#666;width:64px;text-align:center;font-weight:700;">not charted</div>` })[kind];
+}
+const AS_SPECIAL = [
+    { name: 'Prohibited area (P-)', sym: 'blue', vfr: 'no', what: 'Flight is not allowed, e.g. P-56 over the White House and Capitol.', act: 'Never enter.' },
+    { name: 'Restricted area (R-)', sym: 'blue', vfr: 'perm', what: 'Hazards you cannot see, such as artillery, missiles or aerial gunnery.', act: 'When active (“hot”) you need permission from the controlling agency. Times and altitudes are in the chart margin; ask ATC or Flight Service.' },
+    { name: 'Warning area (W-)', sym: 'blue', vfr: 'caution', what: 'The same kind of hazard as a restricted area, but over international water beyond 3 NM from the coast.', act: 'Not prohibited — avoid when active or use extreme caution.' },
+    { name: 'Military operations area (MOA)', sym: 'magenta', vfr: 'caution', what: 'Military training: fast jets, aerobatics, formation flying.', act: 'VFR may enter. Ask Flight Service or ATC whether it is active, and keep a sharp lookout.' },
+    { name: 'Alert area (A-)', sym: 'magenta', vfr: 'caution', what: 'A lot of pilot training or unusual flying, e.g. near busy flight schools.', act: 'You may enter; every pilot inside is responsible for collision avoidance.' },
+    { name: 'Controlled firing area (CFA)', sym: 'none', vfr: 'yes', what: 'Firing that stops when an aircraft comes near (spotters or radar watch the sky).', act: 'Nothing to do — not shown on charts.' },
+    { name: 'National security area (NSA)', sym: 'nsa', vfr: 'caution', what: 'Sensitive ground sites.', act: 'Pilots are asked to avoid flying through voluntarily; it can become prohibited by NOTAM.' },
+    { name: 'Temporary flight restriction (TFR)', sym: 'tfr', vfr: 'perm', what: 'Short-term restrictions: VIP visits, fires and disasters, space launches, major stadium events.', act: 'Published by NOTAM — check before every flight. Most bar VFR traffic unless you meet the NOTAM\'s conditions; entering one without them can cost your certificate.' },
+    { name: 'Air defense identification zone (ADIZ)', sym: 'adiz', vfr: 'perm', what: 'National-security border zone where aircraft must be identified.', act: 'Needs a flight plan, a working two-way radio and a transponder with altitude reporting.' },
+    { name: 'Washington DC SFRA / FRZ', sym: 'none', vfr: 'perm', what: 'Special Flight Rules Area around Washington, with a Flight Restricted Zone in the middle.', act: 'FAA special awareness training is required for VFR flight near DC; SFRA flights need a flight plan, a discrete squawk and radio contact.' },
+    { name: 'Mode C veil', sym: 'veil', vfr: 'perm', what: '30 NM circle around a Class B primary airport.', act: 'Mode C transponder and ADS-B Out required from the surface to 10,000 ft MSL.' },
+    { name: 'Military training route (IR / VR)', sym: 'mtr', vfr: 'caution', what: 'Low-level military routes, often faster than 250 kt. IR = flown IFR, VR = flown VFR. Four digits: at or below 1,500 ft AGL; three digits: some segments above.', act: 'Cross with caution; Flight Service can tell you which routes are active.' },
+    { name: 'Terminal radar service area (TRSA)', sym: 'trsa', vfr: 'yes', what: 'Radar sequencing and separation around some airports.', act: 'Participation is voluntary but recommended.' },
+    { name: 'Parachute jump area', sym: 'para', vfr: 'caution', what: 'Skydivers above and around a drop zone.', act: 'Listen on the CTAF or the jump frequency; avoid when jumpers are reported.' },
+    { name: 'VFR flyway, corridor, transition route', sym: 'route', vfr: 'yes', what: 'Published ways under, around or through Class B.', act: 'Shown on VFR terminal area charts — handy for avoiding or crossing Class B.' },
+    { name: 'Wildlife refuges, national parks', sym: 'none', vfr: 'caution', what: 'Noise-sensitive areas.', act: 'Pilots are asked to stay at least 2,000 ft above the surface (voluntary).' }
+];
+const AS_VFR_TAG = { no: ['NO ENTRY', '#ff453a'], perm: ['PERMISSION / RULES', '#ff9f0a'], caution: ['CAUTION', '#ffd60a'], yes: ['OK', '#34c759'] };
+
+function asSpecialHtml() {
+    return `<div style="font-size:12px;color:#aaa;line-height:1.55;margin-bottom:10px;">Areas drawn on top of the airspace classes. Tap one to read what to do.</div>`
+        + AS_SPECIAL.map((s, i) => {
+            const [tag, tc] = AS_VFR_TAG[s.vfr];
+            return `<details class="as-in" style="animation-delay:${i * 0.03}s;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:10px 12px;margin-bottom:8px;"><summary style="display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;">${_asSym(s.sym)}<span style="flex:1;font-size:12px;font-weight:800;color:#fff;">${s.name}</span><span style="font-size:9px;font-weight:900;color:${tc};border:1px solid ${tc};border-radius:4px;padding:2px 5px;white-space:nowrap;">${tag}</span></summary>`
+                + `<div style="font-size:12px;color:#ccc;line-height:1.55;margin-top:8px;">${s.what}</div><div style="font-size:12px;color:#ddd;line-height:1.55;margin-top:4px;"><b>What to do:</b> ${s.act}</div></details>`;
+        }).join('');
+}
+
+// ── Rules that apply everywhere ──
+function asCruise(course) {
+    const c = holdNorm(course), odd = c < 180;
+    const alts = []; for (let k = 3; k <= 17; k++) if ((k % 2 === 1) === odd) alts.push((k * 1000 + 500).toLocaleString('en-US'));
+    return { odd, alts };
+}
+function asRulesHtml() {
+    const card = (t, body) => `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;margin-bottom:10px;"><div style="font-size:12px;font-weight:900;color:#e8a020;margin-bottom:6px;">${t}</div><div style="font-size:12px;color:#ccc;line-height:1.6;">${body}</div></div>`;
+    const li = a => a.map(t => `<div style="display:flex;gap:6px;"><span style="color:#e8a020;">▸</span><span>${t}</span></div>`).join('');
+    return card('VFR cruising altitude', `More than 3,000 ft above the ground, by magnetic course: 0–179° → odd thousands + 500; 180–359° → even thousands + 500 (up to 17,500).`
+            + `<label style="display:block;margin-top:8px;font-size:11px;color:#888;">Magnetic course<input id="asCourse" type="number" inputmode="numeric" min="0" max="360" value="90" oninput="asCruiseCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:9px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label><div id="asCruiseOut" style="margin-top:8px;"></div>`)
+        + card('Speed limits', li(['250 kt below 10,000 ft MSL', '200 kt at or below 2,500 ft AGL within 4 NM of the primary airport of Class C or D', '200 kt under a Class B shelf or in a VFR corridor through Class B', 'If the aircraft\'s minimum safe speed is higher, that speed may be used']))
+        + card('Transponder (Mode C) and ADS-B Out', li(['Class A, B and C', 'Within 30 NM of a Class B primary airport (Mode C veil), surface to 10,000 ft MSL', 'Above the ceiling of Class B or C, within its lateral limits, up to 10,000 ft MSL', 'Class E at and above 10,000 ft MSL, except at or below 2,500 ft AGL', 'Gulf of Mexico at and above 3,000 ft MSL within 12 NM of the coast']))
+        + card('Minimum safe altitudes', li(['Anywhere: high enough to land without undue hazard if the engine fails', 'Over congested areas: 1,000 ft above the highest obstacle within 2,000 ft horizontally', 'Elsewhere: 500 ft above the surface', 'Over open water or sparsely populated areas: no closer than 500 ft to any person, vessel, vehicle or structure']))
+        + card('Special VFR', li(['Only inside the surface area of Class B, C, D or E, below 10,000 ft MSL', 'Needs an ATC clearance; 1 SM flight visibility and clear of clouds', 'At night: instrument rating and an IFR-equipped aircraft', 'Not available at some busy Class B airports']))
+        + card('Altimeter and oxygen', li(['Below 18,000 ft MSL: set a current local altimeter setting (a station within 100 NM)', 'At and above 18,000 ft MSL: 29.92 inHg', 'Oxygen: crew above 12,500 ft MSL up to 14,000 ft for more than 30 minutes; crew at all times above 14,000 ft; passengers must be offered it above 15,000 ft']));
+}
+function asCruiseCalc() {
+    const out = document.getElementById('asCruiseOut'), v = parseFloat(document.getElementById('asCourse')?.value);
+    if (!out) return;
+    if (!isFinite(v) || v < 0 || v > 360) { out.innerHTML = '<span style="color:#888;">Enter 0–360.</span>'; return; }
+    const r = asCruise(v);
+    out.innerHTML = `<div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:6px;">${holdDeg(v)} → ${r.odd ? 'odd' : 'even'} thousands + 500</div><div style="display:flex;gap:6px;flex-wrap:wrap;">`
+        + r.alts.map(a => `<span style="background:#1c1c1e;border:1px solid #333;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700;color:#e8a020;font-family:'SF Mono',monospace;">${a}</span>`).join('') + `</div>`;
+}
+
+// ── Quiz ──
+const AS_QUIZ = [
+    ['What do you need before entering Class B?', ['An ATC clearance (“cleared into the Class Bravo”)', 'Two-way radio contact only', 'A filed flight plan', 'Nothing for VFR'], 'Class B is the one class that needs an explicit clearance.'],
+    ['Approaching Class C you hear “Aircraft calling Approach, standby.” May you enter?', ['No — ATC did not use your call sign', 'Yes — contact is established', 'Yes, if your transponder is on', 'Only below 1,200 ft AGL'], 'Two-way communication means ATC answers with your call sign.'],
+    ['ATC answers “N123AB, standby.” May you enter Class C?', ['Yes — ATC used your call sign', 'No — you need a clearance', 'No — wait for a squawk code', 'Only with a flight plan'], 'Your call sign was used, so communication is established.'],
+    ['Maximum speed at or below 2,500 ft AGL within 4 NM of a Class D primary airport?', ['200 kt', '250 kt', '156 kt', '230 kt'], 'The 200 kt limit applies near Class C and D primary airports.'],
+    ['Speed limit below 10,000 ft MSL?', ['250 kt', '200 kt', '230 kt', 'No limit'], '250 kt below 10,000 ft MSL.'],
+    ['Where does Class A begin?', ['18,000 ft MSL', '14,500 ft MSL', '10,000 ft MSL', 'FL600'], 'Class A runs from 18,000 ft MSL up to and including FL600.'],
+    ['On a sectional, a dashed blue line marks…', ['Class D', 'Class C', 'Class E surface area', 'Class B'], 'Dashed blue = Class D; dashed magenta = Class E surface area.'],
+    ['A magenta vignette (faded magenta edge) means Class E starts at…', ['700 ft AGL', '1,200 ft AGL', 'The surface', '14,500 ft MSL'], 'Magenta vignette = 700 ft AGL floor.'],
+    ['A Class B label reads 100/40. It means…', ['Ceiling 10,000 ft, floor 4,000 ft MSL', 'Ceiling 4,000 ft, floor 100 ft', '10 NM radius, 4,000 ft ceiling', 'Floor 10,000 ft MSL'], 'Hundreds of feet MSL: ceiling over floor.'],
+    ['A MOA is active. As a VFR pilot you…', ['May enter, with extreme caution', 'Need a clearance', 'Must stay out', 'Need a discrete squawk'], 'MOAs do not need permission, but check status and keep a lookout.'],
+    ['A restricted area is active (“hot”). You…', ['Need permission from the controlling agency', 'May enter with caution', 'May enter above 1,200 ft AGL', 'Only need to monitor its frequency'], 'Active restricted areas need permission.'],
+    ['Radius of the Mode C veil around a Class B primary airport?', ['30 NM', '20 NM', '10 NM', '5 NM'], '30 NM, surface to 10,000 ft MSL.'],
+    ['The Class C shelf (5–10 NM) starts at…', ['1,200 ft AGL', '700 ft AGL', 'The surface', '2,500 ft AGL'], 'Core from the surface, shelf from 1,200 ft AGL.'],
+    ['VFR cruising altitude for magnetic course 090°, more than 3,000 ft AGL?', ['Odd thousands + 500 (e.g. 5,500)', 'Even thousands + 500 (e.g. 6,500)', 'Any altitude', 'Odd thousands (e.g. 5,000)'], '0–179° magnetic: odd thousands + 500.'],
+    ['Special VFR at night requires…', ['An instrument rating and an IFR-equipped aircraft', 'Only an ATC clearance', '3 SM visibility', 'A night endorsement'], 'Night SVFR needs the rating and the equipment.'],
+    ['Altimeter setting at and above 18,000 ft MSL?', ['29.92 inHg', 'The nearest station\'s setting', 'Field elevation', 'QFE'], 'Standard pressure in Class A.'],
+    ['Which of these needs ADS-B Out?', ['Class C, and above it up to 10,000 ft MSL', 'Class D', 'Class G below 1,200 ft AGL', 'Class E below 10,000 ft MSL'], 'A, B, C, the Mode C veil, above B/C, and E at or above 10,000 ft MSL (not at or below 2,500 ft AGL).'],
+    ['Where do you find TFRs?', ['In NOTAMs — check before every flight', 'Printed on the sectional', 'Only in the Chart Supplement', 'On the ATIS'], 'TFRs are temporary, so they are published by NOTAM.'],
+    ['When a Class D tower closes, the airspace usually becomes…', ['Class E or G', 'Class C', 'Class B', 'Restricted'], 'The Chart Supplement lists what it becomes.']
+];
+const AS_CASES = [['B', null], ['C', null], ['D', null], ['E', 'low'], ['E', 'high'], ['G', 'surface'], ['G', 'mid'], ['G', 'high']];
+
+function asNewQuiz(render = true) {
+    let q;
+    if (Math.random() < 0.4) {
+        const [cls, band] = AS_CASES[_rand(0, AS_CASES.length - 1)], night = Math.random() < 0.5, m = asMins(cls, band, night);
+        const bandLbl = band ? ' · ' + asBands(cls).find(b => b[0] === band)[1] : '';
+        const pool = ['1 SM · clear of clouds', '3 SM · clear of clouds', asMinsText(asMins('C')), asMinsText(asMins('E', 'high')), asMinsText(asMins('G', 'mid', false))];
+        const correct = asMinsText(m), opts = [correct, ...pool.filter(p => p !== correct).sort(() => Math.random() - 0.5).slice(0, 3)];
+        q = { text: `VFR minimums: Class ${cls}${bandLbl}, ${night ? 'night' : 'day'}?`, opts: opts.sort(() => Math.random() - 0.5), correct, why: asWhy(m) + (m.pattern ? ' Exception: 1 SM, clear of clouds in the pattern within ½ SM of the runway.' : '') };
+    } else {
+        const [text, opts, why] = AS_QUIZ[_rand(0, AS_QUIZ.length - 1)];
+        q = { text, opts: opts.slice().sort(() => Math.random() - 0.5), correct: opts[0], why };
+    }
+    _as.quiz = q; _as.answered = null;
+    if (render) renderAs();
+}
+function asAnswer(i) {
+    const q = _as.quiz;
+    if (!q || _as.answered) return;
+    const right = q.opts[i] === q.correct;
+    _as.answered = { i, right }; _as.total++;
+    if (right) { _as.score++; _as.streak++; } else _as.streak = 0;
+    let best = 0; try { best = Number(localStorage.getItem(AS_BEST_KEY)) || 0; } catch (e) { /* private mode */ }
+    if (_as.streak > best) { try { localStorage.setItem(AS_BEST_KEY, String(_as.streak)); } catch (e) { /* private mode */ } }
+    renderAs();
+}
+function asQuizHtml() {
+    if (!_as.quiz) asNewQuiz(false);
+    const q = _as.quiz, a = _as.answered;
+    let best = 0; try { best = Number(localStorage.getItem(AS_BEST_KEY)) || 0; } catch (e) { /* private mode */ }
+    const btn = (o, i) => {
+        let bg = '#1a1a1a', bd = '#444', col = '#fff';
+        if (a) { if (o === q.correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.i === i) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = '#666'; }
+        return `<button type="button" class="as-ans" onclick="asAnswer(${i})" ${a ? 'disabled' : ''} style="text-align:left;padding:11px 12px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:12px;font-weight:700;line-height:1.4;cursor:${a ? 'default' : 'pointer'};">${o}</button>`;
+    };
+    return `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="asScore">Score ${_as.score}/${_as.total}</span><span>Streak ${_as.streak} · Best ${best}</span></div>`
+        + `<div id="asQuestion" class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;color:#fff;font-weight:700;line-height:1.5;">${q.text}</div>`
+        + `<div style="display:grid;gap:8px;">${q.opts.map(btn).join('')}</div>`
+        + (a ? `<div id="asFeedback" class="as-in" style="margin-top:10px;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:10px 12px;background:#0a0a0a;font-size:12px;color:#ccc;line-height:1.55;"><div style="font-weight:900;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'}</div>${q.why}</div>`
+            + `<button type="button" id="asNext" onclick="asNewQuiz()" style="width:100%;margin-top:10px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>` : '');
+}
+
+// ── Tab plumbing ──
+function initAirspace() { initAirspaceMins(); setAsTab(_as.tab); }
+function setAsTab(t) {
+    _as.tab = t;
+    ['classes', 'wx', 'special', 'rules', 'quiz', 'ref'].forEach(id => {
+        const b = document.getElementById('asm-' + id);
+        if (b) { b.style.background = id === t ? '#e8a020' : 'transparent'; b.style.color = id === t ? '#000' : '#888'; }
+    });
+    const live = document.getElementById('asLive'), ref = document.getElementById('asTab-ref');
+    if (live) live.style.display = t === 'ref' ? 'none' : 'block';
+    if (ref) ref.style.display = t === 'ref' ? 'block' : 'none';
+    renderAs();
+}
+function asPick(c) { _as.cls = _as.cls === c ? null : c; renderAs(); }
+function asGoWx(c) { if (c !== 'A') _as.wxCls = c; setAsTab('wx'); }
+function asSetWxCls(c) { _as.wxCls = c; renderAs(); }
+function asSetBand(b) { _as.band = b; renderAs(); }
+function asSetNight(v) { _as.night = v === 'night'; renderAs(); }
+function asSetCheck(v) { _as.checkOn = v === 'check'; renderAs(); }
+function asSlide() {
+    _as.vis = parseFloat(document.getElementById('asVis').value); _as.below = parseFloat(document.getElementById('asBelow').value); _as.horiz = parseFloat(document.getElementById('asHoriz').value);
+    const m = asMins(_as.wxCls, _as.band, _as.night), r = asCheck(m, _as.vis, _as.below, _as.horiz);
+    document.getElementById('asWxPic').innerHTML = asWxSvg(m, _as.night, { below: _as.below, horiz: _as.horiz });
+    [['asVis', _as.vis, 'SM'], ['asBelow', _as.below, 'ft'], ['asHoriz', _as.horiz, 'ft']].forEach(([id, v, u]) => { const e = document.getElementById(id + 'Val'); if (e) e.textContent = v.toLocaleString('en-US') + ' ' + u; });
+    const bar = document.getElementById('asWxPic').nextElementSibling;
+    if (bar) bar.outerHTML = asVisBar(m, _as.vis);
+    const out = document.getElementById('asCheckOut');
+    if (out) {
+        out.style.borderColor = r.ok ? '#34c759' : '#ff453a';
+        out.innerHTML = `<div style="font-size:16px;font-weight:900;color:${r.ok ? '#34c759' : '#ff453a'};margin-bottom:4px;">${r.ok ? '✓ Legal VFR' : '✗ Below VFR minimums'}</div><div>${r.visOk ? '✓' : '✗'} ${r.visWhy}</div><div>${r.cloudOk ? '✓' : '✗'} ${r.why}</div>`;
+    }
+}
+function renderAs() {
+    const el = document.getElementById('asLive');
+    if (!el || _as.tab === 'ref') return;
+    const foot = `<div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:14px;">US (FAA) rules summarised for study. Always check the current FAR/AIM, charts and NOTAMs — and your instructor.</div>`;
+    if (_as.tab === 'classes') {
+        el.innerHTML = `<div style="font-size:12px;color:#aaa;line-height:1.5;margin-bottom:8px;">Tap an airspace class on the cross-section, or pick one below.</div>`
+            + `<div id="asSection">${asSectionSvg(_as.cls)}</div>`
+            + _asChips(['A', 'B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), _as.cls, 'asPick')
+            + (_as.cls ? asDetailHtml(_as.cls) : `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;font-size:12px;color:#ccc;line-height:1.6;"><b style="color:#fff;">Controlled</b> airspace (A, B, C, D, E): ATC provides IFR separation and some classes need contact or a clearance.<br><b style="color:#fff;">Uncontrolled</b> (G): no ATC separation.<br>Rule of thumb: the closer to a busy airport, the higher the letter's requirements — A and B the most, G the least.</div>`)
+            + foot;
+    } else if (_as.tab === 'wx') el.innerHTML = asWxHtml() + foot;
+    else if (_as.tab === 'special') el.innerHTML = asSpecialHtml() + foot;
+    else if (_as.tab === 'rules') { el.innerHTML = asRulesHtml() + foot; asCruiseCalc(); }
+    else if (_as.tab === 'quiz') el.innerHTML = asQuizHtml() + foot;
 }

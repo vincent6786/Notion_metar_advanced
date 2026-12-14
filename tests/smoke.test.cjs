@@ -6651,6 +6651,70 @@ test('holding wind + DME arc tabs and the VOR / CDI trainer (5.59.0)', { timeout
     assert.deepEqual(errors, []);
 });
 
+test('US airspace study tool: minimums model, can-I-fly check, cruising altitudes, every tab renders, quiz scoring (5.59.0)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        const mn = (c, b, n) => { const m = asMins(c, b, n); return m ? m.mn : null; };
+        out.mins = [mn('A'), mn('B'), mn('C'), mn('D'), mn('E', 'low'), mn('E', 'high'), mn('G', 'surface', false), mn('G', 'surface', true), mn('G', 'mid', false), mn('G', 'mid', true), mn('G', 'high', false)];
+        out.pattern = !!asMins('G', 'surface', true).pattern;
+        const C = asMins('C'), B = asMins('B');
+        out.chk = [asCheck(C, 3, 500, 0).ok, asCheck(C, 3, 200, 0).ok, asCheck(C, 3, 200, 2000).ok, asCheck(C, 2.5, 600, 0).ok, asCheck(B, 3, 0, 0).ok, asCheck(B, 3, 0, 100).ok];
+        out.cruise = [asCruise(90).alts[0], asCruise(179).odd, asCruise(180).odd, asCruise(360).odd, asCruise(270).alts.slice(-1)[0]];
+        openToolsExtension();
+        openTool('airspace-mins');
+        out.title = document.getElementById('extension-header-title')?.innerText;
+        out.section = !!document.querySelector('#asSection svg .as-reg[data-cls="B"]');
+        asPick('C');
+        out.detail = document.getElementById('asDetail').innerText;
+        asGoWx('D');
+        out.wxTab = _as.tab; out.wxText = document.getElementById('asWxText').innerText;
+        asSetWxCls('G'); asSetBand('surface'); asSetNight('night');
+        out.gNight = document.getElementById('asLive').innerText;
+        asSetWxCls('C'); asSetCheck('check');
+        document.getElementById('asVis').value = 3; document.getElementById('asBelow').value = 200; document.getElementById('asHoriz').value = 0; asSlide();
+        out.chkBad = document.getElementById('asCheckOut').innerText;
+        document.getElementById('asBelow').value = 600; asSlide();
+        out.chkGood = document.getElementById('asCheckOut').innerText;
+        setAsTab('special');
+        out.special = document.querySelectorAll('#asLive details').length;
+        setAsTab('rules');
+        out.rulesCruise = document.getElementById('asCruiseOut').innerText;
+        setAsTab('quiz');
+        const q = _as.quiz, right = q.opts.indexOf(q.correct);
+        asAnswer(right);
+        out.quizFb = document.getElementById('asFeedback').innerText;
+        out.quizScore = document.getElementById('asScore').innerText;
+        asNewQuiz(); asAnswer(_as.quiz.opts.findIndex(o => o !== _as.quiz.correct));
+        out.quizScore2 = document.getElementById('asScore').innerText;
+        setAsTab('ref');
+        out.ref = [document.getElementById('asLive').style.display, document.getElementById('asTab-ref').style.display, document.querySelectorAll('#amResults > *').length > 0];
+        setAsTab('classes');
+        out.back = [document.getElementById('asLive').style.display, document.getElementById('asTab-ref').style.display];
+        return out;
+    }, undefined, ['openTool', 'initAirspace', 'asMins', 'openToolsExtension']);
+    assert.deepEqual(r.mins, [null, '3 · clear', '3-152', '3-152', '3-152', '5-111', '1 · clear', '3-152', '1-152', '3-152', '5-111']);
+    assert.equal(r.pattern, true);
+    assert.deepEqual(r.chk, [true, false, true, false, false, true], 'C: 500 below ok; 200 below inside buffer; 2,000 ft sideways ok; 2.5 SM fails; B touching cloud fails, 100 ft away ok');
+    assert.deepEqual(r.cruise, ['3,500', true, false, true, '16,500'], '360 = 000 -> odd');
+    assert.equal(r.title, 'US Airspace');
+    assert.equal(r.section, true);
+    assert.match(r.detail, /Class C/);
+    assert.match(r.detail, /N123AB, standby/);
+    assert.equal(r.wxTab, 'wx');
+    assert.match(r.wxText, /3 SM · 500 ft below · 1,000 ft above · 2,000 ft horizontal/);
+    assert.match(r.gNight, /Exception: in the traffic pattern within ½ SM/);
+    assert.match(r.chkBad, /Below VFR minimums/);
+    assert.match(r.chkGood, /Legal VFR/);
+    assert.equal(r.special, 16);
+    assert.match(r.rulesCruise, /odd thousands \+ 500/);
+    assert.match(r.quizFb, /Correct/);
+    assert.equal(r.quizScore, 'Score 1/1');
+    assert.equal(r.quizScore2, 'Score 1/2');
+    assert.deepEqual(r.ref, ['none', 'block', true]);
+    assert.deepEqual(r.back, ['block', 'none']);
+    assert.deepEqual(errors, []);
+});
+
 test('TAF coverage: a BECMG / FM base state holds after its window until the next base period (tafCategoryAt, tafStateAt, mapCategoryAt, crosscheck); omitted elements inherit', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(() => {
         const h = 3600000, t0 = Math.floor(Date.now() / h) * h, T = ms => ({ dt: new Date(ms).toISOString() });

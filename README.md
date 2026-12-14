@@ -39,7 +39,8 @@ Tools
 
 - Unit converter, E6B calculator and E6B trainer
 - Crosswind calculator, great-circle distance, density altitude
-- METAR decoder, weather terms, METAR / TAF abbreviations, airspace minimums
+- METAR decoder, weather terms, METAR / TAF abbreviations
+- US Airspace study guide: tap-through cross-section of classes A–G (entry, equipment, speed, chart symbols), animated VFR cloud-clearance pictures with a "can I fly here?" check, special-use areas, general rules with a cruising-altitude calculator, a quiz, and the original minimums cards
 - Morse trainer and a training area tool
 - Instrument trainers: Holding (entry quiz and calculator for direct, parallel and teardrop, right or left turns, wind correction, DME arc lead radial and turn points) and VOR / CDI (read the radial from the needle and TO/FROM flag, predict the CDI from a position, calculator, rules), each with a north-up picture
 - My Resources box for your own links

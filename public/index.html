@@ -3856,8 +3856,8 @@
                 <!-- Airspace Minimums -->
                 <div onclick="openTool('airspace-mins')" class="tool-card" data-tool-id="airspace-mins" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">📋</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Airspace Mins</div>
-                    <div style="font-size:11px; color:var(--sub-text);">VFR cloud &amp; vis requirements</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">US Airspace</div>
+                    <div style="font-size:11px; color:var(--sub-text);">Classes, VFR mins &amp; special use</div>
                 </div>
                 
             </div>
@@ -4744,6 +4744,16 @@
              AIRSPACE MINIMUMS TOOL  (FAR 91.155)
         ================================================================ -->
         <div id="tool-airspace-mins" class="tool-view" style="display:none;">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:4px;margin-bottom:12px;">
+                <button id="asm-classes" onclick="setAsTab('classes')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">CLASSES</button>
+                <button id="asm-wx" onclick="setAsTab('wx')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">WX MINS</button>
+                <button id="asm-special" onclick="setAsTab('special')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">SPECIAL</button>
+                <button id="asm-rules" onclick="setAsTab('rules')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">RULES</button>
+                <button id="asm-quiz" onclick="setAsTab('quiz')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">QUIZ</button>
+                <button id="asm-ref" onclick="setAsTab('ref')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">QUICK REF</button>
+            </div>
+            <div id="asLive"></div>
+            <div id="asTab-ref" style="display:none;">
             <div style="padding:0 2px;">
 
                 <!-- Visual Reference Chart (collapsible) -->
@@ -4801,6 +4811,7 @@
                     </div>
                 </div>
 
+            </div>
             </div>
         </div>
         

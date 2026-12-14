@@ -17,11 +17,11 @@ window.RELEASES = [
   {
    "icon": "🧰",
    "title": "Tools updated",
-   "desc": "New instrument trainers in Tools → Trainers."
+   "desc": "New instrument trainers and a US airspace study guide in Tools."
   }
  ],
  "notes": [
-  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). Best streaks in localStorage efb_hold_best / efb_vor_best."
+  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). US Airspace (was Airspace Mins): classes cross-section, animated VFR minimums with a can-I-fly check, special-use areas, rules, quiz; old cards under QUICK REF. Best streaks in localStorage efb_hold_best / efb_vor_best / efb_as_best."
  ],
  "stats": null
 },

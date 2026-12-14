@@ -5962,3 +5962,25 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 /* Wishes inbox (5.57.0) */
 .wi-sum { white-space: pre-line; text-align: left; }
 .wi-link { display: block; text-align: center; color: var(--accent); text-decoration: none; padding: 10px 0; }
+
+/* ===== US Airspace study tool (5.59.0) ===== */
+@keyframes asIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes asFly { from { transform: translateX(30px); } to { transform: translateX(420px); } }
+@keyframes asFly2 { from { transform: translateX(-20px); } to { transform: translateX(360px); } }
+@keyframes asDrift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+@keyframes asTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes asGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes asPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+.as-in { animation: asIn 0.45s ease-out both; }
+.as-fly { animation: asFly 9s linear infinite; }
+.as-fly2 { animation: asFly2 7s linear infinite; }
+.as-drift { animation: asDrift 6s ease-in-out infinite; }
+.as-twinkle { animation: asTwinkle 2.4s ease-in-out infinite; }
+.as-grow { transform-origin: left center; animation: asGrow 0.7s ease-out both; }
+.as-pulse { animation: asPulse 1.8s ease-in-out infinite; }
+.as-pos { transition: transform 0.35s ease-out; }
+#asLive details > summary::-webkit-details-marker { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .as-in, .as-fly, .as-fly2, .as-drift, .as-twinkle, .as-grow, .as-pulse { animation: none !important; }
+    .as-pos { transition: none; }
+}
