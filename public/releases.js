@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.62.2",
+ "title": "DA40 brakes & electrical",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "55b0562",
+ "summary": "v5.62.2: da40 brakes & electrical",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛩️",
+   "title": "More DA40 systems",
+   "desc": "New 3D pages: wheel brakes and electrical."
+  }
+ ],
+ "notes": [
+  "DA40: brakes.html (2.0 MB, Airframe) and electrical.html (2.2 MB, the first entry in the Systems group) added to DA40_PAGES; both checked for external scripts and storage access (none). The DA40 systems test now checks the empty-group rule by taking the Systems entries out for a moment."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.1",
  "title": "DA40 engine systems",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "55b0562",
  "prev": "32ab941",
  "summary": "v5.62.1: da40 engine systems",
  "commits": 1,
