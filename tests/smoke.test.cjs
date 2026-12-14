@@ -8574,3 +8574,33 @@ test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INF
         server.close();
     }
 });
+
+// ── Wide-screen split layout: illustration beside the details at >= 1000px, plain stacked flow on phones ──
+test('tools split layout: figure beside details on wide screens, stacked on phones', { timeout: 90000 }, async () => {
+    const probe = () => {
+        openToolsExtension();
+        const geom = (toolId, figSel) => {
+            const tool = document.getElementById(toolId), split = tool.querySelector('.tl-split'), fig = split.querySelector(':scope > .tl-fig');
+            const others = [...split.children].filter(c => c !== fig && c.getBoundingClientRect().height > 0);
+            return { display: getComputedStyle(split).display, figRight: Math.round(fig.getBoundingClientRect().right), detailsLeft: Math.round(Math.min(...others.map(c => c.getBoundingClientRect().left))),
+                figBottom: Math.round(fig.getBoundingClientRect().bottom), detailsTop: Math.round(Math.min(...others.map(c => c.getBoundingClientRect().top))) };
+        };
+        openTool('airspace-mins'); setAsTab('classes'); asPick('C');
+        const as = geom('tool-airspace-mins');
+        openTool('holding-entry'); setHoldMode('quiz');
+        const hold = geom('tool-holding-entry');
+        return { as, hold };
+    };
+    const ready = ['openTool', 'setAsTab', 'setHoldMode', 'openToolsExtension'];
+    const wide = await inApp(probe, undefined, ready, { width: 1440, height: 900 });
+    for (const k of ['as', 'hold']) {
+        assert.equal(wide.out[k].display, 'grid', k + ' split is a grid at 1440');
+        assert.ok(wide.out[k].figRight < wide.out[k].detailsLeft, `${k}: figure (right ${wide.out[k].figRight}) sits left of the details (left ${wide.out[k].detailsLeft})`);
+    }
+    assert.deepEqual(wide.errors, []);
+    const phone = await inApp(probe, undefined, ready, { width: 390, height: 844 });
+    for (const k of ['as', 'hold']) {
+        assert.equal(phone.out[k].display, 'block', k + ' split is plain block flow at 390');
+    }
+    assert.deepEqual(phone.errors, []);
+});

@@ -675,6 +675,12 @@ function swapUnits() {
 // Depends on: airport-db.js (lookupAirport), Leaflet 1.9.4
 // ============================================================================
 
+// Result numbers and the map (the map sits beside the inputs on wide screens, so it is its own block)
+function gcSetResult(on) {
+    ['gc-result', 'gc-fig'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = on ? 'block' : 'none'; });
+    if (on && gcMapInstance) setTimeout(() => { try { gcMapInstance.invalidateSize(); } catch (e) { /* map not ready */ } }, 80);
+}
+
 function gcResolveInput(inputId, nameId) {
     const inputEl = document.getElementById(inputId);
     const nameEl  = document.getElementById(nameId);
@@ -682,8 +688,7 @@ function gcResolveInput(inputId, nameId) {
     const raw = inputEl.value;
     const val = raw.trim();
     // Input changed: the previous numbers no longer match what is typed
-    const gcRes = document.getElementById('gc-result');
-    if (gcRes) gcRes.style.display = 'none';
+    gcSetResult(false);
     const gcErr = document.getElementById('gc-error');
     if (gcErr) gcErr.style.display = 'none';
     const looksLikeCoords = /^-?\d/.test(val);
@@ -731,8 +736,7 @@ function calculateGreatCircle() {
     const showError = (msg) => {
         const el = document.getElementById('gc-error');
         if (el) { el.textContent = msg; el.style.display = 'block'; }
-        const res = document.getElementById('gc-result');
-        if (res) res.style.display = 'none';
+        gcSetResult(false);
     };
     const hideError = () => {
         const el = document.getElementById('gc-error');
@@ -774,8 +778,7 @@ function calculateGreatCircle() {
     const toLabel   = to.icao||to.iata||`${to.lat.toFixed(2)},${to.lon.toFixed(2)}`;
     const routeEl = document.getElementById('gc-route-label');
     if (routeEl) routeEl.textContent = `${fromLabel} → ${toLabel}  ·  ${fmt(distNM,1)} NM  ·  Initial ${fmtBrg(initialBearing)}T`;
-    const resultEl = document.getElementById('gc-result');
-    if (resultEl) resultEl.style.display = 'block';
+    gcSetResult(true);
     setTimeout(() => gcRenderMap(from, to, lat1, lon1, lat2, lon2, c), 60);
 }
 
@@ -2778,8 +2781,10 @@ function calcCrosswind() {
     const limitEl = document.getElementById('cw-limit');
     const result  = document.getElementById('cw-result');
     const empty   = document.getElementById('cw-empty');
+    const fig     = document.getElementById('cw-fig');   // runway diagram, shown with the result
 
     if (!rwyRaw || !wdirRaw || !wspdRaw) {
+        if (fig) fig.style.display = 'none';
         if (result) result.style.display = 'none';
         if (empty)  empty.style.display  = 'block';
         return;
@@ -2795,6 +2800,7 @@ function calcCrosswind() {
     const limit = limitEl ? parseFloat(limitEl.value) : 0;
 
     if (isNaN(rwy) || isNaN(wdir) || isNaN(wspd) || wspd < 0) {
+        if (fig) fig.style.display = 'none';
         if (result) result.style.display = 'none';
         if (empty)  empty.style.display  = 'block';
         return;
@@ -2851,6 +2857,7 @@ function calcCrosswind() {
         }
     }
     if (result) result.style.display = 'block';
+    if (fig)    fig.style.display    = 'block';
     if (empty)  empty.style.display  = 'none';
     cwDrawDiagram(rwy, wdir, wspd, gust);
 }
@@ -4426,9 +4433,10 @@ function r60_triCalc() {
         <button id="triSolve-find_track" onclick="setTriMode('find_track')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;">Find TT/GS</button>
         <button id="triSolve-find_wind" onclick="setTriMode('find_wind')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;">Find Wind</button>
     </div>
+    <div class="tl-split">
     <div id="triInputs"></div>
-    <canvas id="triCanvasEl" style="width:100%;max-width:340px;aspect-ratio:1;display:block;margin:12px auto 0;border-radius:10px;background:#0a0a0a;border:1px solid #333;"></canvas>
-    ` + _result('triResult');
+    <div class="tl-fig"><canvas id="triCanvasEl" style="width:100%;max-width:340px;aspect-ratio:1;display:block;margin:12px auto 0;border-radius:10px;background:#0a0a0a;border:1px solid #333;"></canvas></div>
+    ` + _result('triResult') + `</div>`;
 }
 
 function setTriMode(mode) {
@@ -5228,7 +5236,7 @@ function renderHold() {
     if (!el) return;
     const best = holdBest();
     if (_hold.mode === 'rules') {
-        el.innerHTML = `<div style="margin-bottom:12px;">${holdSvg(360, null, 'R', true)}</div>`
+        el.innerHTML = `<div class="tl-split"><div class="tl-fig" style="margin-bottom:12px;">${holdSvg(360, null, 'R', true)}</div>`
             + _card('Which entry?', 'Compare your heading to the fix with the <b>inbound course</b>.<br>'
                 + '<b>Right turns:</b> direct from 70° left to 110° right · teardrop beyond 110° right · parallel beyond 70° left.<br>'
                 + '<b>Left turns:</b> the mirror image — direct from 110° left to 70° right · teardrop beyond 110° left · parallel beyond 70° right.<br>'
@@ -5236,7 +5244,7 @@ function renderHold() {
             + _card('Direct', 'Cross the fix, turn in the direction of the hold to the outbound heading, fly the outbound leg, turn to intercept the inbound course.')
             + _card('Parallel', 'Cross the fix, turn to the outbound heading on the non-holding side, fly about 1 minute, turn more than 180° toward the holding side to intercept the inbound course or return to the fix.')
             + _card('Teardrop (offset)', 'Cross the fix, turn to a heading 30° from the outbound heading into the holding side, fly about 1 minute, turn in the direction of the hold to intercept the inbound course.')
-            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div>`;
+            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div></div>`;
         return;
     }
     if (_hold.mode === 'wind') { renderHoldWind(el); return; }
@@ -5245,11 +5253,11 @@ function renderHold() {
         _hold.mode === 'calc' && _hold.turns === 'M' ? 'R' : _hold.turns, 'setHoldTurns');
     if (_hold.mode === 'calc') {
         if (_hold.turns === 'M') _hold.turns = 'R';
-        el.innerHTML = turnsSeg
+        el.innerHTML = turnsSeg + `<div class="tl-split">`
             + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
             + `<label style="font-size:11px;color:#888;">Inbound course<input id="holdCalcIn" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 040" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
             + `<label style="font-size:11px;color:#888;">Heading to the fix<input id="holdCalcHdg" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 255" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
-            + `</div><div id="holdCalcPic" style="margin:12px 0;"></div>` + _result('holdCalcOut');
+            + `</div><div id="holdCalcPic" class="tl-fig" style="margin:12px 0;"></div>` + _result('holdCalcOut') + `</div>`;
         holdCalc();
         return;
     }
@@ -5274,11 +5282,11 @@ function renderHold() {
     }
     el.innerHTML = turnsSeg
         + `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="holdScore">Score ${_hold.score}/${_hold.total}</span><span>Streak ${_hold.streak} · Best ${best}</span></div>`
-        + `<div id="holdQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">`
+        + `<div class="tl-split"><div id="holdQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">`
         + `Hold on inbound course <b style="color:#e8a020;">${holdDeg(q.inbound)}</b>, <b>${q.turns === 'R' ? 'right' : 'left'} turns</b>.<br>You are heading <b style="color:#e8a020;">${holdDeg(q.heading)}</b> to the fix. Which entry?</div>`
-        + holdSvg(q.inbound, q.heading, q.turns, !!a)
-        + `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;">${btn('direct')}${btn('parallel')}${btn('teardrop')}</div>`
-        + feedback;
+        + `<div class="tl-fig">${holdSvg(q.inbound, q.heading, q.turns, !!a)}</div>`
+        + `<div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;">${btn('direct')}${btn('parallel')}${btn('teardrop')}</div>`
+        + feedback + `</div></div>`;
 }
 
 
@@ -5300,11 +5308,11 @@ function _holdNum(id, label, val, oninput) {
 function _holdVal(id) { return parseFloat(document.getElementById(id)?.value); }
 
 function renderHoldWind(el) {
-    el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
+    el.innerHTML = `<div class="tl-split"><div class="tl-fig"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
         + _holdNum('hwIn', 'Inbound course', 360, 'holdWindCalc') + _holdNum('hwTas', 'TAS (kt)', 120, 'holdWindCalc')
         + _holdNum('hwDir', 'Wind from (°)', 90, 'holdWindCalc') + _holdNum('hwSpd', 'Wind speed (kt)', 20, 'holdWindCalc')
-        + `</div>` + _holdSeg('hwLeg', [['1', '1 MIN LEGS'], ['1.5', '1½ MIN LEGS']], String(_hold.leg || 1), 'setHoldLeg') + _result('hwOut')
-        + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:8px;">Rule of thumb: on the outbound leg apply three times the inbound wind correction, the other way. The outbound time is a first estimate; adjust it after the first circuit so the inbound leg takes the chosen time.</div>`;
+        + `</div>` + _holdSeg('hwLeg', [['1', '1 MIN LEGS'], ['1.5', '1½ MIN LEGS']], String(_hold.leg || 1), 'setHoldLeg') + `</div>` + _result('hwOut')
+        + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:8px;">Rule of thumb: on the outbound leg apply three times the inbound wind correction, the other way. The outbound time is a first estimate; adjust it after the first circuit so the inbound leg takes the chosen time.</div></div>`;
     holdWindCalc();
 }
 function setHoldLeg(v) { _hold.leg = Number(v) || 1; renderHold(); }
@@ -5357,11 +5365,11 @@ function holdArcSvg(join, fin, a) {
 }
 
 function renderHoldArc(el) {
-    el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
+    el.innerHTML = `<div class="tl-split"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
         + _holdNum('arcDme', 'Arc (DME)', 10, 'holdArcCalc') + _holdNum('arcGs', 'Groundspeed (kt)', 150, 'holdArcCalc')
         + _holdNum('arcJoin', 'Join on radial', 180, 'holdArcCalc') + _holdNum('arcFin', 'Turn inbound on radial', 270, 'holdArcCalc')
-        + `</div><div id="arcPic" style="margin:12px 0;"></div>` + _result('arcOut')
-        + _card('Flying the arc', 'Keep the station 90° off the wing. Fly a heading, let the radial move about 10° behind, then turn 10° toward the station and set the next radial (“turn 10, twist 10”). In wind, keep the bearing pointer a little ahead of or behind the wingtip to hold the DME.');
+        + `</div><div id="arcPic" class="tl-fig" style="margin:12px 0;"></div>` + _result('arcOut')
+        + _card('Flying the arc', 'Keep the station 90° off the wing. Fly a heading, let the radial move about 10° behind, then turn 10° toward the station and set the next radial (“turn 10, twist 10”). In wind, keep the bearing pointer a little ahead of or behind the wingtip to hold the DME.') + `</div>`;
     holdArcCalc();
 }
 
@@ -5499,17 +5507,17 @@ function renderVor() {
     const el = document.getElementById('vorContent');
     if (!el) return;
     if (_vor.mode === 'rules') {
-        el.innerHTML = `<div style="margin-bottom:12px;">${vorCdiSvg(60, vorRead(64, 60))}</div>`
+        el.innerHTML = `<div class="tl-split"><div class="tl-fig" style="margin-bottom:12px;">${vorCdiSvg(60, vorRead(64, 60))}</div>`
             + _card('TO / FROM', 'The flag ignores your heading. It shows whether the course set in the OBS would take you <b>away from</b> the station (FROM: you are on a radial within 90° of the OBS course) or <b>toward</b> it (TO: more than 90° away). Exactly abeam, the flag shows OFF.')
             + _card('The needle', 'Fly the OBS course and the needle points to the selected course: needle left, course to your left — turn left. Full scale is 10° off course; each of the 5 dots is 2°.')
             + _card('Reverse sensing', 'Fly the reciprocal of the OBS course and the needle works backwards. Set the OBS to the course you are flying so TO or FROM agrees with where you are going.')
             + _card('Which radial am I on?', 'Turn the OBS until the needle centres with a FROM flag: the OBS then reads your radial. Centred with TO, the OBS reads the course to the station (your radial + 180°).')
-            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Instruments differ (dot spacing, HSI presentation); follow your aircraft's manuals.</div>`;
+            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Instruments differ (dot spacing, HSI presentation); follow your aircraft's manuals.</div></div>`;
         return;
     }
     if (_vor.mode === 'calc') {
-        el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">` + _holdNum('vorCalcRad', 'You are on radial', 45, 'vorCalc') + _holdNum('vorCalcObs', 'OBS set to', 60, 'vorCalc')
-            + `</div><div id="vorCalcPic" style="margin:12px 0;"></div>` + _result('vorCalcOut');
+        el.innerHTML = `<div class="tl-split"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">` + _holdNum('vorCalcRad', 'You are on radial', 45, 'vorCalc') + _holdNum('vorCalcObs', 'OBS set to', 60, 'vorCalc')
+            + `</div><div id="vorCalcPic" class="tl-fig" style="margin:12px 0;"></div>` + _result('vorCalcOut') + `</div>`;
         vorCalc();
         return;
     }
@@ -5538,8 +5546,8 @@ function renderVor() {
             + `<button type="button" id="vorNext" onclick="vorNewQuestion()" style="width:100%;margin-top:12px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>`;
     }
     el.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="vorScore">Score ${_vor.score}/${_vor.total}</span><span>Streak ${_vor.streak} · Best ${vorBest()}</span></div>`
-        + `<div id="vorQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">${body}</div>`
-        + picBefore + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">${buttons}</div>` + feedback;
+        + `<div class="tl-split"><div id="vorQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">${body}</div>`
+        + `<div class="tl-fig">${picBefore}</div><div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">${buttons}</div>` + feedback + `</div></div>`;
 }
 
 // ========================= US AIRSPACE STUDY TOOL (5.59.0) =========================
@@ -5752,9 +5760,10 @@ function asWxHtml() {
     let h = _asChips(['B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), cls, 'asSetWxCls')
         + (bands ? _asChips(bands, _as.band, 'asSetBand', '#636366') : '')
         + _asChips([['day', '☀️ DAY'], ['night', '🌙 NIGHT']], _as.night ? 'night' : 'day', 'asSetNight', '#636366');
+    h += `<div class="tl-split">`;
     h += `<div class="as-in" style="display:flex;align-items:center;gap:10px;margin:4px 0 10px;"><div style="font-size:22px;font-weight:900;color:#fff;white-space:nowrap;font-family:'SF Mono',monospace;">${m.mn}</div><div id="asWxText" style="font-size:12px;color:#ccc;line-height:1.4;">${asMinsText(m)}</div></div>`;
     const ck = _as.tab === 'wx' && _as.checkOn ? { below: _as.below, horiz: _as.horiz } : null;
-    h += `<div id="asWxPic">${asWxSvg(m, _as.night, ck)}</div>` + asVisBar(m, ck ? _as.vis : null);
+    h += `<div class="tl-fig"><div id="asWxPic">${asWxSvg(m, _as.night, ck)}</div>` + asVisBar(m, ck ? _as.vis : null) + `</div><div>`;
     h += _asChips([['learn', '📖 LEARN'], ['check', '🧪 CAN I FLY HERE?']], _as.checkOn ? 'check' : 'learn', 'asSetCheck', col);
     if (_as.checkOn) {
         const r = asCheck(m, _as.vis, _as.below, _as.horiz);
@@ -5771,7 +5780,7 @@ function asWxHtml() {
             + (cls === 'G' && _as.band === 'high' || cls === 'E' && _as.band === 'high' ? `<div style="font-size:11px;color:#999;margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
             + `</div>`;
     }
-    return h;
+    return h + `</div></div>`;
 }
 
 // ── Special-use and other airspace ──
@@ -5807,12 +5816,12 @@ const AS_SPECIAL = [
 const AS_VFR_TAG = { no: ['NO ENTRY', '#ff453a'], perm: ['PERMISSION / RULES', '#ff9f0a'], caution: ['CAUTION', '#ffd60a'], yes: ['OK', '#34c759'] };
 
 function asSpecialHtml() {
-    return `<div style="font-size:12px;color:#aaa;line-height:1.55;margin-bottom:10px;">Areas drawn on top of the airspace classes. Tap one to read what to do.</div>`
+    return `<div style="font-size:12px;color:#aaa;line-height:1.55;margin-bottom:10px;">Areas drawn on top of the airspace classes. Tap one to read what to do.</div><div class="tl-cols">`
         + AS_SPECIAL.map((s, i) => {
             const [tag, tc] = AS_VFR_TAG[s.vfr];
             return `<details class="as-in" style="animation-delay:${i * 0.03}s;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:10px 12px;margin-bottom:8px;"><summary style="display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;">${_asSym(s.sym)}<span style="flex:1;font-size:12px;font-weight:800;color:#fff;">${s.name}</span><span style="font-size:9px;font-weight:900;color:${tc};border:1px solid ${tc};border-radius:4px;padding:2px 5px;white-space:nowrap;">${tag}</span></summary>`
                 + `<div style="font-size:12px;color:#ccc;line-height:1.55;margin-top:8px;">${s.what}</div><div style="font-size:12px;color:#ddd;line-height:1.55;margin-top:4px;"><b>What to do:</b> ${s.act}</div></details>`;
-        }).join('');
+        }).join('') + `</div>`;
 }
 
 // ── Rules that apply everywhere ──
@@ -5824,13 +5833,13 @@ function asCruise(course) {
 function asRulesHtml() {
     const card = (t, body) => `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;margin-bottom:10px;"><div style="font-size:12px;font-weight:900;color:#e8a020;margin-bottom:6px;">${t}</div><div style="font-size:12px;color:#ccc;line-height:1.6;">${body}</div></div>`;
     const li = a => a.map(t => `<div style="display:flex;gap:6px;"><span style="color:#e8a020;">▸</span><span>${t}</span></div>`).join('');
-    return card('VFR cruising altitude', `More than 3,000 ft above the ground, by magnetic course: 0–179° → odd thousands + 500; 180–359° → even thousands + 500 (up to 17,500).`
+    return `<div class="tl-cols">` + card('VFR cruising altitude', `More than 3,000 ft above the ground, by magnetic course: 0–179° → odd thousands + 500; 180–359° → even thousands + 500 (up to 17,500).`
             + `<label style="display:block;margin-top:8px;font-size:11px;color:#888;">Magnetic course<input id="asCourse" type="number" inputmode="numeric" min="0" max="360" value="90" oninput="asCruiseCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:9px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label><div id="asCruiseOut" style="margin-top:8px;"></div>`)
         + card('Speed limits', li(['250 kt below 10,000 ft MSL', '200 kt at or below 2,500 ft AGL within 4 NM of the primary airport of Class C or D', '200 kt under a Class B shelf or in a VFR corridor through Class B', 'If the aircraft\'s minimum safe speed is higher, that speed may be used']))
         + card('Transponder (Mode C) and ADS-B Out', li(['Class A, B and C', 'Within 30 NM of a Class B primary airport (Mode C veil), surface to 10,000 ft MSL', 'Above the ceiling of Class B or C, within its lateral limits, up to 10,000 ft MSL', 'Class E at and above 10,000 ft MSL, except at or below 2,500 ft AGL', 'Gulf of Mexico at and above 3,000 ft MSL within 12 NM of the coast']))
         + card('Minimum safe altitudes', li(['Anywhere: high enough to land without undue hazard if the engine fails', 'Over congested areas: 1,000 ft above the highest obstacle within 2,000 ft horizontally', 'Elsewhere: 500 ft above the surface', 'Over open water or sparsely populated areas: no closer than 500 ft to any person, vessel, vehicle or structure']))
         + card('Special VFR', li(['Only inside the surface area of Class B, C, D or E, below 10,000 ft MSL', 'Needs an ATC clearance; 1 SM flight visibility and clear of clouds', 'At night: instrument rating and an IFR-equipped aircraft', 'Not available at some busy Class B airports']))
-        + card('Altimeter and oxygen', li(['Below 18,000 ft MSL: set a current local altimeter setting (a station within 100 NM)', 'At and above 18,000 ft MSL: 29.92 inHg', 'Oxygen: crew above 12,500 ft MSL up to 14,000 ft for more than 30 minutes; crew at all times above 14,000 ft; passengers must be offered it above 15,000 ft']));
+        + card('Altimeter and oxygen', li(['Below 18,000 ft MSL: set a current local altimeter setting (a station within 100 NM)', 'At and above 18,000 ft MSL: 29.92 inHg', 'Oxygen: crew above 12,500 ft MSL up to 14,000 ft for more than 30 minutes; crew at all times above 14,000 ft; passengers must be offered it above 15,000 ft'])) + `</div>`;
 }
 function asCruiseCalc() {
     const out = document.getElementById('asCruiseOut'), v = parseFloat(document.getElementById('asCourse')?.value);
@@ -5899,11 +5908,11 @@ function asQuizHtml() {
         if (a) { if (o === q.correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.i === i) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = '#666'; }
         return `<button type="button" class="as-ans" onclick="asAnswer(${i})" ${a ? 'disabled' : ''} style="text-align:left;padding:11px 12px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:12px;font-weight:700;line-height:1.4;cursor:${a ? 'default' : 'pointer'};">${o}</button>`;
     };
-    return `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="asScore">Score ${_as.score}/${_as.total}</span><span>Streak ${_as.streak} · Best ${best}</span></div>`
+    return `<div class="tl-narrow"><div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="asScore">Score ${_as.score}/${_as.total}</span><span>Streak ${_as.streak} · Best ${best}</span></div>`
         + `<div id="asQuestion" class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;color:#fff;font-weight:700;line-height:1.5;">${q.text}</div>`
         + `<div style="display:grid;gap:8px;">${q.opts.map(btn).join('')}</div>`
         + (a ? `<div id="asFeedback" class="as-in" style="margin-top:10px;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:10px 12px;background:#0a0a0a;font-size:12px;color:#ccc;line-height:1.55;"><div style="font-weight:900;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'}</div>${q.why}</div>`
-            + `<button type="button" id="asNext" onclick="asNewQuiz()" style="width:100%;margin-top:10px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>` : '');
+            + `<button type="button" id="asNext" onclick="asNewQuiz()" style="width:100%;margin-top:10px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>` : '') + `</div>`;
 }
 
 // ── Tab plumbing ──
@@ -5944,10 +5953,10 @@ function renderAs() {
     const foot = `<div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:14px;">US (FAA) rules summarised for study. Always check the current FAR/AIM, charts and NOTAMs — and your instructor.</div>`;
     if (_as.tab === 'classes') {
         el.innerHTML = `<div style="font-size:12px;color:#aaa;line-height:1.5;margin-bottom:8px;">Tap an airspace class on the cross-section, or pick one below.</div>`
-            + `<div id="asSection">${asSectionSvg(_as.cls)}</div>`
-            + _asChips(['A', 'B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), _as.cls, 'asPick')
+            + `<div class="tl-split"><div class="tl-fig"><div id="asSection">${asSectionSvg(_as.cls)}</div>`
+            + _asChips(['A', 'B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), _as.cls, 'asPick') + `</div>`
             + (_as.cls ? asDetailHtml(_as.cls) : `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;font-size:12px;color:#ccc;line-height:1.6;"><b style="color:#fff;">Controlled</b> airspace (A, B, C, D, E): ATC provides IFR separation and some classes need contact or a clearance.<br><b style="color:#fff;">Uncontrolled</b> (G): no ATC separation.<br>Rule of thumb: the closer to a busy airport, the higher the letter's requirements — A and B the most, G the least.</div>`)
-            + foot;
+            + `</div>` + foot;
     } else if (_as.tab === 'wx') el.innerHTML = asWxHtml() + foot;
     else if (_as.tab === 'special') el.innerHTML = asSpecialHtml() + foot;
     else if (_as.tab === 'rules') { el.innerHTML = asRulesHtml() + foot; asCruiseCalc(); }

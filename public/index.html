@@ -4149,6 +4149,7 @@
                 <div id="e6bCustomStatus" style="font-size:11px; color:var(--sub-text); margin-top:5px; min-height:16px;"></div>
             </div>
 
+            <div class="tl-cols tl-cols-e6b">
             <!-- ── SECTION 1: ATMOSPHERE ── -->
             <div class="info-card" style="margin-bottom:12px;">
                 <div style="font-size:10px; color:var(--sub-text); font-weight:700; letter-spacing:0.5px; margin-bottom:12px;">ATMOSPHERE · DENSITY · PERFORMANCE</div>
@@ -4395,6 +4396,7 @@
                 </div>
                 <div id="fuelResWarn" style="display:none; color:#ff453a; font-size:12px; font-weight:700; margin-top:10px;">Reserve exceeds fuel on board</div>
             </div>
+            </div><!-- /tl-cols -->
 
         </div>
         
@@ -4426,6 +4428,7 @@
              GREAT CIRCLE DISTANCE CALCULATOR
         ================================================================ -->
         <div id="tool-great-circle" class="tool-view" style="display:none;">
+          <div class="tl-split">
 
             <div class="info-card" style="margin-bottom:12px;">
                 <div class="conv-lbl" style="margin-bottom:6px;">FROM</div>
@@ -4481,9 +4484,14 @@
                         <div id="gc-final" style="font-size:24px; font-weight:800; color:var(--success); margin-top:4px; letter-spacing:-0.5px; font-family:'SF Mono',monospace;">--°</div>
                     </div>
                 </div>
+            </div>
+
+            <!-- Map: shown together with gc-result (see gcSetResult) -->
+            <div id="gc-fig" class="tl-fig" style="display:none;">
                 <div id="gc-map" style="height:300px; border-radius:10px; overflow:hidden; background:#1c1c1e; border:1px solid #333;"></div>
                 <div id="gc-route-label" style="text-align:center; font-size:11px; color:var(--sub-text); margin-top:8px; letter-spacing:0.3px;"></div>
             </div>
+          </div>
         </div>
         
         <!-- ================================================================
@@ -4512,6 +4520,7 @@
                  VISUAL MODE
             ════════════════════════════════════ -->
             <div id="cw-visual-mode">
+              <div class="tl-split">
 
                 <!-- Both runway ends -->
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
@@ -4529,7 +4538,8 @@
                     </div>
                 </div>
 
-                <!-- Compass + speed slider -->
+                <!-- Compass + speed slider (+ hint): the illustration -->
+                <div class="tl-fig">
                 <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;">
 
                     <canvas id="cw-canvas" style="touch-action:none;display:block;flex-shrink:0;"></canvas>
@@ -4553,6 +4563,7 @@
                 <!-- Interaction hint -->
                 <div style="text-align:center;font-size:11px;color:var(--sub-text);margin-bottom:10px;letter-spacing:0.3px;">
                     Drag inner disc → runway heading &nbsp;·&nbsp; Drag outer ring → wind direction
+                </div>
                 </div>
 
                 <!-- Wind readout display -->
@@ -4604,12 +4615,14 @@
                         </div>
                     </div>
                 </div>
+              </div>
             </div>
 
             <!-- ════════════════════════════════════
                  TYPE IN MODE
             ════════════════════════════════════ -->
             <div id="cw-type-mode" style="display:none;">
+              <div class="tl-split">
                 <div class="info-card" style="margin-bottom:12px;">
                     <div class="conv-row">
                         <div style="flex:1">
@@ -4674,6 +4687,9 @@
                             <div style="font-size:11px;color:var(--sub-text);margin-top:2px;">knots</div>
                         </div>
                     </div>
+                </div>
+                <!-- Runway diagram: shown together with cw-result (see calcCrosswind) -->
+                <div id="cw-fig" class="tl-fig" style="display:none;">
                     <div class="info-card" style="padding:16px;text-align:center;">
                         <div class="ic-lbl" style="margin-bottom:10px;">Runway Diagram</div>
                         <svg id="cw-svg" viewBox="0 0 200 200" width="180" height="180"
@@ -4683,6 +4699,7 @@
                 <div id="cw-empty" style="text-align:center;padding:28px 0;color:var(--sub-text);font-size:13px;">
                     Enter runway heading and wind to calculate
                 </div>
+              </div>
             </div>
 
         </div>

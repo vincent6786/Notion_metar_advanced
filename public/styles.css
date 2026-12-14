@@ -5992,3 +5992,39 @@ body.cockpit-dark .sw-chip.on { color: #000; }
     #tools-menu .tool-card { min-height: 120px; }
     #tools-extension-panel .tool-view { max-width: 760px; margin-left: auto; margin-right: auto; }
 }
+
+/* ===== Tools on wide screens: illustration and details side by side (min-width 1000px) ===== */
+/* Below 1000px .tl-split, .tl-fig and .tl-cols are plain block flow, exactly as before.
+   Children that are not .tl-fig go in the right column in DOM order; .tl-fig fills the left column. */
+@media (min-width: 1000px) {
+    #tools-extension-panel #tool-airspace-mins,
+    #tools-extension-panel #tool-holding-entry,
+    #tools-extension-panel #tool-vor-trainer,
+    #tools-extension-panel #tool-crosswind,
+    #tools-extension-panel #tool-great-circle,
+    #tools-extension-panel #tool-e6b-calculator,
+    #tools-extension-panel #tool-training-area:has(.tl-split) { max-width: 1180px; }
+
+    .tl-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 20px; row-gap: 0; align-items: start; }
+    .tl-split > .tl-fig { grid-column: 1; grid-row: 1 / -1; position: sticky; top: 8px; min-width: 0; }
+    .tl-split > :not(.tl-fig) { grid-column: 2; min-width: 0; }
+    /* Illustration not shown yet (empty state): one readable column */
+    .tl-split:has(> .tl-fig[style*="none"]) { grid-template-columns: minmax(0, 760px); justify-content: center; }
+    .tl-split:has(> .tl-fig[style*="none"]) > :not(.tl-fig) { grid-column: 1; }
+    .tl-fig svg[viewBox] { max-height: 70vh; }
+    .tl-fig svg[style*="max-width"] { max-width: min(440px, 100%) !important; }
+    #gc-map { height: 440px !important; }
+
+    /* Cards in two columns: special-use areas, rules, E6B sections */
+    .tl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; align-items: start; }
+    .tl-cols > * { min-width: 0; }
+    .tl-cols-e6b > :nth-child(1) { grid-column: 1; grid-row: 1; }
+    .tl-cols-e6b > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+    .tl-cols-e6b > :nth-child(3) { grid-column: 1; grid-row: 2; }
+    .tl-cols-e6b > .info-card { margin-bottom: 12px !important; }
+    .tl-narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 1000px) {
+    .tl-split > .tl-fig, .tl-split > #asDetail { margin-top: 0 !important; }
+    #tools-extension-panel #triCanvasEl { max-width: 440px !important; margin-top: 0 !important; }
+}
