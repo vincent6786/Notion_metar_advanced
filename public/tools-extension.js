@@ -5548,6 +5548,7 @@ function renderVor() {
 // Study summary of FAA rules; the tool tells users to verify against the current FAR/AIM and charts.
 const _as = { tab: 'classes', cls: null, wxCls: 'D', band: 'low', night: false, vis: 3, below: 300, horiz: 0, quiz: null, score: 0, total: 0, streak: 0 };
 const AS_BEST_KEY = 'efb_as_best';
+const AS_DA40 = '/aircraft/special/thumb/eva-da40.webp'; // the same DA40 as the launch screen
 const AS_COLORS = { A: '#ff453a', B: '#0a84ff', C: '#ff6b8a', D: '#5ac8fa', E: '#bf5af2', G: '#ffd60a' };
 
 const AS_CLASS = {
@@ -5628,7 +5629,7 @@ function asSectionSvg(sel) {
         + reg('D', `<rect x="${D - 18}" y="${y(2500)}" width="36" height="${(y(0) - y(2500)).toFixed(1)}" ${fill('D')} stroke="${AS_COLORS.D}" stroke-width="${sel === 'D' ? 2.5 : 1.5}" stroke-dasharray="5 3"/><text x="${D}" y="${y(900)}" text-anchor="middle" font-size="14" font-weight="900" fill="${AS_COLORS.D}">D</text>`)
         + `<rect x="48" y="248" width="348" height="14" fill="#1b1610"/>`
         + [[B, 'Hub'], [C, 'Radar'], [D, 'Tower'], [362, 'No tower']].map(([x, t]) => `<rect x="${x - 9}" y="246" width="18" height="3" rx="1" fill="#ddd"/><text x="${x}" y="259" text-anchor="middle" font-size="7.5" font-weight="700" fill="#8a7a66">${t}</text>`).join('')
-        + `<g class="as-fly" style="pointer-events:none;"><g transform="translate(0 ${y(5500).toFixed(1)})"><path d="M-12 0L6 -1.5L12 0L6 1.5Z M-2 -1L-6 -7L-3 -7L4 -1Z M-2 1L-6 7L-3 7L4 1Z M-11 -1L-13 -4L-11 -4L-8 -1Z" fill="#fff"/></g></g>`
+        + `<g class="as-fly" style="pointer-events:none;"><g transform="translate(0 ${y(5500).toFixed(1)})"><image href="${AS_DA40}" x="-21" y="-7" width="42" height="14"/></g></g>`
         + `<text x="394" y="${y(2500) + 12}" text-anchor="end" font-size="7" fill="#555">not to scale</text></svg>`;
 }
 
@@ -5709,7 +5710,7 @@ function asWxSvg(m, night, check) {
     const stars = night ? [[30, 20], [80, 40], [300, 25], [320, 60], [60, 70], [270, 15]].map(([x, y2], i) => `<circle class="as-twinkle" style="animation-delay:${i * 0.4}s" cx="${x}" cy="${y2}" r="1.3" fill="#fff"/>`).join('') + `<circle cx="300" cy="140" r="0"/><path d="M318 30a10 10 0 1 0 8 16a8 8 0 1 1 -8 -16Z" fill="#f5f0c8"/>`
         : `<circle cx="310" cy="32" r="12" fill="#ffd66b" opacity="0.9"/>`;
     const cloud = `<g class="as-drift"><rect x="${L}" y="84" width="${R - L}" height="16" rx="8" fill="#e9eef5"/><circle cx="168" cy="86" r="16" fill="#e9eef5"/><circle cx="192" cy="76" r="20" fill="#f4f7fb"/><circle cx="216" cy="74" r="16" fill="#f4f7fb"/><circle cx="230" cy="86" r="12" fill="#e9eef5"/></g>`;
-    const plane = `<path d="M-14 0L8 -2L14 0L8 2Z M-3 -1L-8 -8L-4 -8L5 -1Z M-3 1L-8 8L-4 8L5 1Z M-13 -1L-15 -5L-12 -5L-9 -1Z" fill="#fff"/>`;
+    const plane = `<image href="${AS_DA40}" x="-27" y="-11" width="54" height="18"/>`;
     let ac;
     if (check) {
         const x = Math.min(330, R + check.horiz * hs), yy = Math.min(196, base + Math.max(8, check.below * vs));

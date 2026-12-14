@@ -45,6 +45,7 @@ const STATIC_ASSETS = [
     '/plane.png',
     '/aircraft/eva-air/launch/eva-b787-9.webp',   // default launch aircraft
     '/aircraft/list.js' + V,
+    '/aircraft/special/thumb/eva-da40.webp',      // DA40 in Tools → US Airspace
     '/icon-192.png',
     '/icon-512.png',
     '/apple-touch-icon.png',
