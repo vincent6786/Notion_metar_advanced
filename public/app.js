@@ -3831,7 +3831,7 @@
         // switching Dashboard mode on and off. Protected tabs (the weather pair + settings) can never be hidden,
         // whatever the user prefs or the admin list ('tab:x' ids in window._hiddenTools) say.
         const TAB_DEFAULT   = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn', 'settings', 'help'];
-        const TAB_PROTECTED = ['metar', 'taf', 'settings'];
+        const TAB_PROTECTED = ['metar', 'taf', 'info', 'settings'];
         const TAB_LABELS    = { metar: 'METAR', taf: 'TAF', info: 'INFO', atc: 'ATC', world: 'CLOCK', map: 'MAP', tools: 'TOOLS', learn: 'LEARN', settings: 'SETTINGS', help: 'HELP' };
         function _tabSlot(n) { return n === 'dashboard' ? 'metar' : n === 'weather' ? 'taf' : n; }
         function _tabDash() { return !!document.getElementById('toggleMultiDashboard')?.checked; }

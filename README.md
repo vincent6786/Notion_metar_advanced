@@ -41,7 +41,7 @@ Tools
 - Crosswind calculator, great-circle distance, density altitude
 - METAR decoder, weather terms, METAR / TAF abbreviations
 - Learn box on the Tools tab: PPL references and trainers, Instrument trainers (Holding, VOR / CDI) and DA40 3D in one place; in Settings → Look & feel → Tabs it can instead be its own LEARN tab
-- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder INFO, ATC, CLOCK, MAP, TOOLS, HELP; METAR/TAF (or Dashboard/Weather) and Settings always stay. Admins can hide tabs for everyone in the Admin Console (Tools → Tabs)
+- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder ATC, CLOCK, MAP, TOOLS, HELP; METAR/TAF (or Dashboard/Weather), INFO and Settings always stay. Admins can hide tabs for everyone in the Admin Console (Tools → Tabs)
 - DA40 3D study models (Tools → Learn → Aircraft): the aircraft with its controls and systems, the Lycoming IO-360-M1A engine and the MT constant-speed propeller and the fuel and injection system, each a self-contained page in `public/da40/` shown in a sandboxed frame and saved for offline use after first open
 - On iPad and desktop the tools show more cards per row, and tools with a picture put it beside the details
 - US Airspace study guide: tap-through cross-section of classes A–G (entry, equipment, speed, chart symbols), animated VFR cloud-clearance pictures with a "can I fly here?" check, special-use areas, general rules with a cruising-altitude calculator, a quiz, and the original minimums cards

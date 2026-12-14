@@ -8736,9 +8736,9 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
         set({ order: ['metar', 'map', 'taf', 'info', 'atc', 'world', 'tools', 'settings', 'help'], hidden: ['atc'] });
         out.custom = [vis(), getTabOrder()];
         // protected tabs: prefs and admin list cannot hide them
-        set({ order: TAB_DEFAULT, hidden: ['metar', 'taf', 'settings', 'dashboard', 'weather'] });
-        window._hiddenTools = ['tab:metar', 'tab:taf', 'tab:settings', 'tab:dashboard', 'tab:weather']; applyTabPrefs();
-        out.prot = [vis().filter(n => ['metar', 'taf', 'settings'].includes(n)), getTabOrder().filter(n => ['metar', 'taf', 'settings'].includes(n)), readTabPrefs().hidden];
+        set({ order: TAB_DEFAULT, hidden: ['metar', 'taf', 'info', 'settings', 'dashboard', 'weather'] });
+        window._hiddenTools = ['tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']; applyTabPrefs();
+        out.prot = [vis().filter(n => ['metar', 'taf', 'info', 'settings'].includes(n)), getTabOrder().filter(n => ['metar', 'taf', 'info', 'settings'].includes(n)), readTabPrefs().hidden];
         // admin-hidden CLOCK
         set({ order: TAB_DEFAULT.slice(), hidden: [] });
         window._hiddenTools = ['tab:world']; window._isAdminSession = false; applyTabPrefs();
@@ -8750,12 +8750,12 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
         window._hiddenTools = []; window._isAdminSession = false; applyTabPrefs();
         out.markGone = !document.querySelector('.tab-hmark');
         // fallback: hiding the tab you are on goes to the first core tab
-        setTab('info');
-        toggleTabShown('info', false);
-        out.fallback = [document.querySelector('.view-section.active').id, vis().includes('info')];
-        setTab('tools'); setTab('info');   // programmatic open of a hidden tab is still allowed
+        setTab('atc');
+        toggleTabShown('atc', false);
+        out.fallback = [document.querySelector('.view-section.active').id, vis().includes('atc')];
+        setTab('tools'); setTab('atc');   // programmatic open of a hidden tab is still allowed
         out.progOpen = document.querySelector('.view-section.active').id;
-        toggleTabShown('info', true);
+        toggleTabShown('atc', true);
         // Settings UI
         setTab('settings'); openSettingsPage('look');
         const rows = [...document.querySelectorAll('#tabPrefsList .tabpref-row')];
@@ -8790,16 +8790,16 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
     assert.deepEqual(r.def, [DEF, DEF]);
     const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools', 'settings', 'help'];
     assert.deepEqual(r.custom, [CUSTOM, CUSTOM], 'ATC hidden, MAP moved up: bar order and swipe order agree');
-    assert.deepEqual(r.prot, [['metar', 'taf', 'settings'], ['metar', 'taf', 'settings'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
+    assert.deepEqual(r.prot, [['metar', 'taf', 'info', 'settings'], ['metar', 'taf', 'info', 'settings'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
     assert.deepEqual(r.adminUser, [false, false], 'admin tab:world hides CLOCK for a normal user');
     assert.deepEqual(r.adminRow, [true, false], 'user list shows Hidden by admin, no switch');
     assert.deepEqual(r.adminAdmin, [true, true, 'hidden', false], 'admin still sees CLOCK, with a hidden marker');
     assert.equal(r.markGone, true);
     assert.deepEqual(r.fallback, ['tab-metar', false]);
-    assert.equal(r.progOpen, 'tab-info', 'setTab can still open a hidden tab');
+    assert.equal(r.progOpen, 'tab-atc', 'setTab can still open a hidden tab');
     assert.deepEqual(r.rows, DEF);
-    assert.deepEqual(r.core, ['metar', 'taf', 'settings']);
-    assert.deepEqual(r.sw, ['info', 'atc', 'world', 'map', 'tools', 'help']);
+    assert.deepEqual(r.core, ['metar', 'taf', 'info', 'settings']);
+    assert.deepEqual(r.sw, ['atc', 'world', 'map', 'tools', 'help']);
     assert.equal(r.tap, true, 'reorder buttons are at least 36px');
     assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools,settings,help', 'MAP moved one place up');
     assert.deepEqual(r.atcHidden, [false, false, ['atc']]);
@@ -8856,6 +8856,6 @@ test('tab preferences (5.60.0): efb_tab_prefs is a synced key; admin console lis
     const core = fs.readFileSync(path.join(__dirname, '..', 'public', 'core.js'), 'utf8');
     assert.match(core, /efb_tab_prefs: 'json'/);
     const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
-    for (const id of ['tab:info', 'tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn', 'tab:help']) assert.ok(admin.includes(`id: '${id}'`), id);
-    for (const id of ['tab:metar', 'tab:taf', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected');
+    for (const id of ['tab:atc', 'tab:world', 'tab:map', 'tab:tools', 'tab:learn', 'tab:help']) assert.ok(admin.includes(`id: '${id}'`), id);
+    for (const id of ['tab:metar', 'tab:taf', 'tab:info', 'tab:settings', 'tab:dashboard', 'tab:weather']) assert.ok(!admin.includes(`id: '${id}'`), id + ' is protected');
 });
