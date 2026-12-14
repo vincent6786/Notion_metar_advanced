@@ -302,10 +302,8 @@ function closeToolsExtension() {
         toolsExtensionState.currentTool = null;
         toolsExtensionState.isFullScreen = false;
 
-        // Clean up abbreviations scroll listener and back-to-top button
-        const aeroRoot = document.getElementById('aero-root');
-        if (aeroRoot?._aeroScrollCleanup) { aeroRoot._aeroScrollCleanup(); }
-        document.getElementById('aero-top-btn')?.remove();
+        // Clean up Morse tones, abbreviations scroll listener and back-to-top button
+        _leaveToolCleanup();
         
         console.log('Extension closed, overlay removed');
     }
@@ -314,7 +312,16 @@ function closeToolsExtension() {
 /**
  * Show the tools menu (main extension view)
  */
+// Stop anything a tool left running (Morse tones, the abbreviations back-to-top button).
+function _leaveToolCleanup() {
+    try { stopMorse(); } catch (e) { /* Morse not loaded */ }
+    const aeroRoot = document.getElementById('aero-root');
+    if (aeroRoot?._aeroScrollCleanup) { aeroRoot._aeroScrollCleanup(); }
+    document.getElementById('aero-top-btn')?.remove();
+}
+
 function showToolsMenu() {
+    _leaveToolCleanup();
     const menu = document.getElementById('tools-menu');
     const resources = document.getElementById('my-resources-panel');
     const briefing = document.getElementById('briefing-panel');
@@ -1229,7 +1236,8 @@ function _aeroSetupListeners() {
     document.getElementById('aero-input')?.focus();
 
     // Restore saved default search mode
-    const savedMode = localStorage.getItem('aero_default_mode') || 'starts';
+    let savedMode = 'contains';
+    try { savedMode = localStorage.getItem('aero_default_mode') || 'contains'; } catch (e) { /* storage blocked */ }
     const modeEl = document.getElementById('aero-mode');
     if (modeEl) modeEl.value = savedMode;
 
@@ -1414,8 +1422,11 @@ async function _aeroLoadData(forceRefresh) {
 async function _aeroFetchSource(key) {
     const src = AERO_SOURCES[key];
     const res  = await fetch(src.url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
-    return _aeroParseCSV(text, src.label);
+    const rows = _aeroParseCSV(text, src.label);
+    if (!rows.length) throw new Error('no rows');
+    return rows;
 }
 
 function _aeroParseCSV(text, sourceLabel) {
@@ -1461,7 +1472,7 @@ function _aeroRender() {
     if (!resultsEl) return;
 
     const term = (document.getElementById('aero-input')?.value || '').trim().toLowerCase();
-    const mode = document.getElementById('aero-mode')?.value  || 'starts';
+    const mode = document.getElementById('aero-mode')?.value  || 'contains';
     const sort = document.getElementById('aero-sort')?.value  || 'default';
 
     let items = _aeroData.slice();
@@ -1478,6 +1489,11 @@ function _aeroRender() {
         });
     }
 
+    // Best match first: exact acronym, acronym starts with, acronym contains, then definition only.
+    if (term && sort === 'default') {
+        const rank = i => { const a = i.acronym.toLowerCase(); return a === term ? 0 : a.startsWith(term) ? 1 : a.includes(term) ? 2 : 3; };
+        items = items.map((it, n) => [rank(it), n, it]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
+    }
     if (sort === 'az') items.sort((a,b) => a.acronym.localeCompare(b.acronym));
     else if (sort === 'za') items.sort((a,b) => b.acronym.localeCompare(a.acronym));
 
@@ -1566,7 +1582,7 @@ function _aeroShowError(msg) {
     if (el) el.innerHTML = `
         <div style="text-align:center;padding:40px 20px;">
             <div style="font-size:32px;margin-bottom:12px;">📡</div>
-            <div style="color:#ff453a;font-size:13px;font-weight:700;margin-bottom:8px;">Unavailable Offline</div>
+            <div style="color:#ff453a;font-size:13px;font-weight:700;margin-bottom:8px;">Couldn't load the lists</div>
             <div style="color:#555;font-size:12px;line-height:1.6;">${msg}</div>
         </div>`;
     const c = document.getElementById('aero-count');
@@ -2178,9 +2194,11 @@ function openUNDE6B() {
     const resultEl = document.getElementById('e6b-trainer-content');
     
     // Embed the E6B trainer in an iframe - maximized for full screen usage
+    // The trainer is UND's own page; if it can't load (offline, or the site refuses to be framed) the link still works.
     resultEl.innerHTML = `
-        <iframe src="${url}" 
-                style="width:100%; height:calc(100vh - 120px); border:1px solid #333; border-radius:8px; background:#fff;">
+        <a href="${url}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#111;border:1px solid #333;border-radius:10px;padding:10px 14px;margin-bottom:8px;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;min-height:24px;"><span>Blank below? Open the UND trainer in the browser</span><span>↗</span></a>
+        <iframe src="${url}" title="UND E6B trainer" referrerpolicy="no-referrer"
+                style="width:100%; height:calc(100vh - 170px); border:1px solid #333; border-radius:8px; background:#fff;">
         </iframe>
     `;
 }
@@ -3239,6 +3257,7 @@ function initMorseTrainer() {
 }
 
 function setMorseMode(mode) {
+    stopMorse();
     _morseMode = mode;
     ['learn','listen','quiz','words'].forEach(m => {
         const btn   = document.getElementById('morseBtn-' + m);
@@ -3284,6 +3303,12 @@ function filterMorseTable(val) {
 }
 
 // ── AUDIO ────────────────────────────────────────────────────────────
+// Scheduled tones, so a new play, a mode change or leaving the tool can silence them.
+let _morseNodes = [];
+function stopMorse() {
+    _morseNodes.forEach(o => { try { o.stop(); } catch (e) { /* already stopped */ } });
+    _morseNodes = [];
+}
 function getMorseAudioCtx() {
     if (!_morseAudioCtx) _morseAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (_morseAudioCtx.state === 'suspended') _morseAudioCtx.resume();
@@ -3291,6 +3316,7 @@ function getMorseAudioCtx() {
 }
 
 async function playMorse(code, freq = 700, wpm = 15) {
+    stopMorse();
     const ctx = getMorseAudioCtx();
     const unit = 1.2 / wpm; // seconds per dot
     let t = ctx.currentTime + 0.05;
@@ -3304,7 +3330,7 @@ async function playMorse(code, freq = 700, wpm = 15) {
         gain.gain.linearRampToValueAtTime(0.4, t + 0.005);
         gain.gain.setValueAtTime(0.4, t + dur - 0.005);
         gain.gain.linearRampToValueAtTime(0, t + dur);
-        osc.start(t); osc.stop(t + dur + 0.01);
+        osc.start(t); osc.stop(t + dur + 0.01); _morseNodes.push(osc);
         t += dur + unit; // inter-element gap
     }
 }
@@ -3355,7 +3381,7 @@ function startMorseQuiz() {
 function updateMorseQuizStats() {
     const s = document.getElementById('morseScore'); if (s) s.textContent = _morseScore;
     const st = document.getElementById('morseStreak'); if (st) st.textContent = _morseStreak;
-    const q = document.getElementById('morseQNum'); if (q) q.textContent = _morseQNum + 1;
+    const q = document.getElementById('morseQNum'); if (q) q.textContent = Math.max(1, _morseQNum);
 }
 
 function nextMorseQuiz() {
@@ -3372,7 +3398,7 @@ function nextMorseQuiz() {
 
     if (charEl) charEl.textContent = _morseQuizChar;
     if (fb) { fb.textContent = ''; }
-    if (nextBtn) nextBtn.style.display = 'none';
+    if (nextBtn) { nextBtn.style.display = 'none'; nextBtn.textContent = 'Next →'; nextBtn.onclick = nextMorseQuiz; }
 
     // Decide question direction (50/50): char→code or code→char
     const mode = Math.random() > 0.5 ? 'char2code' : 'code2char';
@@ -3380,7 +3406,7 @@ function nextMorseQuiz() {
 
     if (mode === 'char2code') {
         if (promptEl) promptEl.textContent = 'What is the Morse code for:';
-        if (charEl) charEl.textContent = _morseQuizChar;
+        if (charEl) { charEl.textContent = _morseQuizChar; charEl.style.fontSize = '68px'; charEl.style.letterSpacing = ''; }
         // 4 options: correct + 3 wrong codes
         const wrongs = keys.filter(k => k !== _morseQuizChar).sort(() => Math.random()-0.5).slice(0,3).map(k => MORSE_TABLE[k]);
         const opts = [correct, ...wrongs].sort(() => Math.random()-0.5);
@@ -3389,9 +3415,7 @@ function nextMorseQuiz() {
                     style="background:#111;border:2px solid #444;border-radius:8px;padding:12px;font-size:16px;font-family:'SF Mono',monospace;color:#fff;cursor:pointer;letter-spacing:4px;transition:all 0.15s;">${o}</button>`).join('');
     } else {
         if (promptEl) promptEl.textContent = 'Which character is this code?';
-        if (charEl) charEl.textContent = correct;
-        charEl.style.fontSize = correct.length > 4 ? '28px' : '40px';
-        charEl.style.letterSpacing = '6px';
+        if (charEl) { charEl.textContent = correct; charEl.style.fontSize = correct.length > 4 ? '28px' : '40px'; charEl.style.letterSpacing = '6px'; }
         const wrongs = keys.filter(k => k !== _morseQuizChar).sort(() => Math.random()-0.5).slice(0,3);
         const opts = [_morseQuizChar, ...wrongs].sort(() => Math.random()-0.5);
         if (optEl) optEl.innerHTML = opts.map(o => `
@@ -3422,7 +3446,8 @@ function answerMorseQuiz(chosen, correct, mode) {
     updateMorseQuizStats();
     if (nextBtn) nextBtn.style.display = '';
     if (_morseQNum >= 10) {
-        if (nextBtn) { nextBtn.textContent = `Finish (${_morseScore}/10)`; nextBtn.onclick = () => { _morseQNum = 0; startMorseQuiz(); }; }
+        if (fb) { fb.textContent += ` — Round done: ${_morseScore}/10`; }
+        if (nextBtn) { nextBtn.textContent = `New round (last: ${_morseScore}/10)`; nextBtn.onclick = startMorseQuiz; }
     }
 }
 
@@ -3485,7 +3510,8 @@ function newMorseWord() {
 
 function playMorseWord() {
     if (!_morseCurrentWord) return;
-    const wpm = parseInt(document.getElementById('morseWpmInput')?.value || '12', 10);
+    stopMorse();
+    const wpm = Math.min(30, Math.max(5, parseInt(document.getElementById('morseWpmInput')?.value, 10) || 12));
     const ctx  = getMorseAudioCtx();
     const unit = 1.2 / wpm;
     let t = ctx.currentTime + 0.1;
@@ -3503,7 +3529,7 @@ function playMorseWord() {
             gain.gain.linearRampToValueAtTime(0.4, t + 0.005);
             gain.gain.setValueAtTime(0.4, t + dur - 0.005);
             gain.gain.linearRampToValueAtTime(0, t + dur);
-            osc.start(t); osc.stop(t + dur + 0.01);
+            osc.start(t); osc.stop(t + dur + 0.01); _morseNodes.push(osc);
             t += dur + unit;
         }
         t += unit * 2; // inter-char gap (unit * 3 total with the intra-char gap)
