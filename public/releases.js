@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.62.0",
+ "title": "Learn & DA40",
+ "date": "2026-12-14",
+ "sha": null,
+ "prev": "eb6ed41",
+ "summary": "v5.62.0: learn & da40",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📚",
+   "title": "Compact Learn",
+   "desc": "Smaller Learn cards so everything fits on one screen."
+  },
+  {
+   "icon": "🛩️",
+   "title": "DA40 systems",
+   "desc": "DA40 opens on a list of systems; switch from the menu at the top."
+  }
+ ],
+ "notes": [
+  "Learn: #learn-menu cards are now .learn-card (icon .lc-ic, title .lc-t, one-line subtitle .lc-s with the full text in title=) in .learn-grid, styled only inside #learn-menu (2 columns, gap 8px under 700px; auto-fill minmax(220px,1fr), gap 10px from 700px; min-height 56px). The Best N streak is an inline chip after the title; ids, data-tool-id, onclick, admin hide and heading auto-hide are unchanged. #tools-menu cards are untouched. DA40: DA40_PAGES is an ordered array {key, group, icon, short, name, file, size, desc} with DA40_GROUPS (Airframe, Powerplant, Systems; empty groups hidden). openTool('da40') shows #da40Grid (no iframe); a card calls setDa40Page(key), which shows #da40Viewer: one sticky row (‹ Systems, #da40Select with an optgroup per group, ⤢ full-screen link) above the same lazy sandboxed frame (_da40Fit, listeners removed in da40Unload). ‹ Systems (da40ShowGrid) removes the frame; the tool header back arrow goes viewer -> grid -> Learn. The last system is remembered for the session only. The sw.js /da40/ route already covers any file name."
+ ],
+ "stats": null
+},
+{
  "v": "5.61.0",
  "title": "Settings & Help",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "eb6ed41",
  "prev": "284850c",
  "summary": "v5.61.0: settings & help",
  "commits": 1,
@@ -4351,6 +4376,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.62": {
+  "title": "Learn & DA40",
+  "highlights": [
+   "📚 Compact Learn",
+   "🛩️ DA40 systems"
+  ]
+ },
  "5.61": {
   "title": "Settings & Help",
   "highlights": [

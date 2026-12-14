@@ -5988,10 +5988,27 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 /* ===== Tools on iPad / desktop (5.59.0): more cards per row, tools in a readable centred column ===== */
 @media (min-width: 700px) {
     #tools-menu, #learn-menu { max-width: 1080px; margin-left: auto; margin-right: auto; }
-    #tools-menu div[style*="grid-template-columns:1fr 1fr"], #learn-menu div[style*="grid-template-columns:1fr 1fr"] { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important; }
-    #tools-menu .tool-card, #learn-menu .tool-card { min-height: 120px; }
+    #tools-menu div[style*="grid-template-columns:1fr 1fr"] { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important; }
+    #tools-menu .tool-card { min-height: 120px; }
     #tools-extension-panel .tool-view { max-width: 760px; margin-left: auto; margin-right: auto; }
 }
+
+/* ===== Compact Learn cards (5.62.0): icon left, title + one-line subtitle right; only inside #learn-menu (and the DA40 systems grid, which reuses them) ===== */
+:is(#learn-menu, #da40Grid) .menu-head { margin: 12px 0 6px; font-size: 10px; font-weight: 700; color: #555; text-transform: uppercase; letter-spacing: 0.8px; }
+:is(#learn-menu, #da40Grid) .menu-head:first-child { margin-top: 0; }
+:is(#learn-menu, #da40Grid) .learn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+:is(#learn-menu, #da40Grid) .learn-card { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 56px; padding: 10px 12px; border-radius: 12px; background: #111; border: 1px solid #333; cursor: pointer; min-width: 0; transition: border-color 0.15s, background 0.15s; }
+:is(#learn-menu, #da40Grid) .learn-card:hover { transform: none; box-shadow: none; }
+:is(#learn-menu, #da40Grid) .lc-ic { font-size: 24px; line-height: 1; flex: 0 0 auto; }
+:is(#learn-menu, #da40Grid) .lc-tx { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+:is(#learn-menu, #da40Grid) .lc-t { font-size: 13px; font-weight: 700; color: #fff; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#learn-menu, #da40Grid) .lc-s { font-size: 11px; color: var(--sub-text); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#learn-menu, #da40Grid) .learn-best { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(191,90,242,0.16); color: #bf5af2; font-size: 10px; font-weight: 800; letter-spacing: 0.2px; vertical-align: 1px; }
+:is(#learn-menu, #da40Grid) .admin-hidden-badge { font-size: 9px; color: #ff9f0a; font-weight: 800; letter-spacing: 0.5px; line-height: 1.3; }
+@media (min-width: 700px) {
+    :is(#learn-menu, #da40Grid) .learn-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { :is(#learn-menu, #da40Grid) .learn-card { transition: none; } }
 
 /* ===== Tools on wide screens: illustration and details side by side (min-width 1000px) ===== */
 /* Below 1000px .tl-split, .tl-fig and .tl-cols are plain block flow, exactly as before.
@@ -6097,9 +6114,11 @@ body.has-staging-banner .hub-backdrop { top: 28px; }   /* preview builds: stay b
 body.theme-daylight .hub-backdrop { background: rgba(17,24,39,0.35); }
 body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; }
 
-/* DA40 on phones (5.61.0): one compact info row; the description returns from 700px */
-@media (max-width: 699px) {
-    #da40Info { margin-bottom: 8px !important; }
-    #da40Info .da40-desc { display: none; }
-    #da40Info .da40-full { min-height: 32px !important; padding: 5px 10px !important; }
-}
+/* DA40 systems (5.62.0): a grid of systems, then one sticky row (back, select, full screen) above the frame */
+#da40Grid .da40-empty { color: #888; font-size: 12px; padding: 12px 0; }
+#da40Bar { display: flex; align-items: center; gap: 6px; background: #111; border: 1px solid #2a2a2a; border-radius: 10px; padding: 4px; margin-bottom: 8px; }
+#da40Back, #da40Full { flex: 0 0 auto; min-height: 40px; min-width: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #333; border-radius: 8px; background: #1c1c1e; color: #e8a020; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; padding: 0 12px; }
+#da40Full { font-size: 18px; padding: 0; width: 40px; }
+#da40Select { flex: 1 1 auto; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1px solid #333; border-radius: 8px; background: #0b0f14; color: #fff; font-size: 14px; font-weight: 700; padding: 0 8px; }
+#da40Name { display: none; font-size: 12px; color: var(--sub-text); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 700px) { #da40Name { display: block; } }

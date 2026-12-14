@@ -8636,24 +8636,27 @@ test('tools split layout: figure beside details on wide screens, stacked on phon
     assert.deepEqual(phone.errors, []);
 });
 
-test('DA40 3D tool: no frame until opened; tabs load the matching page in a scripts-only sandboxed frame, leaving the tool unloads it, admin hide removes the heading (5.59.0)', { timeout: 60000 }, async () => {
+test('DA40 3D tool: no frame until a system is tapped; cards load the matching page in a scripts-only sandboxed frame, leaving the tool unloads it, admin hide removes the heading (5.59.0, grid 5.62.0)', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(async () => {
         const out = {};
         out.before = !!document.getElementById('da40Frame');
         openToolsExtension();
         openTool('da40');
-        let f = document.getElementById('da40Frame');
+        out.gridFrame = document.getElementById('da40Frame');   // 5.62.0: opening shows the grid, no frame
         out.title = document.getElementById('extension-header-title')?.innerText;
+        setDa40Page('aircraft');
+        let f = document.getElementById('da40Frame');
         out.src1 = f.getAttribute('src');
         out.sandbox = f.getAttribute('sandbox');
         out.loading = getComputedStyle(document.getElementById('da40Loading')).display;
-        out.full = document.querySelector('#da40Info a').getAttribute('href');
+        out.full = document.getElementById('da40Full').getAttribute('href');
         setDa40Page('engine'); out.src2 = f.getAttribute('src');
         setDa40Page('fuel'); out.src4 = f.getAttribute('src');
         setDa40Page('propeller'); out.src3 = f.getAttribute('src');
-        out.btn = [document.getElementById('da40m-propeller').style.color, document.getElementById('da40m-aircraft').style.color];
+        out.sel = document.getElementById('da40Select').value;
+        showToolsMenu(); out.afterBack = [document.getElementById('da40Frame'), getComputedStyle(document.getElementById('da40Grid')).display !== 'none', toolsExtensionState.currentTool];   // header back from the viewer = the grid
         showToolsMenu(); out.afterLeave = document.getElementById('da40Frame');
-        openTool('da40'); f = document.getElementById('da40Frame'); out.reopen = f.getAttribute('src');
+        openTool('da40'); out.reopenFrame = document.getElementById('da40Frame'); out.last = _da40Page;
         showToolsMenu();
         out.files = await Promise.all(['aircraft', 'engine', 'propeller', 'fuel'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
         window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
@@ -8663,6 +8666,7 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
         return out;
     }, undefined, ['openTool', 'initDa40', 'openToolsExtension']);
     assert.equal(r.before, false, 'no sandboxed frame on the page until DA40 is opened');
+    assert.equal(r.gridFrame, null, 'opening DA40 shows the systems grid, no frame');
     assert.equal(r.title, 'DA40 3D');
     assert.equal(r.src1, '/da40/aircraft.html');
     assert.ok(!/allow-same-origin/.test(r.sandbox), 'no same-origin: the page cannot read the app storage');
@@ -8672,14 +8676,17 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
     assert.equal(r.src2, '/da40/engine.html');
     assert.equal(r.src4, '/da40/fuel.html');
     assert.equal(r.src3, '/da40/propeller.html');
-    assert.deepEqual(r.btn, ['rgb(0, 0, 0)', 'rgb(136, 136, 136)']);
+    assert.equal(r.sel, 'propeller', 'the select follows the open system');
+    assert.deepEqual(r.afterBack, [null, true, 'da40'], 'the tool header back arrow from the viewer returns to the systems grid first');
     assert.equal(r.afterLeave, null, 'leaving the tool removes the frame');
-    assert.equal(r.reopen, '/da40/propeller.html', 'reopening keeps the last tab');
+    assert.equal(r.reopenFrame, null, 'reopening shows the grid first, no frame');
+    assert.equal(r.last, 'propeller', 'the last system is remembered for the session');
     assert.deepEqual(r.files, [200, 200, 200, 200]);
     assert.equal(r.headHidden, 'none');
     assert.equal(r.headShown, '');
     assert.deepEqual(errors, []);
 });
+
 
 // ── 5.60.0: Learn box + tab preferences ─────────────────────────────────────────────────────────────────────
 const LEARN_IDS = ['airspace-mins', 'training-area', 'e6b-trainer', 'morse-trainer', 'weather-terms', 'abbreviations', 'holding-entry', 'vor-trainer', 'da40'];
@@ -8749,7 +8756,7 @@ test('Learn box (5.60.0): wide screens reuse the tools grid rules', { timeout: 6
     const { out: r, errors } = await inApp(() => {
         openToolsExtension('learn');
         const m = document.getElementById('learn-menu');
-        const grid = m.querySelector('div[style*="grid-template-columns"]');
+        const grid = m.querySelector('.learn-grid');
         return { max: getComputedStyle(m).maxWidth, cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length };
     }, undefined, ['openToolsExtension'], { width: 1440, height: 900 });
     assert.equal(r.max, '1080px');
@@ -8897,7 +8904,7 @@ test('hub: the tab bar has no SETTINGS or HELP tab, ends with the gear (44px, ac
     await settingsPage({}, async page => {
         const bar = await page.evaluate(() => {
             const g = document.getElementById('hubBtn'), bar = document.getElementById('mainTabs'), r = g.getBoundingClientRect();
-            return { tabs: [...bar.querySelectorAll('.tab')].map(t => t.dataset.tab), last: bar.lastElementChild === g, label: g.getAttribute('aria-label'), w: r.width, h: r.height, color: getComputedStyle(g).color, tag: g.tagName,
+            return { tabs: [...bar.querySelectorAll('.tab')].map(t => t.dataset.tab), last: bar.lastElementChild === g, label: g.getAttribute('aria-label'), w: g.offsetWidth, h: g.offsetHeight,   /* layout size: an opening animation's scale must not count */ color: getComputedStyle(g).color, tag: g.tagName,
                 text: [...bar.querySelectorAll('.tab')].map(t => t.textContent.trim().toUpperCase()), exp: g.getAttribute('aria-expanded'), vis: r.width > 0 && r.right <= window.innerWidth + 1 };
         });
         assert.ok(!bar.tabs.includes('settings') && !bar.tabs.includes('help'), JSON.stringify(bar.tabs));
@@ -9092,7 +9099,7 @@ test('hub: saved tab prefs from 5.60.0 that still name settings and help load wi
 });
 
 
-test('DA40 on a phone (5.61.0): the model switcher stays on screen when scrolled down, the frame fits the screen, no leaked resize listener after leaving', { timeout: 60000 }, async () => {
+test('DA40 on a phone (5.61.0, sticky row 5.62.0): the sticky row stays on screen when scrolled down, the frame fits the screen, no leaked resize listener after leaving', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(async () => {
         const out = {}, wait = ms => new Promise(x => setTimeout(x, ms)), sc = () => document.getElementById('tools-extension-panel');   // the fixed Tools panel is the scroller
         openToolsExtension();
@@ -9100,42 +9107,161 @@ test('DA40 on a phone (5.61.0): the model switcher stays on screen when scrolled
         setDa40Page('fuel');
         await wait(300);
         const bar = document.getElementById('da40Bar');
-        out.labels = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => document.getElementById('da40m-' + k).textContent.trim());
-        out.btn = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => { const b = document.getElementById('da40m-' + k); return [b.offsetHeight >= 40, getComputedStyle(b).fontSize, b.getAttribute('onclick'), b.offsetHeight]; });   // layout height: an opening animation's scale must not count
+        out.rowKids = [...bar.children].map(c => c.id);
+        out.btn = ['da40Back', 'da40Select', 'da40Full'].map(id => { const b = document.getElementById(id); return [b.offsetHeight >= 40, b.offsetWidth >= 40]; });   // layout size: an opening animation's scale must not count
+        out.backText = document.getElementById('da40Back').textContent.trim();
+        out.fullLabel = document.getElementById('da40Full').getAttribute('aria-label');
         out.sticky = getComputedStyle(bar).position;
-        out.descHidden = getComputedStyle(document.querySelector('#da40Info .da40-desc')).display;
-        out.info = document.getElementById('da40Info').getBoundingClientRect().height;
+        out.noInfoRow = !document.getElementById('da40Info');
+        out.barH = bar.offsetHeight;
         sc().scrollTop = 0; await wait(100);
         out.frameBottomTop = document.getElementById('da40Frame').getBoundingClientRect().bottom <= window.innerHeight + 1;
-        out.frameH = document.getElementById('da40Frame').getBoundingClientRect().height;
+        out.frameH = document.getElementById('da40Frame').offsetHeight;
         document.getElementById('da40FrameBox').style.marginBottom = '700px';   // guarantee something to scroll (the fitted page may just fit)
         sc().scrollTop = sc().scrollHeight; await wait(200);
         out.barTop = bar.getBoundingClientRect().top;
         out.scrolled = sc().scrollTop > 100;
-        // a tap on another page button brings the bar to the top
-        document.getElementById('da40m-engine').click(); await wait(200);
+        // switching system from the select brings the row to the top
+        const sel = document.getElementById('da40Select'); sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
         out.barAfterTap = bar.getBoundingClientRect().top;
         out.src = document.getElementById('da40Frame').getAttribute('src');
         // rotate: the frame refits
         window.dispatchEvent(new Event('orientationchange')); await wait(50);
-        showToolsMenu();
+        showToolsMenu(); showToolsMenu();   // viewer -> grid -> out of the tool
         out.frameGone = document.getElementById('da40Frame');
         window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('orientationchange'));
         out.wired = typeof _da40Wired !== 'undefined' ? _da40Wired : null;
         return out;
     }, undefined, ['openTool', 'setDa40Page']);
-    assert.deepEqual(r.labels, ['✈️ Aircraft', '⚙️ Engine', '🌀 Prop', '⛽ Fuel']);
-    assert.ok(r.btn.every(b => b[0] && b[1] === '12px' && /^setDa40Page\('/.test(b[2])), JSON.stringify(r.btn));
+    assert.deepEqual(r.rowKids, ['da40Back', 'da40Select', 'da40Full'], 'one row: back, select, full screen');
+    assert.ok(r.btn.every(b => b[0] && b[1]), JSON.stringify(r.btn));
+    assert.equal(r.backText, '‹ Systems');
+    assert.equal(r.fullLabel, 'Full screen');
     assert.equal(r.sticky, 'sticky');
-    assert.equal(r.descHidden, 'none', 'phones: no description line');
-    assert.ok(r.info <= 50, 'info is one row: ' + r.info);
+    assert.ok(r.noInfoRow, 'the separate info row is gone');
+    assert.ok(r.barH <= 60, 'the row is one line: ' + r.barH);
     assert.ok(r.frameBottomTop, 'frame bottom within the screen with the panel at the top');
     assert.ok(r.frameH >= 420);
     assert.ok(r.scrolled, 'panel really scrolled down');
-    assert.ok(r.barTop >= 0 && r.barTop <= 140, 'switcher still visible after scrolling to the bottom: ' + r.barTop);
-    assert.ok(r.barAfterTap >= 0 && r.barAfterTap <= 140, 'bar at the top after a tap: ' + r.barAfterTap);
+    assert.ok(r.barTop >= 0 && r.barTop <= 140, 'row still visible after scrolling to the bottom: ' + r.barTop);
+    assert.ok(r.barAfterTap >= 0 && r.barAfterTap <= 140, 'row at the top after switching system: ' + r.barAfterTap);
     assert.equal(r.src, '/da40/engine.html');
     assert.equal(r.frameGone, null);
     assert.equal(r.wired, false, 'resize listener removed');
+    assert.deepEqual(errors, []);
+});
+
+// ── 5.62.0: compact Learn cards ──────────────────────────────────────────────────────────
+for (const vp of [{ width: 390, height: 844, cols: 2 }, { width: 1024, height: 768, cols: 3 }]) {
+    test(`Learn cards are compact (5.62.0): at ${vp.width}x${vp.height} all 9 cards and 3 headings fit without scrolling, cards >= 44px tall`, { timeout: 60000 }, async () => {
+        const { out: r, errors } = await inApp(async () => {
+            openToolsExtension('learn');
+            await new Promise(x => setTimeout(x, 800));   // let the opening animation finish
+            const cards = [...document.querySelectorAll('#learn-menu .learn-card')];
+            const heads = [...document.querySelectorAll('#learn-menu .menu-head')];
+            const last = cards[cards.length - 1].getBoundingClientRect();
+            const first = cards[0].getBoundingClientRect();
+            const cols = getComputedStyle(document.querySelector('#learn-menu .learn-grid')).gridTemplateColumns.split(' ').length;
+            const c0 = cards[0], t = c0.querySelector('.lc-t'), sub = c0.querySelector('.lc-s'), ic = c0.querySelector('.lc-ic');
+            return {
+                n: cards.length, heads: heads.map(h => [h.textContent.trim(), h.offsetHeight > 0]), lastBottom: last.bottom, inner: window.innerHeight,
+                minH: Math.min(...cards.map(c => c.offsetHeight)), cols, firstTop: first.top,
+                sameRowTops: new Set(cards.slice(0, 2).map(c => Math.round(c.getBoundingClientRect().top))).size,
+                fonts: [getComputedStyle(t).fontSize, getComputedStyle(t).fontWeight, getComputedStyle(sub).fontSize, getComputedStyle(ic).fontSize, getComputedStyle(c0).borderRadius, getComputedStyle(c0).padding],
+                subTitleAttr: !!c0.getAttribute('title'), ellipsis: getComputedStyle(sub).textOverflow, scrollW: document.documentElement.scrollWidth <= window.innerWidth,
+                toolsCard: getComputedStyle(document.querySelector('#tools-menu .tool-card')).minHeight
+            };
+        }, undefined, ['openToolsExtension'], { width: vp.width, height: vp.height });
+        assert.equal(r.n, 9);
+        assert.deepEqual(r.heads, [['PPL', true], ['Instrument (IR)', true], ['Aircraft', true]]);
+        assert.ok(r.lastBottom <= r.inner, `last card bottom ${r.lastBottom} within ${r.inner}`);
+        assert.ok(r.minH >= 44, 'cards >= 44px: ' + r.minH);
+        assert.ok(r.cols >= vp.cols, 'columns: ' + r.cols);
+        assert.equal(r.sameRowTops, 1, 'first two cards share a row');
+        assert.deepEqual(r.fonts, ['13px', '700', '11px', '24px', '12px', '10px 12px']);
+        assert.ok(r.subTitleAttr);
+        assert.equal(r.ellipsis, 'ellipsis');
+        assert.ok(r.scrollW, 'no horizontal scroll');
+        assert.equal(r.toolsCard, vp.width >= 700 ? '120px' : '0px', '#tools-menu cards are untouched');
+        assert.deepEqual(errors, []);
+    });
+}
+
+// ── 5.62.0: DA40 systems ─────────────────────────────────────────────────────────────────
+test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to grid, leave unloads, a pushed entry shows up', { timeout: 90000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const out = {}, wait = ms => new Promise(x => setTimeout(x, ms));
+        const cards = () => [...document.querySelectorAll('#da40Grid .learn-card')].map(c => c.dataset.da40);
+        const heads = () => [...document.querySelectorAll('#da40Grid .menu-head')].map(h => h.textContent.trim());
+        const opts = () => [...document.querySelectorAll('#da40Select optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)]);
+        openToolsExtension(); openTool('da40'); await wait(500);
+        out.open = { frame: document.getElementById('da40Frame'), iframes: document.querySelectorAll('#tool-da40 iframe').length, grid: getComputedStyle(document.getElementById('da40Grid')).display, viewer: getComputedStyle(document.getElementById('da40Viewer')).display };
+        out.pages = DA40_PAGES.map(p => p.key);
+        out.cards = cards(); out.heads = heads();
+        const fc = document.querySelector('#da40Grid .learn-card[data-da40="fuel"]');
+        out.cardText = [fc.querySelector('.lc-ic').textContent, fc.querySelector('.lc-t').textContent, fc.querySelector('.lc-s').textContent, getComputedStyle(fc.querySelector('.lc-s')).textOverflow, fc.offsetHeight];
+        fc.click(); await wait(300);
+        const f = document.getElementById('da40Frame');
+        out.fuel = { src: f.getAttribute('src'), sandbox: f.getAttribute('sandbox'), ref: f.getAttribute('referrerpolicy'), grid: getComputedStyle(document.getElementById('da40Grid')).display, viewer: getComputedStyle(document.getElementById('da40Viewer')).display, sel: document.getElementById('da40Select').value };
+        out.opts = opts();
+        const sel = document.getElementById('da40Select'); sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
+        out.engine = [document.getElementById('da40Frame').getAttribute('src'), document.querySelectorAll('#tool-da40 iframe').length];
+        document.getElementById('da40Back').click(); await wait(200);
+        out.back = [document.getElementById('da40Frame'), getComputedStyle(document.getElementById('da40Grid')).display, getComputedStyle(document.getElementById('da40Viewer')).display, toolsExtensionState.currentTool];
+        // one-line extensibility
+        DA40_PAGES.push({ key: 'test-sys', group: 'Systems', icon: '🧪', short: 'Test sys', name: 'Test system', file: '/da40/fuel.html', size: '1 MB', desc: 'A test.' });
+        showToolsMenu(); openTool('da40'); await wait(300);
+        out.cards2 = cards(); out.heads2 = heads();
+        const tc = document.querySelector('#da40Grid .learn-card[data-da40="test-sys"]');
+        out.extra = [tc.querySelector('.lc-t').textContent, tc.closest('.learn-grid').previousElementSibling.textContent.trim()];
+        tc.click(); await wait(300);
+        out.opts2 = opts(); out.sel2 = document.getElementById('da40Select').value;
+        showToolsMenu(); showToolsMenu();
+        out.left = [document.getElementById('da40Frame'), document.querySelectorAll('#tool-da40 iframe').length, toolsExtensionState.currentTool];
+        DA40_PAGES.pop();
+        return out;
+    }, undefined, ['openTool', 'setDa40Page', 'openToolsExtension']);
+    assert.equal(r.open.frame, null); assert.equal(r.open.iframes, 0, 'no iframe on the grid screen');
+    assert.deepEqual([r.open.grid, r.open.viewer], ['block', 'none']);
+    assert.deepEqual(r.cards, r.pages, 'cards come from DA40_PAGES in order');
+    assert.deepEqual(r.cards, ['aircraft', 'engine', 'propeller', 'fuel']);
+    assert.deepEqual(r.heads, ['Airframe', 'Powerplant'], 'the empty Systems group is hidden');
+    assert.deepEqual(r.cardText.slice(0, 4), ['⛽', 'Fuel', '6.4 MB · Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.', 'ellipsis']);
+    assert.ok(r.cardText[4] >= 44);
+    assert.equal(r.fuel.src, '/da40/fuel.html');
+    assert.ok(!/allow-same-origin/.test(r.fuel.sandbox) && /allow-scripts/.test(r.fuel.sandbox));
+    assert.equal(r.fuel.ref, 'no-referrer');
+    assert.deepEqual([r.fuel.grid, r.fuel.viewer, r.fuel.sel], ['none', 'block', 'fuel']);
+    assert.deepEqual(r.opts, [['Airframe', ['aircraft']], ['Powerplant', ['engine', 'propeller', 'fuel']]]);
+    assert.deepEqual(r.engine, ['/da40/engine.html', 1], 'the select swaps the src of the one frame');
+    assert.deepEqual(r.back, [null, 'block', 'none', 'da40'], '‹ Systems removes the iframe and shows the grid');
+    assert.deepEqual(r.cards2, ['aircraft', 'engine', 'propeller', 'fuel', 'test-sys']);
+    assert.deepEqual(r.heads2, ['Airframe', 'Powerplant', 'Systems']);
+    assert.deepEqual(r.extra, ['Test sys', 'Systems']);
+    assert.deepEqual(r.opts2[2], ['Systems', ['test-sys']]);
+    assert.equal(r.sel2, 'test-sys');
+    assert.deepEqual(r.left, [null, 0, null], 'leaving the tool removes everything');
+    assert.deepEqual(errors, []);
+});
+
+test('DA40 systems on a phone (5.62.0): two-column compact grid, sticky row stays visible when scrolled, frame fits', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const out = {}, wait = ms => new Promise(x => setTimeout(x, ms)), sc = () => document.getElementById('tools-extension-panel');
+        openToolsExtension(); openTool('da40'); await wait(600);
+        out.cols = getComputedStyle(document.querySelector('#da40Grid .learn-grid')).gridTemplateColumns.split(' ').length;
+        out.lastBottom = [...document.querySelectorAll('#da40Grid .learn-card')].pop().getBoundingClientRect().bottom <= window.innerHeight;
+        setDa40Page('fuel'); await wait(400);
+        sc().scrollTop = 0; await wait(100);
+        out.frameBottom = document.getElementById('da40Frame').getBoundingClientRect().bottom <= window.innerHeight + 1;
+        document.getElementById('da40FrameBox').style.marginBottom = '700px';
+        sc().scrollTop = sc().scrollHeight; await wait(200);
+        const bar = document.getElementById('da40Bar'), r = bar.getBoundingClientRect();
+        out.sticky = [getComputedStyle(bar).position, r.top >= 0 && r.bottom <= window.innerHeight, sc().scrollTop > 100];
+        return out;
+    }, undefined, ['openTool', 'setDa40Page', 'openToolsExtension']);
+    assert.equal(r.cols, 2);
+    assert.ok(r.lastBottom, 'the grid fits the screen');
+    assert.ok(r.frameBottom, 'frame bottom within the screen with the panel at the top');
+    assert.deepEqual(r.sticky, ['sticky', true, true]);
     assert.deepEqual(errors, []);
 });

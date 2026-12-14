@@ -331,6 +331,8 @@ function _learnSync() {
 }
 
 function showToolsMenu() {
+    // 5.62.0: back from a DA40 system returns to the systems grid first; from the grid it leaves the tool as usual
+    if (!_toolsOpening && toolsExtensionState.currentTool === 'da40' && typeof da40InViewer === 'function' && da40InViewer()) { da40ShowGrid(); return; }
     _leaveToolCleanup();
     // Back from a Learn tool when Learn is a tab: close the panel, the Learn tab's grid is right behind it
     if (!_toolsOpening && toolsExtensionState.view === 'learn' && document.querySelector('#tab-learn #learn-menu')) {
@@ -4842,7 +4844,7 @@ function applyToolVisibility() {
                     badge.className = 'admin-hidden-badge';
                     badge.style.cssText = 'font-size:9px;color:#ff9f0a;font-weight:800;letter-spacing:0.5px;margin-top:4px;';
                     badge.textContent = '👁 HIDDEN';
-                    card.appendChild(badge);
+                    (card.querySelector('.lc-tx') || card).appendChild(badge);
                 }
             } else if (existing) {
                 existing.remove();
@@ -4869,11 +4871,9 @@ function _learnBestBadges() {
         let el = card.querySelector('.learn-best');
         if (n > 0) {
             if (!el) {
-                el = document.createElement('div');
-                el.className = 'learn-best';
-                el.style.cssText = 'font-size:10px;color:#bf5af2;font-weight:800;letter-spacing:0.4px;margin-top:6px;';
-                const badge = card.querySelector('.admin-hidden-badge');
-                card.insertBefore(el, badge || null);
+                el = document.createElement('span');
+                el.className = 'learn-best';   // 5.62.0: a small chip after the title (styled in styles.css)
+                (card.querySelector('.lc-t') || card).appendChild(el);
             }
             el.textContent = '🔥 Best ' + n;
         } else if (el) el.remove();
@@ -6026,33 +6026,63 @@ function renderAs() {
 }
 
 
-// ========================= DA40 3D STUDY PAGES (5.59.0) =========================
-// Four self-contained three.js pages in public/da40/. They run in a sandboxed frame
-// (scripts only, no same-origin), so they cannot read the app's storage. A page loads
-// only when its tab is opened and is unloaded when the tool is left (stops the 3D render).
-const DA40_PAGES = {
-    aircraft:  { file: '/da40/aircraft.html',  name: 'DA40-180 explorer',            size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
-    engine:    { file: '/da40/engine.html',    name: 'Lycoming IO-360-M1A',          size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
-    propeller: { file: '/da40/propeller.html', name: 'MTV-12-B constant-speed prop', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
-    fuel:      { file: '/da40/fuel.html',      name: 'Fuel & injection (RSA)',       size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' }
-};
-let _da40Page = 'aircraft';
-function initDa40() { setDa40Page(_da40Page); }
+// ========================= DA40 3D STUDY PAGES (5.59.0, systems list 5.62.0) =========================
+// Self-contained three.js pages in public/da40/. They run in a sandboxed frame (scripts only,
+// no same-origin), so they cannot read the app's storage. Opening the tool shows a grid of systems
+// with no frame; a page loads only when its card is tapped and is unloaded when the grid or the tool is left.
+// HOW TO ADD A SYSTEM: put the file in public/da40/ and add ONE line to DA40_PAGES (group: one of DA40_GROUPS).
+const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems'];   // in this order; a group with no entries is hidden
+const DA40_PAGES = [
+    { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
+    { key: 'engine',    group: 'Powerplant', icon: '⚙️', short: 'Engine',    name: 'Lycoming IO-360-M1A',          file: '/da40/engine.html',    size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
+    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
+    { key: 'fuel',      group: 'Powerplant', icon: '⛽', short: 'Fuel',      name: 'Fuel & injection (RSA)',       file: '/da40/fuel.html',      size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' }
+];
+let _da40Page = 'aircraft';   // last system opened (this session only); opening the tool always shows the grid first
+const _da40Esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function _da40Groups() {
+    const known = DA40_GROUPS.slice();
+    DA40_PAGES.forEach(p => { if (!known.includes(p.group)) known.push(p.group); });   // an unknown group still shows, last
+    return known.map(g => ({ group: g, items: DA40_PAGES.filter(p => p.group === g) })).filter(g => g.items.length);
+}
+function _da40RenderGrid() {
+    const grid = document.getElementById('da40Grid');
+    if (!grid) return;
+    grid.innerHTML = _da40Groups().map(g => `<div class="menu-head" data-da40-group="${_da40Esc(g.group)}">${_da40Esc(g.group)}</div><div class="learn-grid">`
+        + g.items.map(p => `<div class="learn-card" role="button" tabindex="0" data-da40="${_da40Esc(p.key)}" title="${_da40Esc(p.name + ' · ' + p.size + ' · ' + p.desc)}" onclick="setDa40Page('${_da40Esc(p.key)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setDa40Page('${_da40Esc(p.key)}')}"><span class="lc-ic">${p.icon}</span><span class="lc-tx"><span class="lc-t">${_da40Esc(p.short)}</span><span class="lc-s">${_da40Esc(p.size + ' · ' + p.desc)}</span></span></div>`).join('')
+        + '</div>').join('');
+}
+function _da40RenderSelect() {
+    const sel = document.getElementById('da40Select');
+    if (!sel) return;
+    sel.innerHTML = _da40Groups().map(g => `<optgroup label="${_da40Esc(g.group)}">` + g.items.map(p => `<option value="${_da40Esc(p.key)}">${p.icon} ${_da40Esc(p.name)}</option>`).join('') + '</optgroup>').join('');
+}
+function initDa40() { da40ShowGrid(); }   // always the grid first
+function da40ShowGrid() {
+    da40Unload();
+    _da40RenderGrid();
+    const g = document.getElementById('da40Grid'), v = document.getElementById('da40Viewer');
+    if (g) g.style.display = '';
+    if (v) v.style.display = 'none';
+    const sc = _da40Scroller(); if (sc) sc.scrollTop = 0;
+}
+function da40InViewer() { const v = document.getElementById('da40Viewer'); return !!v && v.style.display !== 'none'; }
 function setDa40Page(k) {
-    if (!DA40_PAGES[k]) k = 'aircraft';
-    _da40Page = k;
-    const p = DA40_PAGES[k];
-    Object.keys(DA40_PAGES).forEach(id => {
-        const b = document.getElementById('da40m-' + id);
-        if (b) { b.style.background = id === k ? '#e8a020' : 'transparent'; b.style.color = id === k ? '#000' : '#888'; }
-    });
-    const info = document.getElementById('da40Info');
-    if (info) info.innerHTML = `<div style="min-width:0;"><div class="da40-name" style="font-size:13px;font-weight:800;color:#fff;">${p.name}</div><div class="da40-desc" style="font-size:11px;color:var(--sub-text);line-height:1.45;">${p.desc}</div></div>`
-        + `<a class="da40-full" href="${p.file}" target="_blank" rel="noopener" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:8px 12px;border:1px solid #333;border-radius:10px;background:#111;color:#e8a020;font-size:12px;font-weight:700;text-decoration:none;">Full screen ↗</a>`;
+    const p = DA40_PAGES.find(x => x.key === k) || DA40_PAGES.find(x => x.key === _da40Page) || DA40_PAGES[0];
+    if (!p) return;
+    _da40Page = p.key;
     const box = document.getElementById('da40FrameBox'), load = document.getElementById('da40Loading');
     if (!box) return;
+    const wasViewer = da40InViewer();
+    const g = document.getElementById('da40Grid'), v = document.getElementById('da40Viewer');
+    if (g) g.style.display = 'none';
+    if (v) v.style.display = '';
+    if (!wasViewer) { _da40RenderSelect(); const sc0 = _da40Scroller(); if (sc0) sc0.scrollTop = 0; }
+    const sel = document.getElementById('da40Select'); if (sel) sel.value = p.key;
+    const full = document.getElementById('da40Full'); if (full) full.setAttribute('href', p.file);
+    const nm = document.getElementById('da40Name'); if (nm) { nm.textContent = p.name + ' · ' + p.desc; nm.title = p.name + ' · ' + p.size + ' · ' + p.desc; }
     let frame = document.getElementById('da40Frame');
-    const tapped = !!frame;   // a page button pressed while the model is open (not the first load)
+    const tapped = !!frame;   // switched from the select while a model is open
     if (frame && frame.getAttribute('src') === p.file) { _da40Scroll(tapped); return; }
     if (!frame) {
         frame = document.createElement('iframe');
@@ -6067,13 +6097,13 @@ function setDa40Page(k) {
     _da40Fit();
     _da40Scroll(tapped);
     if (load) {
-        load.innerHTML = `<div style="font-size:26px;">🛩️</div><div style="font-weight:700;color:#ddd;">Loading 3D model…</div><div style="font-size:11px;">${p.size} the first time · saved for offline after that</div>`;
+        load.innerHTML = `<div style="font-size:26px;">${p.icon}</div><div style="font-weight:700;color:#ddd;">Loading ${_da40Esc(p.short)}…</div><div style="font-size:11px;">${_da40Esc(p.size)} the first time · saved for offline after that</div>`;
         load.style.display = 'flex';
     }
     frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };
     frame.setAttribute('src', p.file);
 }
-// 5.61.0: the frame takes the screen space left under the switcher; the switcher sticks under the tool header.
+// 5.61.0: the frame takes the screen space left under the sticky row; the row sticks under the tool header.
 let _da40Wired = false;
 function _da40Scroller() { return document.getElementById('tools-extension-panel') || document.scrollingElement; }   // the fixed Tools panel is what scrolls
 function _da40Fit() {
@@ -6085,7 +6115,7 @@ function _da40Fit() {
     const top = box.getBoundingClientRect().top + (sc ? sc.scrollTop : 0);
     frame.style.height = Math.max(420, Math.round(window.innerHeight - top - 12)) + 'px';
 }
-// After a page button is tapped, scroll so the switcher sits right under the tool header.
+// After the select switches system, scroll so the sticky row sits right under the tool header.
 function _da40Scroll(tapped) {
     if (!tapped) return;
     const bar = document.getElementById('da40Bar'), sc = _da40Scroller(), hd = document.getElementById('tools-extension-header');
@@ -6098,4 +6128,5 @@ function da40Unload() {
     _da40Wired = false;
     const frame = document.getElementById('da40Frame');
     if (frame) { frame.onload = null; frame.remove(); }
+    const load = document.getElementById('da40Loading'); if (load) load.style.display = 'none';
 }
