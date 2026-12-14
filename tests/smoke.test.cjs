@@ -6524,7 +6524,7 @@ async function inApp(fn, arg, ready = ['renderGoNoGo'], viewport = { width: 390,
     }
 }
 
-test('holding entry trainer: right/left sectors, 5° edges, quiz feedback, calc and rules (5.58.0)', { timeout: 60000 }, async () => {
+test('holding entry trainer: right/left sectors, 5° edges, quiz feedback, calc and rules (5.59.0)', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(() => {
         const e = (c, h, t) => holdEntry(c, h, t).entry, ok = (c, h, t) => [...holdEntry(c, h, t).ok].sort().join(',');
         const out = {
@@ -6579,6 +6579,75 @@ test('holding entry trainer: right/left sectors, 5° edges, quiz feedback, calc 
     assert.match(r.calcR, /Teardrop entry/);
     assert.match(r.calcL, /Parallel entry/);
     assert.match(r.rules, /Left turns/);
+    assert.deepEqual(errors, []);
+});
+
+test('holding wind + DME arc tabs and the VOR / CDI trainer (5.59.0)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const out = {};
+        const w1 = holdWind(360, 90, 20, 120, 1), w2 = holdWind(360, 360, 20, 120, 1), w3 = holdWind(90, 0, 30, 120, 1.5);
+        out.w1 = [w1.inHdg, w1.outHdg, w1.outSec]; out.w2 = [w2.inHdg, w2.outHdg, w2.outSec]; out.w3 = [w3.inHdg, w3.outHdg];
+        out.wNull = holdWind(360, 90, 130, 120, 1);
+        const a1 = holdArc(10, 150, 180, 270), a2 = holdArc(10, 150, 270, 180);
+        out.a1 = [a1.cw, a1.leadRadial, a1.arcHdg, a1.inCourse, Math.round(a1.r * 100) / 100, Math.round(a1.span)];
+        out.a2 = [a2.cw, a2.leadRadial, a2.arcHdg, a2.inCourse];
+        const v = (rad, obs) => { const x = vorRead(rad, obs); return x.flag + (x.dev === 0 ? '0' : (x.dev < 0 ? 'L' : 'R') + Math.abs(x.dev)); };
+        out.v = [v(10, 360), v(190, 360), v(90, 360), v(45, 60), v(200, 60), v(60, 60), v(240, 60)];
+        out.dots = [vorDots(2), vorDots(5), vorDots(14)];
+        openToolsExtension();
+        openTool('holding-entry');
+        setHoldMode('wind');
+        out.windText = [document.getElementById('hwInHdg').innerText, document.getElementById('hwOutHdg').innerText, document.getElementById('hwOutTime').innerText];
+        document.getElementById('hwDir').value = 360; holdWindCalc();
+        out.windHead = document.getElementById('hwOutTime').innerText;
+        setHoldMode('arc');
+        out.arcLead = document.getElementById('arcLead').innerText;
+        out.arcOut = document.getElementById('arcOut').innerText;
+        out.arcSvg = !!document.querySelector('#arcPic svg');
+        openTool('vor-trainer');
+        out.vorTitle = document.getElementById('extension-header-title')?.innerText;
+        setVorMode('read');
+        _vor.q = { kind: 'read', obs: 60, radial: 64, opts: [64, 56, 244, 236] }; _vor.answered = false; renderVor();
+        out.readQ = document.getElementById('vorQuestion').innerText;
+        vorAnswer('244');
+        out.readFb = document.getElementById('vorFeedback').innerText;
+        out.readScore = document.getElementById('vorScore').innerText;
+        setVorMode('predict');
+        _vor.q = { kind: 'predict', obs: 360, radial: 190 }; _vor.answered = false; renderVor();
+        vorAnswer('R-TO');
+        out.predFb = document.getElementById('vorFeedback').innerText;
+        setVorMode('calc');
+        out.calc = document.getElementById('vorCalcOut').innerText;
+        out.calcSvgs = document.querySelectorAll('#vorCalcPic svg').length;
+        setVorMode('rules');
+        out.rules = document.getElementById('vorContent').innerText;
+        return out;
+    }, undefined, ['openTool', 'holdWind', 'vorRead', 'openToolsExtension']);
+    assert.deepEqual(r.w1, [10, 151, 60], 'wind from the right: correct right inbound, 3x left outbound');
+    assert.deepEqual(r.w2, [0, 180, 43], 'headwind inbound: shorter outbound leg');
+    assert.deepEqual(r.w3, [76, 313], 'wind from the left of 090: correct left inbound, 3x right outbound');
+    assert.equal(r.wNull, null);
+    assert.deepEqual(r.a1, [true, 265, 270, 90, 0.8, 90]);
+    assert.deepEqual(r.a2, [false, 185, 180, 0]);
+    assert.deepEqual(r.v, ['FROML10', 'TOR10', 'OFF0', 'FROMR15', 'TOL40', 'FROM0', 'TO0']);
+    assert.deepEqual(r.dots, ['1 dot', '2.5 dots', 'full scale']);
+    assert.deepEqual(r.windText, ['010°', '151°', '1:00']);
+    assert.equal(r.windHead, '0:43');
+    assert.match(r.arcLead, /Lead radial R-265/);
+    assert.match(r.arcOut, /clockwise, heading about 270°/);
+    assert.match(r.arcOut, /outbound, turn right at 9\.2 DME; inbound, turn left at 10\.8 DME/);
+    assert.match(r.arcOut, /inbound course 090°/);
+    assert.equal(r.arcSvg, true);
+    assert.match(r.vorTitle || '', /VOR/);
+    assert.match(r.readQ, /060°/);
+    assert.match(r.readFb, /Not quite — R-064/);
+    assert.match(r.readFb, /FROM: R-064 is within 90°/);
+    assert.match(r.readFb, /2 dots left/);
+    assert.equal(r.readScore, 'Score 0/1');
+    assert.match(r.predFb, /Correct — right, TO/);
+    assert.match(r.calc, /FROM · full scale right/);
+    assert.equal(r.calcSvgs, 2);
+    assert.match(r.rules, /Reverse sensing/);
     assert.deepEqual(errors, []);
 });
 

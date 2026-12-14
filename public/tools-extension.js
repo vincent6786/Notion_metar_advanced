@@ -374,7 +374,8 @@ function openTool(toolName) {
             'crosswind': 'Crosswind Calculator',
             'airspace-mins': 'VFR Airspace Minimums',
             'training-area': 'Training Area',
-            'holding-entry': 'Holding Entry Trainer',
+            'holding-entry': 'Holding Trainer',
+            'vor-trainer': 'VOR / CDI Trainer',
             'metar-decoder': 'METAR Decoder'
         };
         updateExtensionHeader(toolTitles[toolName] || 'Tool', true);
@@ -402,6 +403,8 @@ function openTool(toolName) {
             init160Rule();
         } else if (toolName === 'holding-entry') {
             initHoldTrainer();
+        } else if (toolName === 'vor-trainer') {
+            initVorTrainer();
         } else if (toolName === 'metar-decoder') {
             initMetarDecoder();
         }
@@ -4978,7 +4981,7 @@ function renderBriefing() {
     list.innerHTML = html;
 }
 
-// ========================= HOLDING ENTRY TRAINER (5.58.0) =========================
+// ========================= HOLDING ENTRY TRAINER (5.59.0) =========================
 // Sectors for a right-hand pattern, d = heading to the fix − inbound course (−179…180):
 //   direct −70…+110 · teardrop (offset) more than 110 right · parallel more than 70 left.
 // Left-hand pattern = mirror image (d → −d). Within 5° of a sector edge either neighbour counts.
@@ -5059,7 +5062,7 @@ function initHoldTrainer() { setHoldMode(_hold.mode); }
 
 function setHoldMode(m) {
     _hold.mode = m;
-    ['quiz', 'calc', 'rules'].forEach(id => {
+    ['quiz', 'calc', 'wind', 'arc', 'rules'].forEach(id => {
         const b = document.getElementById('holdm-' + id);
         if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
     });
@@ -5123,6 +5126,8 @@ function renderHold() {
             + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div>`;
         return;
     }
+    if (_hold.mode === 'wind') { renderHoldWind(el); return; }
+    if (_hold.mode === 'arc') { renderHoldArc(el); return; }
     const turnsSeg = _holdSeg('holdTurns', _hold.mode === 'quiz' ? [['R', 'RIGHT'], ['L', 'LEFT'], ['M', 'MIXED']] : [['R', 'RIGHT TURNS'], ['L', 'LEFT TURNS']],
         _hold.mode === 'calc' && _hold.turns === 'M' ? 'R' : _hold.turns, 'setHoldTurns');
     if (_hold.mode === 'calc') {
@@ -5161,4 +5166,265 @@ function renderHold() {
         + holdSvg(q.inbound, q.heading, q.turns, !!a)
         + `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;">${btn('direct')}${btn('parallel')}${btn('teardrop')}</div>`
         + feedback;
+}
+
+
+// ── Holding: wind correction (5.59.0) ──
+// Inbound: wind-triangle correction. Outbound: rule of thumb, three times the inbound correction the other way.
+// Outbound time: first estimate from the straight-leg groundspeeds so the inbound leg takes the chosen time.
+function holdWind(c, wd, ws, tas, legMin) {
+    const rel = (wd - c) * Math.PI / 180, xw = ws * Math.sin(rel), hw = ws * Math.cos(rel);
+    if (!(tas > 0) || Math.abs(xw) >= tas) return null;
+    const wca = Math.asin(xw / tas) * 180 / Math.PI, along = tas * Math.cos(wca * Math.PI / 180);
+    const gsIn = along - hw, gsOut = along + hw;
+    if (gsIn <= 0 || gsOut <= 0) return null;
+    return { wca, xw, hw, inHdg: holdNorm(c + wca), outHdg: holdNorm(c + 180 - 3 * wca), gsIn, gsOut, outSec: Math.round(legMin * 60 * gsIn / gsOut) };
+}
+
+function _holdNum(id, label, val, oninput) {
+    return `<label style="font-size:11px;color:#888;">${label}<input id="${id}" type="number" inputmode="decimal" value="${val}" oninput="${oninput}()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`;
+}
+function _holdVal(id) { return parseFloat(document.getElementById(id)?.value); }
+
+function renderHoldWind(el) {
+    el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
+        + _holdNum('hwIn', 'Inbound course', 360, 'holdWindCalc') + _holdNum('hwTas', 'TAS (kt)', 120, 'holdWindCalc')
+        + _holdNum('hwDir', 'Wind from (°)', 90, 'holdWindCalc') + _holdNum('hwSpd', 'Wind speed (kt)', 20, 'holdWindCalc')
+        + `</div>` + _holdSeg('hwLeg', [['1', '1 MIN LEGS'], ['1.5', '1½ MIN LEGS']], String(_hold.leg || 1), 'setHoldLeg') + _result('hwOut')
+        + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:8px;">Rule of thumb: on the outbound leg apply three times the inbound wind correction, the other way. The outbound time is a first estimate; adjust it after the first circuit so the inbound leg takes the chosen time.</div>`;
+    holdWindCalc();
+}
+function setHoldLeg(v) { _hold.leg = Number(v) || 1; renderHold(); }
+
+function holdWindCalc() {
+    const out = document.getElementById('hwOut');
+    if (!out) return;
+    const c = _holdVal('hwIn'), tas = _holdVal('hwTas'), wd = _holdVal('hwDir'), ws = _holdVal('hwSpd');
+    if (![c, tas, wd, ws].every(isFinite)) { out.innerHTML = '<span style="color:#888;">Fill in all four boxes.</span>'; return; }
+    const w = holdWind(c, wd, ws, tas, _hold.leg || 1);
+    if (!w) { out.innerHTML = '<span style="color:#ff453a;">The wind is too strong for this TAS.</span>'; return; }
+    const corr = Math.round(Math.abs(w.wca)), side = w.wca >= 0 ? 'right' : 'left', other = w.wca >= 0 ? 'left' : 'right';
+    const hwTxt = Math.abs(w.hw) < 0.5 ? 'no head- or tailwind' : `${Math.round(Math.abs(w.hw))} kt ${w.hw > 0 ? 'headwind' : 'tailwind'} inbound`;
+    const sec = w.outSec, mm = Math.floor(sec / 60), ss = String(sec % 60).padStart(2, '0');
+    out.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:10px;">`
+        + `<div><div style="font-size:10px;color:#888;">INBOUND HDG</div><div id="hwInHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.inHdg)}</div></div>`
+        + `<div><div style="font-size:10px;color:#888;">OUTBOUND HDG</div><div id="hwOutHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.outHdg)}</div></div>`
+        + `<div><div style="font-size:10px;color:#888;">OUTBOUND TIME</div><div id="hwOutTime" style="font-size:18px;font-weight:800;color:#e8a020;">${mm}:${ss}</div></div></div>`
+        + `<div>Crosswind ${Math.round(Math.abs(w.xw))} kt from the ${side} on the inbound leg → correct ${corr}° ${side} inbound; outbound ${Math.round(3 * Math.abs(w.wca))}° ${other} of ${holdDeg(c + 180)}. ${hwTxt[0].toUpperCase() + hwTxt.slice(1)} (groundspeed about ${Math.round(w.gsIn)} kt in, ${Math.round(w.gsOut)} kt out).</div>`;
+}
+
+// ── Holding: DME arc (5.59.0) ──
+// Standard-rate turn radius = GS / (60·π) NM (≈ GS/200). Lead radial for the turn onto the final radial = 60 × radius / arc DME (1:60 rule).
+function holdArc(R, gs, join, fin) {
+    const r = gs / (60 * Math.PI), delta = holdRel(fin, join), cw = delta >= 0, span = Math.abs(delta);
+    const leadDeg = 60 * r / R, sgn = cw ? 1 : -1;
+    return { r, cw, span, leadDeg, leadRadial: holdNorm(fin - sgn * leadDeg), arcHdg: holdNorm(join + sgn * 90),
+        inCourse: holdNorm(fin + 180), lenNm: 2 * Math.PI * R * span / 360, min: (2 * Math.PI * R * span / 360) / gs * 60 };
+}
+// A radial's label just beyond the end of its line: pushed outward along the radial, further out at top and bottom.
+function _radLabel(b, text, color, base) {
+    const s = Math.abs(Math.sin(b * Math.PI / 180)), r = s > 0.5 ? base : base + 14;
+    const x = 150 + r * Math.sin(b * Math.PI / 180), y = 150 - r * Math.cos(b * Math.PI / 180);
+    const anchor = x < 130 ? 'end' : x > 170 ? 'start' : 'middle';
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" font-size="11" font-weight="700" fill="${color}">${text}</text>`;
+}
+function _vorR(r) { const v = holdNorm(r); return 'R-' + String(v === 0 ? 360 : v).padStart(3, '0'); }
+
+function holdArcSvg(join, fin, a) {
+    const W = (b, r) => [(150 + r * Math.sin(b * Math.PI / 180)).toFixed(1), (150 - r * Math.cos(b * Math.PI / 180)).toFixed(1)];
+    const [jx, jy] = W(join, 100), [fx, fy] = W(fin, 100), [fx2, fy2] = W(fin, 100), [lx, ly] = W(a.leadRadial, 118);
+    return `<svg viewBox="0 0 300 300" role="img" aria-label="DME arc from ${_vorR(join)} to ${_vorR(fin)}" style="width:100%;max-width:280px;display:block;margin:0 auto;">`
+        + `<circle cx="150" cy="150" r="140" fill="#0a0a0a" stroke="#333"/><circle cx="150" cy="150" r="100" fill="none" stroke="#2a2a2a" stroke-dasharray="2 5"/>`
+        + `<text x="150" y="24" text-anchor="middle" font-size="12" font-weight="800" fill="#888">N</text>`
+        + `<path d="M150 150L${jx} ${jy}" stroke="#777" stroke-dasharray="4 4"/><path d="M150 150L${fx2} ${fy2}" stroke="#0a84ff" stroke-width="2"/>`
+        + `<path d="M150 150L${lx} ${ly}" stroke="#34c759" stroke-dasharray="3 3"/>`
+        + `<path d="M${jx} ${jy}A100 100 0 ${a.span > 180 ? 1 : 0} ${a.cw ? 1 : 0} ${fx} ${fy}" fill="none" stroke="#e8a020" stroke-width="3"/>`
+        + `<circle cx="${jx}" cy="${jy}" r="5" fill="#e8a020"/><path d="M144 146L150 140L156 146L156 154L150 160L144 154Z" fill="none" stroke="#fff" stroke-width="2"/>`
+        + _radLabel(join, _vorR(join), '#ccc', 106) + _radLabel(fin, _vorR(fin), '#0a84ff', 106) + `</svg>`;
+}
+
+function renderHoldArc(el) {
+    el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
+        + _holdNum('arcDme', 'Arc (DME)', 10, 'holdArcCalc') + _holdNum('arcGs', 'Groundspeed (kt)', 150, 'holdArcCalc')
+        + _holdNum('arcJoin', 'Join on radial', 180, 'holdArcCalc') + _holdNum('arcFin', 'Turn inbound on radial', 270, 'holdArcCalc')
+        + `</div><div id="arcPic" style="margin:12px 0;"></div>` + _result('arcOut')
+        + _card('Flying the arc', 'Keep the station 90° off the wing. Fly a heading, let the radial move about 10° behind, then turn 10° toward the station and set the next radial (“turn 10, twist 10”). In wind, keep the bearing pointer a little ahead of or behind the wingtip to hold the DME.');
+    holdArcCalc();
+}
+
+function holdArcCalc() {
+    const out = document.getElementById('arcOut'), pic = document.getElementById('arcPic');
+    if (!out || !pic) return;
+    const R = _holdVal('arcDme'), gs = _holdVal('arcGs'), join = _holdVal('arcJoin'), fin = _holdVal('arcFin');
+    if (![R, gs, join, fin].every(isFinite) || R < 2 || R > 60 || gs < 40 || gs > 500) {
+        pic.innerHTML = ''; out.innerHTML = '<span style="color:#888;">Arc 2–60 DME, groundspeed 40–500 kt, radials 0–360.</span>'; return;
+    }
+    const a = holdArc(R, gs, join, fin), dir = a.cw ? 'clockwise' : 'counter-clockwise', turnOut = a.cw ? 'right' : 'left', turnIn = a.cw ? 'left' : 'right';
+    pic.innerHTML = holdArcSvg(join, fin, a);
+    const nm = x => (Math.round(x * 10) / 10).toFixed(1);
+    out.innerHTML = `<div id="arcLead" style="font-size:16px;font-weight:800;color:#34c759;margin-bottom:6px;">Lead radial ${_vorR(a.leadRadial)} (${nm(a.leadDeg)}° early)</div>`
+        + `<div>Fly the arc ${dir}, heading about <b>${holdDeg(a.arcHdg)}</b> where you join it. Turn radius at ${Math.round(gs)} kt ≈ ${nm(a.r)} NM.</div>`
+        + `<div>Joining from ${_vorR(join)}: outbound, turn ${turnOut} at <b>${nm(R - a.r)} DME</b>; inbound, turn ${turnIn} at <b>${nm(R + a.r)} DME</b>.</div>`
+        + `<div>At the lead radial turn ${a.cw ? 'right' : 'left'} onto the inbound course <b>${holdDeg(a.inCourse)}</b>.</div>`
+        + `<div style="color:#888;">Arc ${Math.round(a.span)}° ≈ ${nm(a.lenNm)} NM, about ${nm(a.min)} min.</div>`;
+}
+
+// ========================= VOR / CDI TRAINER (5.59.0) =========================
+// Aircraft on radial R (from the station), OBS set to S. FROM when R is within 90° of S, TO beyond 90°, OFF abeam (exactly 90°).
+// Needle (positive = right of centre): FROM → −(R − S); TO → (R − (S + 180)). Full scale ±10°, 5 dots of 2°.
+const _vor = { mode: 'read', q: null, answered: false, score: 0, total: 0, streak: 0 };
+const VOR_BEST_KEY = 'efb_vor_best';
+
+function vorRead(radial, obs) {
+    const a = holdRel(radial, obs);
+    if (Math.abs(a) === 90) return { flag: 'OFF', dev: 0 };
+    if (Math.abs(a) < 90) return { flag: 'FROM', dev: -a };
+    return { flag: 'TO', dev: holdRel(radial, obs + 180) };
+}
+
+function vorDots(dev) {
+    const d = Math.abs(dev) / 2;
+    if (d >= 5) return 'full scale';
+    return (Number.isInteger(d) ? d : d.toFixed(1)) + (d === 1 ? ' dot' : ' dots');
+}
+
+function vorExplain(radial, obs) {
+    const rd = vorRead(radial, obs), O = holdDeg(obs);
+    if (rd.flag === 'OFF') return `OFF flag: ${_vorR(radial)} is exactly 90° from the OBS course ${O}, so you are abeam the station and the receiver cannot say TO or FROM.`;
+    const flag = rd.flag === 'FROM'
+        ? `FROM: ${_vorR(radial)} is within 90° of the OBS course ${O}, so flying ${O} takes you away from the station.`
+        : `TO: ${_vorR(radial)} is more than 90° from the OBS course ${O}, so flying ${O} takes you toward the station (you are on its ${_vorR(obs + 180)} side).`;
+    if (rd.dev === 0) return flag + ' The needle is centred: you are on the selected course.';
+    const side = rd.dev < 0 ? 'left' : 'right', other = rd.dev < 0 ? 'right' : 'left';
+    return `${flag} The needle is ${vorDots(rd.dev)} ${side}: flying ${O}, the selected course is to your ${side}, so you are ${Math.abs(rd.dev)}° ${other} of it. Turn ${side} toward the needle to get back on it.`;
+}
+
+function vorCdiSvg(obs, rd) {
+    const d = Math.max(-10, Math.min(10, rd.dev)), x = 100 + d * 6;
+    let dots = '';
+    for (let i = -5; i <= 5; i++) if (i) dots += `<circle cx="${100 + i * 12}" cy="100" r="3" fill="#bbb"/>`;
+    const flag = rd.flag === 'TO' ? `<path d="M140 82L152 62L164 82Z" fill="#fff"/><text x="152" y="96" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">TO</text>`
+        : rd.flag === 'FROM' ? `<path d="M140 118L152 138L164 118Z" fill="#fff"/><text x="152" y="112" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">FROM</text>`
+        : `<rect x="136" y="66" width="34" height="18" rx="3" fill="#ff453a"/><text x="153" y="79" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">OFF</text>`;
+    return `<svg viewBox="0 0 200 200" role="img" aria-label="CDI: OBS ${holdDeg(obs)}, ${rd.flag}, needle ${rd.dev === 0 ? 'centred' : vorDots(rd.dev) + (rd.dev < 0 ? ' left' : ' right')}" style="width:100%;max-width:200px;display:block;margin:0 auto;">`
+        + `<circle cx="100" cy="100" r="96" fill="#0a0a0a" stroke="#444" stroke-width="2"/>`
+        + `<path d="M94 12L106 12L100 22Z" fill="#e8a020"/><text x="100" y="40" text-anchor="middle" font-size="16" font-weight="800" fill="#e8a020">${holdDeg(obs)}</text>`
+        + `<text x="100" y="186" text-anchor="middle" font-size="10" font-weight="700" fill="#666">OBS</text>`
+        + dots + `<circle cx="100" cy="100" r="8" fill="none" stroke="#bbb" stroke-width="1.5"/>` + flag
+        + `<rect x="${(x - 2).toFixed(1)}" y="46" width="4" height="108" rx="2" fill="#fff"/></svg>`;
+}
+
+function vorMapSvg(radial, obs, showAircraft = true) {
+    const W = (b, r) => [(150 + r * Math.sin(b * Math.PI / 180)).toFixed(1), (150 - r * Math.cos(b * Math.PI / 180)).toFixed(1)];
+    const [a1, a2] = W(obs + 180, 128), [b1, b2] = W(obs, 128);
+    let ac = '';
+    if (showAircraft) {
+        const [px, py] = W(radial, 82);
+        ac = `<path d="M150 150L${px} ${py}" stroke="#777" stroke-dasharray="4 4"/>`
+            + _radLabel(radial, _vorR(radial), '#ccc', 106)
+            + `<g transform="translate(${px} ${py}) rotate(${holdNorm(obs)}) scale(1.3)"><path d="M0 -12L2 -4L11 2L11 4.5L2 1.5L1 8L4.5 10.5L4.5 12L0 11L-4.5 12L-4.5 10.5L-1 8L-2 1.5L-11 4.5L-11 2L-2 -4Z" fill="#fff"/></g>`;
+    }
+    return `<svg viewBox="0 0 300 322" role="img" aria-label="Map: station, OBS course ${holdDeg(obs)}${showAircraft ? ', aircraft on ' + _vorR(radial) : ''}" style="width:100%;max-width:280px;display:block;margin:0 auto;">`
+        + `<circle cx="150" cy="150" r="140" fill="#0a0a0a" stroke="#333"/><text x="150" y="24" text-anchor="middle" font-size="12" font-weight="800" fill="#888">N</text>`
+        + `<path d="M${a1} ${a2}L${b1} ${b2}" stroke="#e8a020" stroke-width="2.5"/>`
+        + `<path d="M92 310H112" stroke="#e8a020" stroke-width="2.5"/><text x="118" y="314" font-size="11" font-weight="800" fill="#e8a020">OBS course ${holdDeg(obs)}</text>`
+        + `<g transform="translate(${b1} ${b2}) rotate(${holdNorm(obs)})"><path d="M-7 8L0 -4L7 8Z" fill="#e8a020"/></g>`
+        + `<path d="M143 146L150 138L157 146L157 154L150 162L143 154Z" fill="#111" stroke="#0a84ff" stroke-width="2"/>`
+        + ac + `</svg>`;
+}
+
+function vorBest() { try { return Number(localStorage.getItem(VOR_BEST_KEY)) || 0; } catch (e) { return 0; } }
+function initVorTrainer() { setVorMode(_vor.mode); }
+
+function setVorMode(m) {
+    _vor.mode = m;
+    ['read', 'predict', 'calc', 'rules'].forEach(id => {
+        const b = document.getElementById('vorm-' + id);
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
+    });
+    if ((m === 'read' || m === 'predict') && (!_vor.q || _vor.q.kind !== m)) vorNewQuestion(false);
+    renderVor();
+}
+
+function vorNewQuestion(render = true) {
+    const obs = _rand(1, 72) * 5;
+    if (_vor.mode === 'predict') {
+        let radial, a;
+        do { radial = _rand(0, 359); a = Math.abs(holdRel(radial, obs)); } while (a < 3 || a > 177 || Math.abs(a - 90) < 15);
+        _vor.q = { kind: 'predict', obs, radial };
+    } else {
+        const from = Math.random() < 0.5, off = (Math.random() < 0.5 ? -1 : 1) * 2 * _rand(1, 4), base = obs + (from ? 0 : 180);
+        const radial = holdNorm(base + off), opts = [radial, holdNorm(base - off), holdNorm(radial + 180), holdNorm(base - off + 180)];
+        _vor.q = { kind: 'read', obs, radial, opts: opts.sort(() => Math.random() - 0.5) };
+    }
+    _vor.answered = false;
+    if (render) renderVor();
+}
+
+function vorAnswer(choice) {
+    if (!_vor.q || _vor.answered) return;
+    const q = _vor.q, rd = vorRead(q.radial, q.obs);
+    const right = q.kind === 'read' ? Number(choice) === q.radial : choice === `${rd.dev < 0 ? 'L' : 'R'}-${rd.flag}`;
+    _vor.answered = { choice: String(choice), right };
+    _vor.total++;
+    if (right) { _vor.score++; _vor.streak++; } else _vor.streak = 0;
+    if (_vor.streak > vorBest()) { try { localStorage.setItem(VOR_BEST_KEY, String(_vor.streak)); } catch (e) { /* private mode */ } }
+    renderVor();
+}
+
+function vorCalc() {
+    const out = document.getElementById('vorCalcOut'), pic = document.getElementById('vorCalcPic');
+    if (!out || !pic) return;
+    const r = _holdVal('vorCalcRad'), o = _holdVal('vorCalcObs');
+    if (![r, o].every(isFinite) || r < 0 || r > 360 || o < 0 || o > 360) { pic.innerHTML = ''; out.innerHTML = '<span style="color:#888;">Enter your radial and the OBS course (0–360).</span>'; return; }
+    const rd = vorRead(r, o);
+    pic.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">${vorMapSvg(r, o)}${vorCdiSvg(o, rd)}</div>`;
+    out.innerHTML = `<div style="font-size:16px;font-weight:800;color:#e8a020;margin-bottom:6px;">${rd.flag} · ${rd.dev === 0 ? 'centred' : vorDots(rd.dev) + (rd.dev < 0 ? ' left' : ' right')}</div><div>${vorExplain(r, o)}</div>`;
+}
+
+function renderVor() {
+    const el = document.getElementById('vorContent');
+    if (!el) return;
+    if (_vor.mode === 'rules') {
+        el.innerHTML = `<div style="margin-bottom:12px;">${vorCdiSvg(60, vorRead(64, 60))}</div>`
+            + _card('TO / FROM', 'The flag ignores your heading. It shows whether the course set in the OBS would take you <b>away from</b> the station (FROM: you are on a radial within 90° of the OBS course) or <b>toward</b> it (TO: more than 90° away). Exactly abeam, the flag shows OFF.')
+            + _card('The needle', 'Fly the OBS course and the needle points to the selected course: needle left, course to your left — turn left. Full scale is 10° off course; each of the 5 dots is 2°.')
+            + _card('Reverse sensing', 'Fly the reciprocal of the OBS course and the needle works backwards. Set the OBS to the course you are flying so TO or FROM agrees with where you are going.')
+            + _card('Which radial am I on?', 'Turn the OBS until the needle centres with a FROM flag: the OBS then reads your radial. Centred with TO, the OBS reads the course to the station (your radial + 180°).')
+            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Instruments differ (dot spacing, HSI presentation); follow your aircraft's manuals.</div>`;
+        return;
+    }
+    if (_vor.mode === 'calc') {
+        el.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">` + _holdNum('vorCalcRad', 'You are on radial', 45, 'vorCalc') + _holdNum('vorCalcObs', 'OBS set to', 60, 'vorCalc')
+            + `</div><div id="vorCalcPic" style="margin:12px 0;"></div>` + _result('vorCalcOut');
+        vorCalc();
+        return;
+    }
+    const q = _vor.q, a = _vor.answered, rd = vorRead(q.radial, q.obs);
+    const correct = q.kind === 'read' ? String(q.radial) : `${rd.dev < 0 ? 'L' : 'R'}-${rd.flag}`;
+    const btn = (v, label) => {
+        let bg = '#1a1a1a', bd = '#444', col = '#fff';
+        if (a) { if (v === correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.choice === v) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = '#666'; }
+        return `<button type="button" class="vor-ans" data-v="${v}" onclick="vorAnswer('${v}')" ${a ? 'disabled' : ''} style="padding:12px 4px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:13px;font-weight:800;cursor:${a ? 'default' : 'pointer'};">${label}</button>`;
+    };
+    let body, buttons;
+    if (q.kind === 'read') {
+        body = `Your OBS is set to <b style="color:#e8a020;">${holdDeg(q.obs)}</b> and the CDI shows this. <b>Which radial are you on?</b>`;
+        buttons = q.opts.map(r => btn(String(r), _vorR(r))).join('');
+    } else {
+        body = `You are on the <b style="color:#e8a020;">${_vorR(q.radial)}</b> radial with the OBS set to <b style="color:#e8a020;">${holdDeg(q.obs)}</b>. <b>What does the CDI show?</b>`;
+        buttons = [['L-TO', '◀ Left · TO'], ['R-TO', 'Right ▶ · TO'], ['L-FROM', '◀ Left · FROM'], ['R-FROM', 'Right ▶ · FROM']].map(([v, l]) => btn(v, l)).join('');
+    }
+    const picBefore = q.kind === 'read' ? vorCdiSvg(q.obs, rd) : vorMapSvg(q.radial, q.obs);
+    const picAfter = a ? (q.kind === 'read' ? vorMapSvg(q.radial, q.obs) : vorCdiSvg(q.obs, rd)) : '';
+    let feedback = '';
+    if (a) {
+        feedback = `<div id="vorFeedback" style="background:#0a0a0a;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:12px 14px;margin-top:12px;font-size:12px;color:#ccc;line-height:1.7;">`
+            + `<div style="font-size:15px;font-weight:800;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'} — ${q.kind === 'read' ? _vorR(q.radial) : `${rd.dev < 0 ? 'left' : 'right'}, ${rd.flag}`}</div>`
+            + `<div>${vorExplain(q.radial, q.obs)}</div></div><div style="margin-top:12px;">${picAfter}</div>`
+            + `<button type="button" id="vorNext" onclick="vorNewQuestion()" style="width:100%;margin-top:12px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>`;
+    }
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="vorScore">Score ${_vor.score}/${_vor.total}</span><span>Streak ${_vor.streak} · Best ${vorBest()}</span></div>`
+        + `<div id="vorQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">${body}</div>`
+        + picBefore + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">${buttons}</div>` + feedback;
 }

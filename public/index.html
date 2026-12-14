@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.58.0">
+    <link rel="stylesheet" href="/styles.css?v=5.59.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.58.0';</script>
+    <script>window.APP_VERSION = '5.59.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.58.0"></script>
+<script src="/init.js?v=5.59.0"></script>
 
     
 
@@ -133,7 +133,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.58.0"></script>
+            <script src="/aircraft/list.js?v=5.59.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -182,7 +182,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.58.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.59.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -3890,8 +3890,15 @@
                 <!-- Holding Entry Trainer -->
                 <div onclick="openTool('holding-entry')" class="tool-card" data-tool-id="holding-entry" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
                     <div style="font-size:32px; margin-bottom:12px;">🔁</div>
-                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Holding Entry</div>
-                    <div style="font-size:11px; color:var(--sub-text);">Direct, parallel or teardrop (IR)</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">Holding</div>
+                    <div style="font-size:11px; color:var(--sub-text);">Entries, wind &amp; DME arcs (IR)</div>
+                </div>
+
+                <!-- VOR / CDI Trainer -->
+                <div onclick="openTool('vor-trainer')" class="tool-card" data-tool-id="vor-trainer" style="background:#111; padding:20px; border-radius:12px; cursor:pointer; border:2px solid #333; transition:all 0.2s;">
+                    <div style="font-size:32px; margin-bottom:12px;">🧭</div>
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">VOR / CDI</div>
+                    <div style="font-size:11px; color:var(--sub-text);">Radials, TO/FROM &amp; needle (IR)</div>
                 </div>
 
             </div>
@@ -4825,12 +4832,27 @@
              HOLDING ENTRY TRAINER
         ================================================================ -->
         <div id="tool-holding-entry" class="tool-view" style="display:none;">
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;background:#111;border-radius:10px;padding:3px;gap:2px;border:1px solid #333;margin-bottom:12px;">
-                <button id="holdm-quiz" onclick="setHoldMode('quiz')" style="padding:9px 4px;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">QUIZ</button>
-                <button id="holdm-calc" onclick="setHoldMode('calc')" style="padding:9px 4px;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">CALC</button>
-                <button id="holdm-rules" onclick="setHoldMode('rules')" style="padding:9px 4px;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">RULES</button>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);background:#111;border-radius:10px;padding:3px;gap:2px;border:1px solid #333;margin-bottom:12px;">
+                <button id="holdm-quiz" onclick="setHoldMode('quiz')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">QUIZ</button>
+                <button id="holdm-calc" onclick="setHoldMode('calc')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">CALC</button>
+                <button id="holdm-wind" onclick="setHoldMode('wind')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">WIND</button>
+                <button id="holdm-arc" onclick="setHoldMode('arc')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">DME ARC</button>
+                <button id="holdm-rules" onclick="setHoldMode('rules')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">RULES</button>
             </div>
             <div id="holdContent"></div>
+        </div>
+
+        <!-- ================================================================
+             VOR / CDI TRAINER
+        ================================================================ -->
+        <div id="tool-vor-trainer" class="tool-view" style="display:none;">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);background:#111;border-radius:10px;padding:3px;gap:2px;border:1px solid #333;margin-bottom:12px;">
+                <button id="vorm-read" onclick="setVorMode('read')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;transition:all 0.2s;">READ</button>
+                <button id="vorm-predict" onclick="setVorMode('predict')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">PREDICT</button>
+                <button id="vorm-calc" onclick="setVorMode('calc')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">CALC</button>
+                <button id="vorm-rules" onclick="setVorMode('rules')" style="padding:9px 2px;border:none;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;transition:all 0.2s;">RULES</button>
+            </div>
+            <div id="vorContent"></div>
         </div>
 
     </div>
@@ -5074,14 +5096,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.58.0"></script>
-<script src="/core.js?v=5.58.0"></script>
-<script src="/app.js?v=5.58.0"></script>
+<script src="/releases.js?v=5.59.0"></script>
+<script src="/core.js?v=5.59.0"></script>
+<script src="/app.js?v=5.59.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.58.0"></script>
-<script src="/airportfrequencies.js?v=5.58.0"></script>
-<script src="/metar-db.js?v=5.58.0"></script>
-<script src="/tools-extension.js?v=5.58.0"></script>
+<script src="/airport-db.js?v=5.59.0"></script>
+<script src="/airportfrequencies.js?v=5.59.0"></script>
+<script src="/metar-db.js?v=5.59.0"></script>
+<script src="/tools-extension.js?v=5.59.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

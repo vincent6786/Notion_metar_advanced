@@ -41,7 +41,7 @@ Tools
 - Crosswind calculator, great-circle distance, density altitude
 - METAR decoder, weather terms, METAR / TAF abbreviations, airspace minimums
 - Morse trainer and a training area tool
-- Holding entry trainer (IR): quiz, calculator and rules for direct, parallel and teardrop entries, right or left turns, with a north-up picture of the pattern and entry sectors
+- Instrument trainers: Holding (entry quiz and calculator for direct, parallel and teardrop, right or left turns, wind correction, DME arc lead radial and turn points) and VOR / CDI (read the radial from the needle and TO/FROM flag, predict the CDI from a position, calculator, rules), each with a north-up picture
 - My Resources box for your own links
 
 Settings, themes and launch screen

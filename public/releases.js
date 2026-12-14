@@ -6,22 +6,22 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.58.0",
- "title": "Holding Entry Trainer",
+ "v": "5.59.0",
+ "title": "Tools Update",
  "date": "2026-12-14",
  "sha": null,
  "prev": "2e0cb2b",
- "summary": "v5.58.0: holding entry trainer",
- "commits": 1,
+ "summary": "v5.59.0: tools update",
+ "commits": 2,
  "items": [
   {
-   "icon": "🔁",
-   "title": "Holding entry trainer",
-   "desc": "Tools → Trainers: practise direct, parallel and teardrop entries."
+   "icon": "🧰",
+   "title": "Tools updated",
+   "desc": "New instrument trainers in Tools → Trainers."
   }
  ],
  "notes": [
-  "tools-extension.js: holding entry trainer (quiz, calc, rules) with a north-up picture; right and left turns; ±5° edges accept either entry; best streak in localStorage efb_hold_best."
+  "Trainers: Holding (entry quiz/calc/rules, wind correction, DME arc) and VOR / CDI (read, predict, calc, rules). Best streaks in localStorage efb_hold_best / efb_vor_best."
  ],
  "stats": null
 },
@@ -4301,10 +4301,10 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
- "5.58": {
-  "title": "Holding Entry Trainer",
+ "5.59": {
+  "title": "Tools Update",
   "highlights": [
-   "🔁 Holding entry trainer for instrument practice"
+   "🧰 Tools updated"
   ]
  },
  "5.57": {
