@@ -5973,13 +5973,14 @@ function renderAs() {
 
 
 // ========================= DA40 3D STUDY PAGES (5.59.0) =========================
-// Three self-contained three.js pages in public/da40/. They run in a sandboxed frame
+// Four self-contained three.js pages in public/da40/. They run in a sandboxed frame
 // (scripts only, no same-origin), so they cannot read the app's storage. A page loads
 // only when its tab is opened and is unloaded when the tool is left (stops the 3D render).
 const DA40_PAGES = {
     aircraft:  { file: '/da40/aircraft.html',  name: 'DA40-180 explorer',            size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
     engine:    { file: '/da40/engine.html',    name: 'Lycoming IO-360-M1A',          size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
-    propeller: { file: '/da40/propeller.html', name: 'MTV-12-B constant-speed prop', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' }
+    propeller: { file: '/da40/propeller.html', name: 'MTV-12-B constant-speed prop', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
+    fuel:      { file: '/da40/fuel.html',      name: 'Fuel & injection (RSA)',       size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' }
 };
 let _da40Page = 'aircraft';
 function initDa40() { setDa40Page(_da40Page); }

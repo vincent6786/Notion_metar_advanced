@@ -8618,12 +8618,13 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
         out.loading = getComputedStyle(document.getElementById('da40Loading')).display;
         out.full = document.querySelector('#da40Info a').getAttribute('href');
         setDa40Page('engine'); out.src2 = f.getAttribute('src');
+        setDa40Page('fuel'); out.src4 = f.getAttribute('src');
         setDa40Page('propeller'); out.src3 = f.getAttribute('src');
         out.btn = [document.getElementById('da40m-propeller').style.color, document.getElementById('da40m-aircraft').style.color];
         showToolsMenu(); out.afterLeave = document.getElementById('da40Frame');
         openTool('da40'); f = document.getElementById('da40Frame'); out.reopen = f.getAttribute('src');
         showToolsMenu();
-        out.files = await Promise.all(['aircraft', 'engine', 'propeller'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
+        out.files = await Promise.all(['aircraft', 'engine', 'propeller', 'fuel'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
         window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
         out.headHidden = document.getElementById('toolsAircraftHead').style.display;
         window._hiddenTools = []; applyToolVisibility();
@@ -8638,11 +8639,12 @@ test('DA40 3D tool: no frame until opened; tabs load the matching page in a scri
     assert.equal(r.loading, 'flex');
     assert.equal(r.full, '/da40/aircraft.html');
     assert.equal(r.src2, '/da40/engine.html');
+    assert.equal(r.src4, '/da40/fuel.html');
     assert.equal(r.src3, '/da40/propeller.html');
     assert.deepEqual(r.btn, ['rgb(0, 0, 0)', 'rgb(136, 136, 136)']);
     assert.equal(r.afterLeave, null, 'leaving the tool removes the frame');
     assert.equal(r.reopen, '/da40/propeller.html', 'reopening keeps the last tab');
-    assert.deepEqual(r.files, [200, 200, 200]);
+    assert.deepEqual(r.files, [200, 200, 200, 200]);
     assert.equal(r.headHidden, 'none');
     assert.equal(r.headShown, '');
     assert.deepEqual(errors, []);
