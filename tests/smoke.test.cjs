@@ -9101,7 +9101,7 @@ test('DA40 on a phone (5.61.0): the model switcher stays on screen when scrolled
         await wait(300);
         const bar = document.getElementById('da40Bar');
         out.labels = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => document.getElementById('da40m-' + k).textContent.trim());
-        out.btn = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => { const b = document.getElementById('da40m-' + k); return [b.getBoundingClientRect().height >= 40, getComputedStyle(b).fontSize, b.getAttribute('onclick')]; });
+        out.btn = ['aircraft', 'engine', 'propeller', 'fuel'].map(k => { const b = document.getElementById('da40m-' + k); return [b.offsetHeight >= 40, getComputedStyle(b).fontSize, b.getAttribute('onclick'), b.offsetHeight]; });   // layout height: an opening animation's scale must not count
         out.sticky = getComputedStyle(bar).position;
         out.descHidden = getComputedStyle(document.querySelector('#da40Info .da40-desc')).display;
         out.info = document.getElementById('da40Info').getBoundingClientRect().height;
