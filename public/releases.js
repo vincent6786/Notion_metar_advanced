@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.62.3",
+ "title": "DA40 propeller update",
+ "date": "2026-12-15",
+ "sha": null,
+ "prev": "272ac64",
+ "summary": "v5.62.3: da40 propeller update",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌀",
+   "title": "Propeller page updated",
+   "desc": "A fuller DA40 propeller study: governor, hub, airflow and a quiz."
+  }
+ ],
+ "notes": [
+  "DA40: public/da40/propeller.html replaced with the owner's updated study page (2.4 MB; checked: no external scripts, no storage access). Same file name; the version bump gives a new service-worker cache, so the old copy is not served."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.2",
  "title": "More DA40 systems",
  "date": "2026-12-14",
- "sha": null,
+ "sha": "272ac64",
  "prev": "55b0562",
  "summary": "v5.62.2: more da40 systems",
  "commits": 1,

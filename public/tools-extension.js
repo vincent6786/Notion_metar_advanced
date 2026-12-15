@@ -6043,7 +6043,7 @@ const DA40_PAGES = [
     { key: 'ignition',  group: 'Powerplant', icon: '⚡', short: 'Ignition',  name: 'Dual ignition',                file: '/da40/ignition.html',  size: '3.7 MB', desc: 'Magnetos, P-leads, spark and combustion; BOTH, L and R compared.' },
     { key: 'starting',  group: 'Powerplant', icon: '🔑', short: 'Starting',  name: 'Engine starting',              file: '/da40/starting.html',  size: '5.0 MB', desc: 'Cold, warm and flooded starts; no-spark and no-power faults.' },
     { key: 'oil',       group: 'Powerplant', icon: '🛢️', short: 'Oil',       name: 'Oil system',                   file: '/da40/oil.html',       size: '3.6 MB', desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
-    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
+    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.4 MB', desc: 'Governor, pump and hub; under-, on- and overspeed; airflow and an oral quiz.' },
     { key: 'electrical', group: 'Systems',   icon: '🔋', short: 'Electrical', name: 'Electrical',                  file: '/da40/electrical.html', size: '2.2 MB', desc: 'Battery, alternator, buses, G1000 power, failures and the standby battery.' },
     { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' }
 ];
