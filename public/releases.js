@@ -17,11 +17,11 @@ window.RELEASES = [
   {
    "icon": "🛩️",
    "title": "More DA40 systems",
-   "desc": "New 3D pages: wheel brakes, electrical, engine starting and an engine lab."
+   "desc": "New 3D pages: flight controls, brakes, electrical, pitot-static, engine starting and an engine lab."
   }
  ],
  "notes": [
-  "DA40: brakes.html (2.0 MB, Airframe), electrical.html (2.2 MB, the first entry in the Systems group), engine-lab.html (5.0 MB, after Engine) and starting.html (5.0 MB, after Ignition) added to DA40_PAGES; all checked for external scripts and storage access (none). The DA40 systems test now checks the empty-group rule by taking the Systems entries out for a moment."
+  "DA40: brakes.html (2.0 MB, Airframe), electrical.html (2.2 MB, the first entry in the Systems group), engine-lab.html (5.0 MB, after Engine), starting.html (5.0 MB, after Ignition), flight-controls.html (3.4 MB, Airframe) and pitot-static.html (1.0 MB, Systems) added to DA40_PAGES; all checked for external scripts and storage access (none). The DA40 systems test now checks the empty-group rule by taking the Systems entries out for a moment."
  ],
  "stats": null
 },

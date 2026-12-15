@@ -8658,7 +8658,7 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
         showToolsMenu(); out.afterLeave = document.getElementById('da40Frame');
         openTool('da40'); out.reopenFrame = document.getElementById('da40Frame'); out.last = _da40Page;
         showToolsMenu();
-        out.files = await Promise.all(['aircraft', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
+        out.files = await Promise.all(['aircraft', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical', 'pitot-static'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
         window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
         out.headHidden = document.getElementById('learnAircraftHead').style.display;
         window._hiddenTools = []; applyToolVisibility();
@@ -8681,7 +8681,7 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
     assert.equal(r.afterLeave, null, 'leaving the tool removes the frame');
     assert.equal(r.reopenFrame, null, 'reopening shows the grid first, no frame');
     assert.equal(r.last, 'propeller', 'the last system is remembered for the session');
-    assert.deepEqual(r.files, [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]);
+    assert.deepEqual(r.files, Array(13).fill(200));
     assert.equal(r.headHidden, 'none');
     assert.equal(r.headShown, '');
     assert.deepEqual(errors, []);
@@ -9228,7 +9228,7 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
     assert.equal(r.open.frame, null); assert.equal(r.open.iframes, 0, 'no iframe on the grid screen');
     assert.deepEqual([r.open.grid, r.open.viewer], ['block', 'none']);
     assert.deepEqual(r.cards, r.pages, 'cards come from DA40_PAGES in order');
-    assert.deepEqual(r.cards, ['aircraft', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical']);
+    assert.deepEqual(r.cards, ['aircraft', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical', 'pitot-static']);
     assert.deepEqual(r.cardsBack, r.cards, 'restored after the empty-group check');
     assert.deepEqual(r.headsNoSys, ['Airframe', 'Powerplant'], 'an empty group is hidden');
     assert.deepEqual(r.heads, ['Airframe', 'Powerplant', 'Systems']);
@@ -9238,13 +9238,13 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
     assert.ok(!/allow-same-origin/.test(r.fuel.sandbox) && /allow-scripts/.test(r.fuel.sandbox));
     assert.equal(r.fuel.ref, 'no-referrer');
     assert.deepEqual([r.fuel.grid, r.fuel.viewer, r.fuel.sel], ['none', 'block', 'fuel']);
-    assert.deepEqual(r.opts, [['Airframe', ['aircraft', 'brakes']], ['Powerplant', ['engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller']], ['Systems', ['electrical']]]);
+    assert.deepEqual(r.opts, [['Airframe', ['aircraft', 'flight-controls', 'brakes']], ['Powerplant', ['engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller']], ['Systems', ['electrical', 'pitot-static']]]);
     assert.deepEqual(r.engine, ['/da40/engine.html', 1], 'the select swaps the src of the one frame');
     assert.deepEqual(r.back, [null, 'block', 'none', 'da40'], '‹ Systems removes the iframe and shows the grid');
-    assert.deepEqual(r.cards2, ['aircraft', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical', 'test-sys']);
+    assert.deepEqual(r.cards2, ['aircraft', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'propeller', 'electrical', 'pitot-static', 'test-sys']);
     assert.deepEqual(r.heads2, ['Airframe', 'Powerplant', 'Systems']);
     assert.deepEqual(r.extra, ['Test sys', 'Systems']);
-    assert.deepEqual(r.opts2[2], ['Systems', ['electrical', 'test-sys']]);
+    assert.deepEqual(r.opts2[2], ['Systems', ['electrical', 'pitot-static', 'test-sys']]);
     assert.equal(r.sel2, 'test-sys');
     assert.deepEqual(r.left, [null, 0, null], 'leaving the tool removes everything');
     assert.deepEqual(errors, []);

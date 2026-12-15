@@ -6034,6 +6034,7 @@ function renderAs() {
 const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems'];   // in this order; a group with no entries is hidden
 const DA40_PAGES = [
     { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
+    { key: 'flight-controls', group: 'Airframe', icon: '🕹️', short: 'Flight controls', name: 'Flight controls',       file: '/da40/flight-controls.html', size: '3.4 MB', desc: 'Stick and pedals through the control path to the surfaces; flaps.' },
     { key: 'brakes',    group: 'Airframe',   icon: '🛑', short: 'Brakes',    name: 'Wheel brakes',                 file: '/da40/brakes.html',    size: '2.0 MB', desc: 'Pedals, master cylinders, calipers, taxi braking and the parking brake.' },
     { key: 'engine',    group: 'Powerplant', icon: '⚙️', short: 'Engine',    name: 'Lycoming IO-360-M1A',          file: '/da40/engine.html',    size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
     { key: 'engine-lab', group: 'Powerplant', icon: '🔬', short: 'Engine lab', name: 'Engine lab',                 file: '/da40/engine-lab.html', size: '5.0 MB', desc: 'Starter and pinion, valve train, combustion, detonation and preignition.' },
@@ -6043,7 +6044,8 @@ const DA40_PAGES = [
     { key: 'starting',  group: 'Powerplant', icon: '🔑', short: 'Starting',  name: 'Engine starting',              file: '/da40/starting.html',  size: '5.0 MB', desc: 'Cold, warm and flooded starts; no-spark and no-power faults.' },
     { key: 'oil',       group: 'Powerplant', icon: '🛢️', short: 'Oil',       name: 'Oil system',                   file: '/da40/oil.html',       size: '3.6 MB', desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
     { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.0 MB', desc: 'Governor, flyweights, pilot valve and blade pitch.' },
-    { key: 'electrical', group: 'Systems',   icon: '🔋', short: 'Electrical', name: 'Electrical',                  file: '/da40/electrical.html', size: '2.2 MB', desc: 'Battery, alternator, buses, G1000 power, failures and the standby battery.' }
+    { key: 'electrical', group: 'Systems',   icon: '🔋', short: 'Electrical', name: 'Electrical',                  file: '/da40/electrical.html', size: '2.2 MB', desc: 'Battery, alternator, buses, G1000 power, failures and the standby battery.' },
+    { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' }
 ];
 let _da40Page = 'aircraft';   // last system opened (this session only); opening the tool always shows the grid first
 const _da40Esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
