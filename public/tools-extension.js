@@ -2937,7 +2937,7 @@ const AM_DATA = [
         cls: 'B', color: '#0a84ff',
         altitude: 'SFC – 10,000 ft MSL (individually tailored)',
         chart: { color: 'Solid blue lines', stroke: 'solid', shape: 'Inverted wedding cake — multiple arcs around busiest airports (e.g. LAX, JFK, ORD)' },
-        qualifications: ['Student Pilot Certificate minimum (with endorsement)', 'Explicit ATC clearance required ("cleared into Bravo")', 'Two-way radio communication', 'Mode C transponder within 30 NM of Bravo airport', 'Sport/Rec pilots need specific endorsement'],
+        qualifications: ['Student Pilot Certificate minimum (with endorsement)', 'Explicit ATC clearance required ("cleared into Bravo")', 'Two-way radio communication', 'Mode C transponder and ADS-B Out inside Class B and within 30 NM of the primary airport', 'Sport/Rec pilots need specific endorsement'],
         rows: [
             { modes: ['day','night'], label: 'All operations', vis: '3 SM', cloud: 'Clear of clouds' }
         ]
@@ -2955,16 +2955,16 @@ const AM_DATA = [
         cls: 'D', color: '#5ac8fa',
         altitude: 'SFC – 2,500 ft AGL (approx.)',
         chart: { color: 'Dashed blue lines', stroke: 'dashed', shape: 'Single dashed blue circle (or rectangle) around tower-controlled airport' },
-        qualifications: ['Any certificated pilot (student solo needs logbook endorsement)', 'Two-way radio contact established before entry', 'No transponder required (Mode C veil may apply nearby)', 'No ATC clearance — contact suffices'],
+        qualifications: ['Any certificated pilot (student solo needs logbook endorsement)', 'Two-way radio contact established before entry', 'No transponder required by Class D itself (a Mode C veil or the 10,000 ft MSL rule may still apply)', 'No ATC clearance — contact suffices'],
         rows: [
             { modes: ['day','night'], label: 'All altitudes', vis: '3 SM', cloud: '500 below · 1,000 above · 2,000 horiz' }
         ]
     },
     {
         cls: 'E', color: '#bf5af2',
-        altitude: 'Varies (700/1,200 ft AGL – FL180)',
+        altitude: 'Varies (700/1,200 ft AGL up to, not including, 18,000 ft MSL)',
         chart: { color: 'Magenta vignette / dashed magenta', stroke: 'vignette', shape: 'Dashed magenta circle = surface E. Faded magenta edge (vignette) = 700 ft AGL floor. No marking = 1,200 ft AGL floor' },
-        qualifications: ['Any certificated pilot — no special requirements for VFR', 'Student pilots may fly solo with the required instructor endorsements', 'No radio, transponder, or ATC clearance required for VFR', 'IFR requires ATC clearance'],
+        qualifications: ['Any certificated pilot — no special requirements for VFR', 'Student pilots may fly solo with the required instructor endorsements', 'No radio or ATC clearance required for VFR (transponder and ADS-B Out at and above 10,000 ft MSL, except at or below 2,500 ft AGL)', 'IFR requires ATC clearance'],
         rows: [
             { modes: ['day','night'], label: 'Below 10,000 ft MSL',    vis: '3 SM', cloud: '500 below · 1,000 above · 2,000 horiz' },
             { modes: ['day','night'], label: 'At/above 10,000 ft MSL', vis: '5 SM', cloud: '1,000 below · 1,000 above · 1 SM horiz' }
@@ -2974,13 +2974,13 @@ const AM_DATA = [
         cls: 'G', color: '#ffd60a',
         altitude: 'SFC – base of overlying Class E',
         chart: { color: 'No marking (white space on sectional)', stroke: 'none', shape: 'Depicted by absence of Class E markings. Fills all remaining uncontrolled airspace.' },
-        qualifications: ['All pilots — most permissive airspace', 'Student pilots may fly solo with the required instructor endorsements', 'No radio, transponder, or ATC clearance required', 'No ATC separation provided'],
+        qualifications: ['All pilots — most permissive airspace', 'Student pilots may fly solo with the required instructor endorsements', 'No radio or ATC clearance required (transponder needed at and above 10,000 ft MSL, except at or below 2,500 ft AGL)', 'No ATC separation provided'],
         rows: [
-            { modes: ['day'],         label: 'Day · Below 1,200 ft AGL',               vis: '1 SM',  cloud: 'Clear of clouds' },
-            { modes: ['night'],       label: 'Night · Below 1,200 ft AGL ⚠️',           vis: '3 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
-            { modes: ['day'],         label: 'Day · 1,200 ft AGL to 10,000 ft MSL',    vis: '1 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
-            { modes: ['night'],       label: 'Night · 1,200 ft AGL to 10,000 ft MSL',  vis: '3 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
-            { modes: ['day','night'], label: 'At/above 10,000 ft MSL',                 vis: '5 SM',  cloud: '1,000 below · 1,000 above · 1 SM horiz' }
+            { modes: ['day'],         label: 'Day · 1,200 ft AGL or less',             vis: '1 SM',  cloud: 'Clear of clouds' },
+            { modes: ['night'],       label: 'Night · 1,200 ft AGL or less ⚠️',         vis: '3 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
+            { modes: ['day'],         label: 'Day · Above 1,200 ft AGL, below 10,000 ft MSL',    vis: '1 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
+            { modes: ['night'],       label: 'Night · Above 1,200 ft AGL, below 10,000 ft MSL',  vis: '3 SM',  cloud: '500 below · 1,000 above · 2,000 horiz' },
+            { modes: ['day','night'], label: 'Above 1,200 ft AGL and at/above 10,000 ft MSL', vis: '5 SM',  cloud: '1,000 below · 1,000 above · 1 SM horiz' }
         ]
     }
 ];
@@ -5622,7 +5622,7 @@ const AS_DA40 = '/aircraft/special/thumb/eva-da40.webp'; // the same DA40 as the
 const AS_COLORS = { A: '#ff453a', B: '#0a84ff', C: '#ff6b8a', D: '#5ac8fa', E: '#bf5af2', G: '#ffd60a' };
 
 const AS_CLASS = {
-    A: { name: 'Class A', alt: '18,000 ft MSL up to and including FL600', where: 'Over the 48 states and Alaska, and within 12 NM of the coast.',
+    A: { name: 'Class A', alt: '18,000 ft MSL up to and including FL600', where: 'Over the 48 states and Alaska (in Alaska, not below 1,500 ft above the surface), and within 12 NM of the coast.',
         wx: 'VFR is not allowed — IFR only.',
         enter: ['Instrument rating and an IFR clearance', 'Altimeter set to 29.92 inHg at and above 18,000 ft MSL'],
         equip: ['Mode C transponder and ADS-B Out'],
@@ -5631,8 +5631,8 @@ const AS_CLASS = {
         tip: 'As a VFR pilot your ceiling is 17,999 ft MSL.' },
     B: { name: 'Class B', alt: 'Surface to 10,000 ft MSL (typical), shaped like an upside-down wedding cake', where: 'Around the busiest airports, e.g. LAX, ORD, JFK. Each one is individually designed.',
         wx: '3 SM visibility, clear of clouds.',
-        enter: ['An ATC clearance — you must hear “cleared into the Class Bravo”', 'Two-way radio', 'Private pilot certificate, or a student, sport or recreational pilot with the specific instructor endorsement (some primary airports do not allow student pilot operations)'],
-        equip: ['Mode C transponder and ADS-B Out inside Class B and within the 30 NM Mode C veil, surface to 10,000 ft MSL', 'For IFR: a VOR or TACAN receiver'],
+        enter: ['An ATC clearance — you must hear “cleared into the Class Bravo”', 'Two-way radio', 'Private pilot certificate, or a student, sport or recreational pilot with the specific instructor endorsement (student, sport and recreational pilots may not take off or land at the airports listed in Appendix D, section 4)'],
+        equip: ['Mode C transponder and ADS-B Out inside Class B and within the 30 NM Mode C veil, surface to 10,000 ft MSL', 'For IFR: a VOR or TACAN receiver, or a suitable RNAV system'],
         speed: ['250 kt below 10,000 ft MSL', '200 kt in the airspace under a Class B shelf or in a VFR corridor through it'],
         chart: 'Solid blue lines. “100/40” means ceiling 10,000 ft / floor 4,000 ft MSL. A thin magenta circle marks the 30 NM Mode C veil.',
         tip: 'Talking to ATC is not a clearance. No “cleared into the Class Bravo” — stay out.' },
@@ -5643,14 +5643,14 @@ const AS_CLASS = {
         speed: ['200 kt at or below 2,500 ft AGL within 4 NM of the primary airport', '250 kt below 10,000 ft MSL'],
         chart: 'Solid magenta lines. “40/12” means ceiling 4,000 ft / floor 1,200 ft MSL; “SFC” = surface.',
         tip: 'Once ATC uses your call sign you may enter — no clearance needed (unlike Class B).' },
-    D: { name: 'Class D', alt: 'Surface to 2,500 ft above the airport (charted in MSL)', where: 'Around airports with an operating control tower; usually about 4 NM radius, tailored to the airport.',
+    D: { name: 'Class D', alt: 'Surface to 2,500 ft above the airport (charted in MSL)', where: 'Around airports with an operating control tower; individually tailored to each airport; the size is shown on the chart.',
         wx: '3 SM · 500 ft below · 1,000 ft above · 2,000 ft horizontal.',
         enter: ['Two-way radio communication established with the tower before entering (same call-sign rule as Class C)'],
         equip: ['No transponder required for Class D itself (other rules, such as a Mode C veil, may still apply)'],
         speed: ['200 kt at or below 2,500 ft AGL within 4 NM of the primary airport', '250 kt below 10,000 ft MSL'],
         chart: 'Dashed blue lines. The ceiling is in a box, e.g. [25] = 2,500 ft MSL; [-25] means up to but not including 2,500 ft.',
         tip: 'When the tower closes, the airspace usually becomes Class E or G — the Chart Supplement says which.' },
-    E: { name: 'Class E', alt: 'Controlled airspace that is not A, B, C or D — from a floor of the surface, 700 ft AGL, 1,200 ft AGL or 14,500 ft MSL up to 17,999 ft MSL, and again above FL600', where: 'Surface areas at some airports; transition areas (700 ft floor) near instrument approaches; Victor airways from 1,200 ft AGL, 4 NM either side of centreline.',
+    E: { name: 'Class E', alt: 'Controlled airspace that is not A, B, C or D — from a floor of the surface, 700 ft AGL, 1,200 ft AGL or 14,500 ft MSL (not below 1,500 ft above the surface) up to, but not including, 18,000 ft MSL, and again above FL600', where: 'Surface areas at some airports; transition areas (700 ft floor) near instrument approaches; Victor airways from 1,200 ft AGL, 4 NM either side of centreline.',
         wx: 'Below 10,000 ft MSL: 3 SM · 500 below · 1,000 above · 2,000 horizontal. At or above 10,000 ft MSL: 5 SM · 1,000 below · 1,000 above · 1 SM horizontal.',
         enter: ['No ATC contact needed for VFR', 'IFR flights need a clearance'],
         equip: ['Mode C transponder and ADS-B Out at and above 10,000 ft MSL (not needed at or below 2,500 ft AGL)'],
@@ -5660,7 +5660,7 @@ const AS_CLASS = {
     G: { name: 'Class G', alt: 'Surface up to the floor of the Class E above (often 700 or 1,200 ft AGL; 14,500 ft MSL in remote areas)', where: 'Uncontrolled airspace — ATC does not separate traffic here.',
         wx: 'Changes with day/night and height — see WX MINS. Day below 1,200 ft AGL: 1 SM, clear of clouds. Night: 3 SM · 500 below · 1,000 above · 2,000 horizontal.',
         enter: ['No ATC requirements'],
-        equip: ['None required by the airspace'],
+        equip: ['None for the airspace itself, but a Mode C transponder is required at and above 10,000 ft MSL (except at or below 2,500 ft AGL) and inside a Mode C veil'],
         speed: ['250 kt below 10,000 ft MSL'],
         chart: 'Not drawn — it is what is left under the Class E floors; the vignettes show where Class E starts.',
         tip: 'Night in Class G below 1,200 ft AGL is a classic exam trap: 3 SM, 152 — except 1 SM and clear of clouds in the traffic pattern within ½ SM of the runway.' }
@@ -5727,7 +5727,7 @@ function _asChips(items, current, fn, color) {
 // ── VFR weather minimums model ──
 function asBands(cls) {
     if (cls === 'E') return [['low', 'Below 10,000 MSL'], ['high', '10,000 MSL and up']];
-    if (cls === 'G') return [['surface', 'Up to 1,200 AGL'], ['mid', '1,200 AGL – 10,000 MSL'], ['high', '10,000 MSL and up']];
+    if (cls === 'G') return [['surface', 'Up to 1,200 AGL'], ['mid', 'Above 1,200 AGL, below 10,000 MSL'], ['high', '10,000 MSL and up (above 1,200 AGL)']];
     return null;
 }
 function asMins(cls, band, night) {
@@ -5839,7 +5839,7 @@ function asWxHtml() {
             + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:${cls === 'G' ? '#000' : '#fff'};font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
             + `<div style="font-size:11px;color:#999;line-height:1.55;border-top:1px solid #222;padding-top:8px;"><b style="color:#bbb;">Why:</b> ${asWhy(m)}</div>`
             + (m.pattern ? `<div style="font-size:11px;color:#ff9f0a;line-height:1.55;margin-top:8px;">⚠️ Exception: in the traffic pattern within ½ SM of the runway you may use 1 SM and clear of clouds.</div>` : '')
-            + (cls === 'G' && _as.band === 'high' || cls === 'E' && _as.band === 'high' ? `<div style="font-size:11px;color:#999;margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
+            + (cls === 'G' && _as.band === 'high' ? `<div style="font-size:11px;color:#999;margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
             + `</div>`;
     }
     return h + `</div></div>`;
@@ -5860,7 +5860,7 @@ function _asSym(kind) {
 const AS_SPECIAL = [
     { name: 'Prohibited area (P-)', sym: 'blue', vfr: 'no', what: 'Flight is not allowed, e.g. P-56 over the White House and Capitol.', act: 'Never enter.' },
     { name: 'Restricted area (R-)', sym: 'blue', vfr: 'perm', what: 'Hazards you cannot see, such as artillery, missiles or aerial gunnery.', act: 'When active (“hot”) you need permission from the controlling agency. Times and altitudes are in the chart margin; ask ATC or Flight Service.' },
-    { name: 'Warning area (W-)', sym: 'blue', vfr: 'caution', what: 'The same kind of hazard as a restricted area, but over international water beyond 3 NM from the coast.', act: 'Not prohibited — avoid when active or use extreme caution.' },
+    { name: 'Warning area (W-)', sym: 'blue', vfr: 'caution', what: 'The same kind of hazard as a restricted area, extending from 3 NM outward from the U.S. coast, over domestic or international waters or both.', act: 'Not prohibited — avoid when active or use extreme caution.' },
     { name: 'Military operations area (MOA)', sym: 'magenta', vfr: 'caution', what: 'Military training: fast jets, aerobatics, formation flying.', act: 'VFR may enter. Ask Flight Service or ATC whether it is active, and keep a sharp lookout.' },
     { name: 'Alert area (A-)', sym: 'magenta', vfr: 'caution', what: 'A lot of pilot training or unusual flying, e.g. near busy flight schools.', act: 'You may enter; every pilot inside is responsible for collision avoidance.' },
     { name: 'Controlled firing area (CFA)', sym: 'none', vfr: 'yes', what: 'Firing that stops when an aircraft comes near (spotters or radar watch the sky).', act: 'Nothing to do — not shown on charts.' },
@@ -5898,10 +5898,11 @@ function asRulesHtml() {
     return `<div class="tl-cols">` + card('VFR cruising altitude', `More than 3,000 ft above the ground, by magnetic course: 0–179° → odd thousands + 500; 180–359° → even thousands + 500 (up to 17,500).`
             + `<label style="display:block;margin-top:8px;font-size:11px;color:#888;">Magnetic course<input id="asCourse" type="number" inputmode="numeric" min="0" max="360" value="90" oninput="asCruiseCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:9px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label><div id="asCruiseOut" style="margin-top:8px;"></div>`)
         + card('Speed limits', li(['250 kt below 10,000 ft MSL', '200 kt at or below 2,500 ft AGL within 4 NM of the primary airport of Class C or D', '200 kt under a Class B shelf or in a VFR corridor through Class B', 'If the aircraft\'s minimum safe speed is higher, that speed may be used']))
-        + card('Transponder (Mode C) and ADS-B Out', li(['Class A, B and C', 'Within 30 NM of a Class B primary airport (Mode C veil), surface to 10,000 ft MSL', 'Above the ceiling of Class B or C, within its lateral limits, up to 10,000 ft MSL', 'Class E at and above 10,000 ft MSL, except at or below 2,500 ft AGL', 'Gulf of Mexico at and above 3,000 ft MSL within 12 NM of the coast']))
+        + card('Transponder (Mode C) and ADS-B Out', li(['Both: Class A, B and C', 'Both: within 30 NM of a Class B primary airport (Mode C veil), surface to 10,000 ft MSL', 'Both: above the ceiling of Class B or C, within its lateral limits, up to 10,000 ft MSL', 'Transponder: all airspace at and above 10,000 ft MSL over the 48 states, except at or below 2,500 ft AGL', 'ADS-B Out: Class E at and above 10,000 ft MSL, except at or below 2,500 ft AGL', 'ADS-B Out: Class E at and above 3,000 ft MSL over the Gulf of America, out to 12 NM from the coast']))
         + card('Minimum safe altitudes', li(['Anywhere: high enough to land without undue hazard if the engine fails', 'Over congested areas: 1,000 ft above the highest obstacle within 2,000 ft horizontally', 'Elsewhere: 500 ft above the surface', 'Over open water or sparsely populated areas: no closer than 500 ft to any person, vessel, vehicle or structure']))
-        + card('Special VFR', li(['Only inside the surface area of Class B, C, D or E, below 10,000 ft MSL', 'Needs an ATC clearance; 1 SM flight visibility and clear of clouds', 'At night: instrument rating and an IFR-equipped aircraft', 'Not available at some busy Class B airports']))
-        + card('Altimeter and oxygen', li(['Below 18,000 ft MSL: set a current local altimeter setting (a station within 100 NM)', 'At and above 18,000 ft MSL: 29.92 inHg', 'Oxygen: crew above 12,500 ft MSL up to 14,000 ft for more than 30 minutes; crew at all times above 14,000 ft; passengers must be offered it above 15,000 ft'])) + `</div>`;
+        + card('Airport surface areas (VFR)', li(['No VFR beneath a ceiling lower than 1,000 ft inside controlled airspace designated to the surface', 'To take off, land or enter the traffic pattern there: ground visibility at least 3 SM (flight visibility if ground visibility is not reported)', 'Below these, special VFR is the only VFR option']))
+        + card('Special VFR', li(['Only inside the surface area of Class B, C, D or E, below 10,000 ft MSL', 'Needs an ATC clearance; 1 SM flight visibility and clear of clouds', 'To take off or land: 1 SM ground visibility (flight visibility if ground visibility is not reported)', 'At night: instrument rating and an IFR-equipped aircraft', 'Not available at some busy Class B airports']))
+        + card('Altimeter and oxygen', li(['Below 18,000 ft MSL: set a current local altimeter setting (a station within 100 NM)', 'At and above 18,000 ft MSL: 29.92 inHg', 'Oxygen (cabin pressure altitude): crew above 12,500 ft MSL up to 14,000 ft for more than 30 minutes; crew at all times above 14,000 ft; every occupant must be provided with it above 15,000 ft'])) + `</div>`;
 }
 function asCruiseCalc() {
     const out = document.getElementById('asCruiseOut'), v = parseFloat(document.getElementById('asCourse')?.value);
@@ -5930,7 +5931,7 @@ const AS_QUIZ = [
     ['VFR cruising altitude for magnetic course 090°, more than 3,000 ft AGL?', ['Odd thousands + 500 (e.g. 5,500)', 'Even thousands + 500 (e.g. 6,500)', 'Any altitude', 'Odd thousands (e.g. 5,000)'], '0–179° magnetic: odd thousands + 500.'],
     ['Special VFR at night requires…', ['An instrument rating and an IFR-equipped aircraft', 'Only an ATC clearance', '3 SM visibility', 'A night endorsement'], 'Night SVFR needs the rating and the equipment.'],
     ['Altimeter setting at and above 18,000 ft MSL?', ['29.92 inHg', 'The nearest station\'s setting', 'Field elevation', 'QFE'], 'Standard pressure in Class A.'],
-    ['Which of these needs ADS-B Out?', ['Class C, and above it up to 10,000 ft MSL', 'Class D', 'Class G below 1,200 ft AGL', 'Class E below 10,000 ft MSL'], 'A, B, C, the Mode C veil, above B/C, and E at or above 10,000 ft MSL (not at or below 2,500 ft AGL).'],
+    ['Which of these needs ADS-B Out?', ['Class C, and above it up to 10,000 ft MSL', 'Class D', 'Class G below 1,200 ft AGL', 'Class E below 10,000 ft MSL'], 'A, B, C, the Mode C veil, above B/C, and Class E at or above 10,000 ft MSL (not at or below 2,500 ft AGL).'],
     ['Where do you find TFRs?', ['In NOTAMs — check before every flight', 'Printed on the sectional', 'Only in the Chart Supplement', 'On the ATIS'], 'TFRs are temporary, so they are published by NOTAM.'],
     ['When a Class D tower closes, the airspace usually becomes…', ['Class E or G', 'Class C', 'Class B', 'Restricted'], 'The Chart Supplement lists what it becomes.']
 ];

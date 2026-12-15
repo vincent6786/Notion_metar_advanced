@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.62.4",
+ "title": "Airspace corrections",
+ "date": "2026-12-15",
+ "sha": null,
+ "prev": "f4e3360",
+ "summary": "v5.62.4: airspace corrections",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🗺️",
+   "title": "US Airspace corrections",
+   "desc": "Transponder, ADS-B, special VFR and Class G wording now match the current rules."
+  }
+ ],
+ "notes": [
+  "US Airspace tool checked against eCFR 14 CFR 91.117/91.131/91.155/91.157/91.211/91.215/91.225, 61.95, 71.33/71.71 (as of 2026-12-11) and AIM ch. 3. Fixes: transponder at and above 10,000 ft MSL applies in all airspace (Class D/E/G text no longer says none); transponder vs ADS-B Out card split (Gulf of America rule is ADS-B only); Class G band labels '1,200 ft AGL or less' / 'above 1,200 ft AGL'; 1,200 ft AGL note no longer shown for Class E; Class A Alaska and Class E 14,500 ft limits; Class B RNAV option and Appendix D section 4 student rule; warning-area wording; oxygen 'provided' for all occupants above 15,000 ft cabin altitude; SVFR 1 SM ground visibility for takeoff and landing; new 'Airport surface areas (VFR)' card for 91.155(c)/(d)."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.3",
  "title": "DA40 propeller update",
  "date": "2026-12-15",
- "sha": null,
+ "sha": "f4e3360",
  "prev": "272ac64",
  "summary": "v5.62.3: da40 propeller update",
  "commits": 1,
