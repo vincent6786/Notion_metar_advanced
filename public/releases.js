@@ -6,10 +6,30 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.62.5",
+ "title": "DA40 pages updated",
+ "date": "2026-12-15",
+ "sha": null,
+ "prev": "da29f44",
+ "summary": "v5.62.5: da40 pages updated",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛩️",
+   "title": "DA40 pages updated",
+   "desc": "Newer propeller, electrical, flight controls, pitot-static and starting pages."
+  }
+ ],
+ "notes": [
+  "DA40: propeller.html (MTV-12-B/183-59b, 1.83 m, 11-30 deg), electrical.html (G1000 wording), flight-controls.html, pitot-static.html and starting.html replaced with the owner's updated files (checked: no external scripts, no storage access). Oil, engine-lab and fuel uploads were identical to the live files. The separate 'DA40-Propeller' upload (older page without the quiz) and the 'Dual G1000' page (owner: same as the G1000 simulator) were not added."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.4",
  "title": "Airspace corrections",
  "date": "2026-12-15",
- "sha": null,
+ "sha": "da29f44",
  "prev": "f4e3360",
  "summary": "v5.62.4: airspace corrections",
  "commits": 1,
