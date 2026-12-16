@@ -5913,14 +5913,41 @@
             if (def) { if (b.hideBase) { if (m.hasLayer(def)) m.removeLayer(def); } else if (!m.hasLayer(def)) def.addTo(m); }
             const el = m.getContainer && m.getContainer();
             if (el) el.dataset.mapBase = k;
+            if (b.faa) _mapChartAgeCheck(k);
+        }
+        // Chart date (5.63.0): FAA charts change every 56 days, on the same dates as the Chart Supplement (chartSupplementAt).
+        // One CONUS tile's Last-Modified (a CORS-readable header) tells when the FAA last rebuilt its chart images;
+        // the panel shows it and warns when it is older than the edition in force. Checked once per style per session.
+        const _mapChartAge = {};   // style key -> { loading } | { lm } | { err }
+        function _mapChartAgeCheck(k) {
+            const b = MAP_BASES[k];
+            if (!b || !b.faa || _mapChartAge[k] || typeof fetch !== 'function') return;
+            _mapChartAge[k] = { loading: true };
+            fetch(b.url.replace('{z}/{y}/{x}', '8/97/58'), { method: 'HEAD', mode: 'cors', cache: 'no-store' })
+                .then(r => { const lm = Date.parse(r.headers.get('last-modified') || ''); _mapChartAge[k] = r.ok && lm ? { lm } : { err: true }; })
+                .catch(() => { _mapChartAge[k] = { err: true }; })
+                .finally(() => _mapLayersSafe(_mapLayersPanelFill));
+        }
+        function _mapChartAgeNote(k, now) {
+            const a = _mapChartAge[k];
+            if (!a || a.loading) return { t: 'Checking the chart date…' };
+            if (a.err || !a.lm || typeof chartSupplementAt !== 'function') return { t: 'Chart date not available: check the current FAA edition before relying on it.', warn: true };
+            const ed = chartSupplementAt(now || Date.now()).eff, next = ed + 56 * 86400000;
+            const d = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+            return a.lm >= ed - 86400000
+                ? { t: `Chart images updated ${d(a.lm)}: current edition (from ${d(ed)}, next ${d(next)}).` }
+                : { t: `⚠️ These chart images (${d(a.lm)}) are older than the current FAA edition (${d(ed)}). Use the current chart.`, warn: true };
         }
         function _mapBaseRow() {
             const k = mapBaseGet(), b = MAP_BASES[k];
             let z = 0; try { z = +_multiMapInstance.getZoom() || 0; } catch (e) {}
             const btns = Object.keys(MAP_BASES).map(id => `<button type="button" class="ml-seg-b${id === k ? ' on' : ''}" aria-pressed="${id === k}" onclick="mapBaseSet('${id}')">${MAP_BASES[id].label}</button>`).join('');
+            const age = b.faa ? _mapChartAgeNote(k) : null;
             const note = b.faa ? (z < 8 ? 'Zoom in to see the chart (from about 100 NM across). ' : '') + 'US only. FAA chart for study and planning, not for navigation.'
                 : k === 'sat' ? 'Satellite imagery from Esri.' : '';
-            return `<div class="ml-head">Map style</div><div class="ml-seg">${btns}</div>` + (note ? `<div class="ml-note ml-note0">${note}</div>` : '');
+            return `<div class="ml-head">Map style</div><div class="ml-seg">${btns}</div>`
+                + (age ? `<div class="ml-note ml-note0${age.warn ? ' ml-warn' : ''}">${escHtml(age.t)}</div>` : '')
+                + (note ? `<div class="ml-note ml-note0">${note}</div>` : '');
         }
         function _mapCatColor(cat) {
             const v = { VFR: '--success', MVFR: '--mvfr', IFR: '--danger', LIFR: '--lifr' }[cat];

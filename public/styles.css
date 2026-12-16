@@ -5060,6 +5060,7 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 .map-layers-panel .ml-seg-b { min-height: 34px; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text, #fff); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .map-layers-panel .ml-seg-b.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .map-layers-panel .ml-note.ml-note0 { margin-left: 0; }
+.map-layers-panel .ml-note.ml-warn { color: #ff9f0a; font-weight: 700; }
 .map-layers-panel .ml-seg + .ml-row, .map-layers-panel .ml-note0 + .ml-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .map-layers-panel .ml-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; cursor: pointer; font-size: 13px; }
 .map-layers-panel .ml-row input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }

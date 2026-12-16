@@ -5685,6 +5685,11 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
             mapBaseSet('ifr'); out.ifr = _mapBaseLayer.url;
             mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false };
             mapBaseSet('nonsense'); out.bad = localStorage.getItem('efb_map_base');
+            // Chart date note: edition 29 Oct 2026 (next 24 Dec 2026); images from 30 Oct are current, from 1 Oct are old
+            const now = Date.UTC(2026, 11, 16, 12);
+            _mapChartAge.t1 = { lm: Date.UTC(2026, 9, 30, 1, 44) }; _mapChartAge.t2 = { lm: Date.UTC(2026, 9, 1) }; _mapChartAge.t3 = { err: true };
+            out.age = ['t1', 't2', 't3', 'none'].map(k => _mapChartAgeNote(k, now));
+            out.ageNext = _mapChartAgeNote('t1', Date.UTC(2026, 11, 25, 12));
             out.def = { layer: _mapBaseLayer, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : true };
             return out;
         });
@@ -5696,6 +5701,10 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.match(ms.vfr.note, /not for navigation/);
         assert.match(ms.ifr, /IFR_AreaLow\/MapServer/);
         assert.match(ms.sat.url, /World_Imagery\/MapServer/); assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite');
+        assert.match(ms.age[0].t, /^Chart images updated 30 Oct 2026: current edition \(from 29 Oct 2026, next 24 Dec 2026\)\.$/); assert.ok(!ms.age[0].warn);
+        assert.match(ms.age[1].t, /older than the current FAA edition \(29 Oct 2026\)/); assert.equal(ms.age[1].warn, true);
+        assert.equal(ms.age[2].warn, true); assert.match(ms.age[3].t, /Checking/);
+        assert.equal(ms.ageNext.warn, true, 'after the 24 Dec edition starts, 30 Oct images are flagged');
         assert.equal(ms.bad, 'default'); assert.equal(ms.def.layer, null); assert.equal(ms.def.defOn, true, 'default tiles back');
         await page.evaluate(() => document.querySelector('#mapLayersPanel .ml-close').click());
         assert.equal(await page.evaluate(() => document.getElementById('mapLayersPanel').hidden), true);
