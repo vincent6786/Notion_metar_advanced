@@ -5055,6 +5055,12 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 /* ── Dashboard map layers (5.25.0): SIGMET / AIRMET areas + all weather stations ── */
 .map-layers-panel { position: absolute; top: 8px; left: 8px; z-index: 950; width: min(290px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg, #1c1c1e); color: var(--text, #fff); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 12px; line-height: 1.35; }
 .map-layers-panel[hidden] { display: none; }
+.map-layers-panel .ml-head { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sub-text); margin: 0 0 5px; }
+.map-layers-panel .ml-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+.map-layers-panel .ml-seg-b { min-height: 34px; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text, #fff); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.map-layers-panel .ml-seg-b.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.map-layers-panel .ml-note.ml-note0 { margin-left: 0; }
+.map-layers-panel .ml-seg + .ml-row, .map-layers-panel .ml-note0 + .ml-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .map-layers-panel .ml-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; cursor: pointer; font-size: 13px; }
 .map-layers-panel .ml-row input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
 .map-layers-panel .ml-note { color: var(--sub-text); margin: 2px 0 6px 26px; }

@@ -1769,12 +1769,19 @@ const LEAFLET_STUB = () => {
     window.L = new Proxy({
         marker() { const mk = { on() { return mk; }, bindPopup() { return mk; }, addTo() { return mk; }, setIcon() {}, setPopupContent() {} }; return mk; },
         divIcon: o => o,
+        // Tile layers are recorded (url, options) and tracked on the map so map-style tests can read them
+        tileLayer(url, o) {
+            const l = new Proxy({ url, o, addTo(m) { (window.__layers = window.__layers || new Set()).add(l); return l; } }, { get: (t, k) => k in t ? t[k] : any() });
+            (window.__tiles = window.__tiles || []).push(l); return l;
+        },
         map() {
             const m = new Proxy({
                 setView(c, z) { window.__calls.push(['setView', c[0], c[1], z]); fire('zoomstart'); return m; },
                 fitBounds() { window.__calls.push(['fitBounds']); fire('zoomstart'); return m; },
                 on(ev, f) { ev.split(' ').forEach(e => (window.__h[e] = window.__h[e] || []).push(f)); return m; },
-                invalidateSize() {}, removeLayer() {},
+                invalidateSize() {}, removeLayer(l) { if (window.__layers) window.__layers.delete(l); },
+                hasLayer(l) { return !!(window.__layers && window.__layers.has(l)); },
+                getZoom() { return 10; }, getContainer() { return document.getElementById('multiMap'); },
             }, { get: (t, k) => k in t ? t[k] : any() });
             return m;
         },
@@ -5668,6 +5675,28 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
         assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);
+        // Map style (5.63.0): Default / Satellite / VFR sectional / IFR low in the panel, saved, FAA charts zoom 8–12, satellite replaces the default tiles
+        const ms = await page.evaluate(() => {
+            const P = () => document.getElementById('mapLayersPanel');
+            const out = { btns: [...P().querySelectorAll('.ml-seg-b')].map(b => b.textContent), on0: P().querySelector('.ml-seg-b.on').textContent };
+            mapBaseSet('vfr');
+            out.vfr = { key: localStorage.getItem('efb_map_base'), url: _mapBaseLayer.url, minZ: _mapBaseLayer.o.minZoom, maxN: _mapBaseLayer.o.maxNativeZoom,
+                on: P().querySelector('.ml-seg-b.on').textContent, note: P().textContent, base: _multiMapInstance.getContainer().dataset.mapBase };
+            mapBaseSet('ifr'); out.ifr = _mapBaseLayer.url;
+            mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false };
+            mapBaseSet('nonsense'); out.bad = localStorage.getItem('efb_map_base');
+            out.def = { layer: _mapBaseLayer, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : true };
+            return out;
+        });
+        assert.deepEqual(ms.btns, ['Default', 'Satellite', 'VFR sectional', 'IFR low']);
+        assert.equal(ms.on0, 'Default');
+        assert.equal(ms.vfr.key, 'vfr'); assert.equal(ms.vfr.on, 'VFR sectional'); assert.equal(ms.vfr.base, 'vfr');
+        assert.match(ms.vfr.url, /^https:\/\/tiles\.arcgis\.com\/tiles\/ssFJjBXIUyZDrSYZ\/arcgis\/rest\/services\/VFR_Sectional\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/);
+        assert.equal(ms.vfr.minZ, 8); assert.equal(ms.vfr.maxN, 12);
+        assert.match(ms.vfr.note, /not for navigation/);
+        assert.match(ms.ifr, /IFR_AreaLow\/MapServer/);
+        assert.match(ms.sat.url, /World_Imagery\/MapServer/); assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite');
+        assert.equal(ms.bad, 'default'); assert.equal(ms.def.layer, null); assert.equal(ms.def.defOn, true, 'default tiles back');
         await page.evaluate(() => document.querySelector('#mapLayersPanel .ml-close').click());
         assert.equal(await page.evaluate(() => document.getElementById('mapLayersPanel').hidden), true);
         assert.deepEqual(errors, []);

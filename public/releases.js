@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.0",
+ "title": "Map styles",
+ "date": "2026-12-16",
+ "sha": null,
+ "prev": "2d080b3",
+ "summary": "v5.63.0: map styles",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🗺️",
+   "title": "Map styles",
+   "desc": "◫ Layers on the dashboard map: Satellite, FAA VFR sectional or IFR low chart."
+  }
+ ],
+ "notes": [
+  "app.js: MAP_BASES (default / sat / vfr / ifr), mapBaseSet, _mapBaseApply, Map style buttons at the top of #mapLayersPanel; pref efb_map_base (synced). Satellite = Esri World_Imagery (server.arcgisonline.com), replaces the default tiles. FAA charts = tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ (FAA Aeronautical Information Services) VFR_Sectional and IFR_AreaLow, zoom 8-12 native (scaled up past 12), over the default map; note says US only, not for navigation, and zoom in below 8.",
+  "core.js: addBaseTiles returns the layer (map._efbBase); SYNC_KEYS adds efb_map_base; map guide mentions Map style. sw.js: World_Imagery tiles are not kept in the tile cache (large); FAA chart host is not cached by the service worker, so an old chart edition is never kept offline.",
+  "Tests: Leaflet stub records tile layers; map layers test checks the four styles, saved choice, FAA zoom range and that satellite removes the default tiles."
+ ],
+ "stats": null
+},
+{
  "v": "5.62.5",
  "title": "DA40 pages updated",
  "date": "2026-12-15",
- "sha": null,
+ "sha": "2d080b3",
  "prev": "da29f44",
  "summary": "v5.62.5: da40 pages updated",
  "commits": 1,
@@ -4476,6 +4498,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.63": {
+  "title": "Map styles",
+  "highlights": [
+   "🗺️ Satellite and FAA charts on the map"
+  ]
+ },
  "5.62": {
   "title": "Learn & DA40",
   "highlights": [

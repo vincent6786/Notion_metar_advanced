@@ -5387,7 +5387,9 @@
                     worldCopyJump: true,
                 });
                 _multiMapInstance.on('moveend', () => _mapLayersSafe(_mapWrapAll));
-                addBaseTiles(_multiMapInstance);
+                const _bt = addBaseTiles(_multiMapInstance);
+                if (_bt && _bt.then) _bt.then(() => _mapLayersSafe(_mapBaseApply));
+                _mapLayersSafe(_mapBaseApply);
                 try { _mapLayersInit(); } catch (e) { console.warn('[map layers]', e); _mapHazLayer = _mapStnLayer = null; }
                 if (L.control && L.control.zoom) L.control.zoom({ position: 'bottomright' }).addTo(_multiMapInstance);
                 _addMultiMapLocateControl();
@@ -5875,6 +5877,51 @@
             _mapLayersUpdate();
             _mapLayersSafe(_mapLayersPanelFill);
         }
+        // ── Map style (5.63.0): Default / Satellite / FAA VFR sectional / FAA IFR low, picked in ◫ Layers ──
+        // Satellite = Esri World Imagery (replaces the default tiles). The FAA charts are the FAA's own tile services
+        // (Aeronautical Information Services on ArcGIS Online): zoom 8–12 only (Leaflet scales z12 up past that), US coverage;
+        // below zoom 8 and outside the charts the default map shows underneath. Not cached by the service worker,
+        // so an old chart edition is never kept offline.
+        const MAP_BASE_KEY = 'efb_map_base';
+        const FAA_TILES = 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/';
+        const FAA_OPTS = { minZoom: 8, maxNativeZoom: 12, maxZoom: 20, attribution: 'Charts: FAA Aeronautical Information Services' };
+        const MAP_BASES = {
+            default: { label: 'Default' },
+            sat: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                   opts: { maxNativeZoom: 18, maxZoom: 20, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }, hideBase: true },
+            vfr: { label: 'VFR sectional', url: FAA_TILES + 'VFR_Sectional/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
+            ifr: { label: 'IFR low', url: FAA_TILES + 'IFR_AreaLow/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
+        };
+        let _mapBaseLayer = null, _mapBaseKey = 'default';
+        function mapBaseGet() { try { const v = localStorage.getItem(MAP_BASE_KEY); return MAP_BASES[v] ? v : 'default'; } catch (e) { return 'default'; } }
+        function mapBaseSet(k) {
+            if (!MAP_BASES[k]) k = 'default';
+            syncPref(MAP_BASE_KEY, k);
+            _mapLayersSafe(_mapBaseApply);
+            _mapLayersSafe(_mapLayersPanelFill);
+        }
+        function _mapBaseApply() {
+            const m = _multiMapInstance;
+            if (!m) return;
+            const k = mapBaseGet(), b = MAP_BASES[k];
+            if (k !== _mapBaseKey) {
+                if (_mapBaseLayer) { m.removeLayer(_mapBaseLayer); _mapBaseLayer = null; }
+                if (b.url) _mapBaseLayer = L.tileLayer(b.url, Object.assign({ zIndex: 2 }, b.opts)).addTo(m);
+                _mapBaseKey = k;
+            }
+            const def = m._efbBase;
+            if (def) { if (b.hideBase) { if (m.hasLayer(def)) m.removeLayer(def); } else if (!m.hasLayer(def)) def.addTo(m); }
+            const el = m.getContainer && m.getContainer();
+            if (el) el.dataset.mapBase = k;
+        }
+        function _mapBaseRow() {
+            const k = mapBaseGet(), b = MAP_BASES[k];
+            let z = 0; try { z = +_multiMapInstance.getZoom() || 0; } catch (e) {}
+            const btns = Object.keys(MAP_BASES).map(id => `<button type="button" class="ml-seg-b${id === k ? ' on' : ''}" aria-pressed="${id === k}" onclick="mapBaseSet('${id}')">${MAP_BASES[id].label}</button>`).join('');
+            const note = b.faa ? (z < 8 ? 'Zoom in to see the chart (from about 100 NM across). ' : '') + 'US only. FAA chart for study and planning, not for navigation.'
+                : k === 'sat' ? 'Satellite imagery from Esri.' : '';
+            return `<div class="ml-head">Map style</div><div class="ml-seg">${btns}</div>` + (note ? `<div class="ml-note ml-note0">${note}</div>` : '');
+        }
         function _mapCatColor(cat) {
             const v = { VFR: '--success', MVFR: '--mvfr', IFR: '--danger', LIFR: '--lifr' }[cat];
             const c = v && getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -5920,7 +5967,8 @@
             const hzNote = !hz ? '' : _mapHaz.err && !_mapHaz.items ? 'Not available right now' : !_mapHaz.items ? 'Loading…'
                 : `${n} active here${_mapStep > 0 ? ' at ' + _mapZ(mapStepMs(_mapStep)) : ''} · updated ${_mapZ(_mapHaz.at)}`;
             const sw = (c, dash) => `<i class="ml-sw${dash ? ' dash' : ''}" style="border-color:${c};background:${c}22"></i>`;
-            p.innerHTML = `<label class="ml-row"><input type="checkbox" ${hz ? 'checked' : ''} onchange="mapLayerSet('hazards', this.checked)"> <b>SIGMET / AIRMET</b></label>`
+            p.innerHTML = _mapBaseRow()
+                + `<label class="ml-row"><input type="checkbox" ${hz ? 'checked' : ''} onchange="mapLayerSet('hazards', this.checked)"> <b>SIGMET / AIRMET</b></label>`
                 + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
