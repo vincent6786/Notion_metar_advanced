@@ -2087,7 +2087,7 @@ test('AWC quick links: buttons on METAR tab, dashboard and route panel open one 
     }
 });
 
-test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?/AWC in its bar), ✕ returns to Grid; iPad keeps the inline map', { timeout: 90000 }, async () => {
+test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?/AWC in its bar), ✕ returns to Grid; iPad and computers get the same window', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -2156,19 +2156,23 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         await page.evaluate(() => setDashView('map')); await page.keyboard.press('Escape');
         await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 });   // after the close motion
         assert.equal(await page.evaluate(() => getDashView()), 'grid', 'Escape closes the window');
-        // iPad width: Map pill shows the inline map, saved, no window
+        // iPad / computer width (5.63.0): the Map pill opens the same window, filling the screen, not saved
         await page.setViewportSize({ width: 1024, height: 1366 });
         await page.evaluate(() => setDashView('map'));
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(400);
         const ip = await geo();
-        assert.deepEqual([ip.fs, ip.close, ip.view, ip.saved, ip.toggle], [false, false, 'map', 'map', true], 'iPad: inline map, saved, no Close button');
-        // phone window open, then the screen widens: stays on the map, inline
-        await page.evaluate(() => setDashView('grid'));
+        assert.deepEqual([ip.fs, ip.close, ip.view, ip.saved, ip.toggle, ip.grid], [true, true, 'map', null, false, false], 'iPad: map window with Close, not saved');
+        assert.equal(ip.mapLeft, 0); assert.equal(ip.mapRight, ip.vw); assert.equal(ip.mapBottom, ip.vh); assert.ok(ip.mapTop >= ip.barBottom - 1, 'map starts under the bar');
+        await page.evaluate(() => document.getElementById('mapFsBtn').click());
+        await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 });
+        assert.equal(await page.evaluate(() => getDashView()), 'grid', 'iPad: Close returns to Grid');
+        // window open on a phone, then the screen widens (or an iPad rotates): the window stays open and fills the new size
         await page.setViewportSize({ width: 390, height: 844 });
         await page.evaluate(() => setDashView('map'));
         await page.setViewportSize({ width: 1024, height: 1366 });
-        await page.waitForFunction(() => !document.body.classList.contains('map-fs-on'), null, { timeout: 3000 }).catch(() => {});  // WebKit delivers resize late
-        assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('map-fs-on'), getDashView()]), [false, 'map'], 'widening keeps the map inline');
+        await page.waitForTimeout(400);
+        const wide = await geo();
+        assert.deepEqual([wide.fs, wide.view, wide.mapRight], [true, 'map', wide.vw], 'widening keeps the window open, full width');
     } finally {
         await browser.close();
         server.close();

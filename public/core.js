@@ -2202,9 +2202,10 @@
 
         /** Set dashboard grouping mode and refresh */
         // Dashboard view: 'grid' (default) or 'map' (Leaflet overview)
-        // Phones (<820px): the map is a full-screen window opened by the Map pill, not a saved view —
-        // it always comes back to Grid when closed, and the saved choice (used by iPad) is left alone.
-        function _dashPhone() { return window.innerWidth < 820; }
+        // The map is a full-screen window opened by the Map pill, not a saved view — it always comes back to Grid
+        // when closed. Phones since 5.27; iPad and computers too since 5.63.0 (the old inline map and its saved
+        // efb_dash_view = 'map' are no longer used).
+        function _dashPhone() { return true; }
         function getDashView() {
             if (_dashPhone()) return (typeof mapFsOpen === 'function' && mapFsOpen()) ? 'map' : 'grid';
             return localStorage.getItem('efb_dash_view') || 'grid';

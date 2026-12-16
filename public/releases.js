@@ -18,12 +18,18 @@ window.RELEASES = [
    "icon": "🗺️",
    "title": "Map styles",
    "desc": "◫ Layers on the dashboard map: Satellite, FAA VFR sectional or IFR low chart."
+  },
+  {
+   "icon": "🖥️",
+   "title": "Map window on iPad and computer",
+   "desc": "The dashboard map opens full screen, like on a phone."
   }
  ],
  "notes": [
   "app.js: MAP_BASES (default / sat / vfr / ifr), mapBaseSet, _mapBaseApply, Map style buttons at the top of #mapLayersPanel; pref efb_map_base (synced). Satellite = Esri World_Imagery (server.arcgisonline.com), replaces the default tiles. FAA charts = tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ (FAA Aeronautical Information Services) VFR_Sectional and IFR_AreaLow, zoom 8-12 native (scaled up past 12), over the default map; note says US only, not for navigation, and zoom in below 8. Chart date: one CONUS tile (z8/97/58) is read with a CORS HEAD request; its Last-Modified is compared with the 56-day edition in force (chartSupplementAt, same dates as the FAA sectional cycle: 29 Oct 2026, next 24 Dec 2026) and the panel shows the date or an orange warning when the images are older.",
   "core.js: addBaseTiles returns the layer (map._efbBase); SYNC_KEYS adds efb_map_base; map guide mentions Map style. sw.js: World_Imagery tiles are not kept in the tile cache (large); FAA chart host is not cached by the service worker, so an old chart edition is never kept offline.",
-  "Tests: Leaflet stub records tile layers; map layers test checks the four styles, saved choice, FAA zoom range and that satellite removes the default tiles."
+  "Map window on every screen size: core.js _dashPhone() returns true (the inline iPad map and saved efb_dash_view = map are no longer used); mapFullscreen closes back to Grid at any width; the resize handler only re-lays out the open window.",
+ "Tests: Leaflet stub records tile layers; the dashboard map window test checks the window at 1024 px (fills the screen, Close returns to Grid, stays open when the screen widens); map layers test checks the four styles, saved choice, FAA zoom range and that satellite removes the default tiles."
  ],
  "stats": null
 },
@@ -4501,7 +4507,8 @@ window.RELEASE_GROUPS = {
  "5.63": {
   "title": "Map styles",
   "highlights": [
-   "🗺️ Satellite and FAA charts on the map"
+   "🗺️ Satellite and FAA charts on the map",
+   "🖥️ Map window on iPad and computer"
   ]
  },
  "5.62": {

@@ -6545,7 +6545,7 @@
             map.classList.toggle('map-fs', on);
             if (!on) map.style.top = '';
             // Phone: the map window closes back to the Grid view
-            if (!on && window.innerWidth < 820 && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');
+            if (!on && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');   // the window closes back to the Grid view
             requestAnimationFrame(() => { _mapFsLayout(); if (on) _mapFsAnim(true).then(_mapFsLayout); setTimeout(_mapFsLayout, 120); });
         }
         // Open/close motion: the window rises and fades in (bar drops in from the top); closing reverses it.
@@ -6572,7 +6572,7 @@
                 (anims || []).forEach(x => { try { x.cancel(); } catch (e) {} });   // drop the held end frame (also if the close was cancelled)
             });
         }
-        window.addEventListener('resize', () => { if (!_mapFs) return; if (innerWidth >= 820) { mapFullscreen(false); setDashView('map'); } else _mapFsLayout(); });  // wide screen: keep the map, inline
+        window.addEventListener('resize', () => { if (_mapFs) _mapFsLayout(); });   // the window stays open on any width (5.63.0)
         document.addEventListener('keydown', e => { if (_mapFs && e.key === 'Escape') mapFsClose(); });
 
         // Called by setDashView: show the bar with the map, tidy up when leaving it.

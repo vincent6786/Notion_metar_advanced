@@ -3361,7 +3361,7 @@
         }
         /* Map window open: hide the header so it can't show through or cover the window's bar */
         body.map-fs-on > .top-bar, body.map-fs-on > .app-brand, body.map-fs-on > .quick-select-row, body.map-fs-on > .tabs { visibility: hidden; opacity: 0; transition: opacity .22s ease, visibility 0s linear .22s; }  /* fade out as the map window rises */
-        #mapFsBtn { display: none; color: var(--danger); }   /* only in the phone map window */
+        #mapFsBtn { display: none; color: var(--danger); }   /* only in the map window */
         body.map-fs-on #mapFsBtn { display: inline-flex; align-items: center; order: -1; }
         a.unit-pill { text-decoration: none; display: inline-flex; align-items: center; }
         .map-legend-btn {
