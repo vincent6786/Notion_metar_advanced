@@ -5889,8 +5889,8 @@
             default: { label: 'Default' },
             sat: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
                    opts: { maxNativeZoom: 18, maxZoom: 20, attribution: 'Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community' }, hideBase: true },
-            vfr: { label: 'VFR sectional', url: FAA_TILES + 'VFR_Sectional/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
-            ifr: { label: 'IFR low', url: FAA_TILES + 'IFR_AreaLow/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
+            vfr: { label: 'VFR sectional', url: FAA_TILES + 'VFR_Sectional/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: '6ab79dc5de5743adb3e3b6e3c803aa59' },
+            ifr: { label: 'IFR low', url: FAA_TILES + 'IFR_AreaLow/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: '97ab03c55bb442b897daeba53a5cc85d' },
         };
         let _mapBaseLayer = null, _mapBaseKey = 'default';
         function mapBaseGet() { try { const v = localStorage.getItem(MAP_BASE_KEY); return MAP_BASES[v] ? v : 'default'; } catch (e) { return 'default'; } }
@@ -5916,27 +5916,41 @@
             if (b.faa) _mapChartAgeCheck(k);
         }
         // Chart date (5.63.0): FAA charts change every 56 days, on the same dates as the Chart Supplement (chartSupplementAt).
-        // One CONUS tile's Last-Modified (a CORS-readable header) tells when the FAA last rebuilt its chart images;
-        // the panel shows it and warns when it is older than the edition in force. Checked once per style per session.
-        const _mapChartAge = {};   // style key -> { loading } | { lm } | { err }
+        // One CONUS tile's Last-Modified (a CORS-readable header) tells when the FAA last rebuilt its chart images.
+        // 5.63.1: the FAA's ArcGIS item summary also names the edition ("Updated with the latest charts on 10/29/2026");
+        // with it the panel can also tell when a NEXT edition was posted before its start date. Both are checked
+        // once per style per session; either one alone is enough.
+        const _mapChartAge = {};   // style key -> { loading } | { lm, fe } | { err }
+        function _mapChartEdition(snippet) {
+            const m = /(\d{1,2})[\/-](\d{1,2})[\/-](20\d\d)/.exec(snippet || '');
+            if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return 0;
+            return Date.UTC(+m[3], +m[1] - 1, +m[2]);
+        }
         function _mapChartAgeCheck(k) {
             const b = MAP_BASES[k];
             if (!b || !b.faa || _mapChartAge[k] || typeof fetch !== 'function') return;
-            _mapChartAge[k] = { loading: true };
-            fetch(b.url.replace('{z}/{y}/{x}', '8/97/58'), { method: 'HEAD', mode: 'cors', cache: 'no-store' })
-                .then(r => { const lm = Date.parse(r.headers.get('last-modified') || ''); _mapChartAge[k] = r.ok && lm ? { lm } : { err: true }; })
-                .catch(() => { _mapChartAge[k] = { err: true }; })
-                .finally(() => _mapLayersSafe(_mapLayersPanelFill));
+            const a = _mapChartAge[k] = { loading: true };
+            const head = fetch(b.url.replace('{z}/{y}/{x}', '8/97/58'), { method: 'HEAD', mode: 'cors', cache: 'no-store' })
+                .then(r => { const lm = Date.parse(r.headers.get('last-modified') || ''); if (r.ok && lm) a.lm = lm; }).catch(() => {});
+            const item = fetch('https://www.arcgis.com/sharing/rest/content/items/' + b.faa + '?f=json', { mode: 'cors', credentials: 'omit', cache: 'no-store' })
+                .then(r => r.ok ? r.json() : null).then(j => { const fe = j && _mapChartEdition(j.snippet); if (fe) a.fe = fe; }).catch(() => {});
+            Promise.all([head, item]).then(() => {
+                delete a.loading;
+                if (!a.lm && !a.fe) a.err = true;
+                _mapLayersSafe(_mapLayersPanelFill);
+            });
         }
         function _mapChartAgeNote(k, now) {
             const a = _mapChartAge[k];
             if (!a || a.loading) return { t: 'Checking the chart date…' };
-            if (a.err || !a.lm || typeof chartSupplementAt !== 'function') return { t: 'Chart date not available: check the current FAA edition before relying on it.', warn: true };
+            if (a.err || (!a.lm && !a.fe) || typeof chartSupplementAt !== 'function') return { t: 'Chart date not available: check the current FAA edition before relying on it.', warn: true };
             const ed = chartSupplementAt(now || Date.now()).eff, next = ed + 56 * 86400000;
+            const edDay = Math.floor(ed / 86400000) * 86400000;
             const d = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-            return a.lm >= ed - 86400000
-                ? { t: `Chart images updated ${d(a.lm)}: current edition (from ${d(ed)}, next ${d(next)}).` }
-                : { t: `⚠️ These chart images (${d(a.lm)}) are older than the current FAA edition (${d(ed)}). Use the current chart.`, warn: true };
+            if (a.fe > edDay) return { t: `⚠️ These are the next FAA charts (from ${d(a.fe)}), not in force yet. The current edition started ${d(ed)}.`, warn: true };
+            if (a.fe === edDay) return { t: `FAA chart edition ${d(a.fe)}: current (next ${d(next)}).` };
+            if (a.lm >= ed - 86400000) return { t: `Chart images updated ${d(a.lm)}: current edition (from ${d(ed)}, next ${d(next)}).` };
+            return { t: `⚠️ These chart images (${d(a.fe || a.lm)}) are older than the current FAA edition (${d(ed)}). Use the current chart.`, warn: true };
         }
         function _mapBaseRow() {
             const k = mapBaseGet(), b = MAP_BASES[k];
