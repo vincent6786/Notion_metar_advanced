@@ -2094,7 +2094,11 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
     try {
         const page = await leafletPage(browser, base);
         await page.evaluate(() => { localStorage.clear(); multiAirports = ['KSFO', 'KSJC']; multiDataCache = {}; setTab('dashboard'); setDashView('grid'); });
-        const geo = () => page.evaluate(() => {
+        // every measurement waits until no motion is running on the map or its bar (finished CSS fills may stay listed): slow CI runners
+        // otherwise measure mid-motion (seen twice in WebKit CI: edges 8 px in at 1024 px, width 1016 of 1024)
+        const settle = () => page.waitForFunction(() => ['multiMap', 'mapCtlRow'].every(id => { const e = document.getElementById(id); return !e || e.getAnimations().every(a => a.playState !== 'running' && !a.pending); }), null, { timeout: 3000 });
+        const geo = async () => { await settle(); return geoNow(); };
+        const geoNow = () => page.evaluate(() => {
             const bar = document.getElementById('mapCtlRow').getBoundingClientRect(), m = document.getElementById('multiMap').getBoundingClientRect();
             const show = id => getComputedStyle(document.getElementById(id)).display !== 'none';
             return { barTop: Math.round(bar.top), barBottom: Math.round(bar.bottom), mapTop: Math.round(m.top), mapBottom: Math.round(m.bottom),
