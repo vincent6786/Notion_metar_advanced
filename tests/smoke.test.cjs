@@ -2159,7 +2159,8 @@ test('phone dashboard map: Map pill opens a full-screen window (Forecast/Route/?
         // iPad / computer width (5.63.0): the Map pill opens the same window, filling the screen, not saved
         await page.setViewportSize({ width: 1024, height: 1366 });
         await page.evaluate(() => setDashView('map'));
-        await page.waitForTimeout(400);
+        // wait for the 300 ms open motion (scale 0.985 -> 1) to end: mid-motion the map edge sits ~8 px in on slow CI runners
+        await page.waitForFunction(() => document.body.classList.contains('map-fs-on') && document.getElementById('multiMap').getAnimations().length === 0, null, { timeout: 3000 });
         const ip = await geo();
         assert.deepEqual([ip.fs, ip.close, ip.view, ip.saved, ip.toggle, ip.grid], [true, true, 'map', null, false, false], 'iPad: map window with Close, not saved');
         assert.equal(ip.mapLeft, 0); assert.equal(ip.mapRight, ip.vw); assert.equal(ip.mapBottom, ip.vh); assert.ok(ip.mapTop >= ip.barBottom - 1, 'map starts under the bar');

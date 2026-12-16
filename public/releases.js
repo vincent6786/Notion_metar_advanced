@@ -22,7 +22,7 @@ window.RELEASES = [
  ],
  "notes": [
   "app.js: MAP_BASES vfr/ifr carry the FAA ArcGIS item id; _mapChartAgeCheck also reads the item summary (www.arcgis.com/sharing/rest/content/items/<id>?f=json, CORS allowed) whose snippet names the edition ('Updated with the latest charts on 10/29/2026'). _mapChartEdition parses MM/DD/YYYY or MM-DD-YYYY. Note: edition after the one in force = orange 'next FAA charts, not in force yet'; same day = current; otherwise the 5.63.0 tile Last-Modified check (a stale summary with fresh images still counts as current). Either source alone is enough.",
-  "Tests: map layers test covers current, early next edition, stale summary with fresh images, old edition, and date parsing."
+  "Tests: map layers test covers current, early next edition, stale summary with fresh images, old edition, and date parsing. The dashboard map window test waits for the open motion to end before measuring the iPad window (WebKit CI measured mid-motion)."
  ],
  "stats": null
 },
