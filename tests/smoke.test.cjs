@@ -5702,6 +5702,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
             _mapChartAge.t7 = { fe: Date.UTC(2026, 8, 3) };
             out.fe = ['t4', 't5', 't6', 't7'].map(k => _mapChartAgeNote(k, now));
             out.fe5After = _mapChartAgeNote('t5', Date.UTC(2026, 11, 24, 12));
+            out.retina = [_faaTileOpts(1), _faaTileOpts(2), _faaTileOpts(3)].map(o => [o.tileSize || 256, o.zoomOffset || 0, o.maxNativeZoom, o.minZoom]);
             out.parse = ['Updated with the latest charts on 10/29/2026', 'Updated with the latest charts on 10-29-2026.', 'no date', '13/40/2026'].map(_mapChartEdition);
             out.def = { layer: _mapBaseLayer, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : true };
             return out;
@@ -5723,6 +5724,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.match(ms.fe[2].t, /^Chart images updated 30 Oct 2026: current edition/); assert.ok(!ms.fe[2].warn, 'stale summary but fresh images = current');
         assert.match(ms.fe[3].t, /\(3 Sept? 2026\) are older/); assert.equal(ms.fe[3].warn, true);
         assert.match(ms.fe5After.t, /^FAA chart edition 24 Dec 2026: current \(next 18 Feb 2027\)\.$/);
+        assert.deepEqual(ms.retina, [[256, 0, 12, 8], [128, 1, 11, 8], [128, 1, 11, 8]], '2x/3x screens ask for the next level at half size; never past FAA level 12');
         assert.deepEqual(ms.parse, [Date.UTC(2026, 9, 29), Date.UTC(2026, 9, 29), 0, 0]);
         assert.equal(ms.bad, 'default'); assert.equal(ms.def.layer, null); assert.equal(ms.def.defOn, true, 'default tiles back');
         await page.evaluate(() => document.querySelector('#mapLayersPanel .ml-close').click());

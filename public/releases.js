@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.2",
+ "title": "Sharper FAA charts",
+ "date": "2026-12-16",
+ "sha": null,
+ "prev": "4764b0e",
+ "summary": "v5.63.2: sharper faa charts",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔍",
+   "title": "Sharper FAA charts",
+   "desc": "VFR and IFR charts are crisp on iPad, iPhone and Retina screens."
+  }
+ ],
+ "notes": [
+  "app.js: _faaTileOpts(devicePixelRatio). On screens of 1.5x or more the FAA chart layers use tileSize 128 + zoomOffset 1 + maxNativeZoom 11, so each map zoom shows the next FAA level at half size (level 12, about 38 m a pixel, stays the most detailed; level 13 does not exist). About 3-4x the chart images per screen on those devices. 1x screens unchanged. Checked in Chromium at 2x: zoom 10 loads level 11 (63 images, all 200), zoom 12 loads level 12 (no 404s).",
+  "Tests: map layers test checks the 1x / 2x / 3x options."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.1",
  "title": "Chart edition check",
  "date": "2026-12-16",
- "sha": null,
+ "sha": "4764b0e",
  "prev": "341201c",
  "summary": "v5.63.1: chart edition check",
  "commits": 1,

@@ -5884,7 +5884,15 @@
         // so an old chart edition is never kept offline.
         const MAP_BASE_KEY = 'efb_map_base';
         const FAA_TILES = 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/';
-        const FAA_OPTS = { minZoom: 8, maxNativeZoom: 12, maxZoom: 20, attribution: 'Charts: FAA Aeronautical Information Services' };
+        // 5.63.2: sharp on Retina screens (iPad, iPhone, most laptops). The FAA images stop at level 12 (about 38 m a pixel;
+        // level 13 does not exist). On a 2x screen each 256 px image would cover 512 device pixels and look soft, so there
+        // the layer asks for the next level up and draws it at 128 px: same detail per device pixel as the source,
+        // about 4x the images per screen. Level 12 remains the most detailed; past it Leaflet scales level 12 up.
+        function _faaTileOpts(dpr) {
+            const o = { minZoom: 8, maxNativeZoom: 12, maxZoom: 20, attribution: 'Charts: FAA Aeronautical Information Services' };
+            return dpr >= 1.5 ? Object.assign(o, { tileSize: 128, zoomOffset: 1, maxNativeZoom: 11 }) : o;
+        }
+        const FAA_OPTS = _faaTileOpts(window.devicePixelRatio || 1);
         const MAP_BASES = {
             default: { label: 'Default' },
             sat: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
