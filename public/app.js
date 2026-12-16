@@ -5888,7 +5888,7 @@
         const MAP_BASES = {
             default: { label: 'Default' },
             sat: { label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-                   opts: { maxNativeZoom: 18, maxZoom: 20, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }, hideBase: true },
+                   opts: { maxNativeZoom: 18, maxZoom: 20, attribution: 'Imagery: Esri, Vantor, Earthstar Geographics, and the GIS User Community' }, hideBase: true },
             vfr: { label: 'VFR sectional', url: FAA_TILES + 'VFR_Sectional/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
             ifr: { label: 'IFR low', url: FAA_TILES + 'IFR_AreaLow/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: true },
         };
