@@ -22,7 +22,7 @@ window.RELEASES = [
  ],
  "notes": [
   "app.js: _faaTileOpts(devicePixelRatio). On screens of 1.5x or more the FAA chart layers use tileSize 128 + zoomOffset 1 + maxNativeZoom 11, so each map zoom shows the next FAA level at half size (level 12, about 38 m a pixel, stays the most detailed; level 13 does not exist). About 3-4x the chart images per screen on those devices. 1x screens unchanged. Checked in Chromium at 2x: zoom 10 loads level 11 (63 images, all 200), zoom 12 loads level 12 (no 404s).",
-  "Tests: map layers test checks the 1x / 2x / 3x options."
+  "Tests: map layers test checks the 1x / 2x / 3x options, and the live layer against the browser's own screen density (WebKit CI runs at 2x)."
  ],
  "stats": null
 },

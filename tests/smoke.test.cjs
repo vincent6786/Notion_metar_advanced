@@ -5685,7 +5685,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
             const P = () => document.getElementById('mapLayersPanel');
             const out = { btns: [...P().querySelectorAll('.ml-seg-b')].map(b => b.textContent), on0: P().querySelector('.ml-seg-b.on').textContent };
             mapBaseSet('vfr');
-            out.vfr = { key: localStorage.getItem('efb_map_base'), url: _mapBaseLayer.url, minZ: _mapBaseLayer.o.minZoom, maxN: _mapBaseLayer.o.maxNativeZoom,
+            out.vfr = { key: localStorage.getItem('efb_map_base'), url: _mapBaseLayer.url, minZ: _mapBaseLayer.o.minZoom, maxN: _mapBaseLayer.o.maxNativeZoom, dpr: window.devicePixelRatio || 1,
                 on: P().querySelector('.ml-seg-b.on').textContent, note: P().textContent, base: _multiMapInstance.getContainer().dataset.mapBase };
             mapBaseSet('ifr'); out.ifr = _mapBaseLayer.url;
             mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false };
@@ -5711,7 +5711,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.equal(ms.on0, 'Default');
         assert.equal(ms.vfr.key, 'vfr'); assert.equal(ms.vfr.on, 'VFR sectional'); assert.equal(ms.vfr.base, 'vfr');
         assert.match(ms.vfr.url, /^https:\/\/tiles\.arcgis\.com\/tiles\/ssFJjBXIUyZDrSYZ\/arcgis\/rest\/services\/VFR_Sectional\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/);
-        assert.equal(ms.vfr.minZ, 8); assert.equal(ms.vfr.maxN, 12);
+        assert.equal(ms.vfr.minZ, 8); assert.equal(ms.vfr.maxN, ms.vfr.dpr >= 1.5 ? 11 : 12, `FAA level cap for a ${ms.vfr.dpr}x screen (WebKit CI emulates 2x)`);
         assert.match(ms.vfr.note, /not for navigation/);
         assert.match(ms.ifr, /IFR_AreaLow\/MapServer/);
         assert.match(ms.sat.url, /World_Imagery\/MapServer/); assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite');
