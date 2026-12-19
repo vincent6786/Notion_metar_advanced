@@ -5878,8 +5878,8 @@
             _mapLayersSafe(_mapLayersPanelFill);
         }
         // ── Map style (5.63.0): Default / Satellite / FAA VFR sectional / FAA IFR low, picked in ◫ Layers ──
-        // Satellite = Esri World Imagery (replaces the default tiles); since 5.63.3 through the keyed ArcGIS Static Basemap
-        // Tiles service (mapEsriUrl in core.js; key in the Vercel env var ESRI_API_KEY), hidden to "not set up" without a key.
+        // Satellite = Esri World Imagery (replaces the default tiles); keyed (5.63.4: World Imagery on ibasemaps-api.arcgis.com; the Static Basemap
+        // Tiles service has no satellite style) (mapEsriUrl in core.js; key in the Vercel env var ESRI_API_KEY), hidden to "not set up" without a key.
         // The FAA charts are the FAA's own tile services
         // (Aeronautical Information Services on ArcGIS Online): zoom 8–12 only (Leaflet scales z12 up past that), US coverage;
         // below zoom 8 and outside the charts the default map shows underneath. Not cached by the service worker,
@@ -5897,13 +5897,21 @@
         const FAA_OPTS = _faaTileOpts(window.devicePixelRatio || 1);
         const MAP_BASES = {
             default: { label: 'Default' },
-            sat: { label: 'Satellite', esri: 'imagery', hideBase: true,
-                   opts: esriTileOpts(window.devicePixelRatio || 1, { maxNativeZoom: 18, maxZoom: 20, attribution: ESRI_POWERED + ' | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community' }) },
+            sat: { label: 'Satellite', esri: 'imagery', hideBase: true,   // 256 px World Imagery tiles (one tile per 256 px: Retina doubling would use 4x the free allowance)
+                   opts: { maxNativeZoom: 18, maxZoom: 20, attribution: ESRI_POWERED + ' | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community' } },
             vfr: { label: 'VFR sectional', url: FAA_TILES + 'VFR_Sectional/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: '6ab79dc5de5743adb3e3b6e3c803aa59' },
             ifr: { label: 'IFR low', url: FAA_TILES + 'IFR_AreaLow/MapServer/tile/{z}/{y}/{x}', opts: FAA_OPTS, faa: '97ab03c55bb442b897daeba53a5cc85d' },
         };
         let _mapBaseLayer = null, _mapBaseUrl = null;
         function _mapBaseUrlFor(b) { return b.esri ? mapEsriUrl(b.esri) : (b.url || null); }
+        let _mapSatFail = false;   // Esri tiles refused this time: default map shown under the (empty) satellite layer
+        function _mapSatFailed() {
+            if (_mapSatFail) return;
+            _mapSatFail = true;
+            console.warn('[Map] satellite tiles refused: showing the default map');
+            _mapLayersSafe(_mapBaseApply);
+            _mapLayersSafe(_mapLayersPanelFill);
+        }
         function mapBaseGet() { try { const v = localStorage.getItem(MAP_BASE_KEY); return MAP_BASES[v] ? v : 'default'; } catch (e) { return 'default'; } }
         function mapBaseSet(k) {
             if (!MAP_BASES[k]) k = 'default';
@@ -5917,11 +5925,18 @@
             const k = mapBaseGet(), b = MAP_BASES[k], url = _mapBaseUrlFor(b);
             if (url !== _mapBaseUrl) {   // by URL: Satellite's keyed URL may arrive after the style was picked
                 if (_mapBaseLayer) { m.removeLayer(_mapBaseLayer); _mapBaseLayer = null; }
-                if (url) _mapBaseLayer = L.tileLayer(url, Object.assign({ zIndex: 2 }, b.opts)).addTo(m);
+                _mapSatFail = false;
+                if (url) {
+                    _mapBaseLayer = L.tileLayer(url, Object.assign({ zIndex: 2 }, b.opts)).addTo(m);
+                    // 5.63.4: if Esri refuses the tiles (key expired, wrong referrer, allowance used up), bring the default map back
+                    if (b.esri && _mapBaseLayer.on) { let ok = 0, bad = 0; const lay = _mapBaseLayer;
+                        lay.on('tileload', () => { ok++; });
+                        lay.on('tileerror', () => { if (++bad >= 4 && !ok && lay === _mapBaseLayer) _mapSatFailed(); }); }
+                }
                 _mapBaseUrl = url;
             }
             const def = m._efbBase;
-            if (def) { if (b.hideBase && _mapBaseLayer) { if (m.hasLayer(def)) m.removeLayer(def); } else if (!m.hasLayer(def)) def.addTo(m); }
+            if (def) { if (b.hideBase && _mapBaseLayer && !_mapSatFail) { if (m.hasLayer(def)) m.removeLayer(def); } else if (!m.hasLayer(def)) def.addTo(m); }
             const el = m.getContainer && m.getContainer();
             if (el) el.dataset.mapBase = k;
             if (b.faa) _mapChartAgeCheck(k);
@@ -5969,7 +5984,8 @@
             const btns = Object.keys(MAP_BASES).map(id => `<button type="button" class="ml-seg-b${id === k ? ' on' : ''}" aria-pressed="${id === k}" onclick="mapBaseSet('${id}')">${MAP_BASES[id].label}</button>`).join('');
             const age = b.faa ? _mapChartAgeNote(k) : null;
             const note = b.faa ? (z < 8 ? 'Zoom in to see the chart (from about 100 NM across). ' : '') + 'US only. FAA chart for study and planning, not for navigation.'
-                : k === 'sat' ? (mapEsriUrl('imagery') ? 'Satellite imagery from Esri.' : 'Satellite imagery is not set up right now: showing the default map.') : '';
+                : k === 'sat' ? (!mapEsriUrl('imagery') ? 'Satellite imagery is not set up right now: showing the default map.'
+                    : _mapSatFail ? '⚠️ Satellite imagery is not loading (Esri refused it or no connection): showing the default map.' : 'Satellite imagery from Esri.') : '';
             return `<div class="ml-head">Map style</div><div class="ml-seg">${btns}</div>`
                 + (age ? `<div class="ml-note ml-note0${age.warn ? ' ml-warn' : ''}">${escHtml(age.t)}</div>` : '')
                 + (note ? `<div class="ml-note ml-note0">${note}</div>` : '');

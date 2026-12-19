@@ -136,7 +136,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `MAINTENANCE_MODE` | Set to `true` to turn maintenance mode on |
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |
 | `CARTO_TILE_KEY` | CARTO map tile key |
-| `ESRI_API_KEY` | ArcGIS Location Platform API key (public application, Basemaps privilege, referrer-restricted to the site; expires after at most a year) for the Satellite map style and the dark-gray base map when CARTO is unavailable; unset = Satellite shows "not set up". Free allowance 2 million basemap tiles a month, then charged |
+| `ESRI_API_KEY` | ArcGIS Location Platform API key (public application, Basemaps privilege, referrer-restricted to the site; expires after at most a year) for the Satellite map style (World Imagery tiles) and the dark-gray base map when CARTO is unavailable; unset = Satellite shows "not set up"; `/api/map-config` reports `esriStatus` ok, missing or malformed. Free allowance 2 million basemap tiles a month, then charged |
 | `WINDY_WEBCAMS_KEY` | Windy Webcams API v3 key for webcams on the map; unset = Windy webcams off (AviationWX needs no key) |
 | `CWA_API_KEY` | Taiwan Central Weather Administration open-data key (opendata.cwa.gov.tw → API授權碼) for official warnings at Taiwan airports; unset = off |
 | `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off. The admin console warns 14 days before it expires |

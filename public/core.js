@@ -9,6 +9,7 @@
         // ================================================================
         const CARTO_TILE_OPTS = { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' };
         const ESRI_STATIC = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/';
+        const ESRI_IMAGERY = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';   // 5.63.4: keyed, 256 px
         const ESRI_POWERED = 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>';
         // Esri static tiles are 512 px: on 2x+ screens drawn at 256 px (sharp), else at 512 px one level down.
         function esriTileOpts(dpr, o) {
@@ -21,8 +22,10 @@
         function mapEsriUrl(style) { return (_mapEsri && _mapEsri[style]) || null; }
         function _esriFrom(e) {
             if (!e || typeof e !== 'object') return null;
-            const ok = u => typeof u === 'string' && u.startsWith(ESRI_STATIC) && /\/static\/tile\/\{z\}\/\{y\}\/\{x\}\?token=[A-Za-z0-9._%-]+$/.test(u);
-            return ok(e.imagery) && ok(e.dark) ? { imagery: e.imagery, dark: e.dark } : null;
+            const tok = /\?token=[A-Za-z0-9._~!*'()%-]+$/;
+            const okDark = u => typeof u === 'string' && u.startsWith(ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}?') && tok.test(u);
+            const okImg = u => typeof u === 'string' && u.startsWith(ESRI_IMAGERY + '?') && tok.test(u);
+            return okImg(e.imagery) && okDark(e.dark) ? { imagery: e.imagery, dark: e.dark } : null;
         }
         function _tileCfgFromUrl(url) {
             return (typeof url === 'string' && url.startsWith('https://basemaps.cartocdn.com/'))
@@ -82,8 +85,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.63.3',  // ← set once in index.html
-            title: 'METAR GO — v5.63.3'
+            version: window.APP_VERSION || '5.63.4',  // ← set once in index.html
+            title: 'METAR GO — v5.63.4'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────

@@ -49,25 +49,33 @@ export default async function handler(req, res) {
     const key = process.env.CARTO_TILE_KEY;
     const carto = key && /^[A-Za-z0-9_-]{8,100}$/.test(key) ? key : null;
     const esri = esriTiles(process.env.ESRI_API_KEY);
+    const esriStatus = esri ? 'ok' : (cleanKey(process.env.ESRI_API_KEY) ? 'malformed' : 'missing');   // 5.63.4: says why, never the key
     if (!carto && !esri) {
-        return res.status(503).json({ error: 'Map tiles not configured' });
+        return res.status(503).json({ error: 'Map tiles not configured', esriStatus });
     }
-    const out = { provider: carto ? 'carto' : 'esri', esri };
+    const out = { provider: carto ? 'carto' : 'esri', esri, esriStatus };
     if (carto) out.tileUrl = `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${carto}`;
     return res.status(200).json(out);
 }
 
 // ── Esri basemaps (5.63.3): Esri's terms do not allow its basemaps (World Imagery etc.) to be used from non-Esri
-// software without an ArcGIS subscription, so the Satellite style uses the ArcGIS Static Basemap Tiles service with an
-// ArcGIS Location Platform API key (free allowance: 2 million tiles a month, then charged; see the Maintenance report).
+// software without an ArcGIS subscription, so Esri layers use an ArcGIS Location Platform API key. 5.63.4: satellite =
+// the keyed World Imagery map tile service (ibasemaps-api.arcgis.com, 256 px; the URL Esri's own JS SDK 4.31 uses for
+// key-based imagery) because the Static Basemap Tiles service has no satellite style (only imagery labels); the dark
+// map stays on the Static Basemap Tiles service (arcgis/dark-gray, 512 px) (free allowance: 2 million tiles a month, then charged; see the Maintenance report).
 // The key lives only in the Vercel env var ESRI_API_KEY (public-app key: Basemaps privilege, referrer-restricted to the
 // site, expires after at most a year). It is not secret from users (it is in every tile URL), only kept out of the repo.
-// Returns { imagery, dark } tile URL templates (512 px tiles), or null without a usable key.
+// Returns { imagery, dark } tile URL templates, or null without a usable key.
 const ESRI_STATIC = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/';
-export function esriTiles(k) {
-    if (!k || !/^[A-Za-z0-9._-]{20,1200}$/.test(k)) return null;
+const ESRI_IMAGERY = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+// 5.63.4: tolerate a key pasted with spaces, line breaks or quotes around it
+function cleanKey(k) { return String(k || '').trim().replace(/^(['"])(.*)\1$/s, '$2').trim(); }
+export function esriTiles(raw) {
+    const k = cleanKey(raw);
+    if (!/^[\x21-\x7e]{20,1200}$/.test(k) || /["'<>\\]/.test(k)) return null;   // printable, no spaces/quotes/brackets
     const t = '/static/tile/{z}/{y}/{x}?token=' + encodeURIComponent(k);
-    return { imagery: ESRI_STATIC + 'imagery' + t, dark: ESRI_STATIC + 'dark-gray' + t };
+    const tok = '?token=' + encodeURIComponent(k);
+    return { imagery: ESRI_IMAGERY + tok, dark: ESRI_STATIC + 'dark-gray' + t };
 }
 
 // ── Webcams on the dashboard map (5.54.0): Windy Webcams API v3, free tier (hobby use) ──

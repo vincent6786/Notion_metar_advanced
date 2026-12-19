@@ -5697,8 +5697,12 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
             _multiMapInstance._efbBase = L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=t', {}).addTo(_multiMapInstance);
             _mapEsri = null; mapBaseSet('sat');
             out.satNoKey = { layer: _mapBaseLayer, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : true, note: P().textContent };
-            _mapEsri = { imagery: ESRI_STATIC + 'imagery/static/tile/{z}/{y}/{x}?token=TESTKEY', dark: ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}?token=TESTKEY' };
+            _mapEsri = { imagery: ESRI_IMAGERY + '?token=TESTKEY', dark: ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}?token=TESTKEY' };
             mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, o: _mapBaseLayer.o, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false, note: P().textContent };
+            // 5.63.4: Esri refuses the tiles (expired key, wrong referrer, allowance used up): default map back, warning in the panel
+            _mapSatFailed(); out.satFail = { defOn: _multiMapInstance.hasLayer(_multiMapInstance._efbBase), note: P().textContent };
+            mapBaseSet('vfr'); mapBaseSet('sat'); out.satRetry = { defOn: _multiMapInstance.hasLayer(_multiMapInstance._efbBase), fail: _mapSatFail };
+            out.oldStatic = _esriFrom({ imagery: ESRI_STATIC + 'imagery/static/tile/{z}/{y}/{x}?token=T', dark: _mapEsri.dark });
             out.esri = {
                 opts1: esriTileOpts(1, {}), opts2: esriTileOpts(2, {}),
                 pickCarto: _tileCfgPick({ url: 'https://basemaps.cartocdn.com/x/{z}/{x}/{y}.png?key=k', esri: _mapEsri }).url,
@@ -5733,7 +5737,11 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.match(ms.ifr, /IFR_AreaLow\/MapServer/);
         assert.equal(ms.satNoKey.layer, null, 'no Esri key: no satellite layer'); assert.equal(ms.satNoKey.defOn, true, 'default map stays');
         assert.match(ms.satNoKey.note, /Satellite imagery is not set up right now/);
-        assert.equal(ms.sat.url, 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/static/tile/{z}/{y}/{x}?token=TESTKEY');
+        assert.equal(ms.sat.url, 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=TESTKEY');
+        assert.equal(ms.sat.o.tileSize, undefined, '256 px World Imagery tiles, one per 256 px'); assert.equal(ms.sat.o.maxNativeZoom, 18);
+        assert.equal(ms.satFail.defOn, true, 'refused satellite tiles: default map back, never a black map'); assert.match(ms.satFail.note, /Satellite imagery is not loading/);
+        assert.deepEqual([ms.satRetry.defOn, ms.satRetry.fail], [false, false], 'picking Satellite again tries again');
+        assert.equal(ms.oldStatic, null, 'the static-tiles imagery URL (no such style) is not accepted');
         assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite'); assert.match(ms.sat.note, /Satellite imagery from Esri\./);
         assert.match(ms.sat.o.attribution, /^Powered by <a href="https:\/\/www\.esri\.com"[^>]*>Esri<\/a> \| Source: Esri, Vantor/);
         assert.deepEqual([ms.esri.opts1.tileSize, ms.esri.opts1.zoomOffset, ms.esri.opts2.tileSize, ms.esri.opts2.zoomOffset], [512, -1, 256, undefined], '512 px Esri tiles: half size on 2x screens');

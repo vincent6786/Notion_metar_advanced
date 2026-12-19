@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.4",
+ "title": "Satellite map fix",
+ "date": "2026-12-19",
+ "sha": null,
+ "prev": "91b4ae7",
+ "summary": "v5.63.4: satellite map fix",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛰️",
+   "title": "Satellite map fix",
+   "desc": "Satellite imagery shows again; if it can't load, the default map comes back instead of a black screen."
+  }
+ ],
+ "notes": [
+  "5.63.3 asked the ArcGIS Static Basemap Tiles service for an arcgis/imagery style it does not have (its satellite tab lists only imagery/labels), so every tile was refused and the map went black under the Esri credit.",
+  "Satellite now uses keyed World Imagery tiles (ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile, 256 px, ?token=), the URL Esri's own JS SDK uses for keyed imagery; the dark-gray fallback stays on the static service. core.js _esriFrom only accepts these URLs, so a saved 5.63.3 config is refetched.",
+  "api/map-config.js: the key is trimmed and stripped of wrapping quotes; the reply adds esriStatus (ok, missing or malformed, never the key) for diagnosis.",
+  "app.js: if Satellite gets 4 tile errors and no tile loads, the default map returns and the panel says imagery is not loading; picking a style again retries.",
+  "Checked in Chromium against the real World Imagery service: 20 tiles at zoom 10 answered 200 and the map shows imagery with 'Powered by Esri'.",
+  "Tests: API tests for esriStatus, key cleaning and the imagery URL; map layers test covers the new URL, the fallback and the retry."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.3",
  "title": "Satellite map update",
  "date": "2026-12-19",
- "sha": null,
+ "sha": "91b4ae7",
  "prev": "ab0d5f3",
  "summary": "v5.63.3: satellite map update",
  "commits": 1,
