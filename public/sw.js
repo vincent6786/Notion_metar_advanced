@@ -4,15 +4,15 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.63.2';
-const CACHE_VERSION = 'metar-go-v5.63.2';
+const APP_VER       = '5.63.3';
+const CACHE_VERSION = 'metar-go-v5.63.3';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
 const TILE_CACHE    = 'metar-go-tiles-v1';
 // Versioned third-party libraries that are safe to cache (Leaflet etc.)
 const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
-const TILE_HOSTS    = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
+const TILE_HOSTS    = ['basemaps.cartocdn.com'];   // 5.63.3: Esri tiles (keyed, static-map-tiles-api.arcgis.com) are never cached here: Esri's terms allow offline use only through its own packages
 const TILE_MAX      = 3000;
 const TILE_TRIM     = 300;
 // Offline copies of /api/weather answers: capped so the cache cannot grow forever
@@ -88,9 +88,18 @@ self.addEventListener('activate', event => {
                     .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE)
                     .map(k => caches.delete(k))
             )
-        ).then(() => self.clients.claim())
+        ).then(() => purgeEsriTiles()).then(() => self.clients.claim())
     );
 });
+
+// 5.63.3: drop keyless Esri tiles (server.arcgisonline.com) that older versions kept in the tile cache
+async function purgeEsriTiles() {
+    try {
+        const cache = await caches.open(TILE_CACHE);
+        const reqs = await cache.keys();
+        await Promise.all(reqs.filter(r => new URL(r.url).hostname === 'server.arcgisonline.com').map(r => cache.delete(r)));
+    } catch (e) {}
+}
 
 // ── Message: let the page trigger an immediate activation ─────
 // The app shows a "tap to refresh" banner when a new worker is ready; tapping
@@ -120,7 +129,6 @@ self.addEventListener('fetch', event => {
 
     // ── Map tiles: cache-first in their own long-lived cache ──
     if (TILE_HOSTS.includes(url.hostname)) {
-        if (url.pathname.includes('/World_Imagery/')) return;   // satellite tiles are large: browser cache only
         event.respondWith(cacheFirstTile(request));
         return;
     }

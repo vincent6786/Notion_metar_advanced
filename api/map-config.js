@@ -47,13 +47,27 @@ export default async function handler(req, res) {
     if (req.query && req.query.type === 'webcams') return webcams(req, res);
 
     const key = process.env.CARTO_TILE_KEY;
-    if (!key || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
+    const carto = key && /^[A-Za-z0-9_-]{8,100}$/.test(key) ? key : null;
+    const esri = esriTiles(process.env.ESRI_API_KEY);
+    if (!carto && !esri) {
         return res.status(503).json({ error: 'Map tiles not configured' });
     }
-    return res.status(200).json({
-        provider: 'carto',
-        tileUrl: `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${key}`,
-    });
+    const out = { provider: carto ? 'carto' : 'esri', esri };
+    if (carto) out.tileUrl = `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${carto}`;
+    return res.status(200).json(out);
+}
+
+// ── Esri basemaps (5.63.3): Esri's terms do not allow its basemaps (World Imagery etc.) to be used from non-Esri
+// software without an ArcGIS subscription, so the Satellite style uses the ArcGIS Static Basemap Tiles service with an
+// ArcGIS Location Platform API key (free allowance: 2 million tiles a month, then charged; see the Maintenance report).
+// The key lives only in the Vercel env var ESRI_API_KEY (public-app key: Basemaps privilege, referrer-restricted to the
+// site, expires after at most a year). It is not secret from users (it is in every tile URL), only kept out of the repo.
+// Returns { imagery, dark } tile URL templates (512 px tiles), or null without a usable key.
+const ESRI_STATIC = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/';
+export function esriTiles(k) {
+    if (!k || !/^[A-Za-z0-9._-]{20,1200}$/.test(k)) return null;
+    const t = '/static/tile/{z}/{y}/{x}?token=' + encodeURIComponent(k);
+    return { imagery: ESRI_STATIC + 'imagery' + t, dark: ESRI_STATIC + 'dark-gray' + t };
 }
 
 // ── Webcams on the dashboard map (5.54.0): Windy Webcams API v3, free tier (hobby use) ──

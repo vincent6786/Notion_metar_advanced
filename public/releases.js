@@ -6,10 +6,36 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.3",
+ "title": "Satellite map update",
+ "date": "2026-12-19",
+ "sha": null,
+ "prev": "ab0d5f3",
+ "summary": "v5.63.3: satellite map update",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛰️",
+   "title": "Satellite map update",
+   "desc": "Satellite imagery now comes through Esri's licensed service, sharp on Retina screens."
+  }
+ ],
+ "notes": [
+  "Esri's terms for its own ArcGIS Online items (tou_summary.pdf, 21 Apr 2025) require Esri software or an ArcGIS subscription, and its attribution page requires 'Powered by Esri' with open source libraries. The Satellite style and the dark fallback map used keyless server.arcgisonline.com tiles from Leaflet without that text.",
+  "api/map-config.js: esriTiles(ESRI_API_KEY) adds esri { imagery, dark } URL templates (ArcGIS Static Basemap Tiles service, static-map-tiles-api.arcgis.com, arcgis/imagery and arcgis/dark-gray, 512 px, ?token=) to the reply; works with or without CARTO_TILE_KEY; malformed key ignored; behind the access gate like the CARTO key.",
+  "core.js: getMapTileConfig keeps { url, esri, ts } (24 h, 1 h while no Esri key); base map = CARTO, else Esri dark gray (keyed), else the last saved config of any age, else no base tiles (pins and overlays still show). FALLBACK_TILE_CFG (keyless Esri) removed. esriTileOpts: 512 px tiles drawn at 256 px on 2x+ screens, else 512 px with zoomOffset -1. ESRI_POWERED credit on Esri layers and on the FAA chart layers (ArcGIS Online services).",
+  "app.js: Satellite uses mapEsriUrl('imagery'); _mapBaseApply swaps layers by URL (the keyed URL can arrive after the style is picked); without a key the default map stays and the panel says satellite is not set up.",
+  "sw.js: server.arcgisonline.com removed from TILE_HOSTS and its cached tiles purged on activate; Esri tiles are never cached by the service worker (Esri allows offline use only through its own packages).",
+  "Checked in Chromium with a dummy key and stand-in tiles: 2x screen zoom 10 requests imagery level 10 (20 tiles), 1x level 9 (9 tiles), every URL carries the token, credit reads 'Powered by Esri | Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'; without a key the note shows and the default map stays.",
+  "Tests: API test for the Esri key; map layers test covers Satellite without and with a key, tile sizes, base-map order, no keyless fallback, URL check and the FAA credit."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.2",
  "title": "Sharper FAA charts",
  "date": "2026-12-16",
- "sha": null,
+ "sha": "ab0d5f3",
  "prev": "4764b0e",
  "summary": "v5.63.2: sharper faa charts",
  "commits": 1,

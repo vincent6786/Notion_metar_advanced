@@ -406,10 +406,37 @@ test('map-config: 503 without key, URL with key, 403 behind the access gate', as
         assert.equal(r.code, 200);
         assert.match(r.body.tileUrl, /^https:\/\/basemaps\.cartocdn\.com\/.+key=testkey_12345$/);
 
+        assert.equal(r.body.esri, null, 'no Esri key: no Esri tiles');
+
         process.env.ACCESS_GATE_ENABLED = 'true';
         r = await call('map-config');
         assert.equal(r.code, 403);
     } finally { delete process.env.CARTO_TILE_KEY; delete process.env.ACCESS_GATE_ENABLED; }
+});
+
+test('map-config Esri (5.63.3): key from ESRI_API_KEY only, keyed Static Basemap Tiles URLs, works without CARTO, bad key ignored, gated', async () => {
+    delete process.env.CARTO_TILE_KEY;
+    process.env.ESRI_API_KEY = 'AAPTxy8BH1VEsoeb_test-Key.123456';
+    try {
+        let r = await call('map-config');
+        assert.equal(r.code, 200, 'Esri key alone is enough');
+        assert.equal(r.body.provider, 'esri'); assert.equal(r.body.tileUrl, undefined);
+        const B = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/';
+        assert.equal(r.body.esri.imagery, B + 'imagery/static/tile/{z}/{y}/{x}?token=AAPTxy8BH1VEsoeb_test-Key.123456');
+        assert.equal(r.body.esri.dark, B + 'dark-gray/static/tile/{z}/{y}/{x}?token=AAPTxy8BH1VEsoeb_test-Key.123456');
+        process.env.CARTO_TILE_KEY = 'testkey_12345';
+        r = await call('map-config');
+        assert.equal(r.body.provider, 'carto'); assert.match(r.body.tileUrl, /cartocdn/); assert.match(r.body.esri.imagery, /token=/);
+        process.env.ESRI_API_KEY = 'bad key"><script>';
+        r = await call('map-config');
+        assert.equal(r.body.esri, null, 'malformed key ignored');
+        delete process.env.CARTO_TILE_KEY;
+        r = await call('map-config');
+        assert.equal(r.code, 503, 'malformed Esri key and no CARTO key');
+        process.env.ESRI_API_KEY = 'AAPTxy8BH1VEsoeb_test-Key.123456';
+        process.env.ACCESS_GATE_ENABLED = 'true';
+        assert.equal((await call('map-config')).code, 403, 'behind the access gate like the CARTO key');
+    } finally { delete process.env.ESRI_API_KEY; delete process.env.CARTO_TILE_KEY; delete process.env.ACCESS_GATE_ENABLED; }
 });
 
 test('map-config webcams: 503 without key, 400 without position, trimmed Windy list (key in header, rounded nearby, https only), cached under 10 min, key refusal is 503', async () => {

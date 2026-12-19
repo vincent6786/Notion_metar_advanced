@@ -5692,7 +5692,20 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
             out.vfr = { key: localStorage.getItem('efb_map_base'), url: _mapBaseLayer.url, minZ: _mapBaseLayer.o.minZoom, maxN: _mapBaseLayer.o.maxNativeZoom, dpr: window.devicePixelRatio || 1,
                 on: P().querySelector('.ml-seg-b.on').textContent, note: P().textContent, base: _multiMapInstance.getContainer().dataset.mapBase };
             mapBaseSet('ifr'); out.ifr = _mapBaseLayer.url;
-            mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false };
+            // 5.63.3: Satellite needs the keyed Esri URLs from /api/map-config (none in tests): default map + note, then with a key
+            // tests answer no /api/map-config, and 5.63.3 has no keyless fallback, so give the map a base layer as CARTO would
+            _multiMapInstance._efbBase = L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=t', {}).addTo(_multiMapInstance);
+            _mapEsri = null; mapBaseSet('sat');
+            out.satNoKey = { layer: _mapBaseLayer, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : true, note: P().textContent };
+            _mapEsri = { imagery: ESRI_STATIC + 'imagery/static/tile/{z}/{y}/{x}?token=TESTKEY', dark: ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}?token=TESTKEY' };
+            mapBaseSet('sat'); out.sat = { url: _mapBaseLayer.url, o: _mapBaseLayer.o, defOn: _multiMapInstance._efbBase ? _multiMapInstance.hasLayer(_multiMapInstance._efbBase) : false, note: P().textContent };
+            out.esri = {
+                opts1: esriTileOpts(1, {}), opts2: esriTileOpts(2, {}),
+                pickCarto: _tileCfgPick({ url: 'https://basemaps.cartocdn.com/x/{z}/{x}/{y}.png?key=k', esri: _mapEsri }).url,
+                pickEsri: _tileCfgPick({ url: null, esri: _mapEsri }), pickNone: _tileCfgPick({ url: 'https://evil.example/{z}', esri: null }),
+                badEsri: _esriFrom({ imagery: 'https://evil.example/imagery/static/tile/{z}/{y}/{x}?token=x', dark: _mapEsri.dark }),
+                faaAttr: _faaTileOpts(1).attribution,
+            };
             mapBaseSet('nonsense'); out.bad = localStorage.getItem('efb_map_base');
             // Chart date note: edition 29 Oct 2026 (next 24 Dec 2026); images from 30 Oct are current, from 1 Oct are old
             const now = Date.UTC(2026, 11, 16, 12);
@@ -5718,7 +5731,16 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.equal(ms.vfr.minZ, 8); assert.equal(ms.vfr.maxN, ms.vfr.dpr >= 1.5 ? 11 : 12, `FAA level cap for a ${ms.vfr.dpr}x screen (WebKit CI emulates 2x)`);
         assert.match(ms.vfr.note, /not for navigation/);
         assert.match(ms.ifr, /IFR_AreaLow\/MapServer/);
-        assert.match(ms.sat.url, /World_Imagery\/MapServer/); assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite');
+        assert.equal(ms.satNoKey.layer, null, 'no Esri key: no satellite layer'); assert.equal(ms.satNoKey.defOn, true, 'default map stays');
+        assert.match(ms.satNoKey.note, /Satellite imagery is not set up right now/);
+        assert.equal(ms.sat.url, 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/static/tile/{z}/{y}/{x}?token=TESTKEY');
+        assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite'); assert.match(ms.sat.note, /Satellite imagery from Esri\./);
+        assert.match(ms.sat.o.attribution, /^Powered by <a href="https:\/\/www\.esri\.com"[^>]*>Esri<\/a> \| Source: Esri, Vantor/);
+        assert.deepEqual([ms.esri.opts1.tileSize, ms.esri.opts1.zoomOffset, ms.esri.opts2.tileSize, ms.esri.opts2.zoomOffset], [512, -1, 256, undefined], '512 px Esri tiles: half size on 2x screens');
+        assert.match(ms.esri.pickCarto, /cartocdn/, 'CARTO first');
+        assert.match(ms.esri.pickEsri.url, /dark-gray\/static\/tile/, 'Esri dark gray without CARTO'); assert.match(ms.esri.pickEsri.opts.attribution, /^Powered by/);
+        assert.equal(ms.esri.pickNone, null, 'no keyless fallback'); assert.equal(ms.esri.badEsri, null, 'only Esri static tile URLs accepted');
+        assert.match(ms.esri.faaAttr, /^Charts: FAA Aeronautical Information Services \| Powered by/);
         assert.match(ms.age[0].t, /^Chart images updated 30 Oct 2026: current edition \(from 29 Oct 2026, next 24 Dec 2026\)\.$/); assert.ok(!ms.age[0].warn);
         assert.match(ms.age[1].t, /older than the current FAA edition \(29 Oct 2026\)/); assert.equal(ms.age[1].warn, true);
         assert.equal(ms.age[2].warn, true); assert.match(ms.age[3].t, /Checking/);

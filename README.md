@@ -25,7 +25,7 @@ Dashboard and map
 - Dashboard of airport cards with forecast on every card, opens on launch
 - Group the dashboard by country, continent or your own groups, and arrange airports and groups in your own order (drag or arrows)
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
-- Map styles in ◫ Layers: Default, Satellite (Esri imagery), FAA VFR sectional and FAA IFR low charts (FAA tile services, zoom 8 and closer, US only, not cached offline)
+- Map styles in ◫ Layers: Default, Satellite (Esri imagery, needs `ESRI_API_KEY`), FAA VFR sectional and FAA IFR low charts (FAA tile services, zoom 8 and closer, US only, not cached offline)
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider; tap an area for valid time, levels, movement, size and the dashboard airports inside, with overlapping areas listed together), and every METAR station in view as a dot in its flight-category colour. The map scrolls round the world either way, with pins, areas and the route following
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
@@ -90,7 +90,7 @@ Access, admin and reports
   - Windy Webcams API (key) and AviationWX (no key; about 50 requests a minute per IP when anonymous, and the credit "Weather data from AviationWX.org" must be shown): webcams on the map
   - Hong Kong Observatory, Taiwan CWA and the US National Weather Service: official warnings
   - GitHub API: commits launch aircraft added or deleted from the admin console
-- The phone also loads some things directly: Leaflet from cdnjs, Esri tiles as a keyless fallback, Open-Meteo forecast models, AeroSearch data from published Google Sheets, and embedded sites such as Windy, AWOS Live and the UND E6B.
+- The phone also loads some things directly: Leaflet from cdnjs, Esri satellite / dark-gray tiles (keyed, when `ESRI_API_KEY` is set), Open-Meteo forecast models, AeroSearch data from published Google Sheets, and embedded sites such as Windy, AWOS Live and the UND E6B.
 
 A fuller write-up of the build (every endpoint with its limits, all Redis keys and how long they last, outside services, the service-worker update flow, release steps and a troubleshooting table) is in the "How METAR GO is built" doc: https://claude.ai/artifact/6xnkiuB9qo4Av7zcr3rbHq (private to its owner unless shared).
 
@@ -136,6 +136,7 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `MAINTENANCE_MODE` | Set to `true` to turn maintenance mode on |
 | `MAINTENANCE_BYPASS_KEY` | Value of the bypass cookie granted after a correct passcode |
 | `CARTO_TILE_KEY` | CARTO map tile key |
+| `ESRI_API_KEY` | ArcGIS Location Platform API key (public application, Basemaps privilege, referrer-restricted to the site; expires after at most a year) for the Satellite map style and the dark-gray base map when CARTO is unavailable; unset = Satellite shows "not set up". Free allowance 2 million basemap tiles a month, then charged |
 | `WINDY_WEBCAMS_KEY` | Windy Webcams API v3 key for webcams on the map; unset = Windy webcams off (AviationWX needs no key) |
 | `CWA_API_KEY` | Taiwan Central Weather Administration open-data key (opendata.cwa.gov.tw → API授權碼) for official warnings at Taiwan airports; unset = off |
 | `AIRCRAFT_GITHUB_TOKEN` | Fine-grained GitHub token (this repository, Contents read and write) for adding / deleting aircraft from the admin console; unset = uploads off. The admin console warns 14 days before it expires |
