@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.5",
+ "title": "Satellite on phones",
+ "date": "2026-12-19",
+ "sha": null,
+ "prev": "e3d82f5",
+ "summary": "v5.63.5: satellite on phones",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛰️",
+   "title": "Satellite on phones",
+   "desc": "Satellite now also shows on devices that opened the map before the last update."
+  }
+ ],
+ "notes": [
+  "5.63.4 rejected the Esri entry that 5.63.3 saved in efb_tile_cfg (static-tiles imagery URL) but still kept that saved config for 24 h, because the age check looked at the raw entry. Devices that opened the map on 5.63.3 showed 'Satellite imagery is not set up right now' until it expired (seen on the owner's phone; the iPad had no recent copy).",
+  "core.js getMapTileConfig: the age limit uses the checked entry: 24 h for a valid Esri entry, 1 h with no key, and an old-format entry is fetched again at once.",
+  "Test: map layers test saves an old-format, a current and a keyless config and counts /api/map-config requests (1, 0, 0 new)."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.4",
  "title": "Satellite map fix",
  "date": "2026-12-19",
- "sha": null,
+ "sha": "e3d82f5",
  "prev": "91b4ae7",
  "summary": "v5.63.4: satellite map fix",
  "commits": 1,

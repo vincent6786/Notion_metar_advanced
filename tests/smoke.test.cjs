@@ -5742,6 +5742,25 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         assert.equal(ms.satFail.defOn, true, 'refused satellite tiles: default map back, never a black map'); assert.match(ms.satFail.note, /Satellite imagery is not loading/);
         assert.deepEqual([ms.satRetry.defOn, ms.satRetry.fail], [false, false], 'picking Satellite again tries again');
         assert.equal(ms.oldStatic, null, 'the static-tiles imagery URL (no such style) is not accepted');
+        // 5.63.5: a fresh saved config holding 5.63.3's static imagery URL is refetched at once (it kept phones on "not set up" for 24 h)
+        const rc = await page.evaluate(async () => {
+            const realFetch = window.fetch, calls = [], tok = '?token=NEWKEY';
+            const fresh = { imagery: ESRI_IMAGERY + tok, dark: ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}' + tok };
+            window.fetch = async (u, o) => /\/api\/map-config/.test(String(u))
+                ? (calls.push(String(u)), new Response(JSON.stringify({ tileUrl: 'https://basemaps.cartocdn.com/x/{z}/{x}/{y}.png?key=k', provider: 'carto', esri: fresh, esriStatus: 'ok' })))
+                : realFetch(u, o);
+            const run = async saved => { localStorage.setItem('efb_tile_cfg', JSON.stringify(saved)); _tileCfgPromise = null; _mapEsri = null; await getMapTileConfig(); return { n: calls.length, img: _mapEsri && _mapEsri.imagery }; };
+            try {
+                const carto = 'https://basemaps.cartocdn.com/x/{z}/{x}/{y}.png?key=k';
+                const old = await run({ url: carto, esri: { imagery: ESRI_STATIC + 'arcgis/imagery/static/tile/{z}/{y}/{x}?token=OLD', dark: ESRI_STATIC + 'dark-gray/static/tile/{z}/{y}/{x}?token=OLD' }, ts: Date.now() });
+                const cur = await run({ url: carto, esri: fresh, ts: Date.now() });
+                const none = await run({ url: carto, esri: null, ts: Date.now() });
+                return { old, cur, none };
+            } finally { window.fetch = realFetch; _tileCfgPromise = null; }
+        });
+        assert.deepEqual([rc.old.n, rc.old.img], [1, 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=NEWKEY'], 'old-format Esri entry: fetched again, satellite works');
+        assert.equal(rc.cur.n, 1, 'current-format entry under 24 h: no new request');
+        assert.equal(rc.none.n, 1, 'no Esri key, saved under 1 h: no new request');
         assert.equal(ms.sat.defOn, false, 'default tiles removed under satellite'); assert.match(ms.sat.note, /Satellite imagery from Esri\./);
         assert.match(ms.sat.o.attribution, /^Powered by <a href="https:\/\/www\.esri\.com"[^>]*>Esri<\/a> \| Source: Esri, Vantor/);
         assert.deepEqual([ms.esri.opts1.tileSize, ms.esri.opts1.zoomOffset, ms.esri.opts2.tileSize, ms.esri.opts2.zoomOffset], [512, -1, 256, undefined], '512 px Esri tiles: half size on 2x screens');

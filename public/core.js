@@ -45,8 +45,10 @@
                 let saved = null;
                 try { saved = JSON.parse(localStorage.getItem('efb_tile_cfg') || 'null'); } catch (e) {}
                 if (saved && 'esri' in saved) {
-                    const cfg = _tileCfgPick(saved);
-                    if (cfg && Date.now() - saved.ts < (saved.esri ? 86400000 : 3600000)) { _mapEsri = _esriFrom(saved.esri); return cfg; }
+                    const cfg = _tileCfgPick(saved), e = _esriFrom(saved.esri);
+                    // 5.63.5: an Esri entry in an older format (5.63.3's static imagery URL) is refetched at once
+                    const ttl = e ? 86400000 : (saved.esri ? 0 : 3600000);
+                    if (cfg && Date.now() - saved.ts < ttl) { _mapEsri = e; return cfg; }
                 }
                 try {
                     const headers = {};
@@ -85,8 +87,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.63.4',  // ← set once in index.html
-            title: 'METAR GO — v5.63.4'
+            version: window.APP_VERSION || '5.63.5',  // ← set once in index.html
+            title: 'METAR GO — v5.63.5'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
