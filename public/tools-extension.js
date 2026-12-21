@@ -6032,7 +6032,7 @@ function renderAs() {
 // no same-origin), so they cannot read the app's storage. Opening the tool shows a grid of systems
 // with no frame; a page loads only when its card is tapped and is unloaded when the grid or the tool is left.
 // HOW TO ADD A SYSTEM: put the file in public/da40/ and add ONE line to DA40_PAGES (group: one of DA40_GROUPS).
-const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems'];   // in this order; a group with no entries is hidden
+const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems', 'Avionics'];   // in this order; a group with no entries is hidden
 const DA40_PAGES = [
     { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
     { key: 'flight-controls', group: 'Airframe', icon: '🕹️', short: 'Flight controls', name: 'Flight controls',       file: '/da40/flight-controls.html', size: '3.4 MB', desc: 'Stick and pedals through the control path to the surfaces; flaps.' },
@@ -6044,9 +6044,14 @@ const DA40_PAGES = [
     { key: 'ignition',  group: 'Powerplant', icon: '⚡', short: 'Ignition',  name: 'Dual ignition',                file: '/da40/ignition.html',  size: '3.7 MB', desc: 'Magnetos, P-leads, spark and combustion; BOTH, L and R compared.' },
     { key: 'starting',  group: 'Powerplant', icon: '🔑', short: 'Starting',  name: 'Engine starting',              file: '/da40/starting.html',  size: '5.0 MB', desc: 'Cold, warm and flooded starts; no-spark and no-power faults.' },
     { key: 'oil',       group: 'Powerplant', icon: '🛢️', short: 'Oil',       name: 'Oil system',                   file: '/da40/oil.html',       size: '3.6 MB', desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
+    { key: 'cooling',   group: 'Powerplant', icon: '🌡️', short: 'Cooling',   name: 'Engine cooling & exhaust',     file: '/da40/cooling.html',   size: '8.9 MB', desc: 'Inlets, baffles and cooling airflow, cylinder heads and the exhaust.' },
     { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.4 MB', desc: 'Governor, pump and hub; under-, on- and overspeed; airflow and an oral quiz.' },
     { key: 'electrical', group: 'Systems',   icon: '🔋', short: 'Electrical', name: 'Electrical',                  file: '/da40/electrical.html', size: '2.2 MB', desc: 'Battery, alternator, buses, G1000 power, failures and the standby battery.' },
-    { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' }
+    { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' },
+    // cabin shares cooling.html (one 8.9 MB page with a switch inside; ?cabin opens it on the cabin lesson; the service worker caches by path, so one copy)
+    { key: 'cabin',     group: 'Systems',    icon: '🌬️', short: 'Cabin heat', name: 'Cabin heat, ventilation & CO', file: '/da40/cooling.html?cabin', size: '8.9 MB', desc: 'Cabin heat from the exhaust, fresh air vents and carbon monoxide.' },
+    { key: 'g1000-sim', group: 'Avionics',   icon: '🖥️', short: 'G1000 scenarios', name: 'G1000 scenario trainer',   file: '/da40/g1000-sim.html', size: '5.5 MB', sameOrigin: true, desc: 'Scenario practice, not a full G1000: PFD or MFD failure, menu study and a blind challenge.' },
+    { key: 'g1000-paths', group: 'Avionics', icon: '🔀', short: 'G1000 paths', name: 'G1000 signal paths',          file: '/da40/g1000-paths.html', size: '0.1 MB', sameOrigin: true, desc: 'Which unit feeds which display; GPS, ADC, heading and engine-data failure scenarios.' }
 ];
 let _da40Page = 'aircraft';   // last system opened (this session only); opening the tool always shows the grid first
 const _da40Esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -6098,7 +6103,6 @@ function setDa40Page(k) {
         frame = document.createElement('iframe');
         frame.id = 'da40Frame';
         frame.title = 'DA40 3D study model';
-        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.style.cssText = 'display:block;width:100%;height:460px;min-height:420px;border:0;background:#0b0f14;';
         box.insertBefore(frame, box.firstChild);
@@ -6111,6 +6115,10 @@ function setDa40Page(k) {
         load.style.display = 'flex';
     }
     frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };
+    // Scripts-only sandbox (own opaque origin). sameOrigin pages (5.63.6, the two G1000 pages) build inner frames (srcdoc)
+    // that must reach the page, which only works with allow-same-origin; they were checked for storage and network use (none).
+    // Set before every src change: sandbox flags apply at the frame's next navigation.
+    frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox' + (p.sameOrigin ? ' allow-same-origin' : ''));
     frame.setAttribute('src', p.file);
 }
 // 5.61.0: the frame takes the screen space left under the sticky row; the row sticks under the tool header.
