@@ -4149,7 +4149,7 @@ function calculate(id,v,variant){
   q.airDir=q.yaw+q.beta;q.vx=70*Math.sin(q.airDir*D)+b;q.vz=70*Math.cos(q.airDir*D);q.track=Math.atan2(q.vx,q.vz)/D
   let centered=Math.abs(q.vx)<.1
   return show(variant===0?(a?'Heading offset':'Wings level'):centered?'Drift balanced':'Crosswind drift',
-   (variant===0?'In calm air the ground track stays straight while the nose points off track. The slip increases drag.':'The nose remains aligned with the runway. ')+(centered?'The ground track follows the centerline.':'The ground track moves '+dir(q.vx).toLowerCase()+'. Compare the air path and wind.'),
+   (variant===0?(!a?'Wings level, so there is no slip. ':b?'The nose points off track and the slip adds drag. ':'In calm air the ground track stays straight while the nose points off track. The slip increases drag. '):'The nose remains aligned with the runway. ')+(centered?'The ground track follows the centerline.':'The ground track moves '+dir(q.vx).toLowerCase()+'. Compare the air path and wind.'),
    ['Heading',angleSide(q.yaw),gold],['Ground track',angleSide(q.track),green],['Slip angle',angleSide(q.beta),cyan],['Drift',fmt(Math.abs(q.vx),1)+' kt',white])
  }
  case 'cg':{

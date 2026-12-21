@@ -162,20 +162,20 @@ const cases=[
 ['Normal cruise','All displayed sources are available. Toggle Display backup to compare the layout on each screen.'],
 ['Oil pressure loss','The scenario couples declining engine oil pressure to reduced hub pressure. Pitch tends finer and RPM rises. Later oil heating is an assumed secondary cue.'],
 ['Oil pressure sensor bias','The oil pressure channel reads falsely low. Its data link is still valid. Other values stay steady in this example. A plausible number can still be wrong.'],
-['Loss of combustion','Fuel flow ceases in this example. Exhaust temperature drops, RPM decays and the propeller windmills. Electrical generation is assumed lost here. A lit display alone says little about engine power.'],
+['Loss of combustion','Fuel flow ceases in this example. Exhaust temperature drops, RPM decays and the propeller windmills. Electrical generation is assumed lost here; a windmilling engine may keep the alternator turning. A lit display alone says little about engine power. Action: AFM engine failure procedure.'],
 ['Cylinder misfire','One cylinder loses combustion. Compare its exhaust temperature with the other three. The shaft continues rotating and the model reports roughness.'],
-['Alternator offline','The battery carries the load and bus voltage falls. Both displays remain powered during this short example. Endurance is outside this model.'],
-['GEA data unavailable','Engine and electrical readings disappear together while flight instruments remain available. A missing value differs from a measured zero.'],
-['Air data unavailable','Airspeed, pressure altitude and vertical speed are unavailable. Attitude remains usable in this isolated example.'],
-['AHRS output lost','Attitude and heading disappear together. The ADC still supplies airspeed and altitude.'],
-['PFD failure','The MFD combines flight and engine information. The affected GIA 1 radio path is flagged.'],
-['MFD failure','The PFD combines flight and engine information. The affected GIA 2 radio path is flagged.'],
+['Alternator offline','The battery carries the load and bus voltage falls. Both displays remain powered during this short example. Endurance is outside this model. Action (AFMS §3): circuit breakers check, ALT OFF then ON; if not restored, ESS BUS ON, shed loads, land within 30 minutes.'],
+['GEA data unavailable','Engine and electrical readings disappear together while flight instruments remain available. A missing value differs from a measured zero. Action (AFMS §3): set power by throttle position, engine sound and airspeed.'],
+['Air data unavailable','Airspeed, pressure altitude and vertical speed are unavailable. Attitude remains usable in this isolated example. Altitude reporting to ATC is likely lost too. Action (AFMS §3): use the standby airspeed indicator and altimeter; land as soon as practical.'],
+['AHRS output lost','Attitude and heading disappear together. The ADC still supplies airspeed and altitude. Action (AFMS §3): use the standby attitude indicator and compass. The course pointer points straight up; read the course in the digital window.'],
+['PFD failure','The MFD combines flight and engine information. The affected GIA 1 radio path is flagged. Action (AFMS §3): press DISPLAY BACKUP.'],
+['MFD failure','The PFD combines flight and engine information. The affected GIA 2 radio path is flagged. Action (AFMS §3): press DISPLAY BACKUP.'],
 ['Heading unavailable','Magnetic heading is lost with the GMU input in this example. Attitude is retained. Compare a complete AHRS output loss.'],
 ['High fuel pressure','Fuel pressure rises past 35 psi in the script. Compare the FUEL gauge with the PFD warning. Fuel flow stays steady.'],
 ['High oil temperature','The temperature enters the caution and then prohibited band with pressure unchanged. Compare with Oil pressure loss.'],
 ['Hot cylinder','Cylinder 2 CHT climbs while its EGT stays near baseline. This scripted divergence cannot identify a cause.'],
 ['Propeller overspeed','RPM rises through 2,700 and then 2,780. Compare the arc with the delayed legend change described in FCTM §1.4.'],
-['Low left tank','The left tank indication changes to 2 gallons in this example. The independent totalizer can disagree with a gauge. This is a simulated indication change, not a fuel burn rate.']]
+['Low left tank','The left tank indication changes to 2 gallons in this example. The independent totalizer can disagree with a gauge. This is a simulated indication change, not a fuel burn rate. 15 gallons apart is above the imbalance limit: 10 gallons with standard tanks, 8 with long range (AFMS §2). Action: select the fuller tank, following the school SOP for the fuel pump.']]
 let k=0,t=0,playing=false,blind=false,back=false,pick=1,last=0
 // All values are synthetic instrument stimuli. The sliders are independent of aircraft performance.
 const defaults={ias:105,alt:3500,vs:0,pitch:0,bank:0,heading:220,mp:22.5,rpm:2300,mix:0}
