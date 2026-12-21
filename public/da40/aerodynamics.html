@@ -4070,7 +4070,7 @@ const lessons=[
  ['cg','Stability','Stability & CG','Compare the same weight at different CG arms. Drag the dot or change weight to test the limits.','Flight CG · in aft of datum','side',
  [['CG arm',92,104,.1,v=>fmt(v,1)+' in','Forward','Aft'],['Flight weight',1720,2646,1,v=>v+' lb'],['AOA disturbance',-6,6,.5,v=>fmt(v,1)+'°','Decrease','Increase']],
  [['Middle',99,2400,3],['Forward',96.5,2400,3],['Aft',101.5,2400,3],['Too forward',95,2400,3],['Too aft',102.6,2400,3],['Trimmed',99,2400,0]],
- 'DA40 FCTM Rev. 10 §§1.6–1.7, pp. 11–12. Normal category example. Other limits still apply, including a maximum landing weight of 2,535 lb. Check the current AFM and aircraft records.',
+ 'DA40 FCTM Rev. 10 §§1.6–1.7, pp. 11–12. Normal category example. Other limits still apply, including a maximum landing weight of 2,407 lb, or 2,535 lb with MÄM 40-123 or OÄM 40-283 (AFM 2.7). Check the current AFM and aircraft records.',
  'CG arm = total moment ÷ total weight. A station arm is measured from the datum. The tail moment arm is measured from the CG to the line of action of the tail force. Those two distances have different origins. For a fixed wing force location, a forward CG increases the nose-down lever arm of the wing lift. The tail arm also grows, but more tail downforce is still needed to balance moments. In level flight the wing must carry both weight and that downforce. The model magnifies the CG travel and tail arrow. The solid dot shows the selected loading. In a case, the hollow ring marks the other loading. In Pitch response, cyan shows the selected response and the thinner gray lines give comparison slopes. The pitch graph shows a relative restoring moment, not measured DA40 stability derivatives.'],
  ['load','Load factor','Load factor','Increase bank in a coordinated level turn. Find when the requested lift exceeds what the wing can produce.','Level turn · stall speed multiplier','chase',
  [['Bank angle',0,60,1,deg],speed,['One-g reference stall speed',40,70,1,v=>v+' kt']],
@@ -4163,7 +4163,7 @@ function calculate(id,v,variant){
   q.elev=q.warning?0:-q.tail*2
   const f=(a-lo)/(hi-lo)
   q.balance=q.out<0?'Too forward':q.out>0?'Too aft':f<.32?'Forward':f>.68?'Aft':'Middle'
-  const metrics=[['CG arm',fmt(a,1)+' in',q.warning?red:white],['Weight',b+' lb',white],['Fwd limit',fmt(lo,2)+' in',q.out<0?red:cyan],['Aft limit','102.0 in',q.out>0?red:cyan]]
+  const metrics=[['CG arm',fmt(a,1)+' in',q.warning?red:white],['Weight',b+' lb',white],['Fwd limit',fmt(lo,2)+' in',q.out<0?red:cyan],['Aft limit','102.0 in (std tank)',q.out>0?red:cyan]]
   if(q.out){
    let distance=(q.out<0?lo-a:a-hi)
    return show(q.balance+' · outside limits',
