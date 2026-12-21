@@ -6035,6 +6035,7 @@ function renderAs() {
 const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems', 'Avionics'];   // in this order; a group with no entries is hidden
 const DA40_PAGES = [
     { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
+    { key: 'aerodynamics', group: 'Airframe', icon: '🪽', short: 'Aerodynamics', name: 'Aerodynamics',               file: '/da40/aerodynamics.html', size: '3.2 MB', desc: 'Nine lessons: airflow, left turn, stall and spin, ground effect, adverse yaw, slips, stability, load factor, power and drag.' },
     { key: 'flight-controls', group: 'Airframe', icon: '🕹️', short: 'Flight controls', name: 'Flight controls',       file: '/da40/flight-controls.html', size: '3.4 MB', desc: 'Stick and pedals through the control path to the surfaces; flaps.' },
     { key: 'brakes',    group: 'Airframe',   icon: '🛑', short: 'Brakes',    name: 'Wheel brakes',                 file: '/da40/brakes.html',    size: '2.0 MB', desc: 'Pedals, master cylinders, calipers, taxi braking and the parking brake.' },
     { key: 'engine',    group: 'Powerplant', icon: '⚙️', short: 'Engine',    name: 'Lycoming IO-360-M1A',          file: '/da40/engine.html',    size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },

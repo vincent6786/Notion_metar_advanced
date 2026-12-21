@@ -17,11 +17,11 @@ window.RELEASES = [
   {
    "icon": "🛩️",
    "title": "More DA40 systems",
-   "desc": "Engine cooling, cabin heat, and two G1000 scenario pages in a new Avionics group."
+   "desc": "Aerodynamics, engine cooling, cabin heat, and two G1000 scenario pages in a new Avionics group."
   }
  ],
  "notes": [
-  "DA40: cooling.html (8.9 MB, Powerplant, after Oil), g1000-sim.html (5.5 MB) and g1000-paths.html (0.1 MB) in a new Avionics group (DA40_GROUPS). The owner's Cooling and Cabin uploads were the same page (switch button inside), so one file serves both: the Cabin entry (Systems) opens cooling.html?cabin, the page's one change is let cabin = URLSearchParams has 'cabin', and the service worker caches /da40/ by path, so one offline copy.",
+  "DA40: aerodynamics.html (3.2 MB, Airframe, after Aircraft; scripts-only sandbox; its lesson postMessage to the parent is ignored by the app), cooling.html (8.9 MB, Powerplant, after Oil), g1000-sim.html (5.5 MB) and g1000-paths.html (0.1 MB) in a new Avionics group (DA40_GROUPS). The owner's Cooling and Cabin uploads were the same page (switch button inside), so one file serves both: the Cabin entry (Systems) opens cooling.html?cabin, the page's one change is let cabin = URLSearchParams has 'cabin', and the service worker caches /da40/ by path, so one offline copy.",
   "The G1000 trainer is scenario practice (failures, menu study, blind challenge), not a full G1000, and its card says so.",
   "Both G1000 pages build inner frames (srcdoc: linked cockpit, 3D cutaways) that must reach the page; under the scripts-only sandbox each document has its own opaque origin and they failed with SecurityError. DA40_PAGES entries can now set sameOrigin: true, which adds allow-same-origin to the frame for that page only (set before every src change). Both pages were checked: no external scripts or requests, no storage access; the full-screen link already opens every DA40 page unsandboxed.",
   "Checked in Chromium in the app's sandboxed frame: all three files load with no errors and no outside requests; ?cabin opens on Cabin air; the G1000 linked cockpit and Engine cutaway view work with same origin.",
