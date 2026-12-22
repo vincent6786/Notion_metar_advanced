@@ -6051,6 +6051,7 @@ const DA40_PAGES = [
     { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' },
     // cabin shares cooling.html (one 8.9 MB page with a switch inside; ?cabin opens it on the cabin lesson; the service worker caches by path, so one copy)
     { key: 'cabin',     group: 'Systems',    icon: '🌬️', short: 'Cabin heat', name: 'Cabin heat, ventilation & CO', file: '/da40/cooling.html?cabin', size: '8.9 MB', desc: 'Cabin heat from the exhaust, fresh air vents and carbon monoxide.' },
+    { key: 'navigation', group: 'Avionics',  icon: '🧭', short: 'Navigation', name: 'Instrument & navigation',   file: '/da40/navigation.html', size: '0.3 MB', desc: 'G1000 PFD with the real VORs near Mather: VOR, HSI, ILS, WAAS GPS, holds, arcs and wind.' },
     { key: 'g1000-sim', group: 'Avionics',   icon: '🖥️', short: 'G1000 scenarios', name: 'G1000 scenario trainer',   file: '/da40/g1000-sim.html', size: '5.5 MB', sameOrigin: true, desc: 'Scenario practice, not a full G1000: PFD or MFD failure, menu study and a blind challenge.' },
     { key: 'g1000-paths', group: 'Avionics', icon: '🔀', short: 'G1000 paths', name: 'G1000 signal paths',          file: '/da40/g1000-paths.html', size: '0.1 MB', sameOrigin: true, desc: 'Which unit feeds which display; GPS, ADC, heading and engine-data failure scenarios.' }
 ];

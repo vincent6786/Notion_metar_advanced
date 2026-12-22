@@ -6012,6 +6012,11 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 :is(#learn-menu, #da40Grid) .lc-s { font-size: 11px; color: var(--sub-text); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :is(#learn-menu, #da40Grid) .learn-best { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(191,90,242,0.16); color: #bf5af2; font-size: 10px; font-weight: 800; letter-spacing: 0.2px; vertical-align: 1px; }
 :is(#learn-menu, #da40Grid) .admin-hidden-badge { font-size: 9px; color: #ff9f0a; font-weight: 800; letter-spacing: 0.5px; line-height: 1.3; }
+/* 5.64.0: phones keep the 19 DA40 cards on one screen (390x844) — slightly shorter cards and group gaps */
+@media (max-width: 699px) {
+    #da40Grid .learn-card { min-height: 52px; }
+    #da40Grid .menu-head { margin-top: 10px; }
+}
 @media (min-width: 700px) {
     :is(#learn-menu, #da40Grid) .learn-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 }

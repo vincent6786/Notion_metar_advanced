@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.64.0",
+ "title": "DA40 navigation lab",
+ "date": "2026-12-22",
+ "sha": null,
+ "prev": "a46de2f",
+ "summary": "v5.64.0: da40 navigation lab",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🧭",
+   "title": "DA40 navigation lab",
+   "desc": "A G1000 instrument lab in Learn → Aircraft → DA40, with the real VORs near Mather."
+  }
+ ],
+ "notes": [
+  "DA40: navigation.html (0.3 MB, first in Avionics; scripts-only sandbox: no storage, no network requests, no inner frames; its lesson postMessage to the parent is ignored). Built from mechanic-animation claude/classroom-logic-fixes (lab commit cd7122a).",
+  "The lab follows the G1000 Pilot's Guide for the DA40 and the school's aircraft as confirmed by the owner on 2026-12-22: WAAS GIA 63W, ADF, no DME, no autopilot, no synthetic vision. Two-level softkeys; BRG1 and BRG2 with GPS-distance windows; ADF with a labelled training NDB (TRN 365 kHz); WAAS messages in the Alerts window; transponder; timer and references with the school's speeds (Glide 73, Vr 59, Vx 64, Vy 67); nearest airports from FAA NASR 2026-11-26 and d-TPP 2612 with Direct-To; inset map with one labelled training traffic target; arc HSI; ILS glideslope and LPV glidepath.",
+  "Checked: the lab's own tests (27 cases), a browser pass over every case and softkey level with no errors, and the app's syntax, API and DA40 smoke tests."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.9",
  "title": "DA40 rudder travel",
  "date": "2026-12-22",
- "sha": null,
+ "sha": "a46de2f",
  "prev": "9d2b6e2",
  "summary": "v5.63.9: da40 rudder travel",
  "commits": 3,
@@ -4726,6 +4748,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.64": {
+  "title": "DA40 navigation lab",
+  "highlights": [
+   "🧭 G1000 instrument and navigation lab"
+  ]
+ },
  "5.63": {
   "title": "Map styles",
   "highlights": [
