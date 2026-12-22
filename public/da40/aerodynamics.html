@@ -4538,11 +4538,13 @@ function camera(k){
  ctrl.target.set(0,id==='ground'?-.25:0,k==='side'?1.32:.5)
  cam.position.copy(ctrl.target).addScaledVector(dir,dist);cam.lookAt(ctrl.target);ctrl.update();dirty=true
 }
+// Differential ailerons, degrees at full input. Positive is trailing edge down (13), negative is up (20).
+const aileron=v=>v*(v>0?13:20)
 function pose(){
  if(!ready)return
  const yaw=q.yaw*D+q.spin*clock*1.36
  pivot.rotation.set(q.pitch*D,-yaw,-q.bank*D,'YXZ')
- for(let [part,amount,axis] of [['Aileron_L',q.roll*16,'x'],['Aileron_R',-q.roll*16,'x'],['Rudder',q.rudder*24,'y'],['Elevator',q.elev*23,'x'],['Propeller_hub',id==='prop'?-clock*108:0,'z']]){
+ for(let [part,amount,axis] of [['Aileron_L',aileron(q.roll),'x'],['Aileron_R',aileron(-q.roll),'x'],['Rudder',q.rudder*24,'y'],['Elevator',q.elev*23,'x'],['Propeller_hub',id==='prop'?-clock*108:0,'z']]){
    surfaces[part].rotation[axis]=amount*D
  }
  dirty=true

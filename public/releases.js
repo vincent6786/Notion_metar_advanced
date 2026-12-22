@@ -6,10 +6,35 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.8",
+ "title": "DA40 lab fixes",
+ "date": "2026-12-22",
+ "sha": null,
+ "prev": "b98ec0b",
+ "summary": "v5.63.8: da40 lab fixes",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛩️",
+   "title": "DA40 lab fixes",
+   "desc": "Corrected failure displays in the G1000 trainer and signal paths, the starter timing, the audio panel and the aileron travel."
+  }
+ ],
+ "notes": [
+  "Rebuilt from the owner's mechanic-animation source (branches claude/sim-logic-fixes and claude/classroom-logic-fixes), with the 5.63.7 wording carried into the source.",
+  "g1000-sim and g1000-paths: course pointer straight up after AHRS or heading loss; on air data failure the TAS box is crossed out and the transponder shows ALT × in yellow; no autopilot keys or labels (this aircraft has none). g1000-paths: no CDI deviation bar in dead reckoning (Garmin CRG); map stays up in DR, marked unreliable without air data.",
+  "electrical: the optional autopilot row becomes the GMA 1347 audio panel on the Main Avionics bus; COM 2 label without AFCS.",
+  "starting and engine-lab: the key returns to BOTH before the starter pinion withdraws (AMM 80-00-00); engine-lab drops the 'withdraws it early' note.",
+  "aerodynamics: differential ailerons, 20 degrees up and 13 down (TCDS, AMM 06-00-00).",
+  "Checked: the owner's build tests, browser checks of each fix with no console errors, and every control on all 17 pages in the app frame."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.7",
  "title": "DA40 corrections",
  "date": "2026-12-21",
- "sha": null,
+ "sha": "b98ec0b",
  "prev": "48f674a",
  "summary": "v5.63.7: da40 corrections",
  "commits": 1,
@@ -21,7 +46,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "Audit of the 17 DA40 pages against the EASA and FAA type data sheets, the Garmin G1000 AFMS 190-00492-11 Rev 8 (0321.23), the G1000 power distribution diagram, the MT-Propeller AFMS 6.01.01-CS0601 Rev A (MTV-12-B/183-59b), the Lycoming IO-360-M1A manual and the school's normal procedures (Rev 9). Base Diamond AFM and AMM not available.",
+  "Audit of the 17 DA40 pages against the EASA and FAA type data sheets, the Garmin G1000 AFMS 190-00492-11 Rev 8 (0321.23), the G1000 power distribution diagram, the MT-Propeller AFMS 6.01.01-CS0601 Rev A (MTV-12-B/183-59b), the Lycoming IO-360-M1A manual and the school's normal procedures (Rev 9). The Diamond AFM Rev 10 and AMM Rev 7 arrived during the release and were checked too (see below).",
   "Synced 11 pages to the owner's newer classroom build (mechanic-animation da40-classroom bd3f59a): brakes, cooling, engine, engine-lab, flight-controls, fuel, ignition, induction, oil, pitot-static, starting. Third-party manual links become Diamond portal references, engine says DA40-180, ignition uses the school run-up order R-BOTH-L-BOTH. cooling keeps the ?cabin switch. aircraft.html not synced: the newer build changes the elevator label from 23 up / 16 down (TCDS, long-range tank) to 18 up / 17 down (the edge of the AMM 06-00-00 rigging range, 17-18 up / 16-17 down); kept until the aircraft's configuration is confirmed.",
   "starting: pump step labelled as the school SOP with the AFMS difference; the key must be released for the pinion to withdraw; mixture rapidly RICH; data label Fuel pump. engine-lab: same key-release wording (its baked animation still withdraws the pinion early; to fix in the source).",
   "propeller: lever range 2,100-2,700 RPM (2,700 is take-off and maximum continuous with the 183-59b); governor models from the MT supplement.",
