@@ -4540,13 +4540,11 @@ function camera(k){
 }
 // Differential ailerons, degrees at full input. Positive is trailing edge down (13), negative is up (20).
 const aileron=v=>v*(v>0?13:20)
-// Rudder, degrees at full input: 29 left, 31 right (TCDS A47CE, standard tank without MÄM 40-113).
-const rudderAng=v=>v*(v>0?31:29)
 function pose(){
  if(!ready)return
  const yaw=q.yaw*D+q.spin*clock*1.36
  pivot.rotation.set(q.pitch*D,-yaw,-q.bank*D,'YXZ')
- for(let [part,amount,axis] of [['Aileron_L',aileron(q.roll),'x'],['Aileron_R',aileron(-q.roll),'x'],['Rudder',rudderAng(q.rudder),'y'],['Elevator',q.elev*23,'x'],['Propeller_hub',id==='prop'?-clock*108:0,'z']]){
+ for(let [part,amount,axis] of [['Aileron_L',aileron(q.roll),'x'],['Aileron_R',aileron(-q.roll),'x'],['Rudder',q.rudder*24,'y'],['Elevator',q.elev*23,'x'],['Propeller_hub',id==='prop'?-clock*108:0,'z']]){
    surfaces[part].rotation[axis]=amount*D
  }
  dirty=true

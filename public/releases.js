@@ -6,32 +6,10 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
- "v": "5.63.9",
- "title": "DA40 rudder travel",
- "date": "2026-12-22",
- "sha": null,
- "prev": "9d2b6e2",
- "summary": "v5.63.9: da40 rudder travel",
- "commits": 1,
- "items": [
-  {
-   "icon": "🔧",
-   "title": "DA40 rudder travel",
-   "desc": "The rudder now moves 29° left and 31° right, as on standard-tank DA40s like the school's."
-  }
- ],
- "notes": [
-  "aircraft, flight-controls, aerodynamics and cooling: rudder travel 29 left / 31 right, the type certificate value for the standard tank without MAM 40-113 (factory-fitted from serial 40.363); 24/26 belongs to the long-range tank or the large rudder. The owner confirmed standard tanks and a serial below 40.363 on 2026-12-22.",
-  "Rebuilt with Blender 4.3.2 from mechanic-animation claude/da40-3d-fixes (3166caa, classroom profile); classroom pages from claude/classroom-logic-fixes (bfdeb00). Only the rudder animation, the cables that follow it and the rudder readouts change; cooling embeds the explorer, so it is rebuilt with an unchanged thermal model.",
-  "Checked: rudder angles decoded from the exported models (29/31), page diffs against 5.63.8 (only the models and rudder lines change), the owner's build tests, the classroom tests, and a browser check of the readouts with no console errors."
- ],
- "stats": null
-},
-{
  "v": "5.63.8",
  "title": "DA40 lab fixes",
  "date": "2026-12-22",
- "sha": "9d2b6e2",
+ "sha": null,
  "prev": "b98ec0b",
  "summary": "v5.63.8: da40 lab fixes",
  "commits": 2,
