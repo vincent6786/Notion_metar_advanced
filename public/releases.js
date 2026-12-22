@@ -12,21 +12,30 @@ window.RELEASES = [
  "sha": null,
  "prev": "b98ec0b",
  "summary": "v5.63.8: da40 lab fixes",
- "commits": 1,
+ "commits": 2,
  "items": [
   {
    "icon": "🛩️",
    "title": "DA40 lab fixes",
    "desc": "Corrected failure displays in the G1000 trainer and signal paths, the starter timing, the audio panel and the aileron travel."
+  },
+  {
+   "icon": "🔧",
+   "title": "DA40 3D models",
+   "desc": "Engine and airframe models now match the manuals: ignition leads, intake ports, fuel nozzles, starter, control rods, brake lines and tank feeds."
   }
  ],
  "notes": [
   "Rebuilt from the owner's mechanic-animation source (branches claude/sim-logic-fixes and claude/classroom-logic-fixes), with the 5.63.7 wording carried into the source.",
+  "3D models re-exported with Blender 4.3.2 from mechanic-animation claude/da40-3d-fixes (9de05bf); classroom pages from claude/classroom-logic-fixes (e76738d).",
+  "engine, engine-lab, starting, induction, oil, ignition, fuel and g1000-sim: each magneto fires one plug in every cylinder; cylinders 2 and 4 have the intake port forward; injector nozzles sit in the intake ports (AMM 73-00-00); starter at the lower front left. engine-lab's model now withdraws the pinion when the key returns to BOTH. ignition keeps the school run-up order.",
+  "aircraft and flight-controls: elevator and flap push rods keep a constant length; brake lines run copilot cylinder, pilot cylinder, parking valve, caliper; each tank has its own line to the selector, then a gascolator. cooling: rebuilt around the new aircraft model.",
+  "aircraft: now the classroom build, like flight-controls: 1.83 m MT propeller (5.63.7 drew about 1.88 m) and elevator 18 up / 17 down, the TCDS setting with MAM 40-227 (Note 13); long-range-tank aircraft without it have 23 up / 16 down. Manual link becomes the Diamond portal.",
   "g1000-sim and g1000-paths: course pointer straight up after AHRS or heading loss; on air data failure the TAS box is crossed out and the transponder shows ALT × in yellow; no autopilot keys or labels (this aircraft has none). g1000-paths: no CDI deviation bar in dead reckoning (Garmin CRG); map stays up in DR, marked unreliable without air data.",
   "electrical: the optional autopilot row becomes the GMA 1347 audio panel on the Main Avionics bus; COM 2 label without AFCS.",
   "starting and engine-lab: the key returns to BOTH before the starter pinion withdraws (AMM 80-00-00); engine-lab drops the 'withdraws it early' note.",
   "aerodynamics: differential ailerons, 20 degrees up and 13 down (TCDS, AMM 06-00-00).",
-  "Checked: the owner's build tests, browser checks of each fix with no console errors, and every control on all 17 pages in the app frame."
+  "Checked: the owner's build tests, model measurements on the exported files, page diffs against 5.63.7 (only models, part positions and the aircraft text above change), browser checks of each fix with no console errors, and every control on all 17 pages in the app frame."
  ],
  "stats": null
 },
