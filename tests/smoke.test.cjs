@@ -5691,6 +5691,17 @@ test('map layers (5.65.0): TFR and PIREP layers, popups escaped, route briefing 
         // Nothing on the route: both say so
         const none = await page.evaluate(() => { _mapTfr.items = []; _mapPirep.items = []; _routeRenderSummary(); return document.getElementById('routeFeeds').textContent; });
         assert.equal((none.match(/None found/g) || []).length, 2);
+        // Outside the US there is no TFR or PIREP data: "Not covered", never "None found" (5.65.0)
+        const tw = await page.evaluate(() => {
+            _storeCoords('RCTP', 25.0777, 121.2328); _storeCoords('RCKH', 22.5771, 120.35);
+            routeSetStops(['RCTP', 'RCKH']); _routeRenderSummary();
+            return [document.getElementById('routeFeeds').textContent, routeSummaryText()];
+        });
+        assert.equal((tw[0].match(/Not covered: this data exists only for the US/g) || []).length, 2, tw[0]);
+        assert.doesNotMatch(tw[0], /None found/); assert.doesNotMatch(tw[1], /none found/);
+        // Back to a US route: checked as before
+        const us = await page.evaluate(() => { routeSetStops(['KSFO', 'KOAK']); _routeRenderSummary(); return document.getElementById('routeFeeds').textContent; });
+        assert.doesNotMatch(us, /Not covered|Only the US part/);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });

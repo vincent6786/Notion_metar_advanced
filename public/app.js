@@ -7100,6 +7100,12 @@
             }
             return out;
         }
+        // Where FAA TFRs and US PIREPs exist (5.65.0): CONUS, Alaska (with the Aleutians), Hawaii, Puerto Rico and the Virgin Islands, Guam and the Marianas.
+        const ROUTE_US_BOXES = [[24, 50, -125, -66], [51, 72, -180, -129], [51, 56, 172, 180], [18, 23, -161, -154], [17, 19, -68, -64], [13, 21, 144, 146.5]];
+        function _routeInUs(p) {
+            const lon = ((p[1] + 540) % 360) - 180;
+            return ROUTE_US_BOXES.some(([s, n, w, e]) => p[0] >= s && p[0] <= n && lon >= w && lon <= e);
+        }
         // Flat-earth offset in NM from point p to [lat, lon] (short distances only)
         function _routeXY(p, q) {
             const dLon = ((q[1] - p[1]) % 360 + 540) % 360 - 180;
@@ -7178,6 +7184,12 @@
                 };
             });
             if (unknown) for (const x of [tfr, pirep]) Object.assign(x, { status: 'Not checked: the position of the stops is not known', ready: false });
+            else {
+                // Outside the US there is no TFR or PIREP data: never report "none found" there
+                const inUs = pts.filter(_routeInUs).length;
+                if (!inUs) for (const x of [tfr, pirep]) Object.assign(x, { status: 'Not covered: this data exists only for the US. Check the local NOTAMs and an official briefing.', ready: false, rows: [], more: 0 });
+                else if (inUs < pts.length) for (const x of [tfr, pirep]) x.status = [x.status, 'Only the US part of the route is checked'].filter(Boolean).join(' · ');
+            }
             return [tfr, pirep];
         }
         function _routeFeedHtml() {

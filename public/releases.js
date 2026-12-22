@@ -26,6 +26,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
+  "Coverage is the US only (FAA TFRs; US PIREPs, AIREPs left out). The route briefing says \"Not covered\" for routes outside the US instead of \"none found\", notes when only part of a route is in the US, and counts TFRs that have no map area (nationwide or border notices) as not checked.",
   "PIREPs: aviationweather.gov bulk file aircraftreports.cache.csv.gz, /api/weather?type=pireps, shared Redis cache efb:awc:pireps (300 s), answer kept under 100 KB. AIREPs and rows without a position are left out.",
   "TFRs: tfr.faa.gov list and XNOTAM detail files, /api/weather?type=tfrs, shared cache efb:faa:tfrs (600 s), per-TFR efb:faa:tfr:<id> (6 h), refresh lock efb:faa:tfrs:lock (15 s). NOTAM times are read as UTC.",
   "Partial refresh: at most 6 detail requests at a time, none started after 7 s; missing ones are reported as partial and the list is then cached 60 s so the next call fills in.",
