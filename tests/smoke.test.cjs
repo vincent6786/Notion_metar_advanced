@@ -8924,6 +8924,7 @@ test('Learn box (5.60.0): cards moved to #learn-menu, back arrow returns to the 
         const q = (menu, id) => document.querySelector(menu + ' .tool-card[data-tool-id="' + id + '"]');
         const disp = id => document.getElementById(id).style.display;
         const out = {};
+        setLearnPlace(false);   // 5.65.1: Learn is its own tab by default; this test is about the box in the Tools page
         out.moved = L.map(id => !!q('#learn-menu', id) && !q('#tools-menu', id));
         out.kept = T.map(id => !!q('#tools-menu', id) && !q('#learn-menu', id));
         out.toolsAll = [...document.querySelectorAll('#tools-menu .tool-card')].length;
@@ -8954,7 +8955,7 @@ test('Learn box (5.60.0): cards moved to #learn-menu, back arrow returns to the 
         window._isAdminSession = true; applyToolVisibility();
         out.admin = [document.getElementById('learnCardCount').textContent, !!q('#learn-menu', 'holding-entry').querySelector('.admin-hidden-badge'), heads.map(h => h.style.display)];
         return out;
-    }, undefined, ['openTool', 'openToolsExtension', 'applyToolVisibility']);
+    }, undefined, ['openTool', 'openToolsExtension', 'applyToolVisibility', 'setLearnPlace']);
     assert.deepEqual(r.moved, LEARN_IDS.map(() => true), 'every Learn card is in #learn-menu and not in #tools-menu');
     assert.deepEqual(r.kept, TOOLS_IDS.map(() => true));
     assert.equal(r.toolsAll, 5);
@@ -8979,11 +8980,12 @@ test('Learn box (5.60.0): cards moved to #learn-menu, back arrow returns to the 
 
 test('Learn box (5.60.0): wide screens reuse the tools grid rules', { timeout: 60000 }, async () => {
     const { out: r, errors } = await inApp(() => {
+        setLearnPlace(false);   // the box in the Tools page (5.65.1: not the default)
         openToolsExtension('learn');
         const m = document.getElementById('learn-menu');
         const grid = m.querySelector('.learn-grid');
         return { max: getComputedStyle(m).maxWidth, cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length };
-    }, undefined, ['openToolsExtension'], { width: 1440, height: 900 });
+    }, undefined, ['openToolsExtension', 'setLearnPlace'], { width: 1440, height: 900 });
     assert.equal(r.max, '1080px');
     assert.ok(r.cols >= 3, 'auto-fill grid at 1440, got ' + r.cols);
     assert.deepEqual(errors, []);
@@ -9049,9 +9051,9 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
         }
         return out;
     }, undefined, ['applyTabPrefs', 'toggleTabShown', 'applyDashboardMode', 'resetTabPrefs']);
-    const DEF = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools'];   // 5.61.0: no settings / help (Settings & Help is the gear)
+    const DEF = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'];   // 5.61.0: no settings / help (Settings & Help is the gear); 5.65.1: LEARN by default
     assert.deepEqual(r.def, [DEF, DEF]);
-    const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools'];
+    const CUSTOM = ['metar', 'map', 'taf', 'info', 'world', 'tools', 'learn'];
     assert.deepEqual(r.custom, [CUSTOM, CUSTOM], 'ATC hidden, MAP moved up: bar order and swipe order agree');
     assert.deepEqual(r.prot, [['metar', 'taf', 'info'], ['metar', 'taf', 'info'], []], 'core tabs stay even with prefs / admin ids saying hide (and read back as not hidden)');
     assert.deepEqual(r.adminUser, [false, false], 'admin tab:world hides CLOCK for a normal user');
@@ -9062,16 +9064,16 @@ test('tab preferences (5.60.0): hide + reorder change the bar and the swipe orde
     assert.equal(r.progOpen, 'tab-atc', 'setTab can still open a hidden tab');
     assert.deepEqual(r.rows, DEF);
     assert.deepEqual(r.core, ['metar', 'taf', 'info']);
-    assert.deepEqual(r.sw, ['atc', 'world', 'map', 'tools']);
+    assert.deepEqual(r.sw, ['atc', 'world', 'map', 'tools', 'learn']);
     assert.equal(r.tap, true, 'reorder buttons are at least 36px');
-    assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools', 'MAP moved one place up');
+    assert.equal(r.moved, 'metar,taf,info,atc,map,world,tools,learn', 'MAP moved one place up');
     assert.deepEqual(r.atcHidden, [false, false, ['atc']]);
     assert.deepEqual(r.offMode, ['taf', 'metar', 'info']);
     assert.deepEqual(r.dash, [['weather', 'dashboard', 'info'], ['weather', 'dashboard', 'info'], ['WEATHER', 'DASHBOARD']], 'dashboard mode: same slots, DASHBOARD/WEATHER labels');
     assert.deepEqual(r.back, ['taf', 'metar', 'info']);
     assert.deepEqual(r.reset[0], DEF);
-    assert.deepEqual(r.reset[1], { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'], hidden: [], learnAsTab: false });
-    assert.deepEqual(r.garbage, [DEF.join(','), DEF.join(','), DEF.join(','), DEF.join(','), 'metar,taf,info,world,map,tools', DEF.join(',')], 'unknown names ignored, protected tabs never hidden');
+    assert.deepEqual(r.reset[1], { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'], hidden: [], learnAsTab: true, learnSet: false });
+    assert.deepEqual(r.garbage, [DEF.join(','), DEF.join(','), DEF.join(','), DEF.join(','), 'metar,taf,info,world,map,tools,learn', DEF.join(',')], 'unknown names ignored, protected tabs never hidden');
     assert.deepEqual(errors, []);
 });
 
@@ -9081,9 +9083,10 @@ test('Learn as its own tab (5.60.0): switch moves Learn from the Tools box to a 
         const boxShown = () => getComputedStyle(document.getElementById('learnBox')).display !== 'none';
         const out = {};
         window._hiddenTools = []; window._isAdminSession = false; applyTabPrefs();
+        setLearnPlace(false);   // start from an explicit In Tools page choice (5.65.1: the default is the tab)
         out.off = [vis().includes('learn'), boxShown(), document.getElementById('learn-menu').parentNode.id];
         setLearnPlace(true);
-        out.on = [vis().join(','), boxShown(), document.getElementById('learn-menu').parentNode.id, getTabOrder().indexOf('learn') === getTabOrder().indexOf('tools') + 1, JSON.parse(localStorage.getItem('efb_tab_prefs')).learnAsTab];
+        out.on = [vis().join(','), boxShown(), document.getElementById('learn-menu').parentNode.id, getTabOrder().indexOf('learn') === getTabOrder().indexOf('tools') + 1, JSON.parse(localStorage.getItem('efb_tab_prefs')).learnAsTab, JSON.parse(localStorage.getItem('efb_tab_prefs')).learnSet];
         setTab('learn');
         out.tab = [document.querySelector('.view-section.active').id, getComputedStyle(document.getElementById('learn-menu')).display, document.querySelectorAll('#tab-learn .tool-card').length];
         openTool('holding-entry');
@@ -9104,7 +9107,7 @@ test('Learn as its own tab (5.60.0): switch moves Learn from the Tools box to a 
         return out;
     }, undefined, ['applyTabPrefs', 'setLearnPlace', 'openTool', 'toggleTabShown']);
     assert.deepEqual(r.off, [false, true, 'tools-extension-panel']);
-    assert.deepEqual(r.on, ['metar,taf,info,atc,world,map,tools,learn', false, 'learnTabMount', true, true]);
+    assert.deepEqual(r.on, ['metar,taf,info,atc,world,map,tools,learn', false, 'learnTabMount', true, true, true]);
     assert.deepEqual(r.tab, ['tab-learn', 'block', 9]);
     assert.deepEqual(r.open, [true, 'block']);
     assert.deepEqual(r.back, [false, 'block', 'tab-learn'], 'back from a Learn tool returns to the Learn tab grid');
@@ -9113,6 +9116,37 @@ test('Learn as its own tab (5.60.0): switch moves Learn from the Tools box to a 
     assert.deepEqual(r.again, [true, false]);
     assert.deepEqual(r.offAgain, [false, true, 'tools-extension-panel']);
     assert.deepEqual(errors, []);
+});
+
+test('Learn tab by default (5.65.1): no prefs or old prefs show LEARN; an explicit In Tools page choice is kept; reset returns to the tab', { timeout: 90000 }, async () => {
+    const look = page => page.evaluate(() => {
+        const vis = [...document.querySelectorAll('#mainTabs .tab')].filter(t => getComputedStyle(t).display !== 'none').map(t => t.dataset.tab);
+        return { vis, box: getComputedStyle(document.getElementById('learnBox')).display !== 'none', parent: document.getElementById('learn-menu').closest('#tab-learn, #tools-extension-panel')?.id,
+            seg: document.querySelector('#learnPlaceSeg button[data-l="tab"]').getAttribute('aria-pressed') };
+    });
+    const order = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools'];
+    await settingsPage({}, async page => {   // (a) nothing saved
+        const r = await look(page);
+        assert.deepEqual(r, { vis: [...order, 'learn'], box: false, parent: 'tab-learn', seg: 'true' });
+    });
+    await settingsPage({ tabPrefs: JSON.stringify({ order, hidden: ['atc'], learnAsTab: false }) }, async page => {   // (b) prefs from before 5.65.1
+        const r = await look(page);
+        assert.deepEqual(r, { vis: [...order.filter(n => n !== 'atc'), 'learn'], box: false, parent: 'tab-learn', seg: 'true' });
+    });
+    await settingsPage({ tabPrefs: JSON.stringify({ order, hidden: [], learnSet: true, learnAsTab: false }) }, async page => {   // (c) explicit choice
+        const r = await look(page);
+        assert.deepEqual(r, { vis: order, box: true, parent: 'tools-extension-panel', seg: 'false' });
+        const d = await page.evaluate(() => {
+            localStorage.removeItem('efb_tab_prefs'); applyTabPrefs();
+            setLearnPlace(false);
+            const p = readTabPrefs();
+            return [p.learnAsTab, p.learnSet];
+        });
+        assert.deepEqual(d, [false, true], '(d) the choice is remembered');
+        const e = await page.evaluate(() => { resetTabPrefs(); const p = readTabPrefs(); return [p.learnAsTab, p.learnSet]; });
+        assert.deepEqual(e, [true, false], '(e) reset returns to the tab');
+        assert.deepEqual((await look(page)).vis, [...order, 'learn']);
+    });
 });
 
 test('tab preferences (5.60.0): efb_tab_prefs is a synced key; admin console lists the Tabs group (global only)', () => {
@@ -9286,11 +9320,11 @@ test('hub compatibility: setTab(settings) and setTab(help) open the hub, openSet
         assert.equal(r.helpAlias, 'about');
         assert.equal(r.fromEl, 'airports');
         assert.ok(!r.order.includes('settings') && !r.order.includes('help'), r.order.join());
-        assert.deepEqual(r.order, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools']);
+        assert.deepEqual(r.order, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn']);
         // Learn's "Learn lives" / Tabs list: the Tabs list has no settings or help rows, and the note points to the gear
         await page.evaluate(() => openSettingsPage('look'));
         const t = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#tabPrefsList .tabpref-row')].map(x => x.dataset.tab), core: [...document.querySelectorAll('#tabPrefsList .tabpref-row .tp-core')].map(x => x.closest('.tabpref-row').dataset.tab), note: document.getElementById('tabPrefsList').closest('.info-card, div').parentElement.textContent }));
-        assert.deepEqual(t.rows, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools']);
+        assert.deepEqual(t.rows, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn']);
         assert.deepEqual(t.core, ['metar', 'taf', 'info']);
         assert.match(t.note, /The weather tabs and INFO always stay\. Settings & Help is the ⚙ at the end of the bar\./);
         assert.deepEqual(await page.evaluate(() => TAB_PROTECTED.slice()), ['metar', 'taf', 'info']);
@@ -9312,12 +9346,13 @@ test('hub: saved tab prefs from 5.60.0 that still name settings and help load wi
         });
         assert.deepEqual(r.order, ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn']);
         assert.deepEqual(r.hidden, ['atc']);
-        assert.deepEqual(r.vis, ['metar', 'taf', 'info', 'world', 'map', 'tools']);
-        assert.deepEqual(r.swipe, ['metar', 'taf', 'info', 'world', 'map', 'tools']);
-        assert.deepEqual(r.dash, ['weather', 'dashboard', 'info', 'world', 'map', 'tools'].sort((a, b) => 0) && r.dash, 'dashboard mode keeps its slots');
-        assert.equal(r.dash.length, 6);
+        assert.deepEqual(r.vis, ['metar', 'taf', 'info', 'world', 'map', 'tools', 'learn'], '5.65.1: old learnAsTab:false without learnSet was never a choice, so LEARN shows');
+        assert.deepEqual(r.swipe, ['metar', 'taf', 'info', 'world', 'map', 'tools', 'learn']);
+        assert.deepEqual(r.dash, ['weather', 'dashboard', 'info', 'world', 'map', 'tools', 'learn'].sort((a, b) => 0) && r.dash, 'dashboard mode keeps its slots');
+        assert.equal(r.dash.length, 7);
         assert.equal(r.gear, 'hubBtn');
         assert.ok(!r.saved.order.includes('settings') && !r.saved.order.includes('help') && !r.saved.hidden.includes('help'), 'a rewrite drops the old names');
+        assert.deepEqual(r.saved, { order: ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'], hidden: ['atc'], learnAsTab: true, learnSet: false });
         assert.equal(await hubOpen(page), false);
         assert.deepEqual(errors, []);
     });
@@ -9380,6 +9415,7 @@ test('DA40 on a phone (5.61.0, sticky row 5.62.0): the sticky row stays on scree
 for (const vp of [{ width: 390, height: 844, cols: 2 }, { width: 1024, height: 768, cols: 3 }]) {
     test(`Learn cards are compact (5.62.0): at ${vp.width}x${vp.height} all 9 cards and 3 headings fit without scrolling, cards >= 44px tall`, { timeout: 60000 }, async () => {
         const { out: r, errors } = await inApp(async () => {
+            setLearnPlace(false);   // the box in the Tools page (5.65.1: not the default)
             openToolsExtension('learn');
             await new Promise(x => setTimeout(x, 800));   // let the opening animation finish
             const cards = [...document.querySelectorAll('#learn-menu .learn-card')];
@@ -9396,7 +9432,7 @@ for (const vp of [{ width: 390, height: 844, cols: 2 }, { width: 1024, height: 7
                 subTitleAttr: !!c0.getAttribute('title'), ellipsis: getComputedStyle(sub).textOverflow, scrollW: document.documentElement.scrollWidth <= window.innerWidth,
                 toolsCard: getComputedStyle(document.querySelector('#tools-menu .tool-card')).minHeight
             };
-        }, undefined, ['openToolsExtension'], { width: vp.width, height: vp.height });
+        }, undefined, ['openToolsExtension', 'setLearnPlace'], { width: vp.width, height: vp.height });
         assert.equal(r.n, 9);
         assert.deepEqual(r.heads, [['PPL', true], ['Instrument (IR)', true], ['Aircraft', true]]);
         assert.ok(r.lastBottom <= r.inner, `last card bottom ${r.lastBottom} within ${r.inner}`);

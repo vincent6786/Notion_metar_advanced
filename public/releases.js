@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.65.1",
+ "title": "Learn tab by default",
+ "date": "2026-12-22",
+ "sha": null,
+ "prev": "009b25d",
+ "summary": "v5.65.1: learn is its own tab by default",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎓",
+   "title": "Learn has its own tab",
+   "desc": "LEARN now sits in the tab bar. To move it back into Tools: Settings → Look & feel → Tabs."
+  }
+ ],
+ "notes": [
+  "efb_tab_prefs gains learnSet: true once the user picks where Learn lives. Until then LEARN_TAB_DEFAULT (true) decides, so saved prefs from tab reordering (learnAsTab false, no learnSet) now show the LEARN tab. Old prefs (no learnSet) with learnAsTab true count as a choice.",
+  "Reset in Tabs goes back to the default: Learn as its own tab."
+ ],
+ "stats": null
+},
+{
  "v": "5.65.0",
  "title": "PIREPs and TFRs",
  "date": "2026-12-22",
- "sha": null,
+ "sha": "009b25d",
  "prev": "68e46e1",
  "summary": "v5.65.0: pireps and tfrs on the map",
  "commits": 1,

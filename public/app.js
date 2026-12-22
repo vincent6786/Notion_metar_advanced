@@ -3828,12 +3828,14 @@
         // ================================================================
         // TAB PREFERENCES (5.60.0): hide / reorder tabs, Learn as its own tab
         // ================================================================
-        // localStorage efb_tab_prefs = {order:[...], hidden:[...], learnAsTab:bool}. The order is kept in "slots":
+        // localStorage efb_tab_prefs = {order:[...], hidden:[...], learnAsTab:bool, learnSet:bool}. learnSet is true only once the user
+        // picks where Learn lives; until then LEARN_TAB_DEFAULT decides (5.65.1: its own tab). The order is kept in "slots":
         // 'metar' is the METAR slot and also DASHBOARD's, 'taf' is TAF's and WEATHER's, so one order survives
         // switching Dashboard mode on and off. Protected tabs (the weather pair + INFO; Settings & Help is the gear, not a tab) can never be hidden,
         // whatever the user prefs or the admin list ('tab:x' ids in window._hiddenTools) say.
         const TAB_DEFAULT   = ['metar', 'taf', 'info', 'atc', 'world', 'map', 'tools', 'learn'];
         const TAB_PROTECTED = ['metar', 'taf', 'info'];   // slots: 'metar' is also DASHBOARD and 'taf' is also WEATHER (_tabSlot), so those stay in dashboard mode
+        const LEARN_TAB_DEFAULT = true;   // 5.65.1: Learn is its own tab unless the user chose the Tools page
         const TAB_LABELS    = { metar: 'METAR', taf: 'TAF', info: 'INFO', atc: 'ATC', world: 'CLOCK', map: 'MAP', tools: 'TOOLS', learn: 'LEARN' };
         function _tabSlot(n) { return n === 'dashboard' ? 'metar' : n === 'weather' ? 'taf' : n; }
         function _tabDash() { return !!document.getElementById('toggleMultiDashboard')?.checked; }
@@ -3851,10 +3853,11 @@
             });
             const hidden = [];
             (Array.isArray(raw.hidden) ? raw.hidden : []).forEach(n => { n = typeof n === 'string' ? _tabSlot(n) : null; if (n && TAB_DEFAULT.includes(n) && !TAB_PROTECTED.includes(n) && !hidden.includes(n)) hidden.push(n); });
-            return { order, hidden, learnAsTab: raw.learnAsTab === true };
+            const learnSet = raw.learnSet === true || (raw.learnSet === undefined && raw.learnAsTab === true);   // before 5.65.1 only setLearnPlace(true) saved true
+            return { order, hidden, learnAsTab: learnSet ? raw.learnAsTab === true : LEARN_TAB_DEFAULT, learnSet };
         }
         function writeTabPrefs(p) {
-            const v = { order: p.order, hidden: p.hidden, learnAsTab: !!p.learnAsTab };
+            const v = { order: p.order, hidden: p.hidden, learnAsTab: !!p.learnAsTab, learnSet: !!p.learnSet };
             try { if (typeof syncPref === 'function') syncPref('efb_tab_prefs', v); } catch (e) {}
             try { localStorage.setItem('efb_tab_prefs', JSON.stringify(v)); } catch (e) {}
         }
@@ -3954,12 +3957,12 @@
         }
         function setLearnPlace(asTab) {
             const p = readTabPrefs();
-            p.learnAsTab = !!asTab;
+            p.learnAsTab = !!asTab; p.learnSet = true;
             if (asTab) p.hidden = p.hidden.filter(x => x !== 'learn');
             writeTabPrefs(p); applyTabPrefs();
         }
-        function resetTabPrefs() {   // back to the default order, nothing hidden, Learn in the Tools page
-            writeTabPrefs({ order: TAB_DEFAULT.slice(), hidden: [], learnAsTab: false }); applyTabPrefs();
+        function resetTabPrefs() {   // back to the default order, nothing hidden, Learn where LEARN_TAB_DEFAULT puts it
+            writeTabPrefs({ order: TAB_DEFAULT.slice(), hidden: [], learnAsTab: LEARN_TAB_DEFAULT, learnSet: false }); applyTabPrefs();
         }
         try { applyTabPrefs(); } catch (e) { console.warn('[Tabs] apply failed', e); }   // before first paint: this script runs after the tab bar is parsed
         function handleSwipe() {
