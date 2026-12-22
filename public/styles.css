@@ -5053,7 +5053,7 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
 #multiGrid .multi-card.is-dragging { opacity: 0.85; box-shadow: 0 10px 28px rgba(0,0,0,0.45); outline: 2px solid var(--accent); z-index: 2; position: relative; }
 
 /* ── Dashboard map layers (5.25.0): SIGMET / AIRMET areas + all weather stations ── */
-.map-layers-panel { position: absolute; top: 8px; left: 8px; z-index: 950; width: min(290px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg, #1c1c1e); color: var(--text, #fff); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 12px; line-height: 1.35; }
+.map-layers-panel { position: absolute; top: 8px; left: 8px; z-index: 950; width: min(290px, calc(100% - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg, #1c1c1e); color: var(--text, #fff); box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-size: 12px; line-height: 1.35; max-height: calc(100% - 16px); overflow-y: auto; }
 .map-layers-panel[hidden] { display: none; }
 .map-layers-panel .ml-head { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sub-text); margin: 0 0 5px; }
 .map-layers-panel .ml-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
@@ -6134,3 +6134,18 @@ body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; 
 #da40Select { flex: 1 1 auto; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1px solid #333; border-radius: 8px; background: #0b0f14; color: #fff; font-size: 14px; font-weight: 700; padding: 0 8px; }
 #da40Name { display: none; font-size: 12px; color: var(--sub-text); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 700px) { #da40Name { display: block; } }
+
+/* TFR and PIREP layers, route briefing lists (5.65.0) */
+.pirep-pin { background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; cursor: pointer; }
+.pirep-pin span { font-size: 9px; font-weight: 800; color: #fff; background: rgba(0,0,0,0.72); border-radius: 3px; padding: 0 2px; margin-top: -1px; }
+.map-haz-pop .mh-warn { color: #ff9f0a; font-weight: 700; font-size: 11.5px; margin-top: 2px; }
+.map-haz-pop .mh-link { display: inline-block; margin-top: 6px; padding: 4px 0; color: var(--accent); font-weight: 700; }
+.map-haz-pop .mh-urgent { background: #ff453a; color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 4px; }
+.route-sec { margin: 10px 0 0; }
+.route-sec-t { font-size: 12px; font-weight: 800; }
+.route-sec-t small { font-weight: 500; font-size: 10px; color: var(--sub-text); }
+.route-feed { padding: 5px 0; border-top: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
+.route-feed small { display: block; font-size: 10.5px; color: var(--sub-text); }
+.route-feed a { font-size: 11px; color: var(--accent); font-weight: 700; }
+.route-sec + .route-hint { margin-bottom: 8px; }
+.map-layers-panel .ml-note .ml-warn { color: #ff9f0a; font-weight: 700; }

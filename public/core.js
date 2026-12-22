@@ -87,8 +87,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.64.0',  // ← set once in index.html
-            title: 'METAR GO — v5.64.0'
+            version: window.APP_VERSION || '5.65.0',  // ← set once in index.html
+            title: 'METAR GO — v5.65.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -107,12 +107,14 @@
                     '<b>Grey pin</b> = no data for that time.',
                     '<b>Ring and T</b> = a TEMPO or PROB group could make it worse for a while.',
                     'Tap a pin for details. Tap <b>⏱ Forecast</b> again to close and return to NOW. Advisory only.',
-                    '<b>◫ Layers</b>: <b>Map style</b> (Default, Satellite, or the FAA VFR sectional or IFR low chart, which show over the US once you zoom in), <b>SIGMET / AIRMET</b> areas (solid = SIGMET worldwide, dashed = US G-AIRMET; they follow the Forecast slider) and <b>all weather stations</b> as small dots in their METAR colour (zoom in to see them). Tap a dot for its METAR. Tap an area for its details: valid time and time left, levels, movement and trend, FIR, size, which of your airports are inside, and the original text; where areas overlap, all of them are listed.'
+                    '<b>◫ Layers</b>: <b>Map style</b> (Default, Satellite, or the FAA VFR sectional or IFR low chart, which show over the US once you zoom in), <b>SIGMET / AIRMET</b> areas (solid = SIGMET worldwide, dashed = US G-AIRMET; they follow the Forecast slider) and <b>all weather stations</b> as small dots in their METAR colour (zoom in to see them). Tap a dot for its METAR. Tap an area for its details: valid time and time left, levels, movement and trend, FIR, size, which of your airports are inside, and the original text; where areas overlap, all of them are listed. <b>TFRs (US)</b> (red; dashed = starts later) and <b>PIREPs (US)</b> (pilot reports) can be tapped too, and the Route briefing lists the ones on your route.'
                 ],
                 more: [
                     'The slider adds no extra data cost: it re-uses the TAFs already on your device. At most one small model request is made for airports without a TAF, and METARs are never re-fetched.',
                     'The 📍 button on the map centres on your phone\'s GPS position.',
-                    'SIGMETs, G-AIRMETs and the station dots come from aviationweather.gov (NOAA Aviation Weather Center) through our server, refreshed every 5 minutes and shared by everyone, so they use none of your hourly limit. A dot can be added to your dashboard from its popup.'
+                    'SIGMETs, G-AIRMETs and the station dots come from aviationweather.gov (NOAA Aviation Weather Center) through our server, refreshed every 5 minutes and shared by everyone, so they use none of your hourly limit. A dot can be added to your dashboard from its popup.',
+                    'PIREPs are pilot reports from aviationweather.gov, US only, refreshed every 5 minutes through our server and shared by everyone (airliner AIREPs are left out).',
+                    'TFRs come from the FAA TFR site (tfr.faa.gov), US only, refreshed every 10 minutes and shared by everyone; advisory only and not a sole source for preflight, as new TFRs may be missing.'
                 ]
             },
             route: {
@@ -776,7 +778,7 @@
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str', efb_appearance: 'str',
-            efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str', efb_map_stations: 'str', efb_map_hazards: 'str', efb_map_webcams: 'str', efb_map_base: 'str',
+            efb_dash_view: 'str', efb_dash_group_mode: 'str', efb_dash_card_style: 'str', efb_map_stations: 'str', efb_map_hazards: 'str', efb_map_webcams: 'str', efb_map_base: 'str', efb_map_tfrs: 'str', efb_map_pireps: 'str',
             cw_mode: 'str', cw_limit: 'str', aero_default_mode: 'str',
             efb_favorites: 'json', efb_multi_airports: 'json', efb_cities_v47: 'json', efb_dash_custom_groups: 'json', efb_dash_group_order: 'json',
             efb_theme: 'json', efb_mins_custom: 'json', efb_mins_active_profile: 'json', efb_default_station: 'json',

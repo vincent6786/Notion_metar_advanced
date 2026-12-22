@@ -6,10 +6,39 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.65.0",
+ "title": "PIREPs and TFRs",
+ "date": "2026-12-22",
+ "sha": null,
+ "prev": "68e46e1",
+ "summary": "v5.65.0: pireps and tfrs on the map",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⛔",
+   "title": "TFRs on the map",
+   "desc": "US flight restrictions from the FAA, with times and altitudes."
+  },
+  {
+   "icon": "✈️",
+   "title": "PIREPs on the map",
+   "desc": "Recent US pilot reports of turbulence, icing and weather, also in the route briefing."
+  }
+ ],
+ "notes": [
+  "PIREPs: aviationweather.gov bulk file aircraftreports.cache.csv.gz, /api/weather?type=pireps, shared Redis cache efb:awc:pireps (300 s), answer kept under 100 KB. AIREPs and rows without a position are left out.",
+  "TFRs: tfr.faa.gov list and XNOTAM detail files, /api/weather?type=tfrs, shared cache efb:faa:tfrs (600 s), per-TFR efb:faa:tfr:<id> (6 h), refresh lock efb:faa:tfrs:lock (15 s). NOTAM times are read as UTC.",
+  "Partial refresh: at most 6 detail requests at a time, none started after 7 s; missing ones are reported as partial and the list is then cached 60 s so the next call fills in.",
+  "US coverage only. Route briefing: TFRs active during the flight within 3 NM of the route, PIREPs within 25 NM from the last 2 h.",
+  "Advisory only: the FAA says its TFR site is not a sole source for preflight and recently entered NOTAMs may not be displayed."
+ ],
+ "stats": null
+},
+{
  "v": "5.64.0",
  "title": "DA40 navigation lab",
  "date": "2026-12-22",
- "sha": null,
+ "sha": "68e46e1",
  "prev": "a46de2f",
  "summary": "v5.64.0: da40 navigation lab",
  "commits": 1,
@@ -4748,6 +4777,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.65": {
+  "title": "PIREPs and TFRs",
+  "highlights": [
+   "⛔ TFRs on the map",
+   "✈️ PIREPs on the map"
+  ]
+ },
  "5.64": {
   "title": "DA40 navigation lab",
   "highlights": [

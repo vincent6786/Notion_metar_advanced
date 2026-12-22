@@ -5851,6 +5851,7 @@
         // shared 5-minute cache, no AVWX cost. Stations: 4°×4° tiles, from zoom 7, at most 16 tiles, NOW only.
         // Hazards follow the forecast slider (SIGMETs by valid time, G-AIRMETs within 2 h of their snapshot).
         // Prefs: efb_map_stations / efb_map_hazards ('off' = hidden; on by default).
+        // 5.65.0: TFRs (FAA) and PIREPs (AWC) layers, US only; same switches (efb_map_tfrs / efb_map_pireps, on by default).
         const MAP_AREA_MIN_ZOOM = 7, MAP_AREA_TILE = 4, MAP_AREA_MAX_TILES = 16, MAP_LAYER_TTL = 5 * 60e3;
         const MAP_HAZ_NAME = { TS: 'Thunderstorms', CONV: 'Convective', CONVECTIVE: 'Convective', TURB: 'Turbulence', ICE: 'Icing', VA: 'Volcanic ash',
             MTW: 'Mountain waves', TC: 'Tropical cyclone', IFR: 'IFR conditions', MT_OBSC: 'Mountains obscured', 'TURB-LO': 'Turbulence (below FL180)',
@@ -5862,7 +5863,7 @@
         const _mapTiles = {};                 // 'LAT_LON' -> {at, list}
         let _mapTileLoading = false, _mapStnStatus = '';
         // Webcams (5.54.0) are off by default; the other layers are on by default
-        const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams' };
+        const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams', tfrs: 'efb_map_tfrs', pireps: 'efb_map_pireps' };
         // 5.54.3: features the admin switched on for this user (api/access get_config → window._features; last answer kept for offline starts)
         function featureOn(id) {
             let f = window._features;
@@ -6002,6 +6003,10 @@
             _mapStnRenderer = L.canvas({ pane: 'mapStn', padding: 0.3, tolerance: 8 });
             _mapHazLayer = L.layerGroup().addTo(m);
             _mapStnLayer = L.layerGroup().addTo(m);
+            m.createPane('mapTfr'); m.getPane('mapTfr').style.zIndex = 390;       // 5.65.0: TFRs above SIGMET areas
+            m.createPane('mapPirep'); m.getPane('mapPirep').style.zIndex = 590;   // PIREPs above the station dots, under airport pins
+            _mapTfrLayer = L.layerGroup().addTo(m);
+            _mapPirepLayer = L.layerGroup().addTo(m);
             m.createPane('mapCam'); m.getPane('mapCam').style.zIndex = 620;   // above the station dots, under pop-ups (700)
             _mapCamLayer = L.layerGroup().addTo(m);
             m.on('moveend', () => { clearTimeout(_mapLayerTimer); _mapLayerTimer = setTimeout(_mapLayersUpdate, 400); });
@@ -6015,8 +6020,11 @@
                 // (airport pin, station dot, area) arrives with propagatedFrom set and is left to that layer.
                 const tg = e.originalEvent && e.originalEvent.target;
                 if (tg && tg.closest && tg.closest('.leaflet-marker-icon, .leaflet-popup, path.leaflet-interactive')) return;   // the pin / area / pop-up handles its own tap
-                if (e.propagatedFrom || !e.latlng || !mapLayerOn('hazards')) return;
-                _mapLayersSafe(() => { if (_mapHazHits(e.latlng.lat, e.latlng.lng).length) _mapHazOpen(e.latlng); });
+                if (e.propagatedFrom || !e.latlng) return;
+                _mapLayersSafe(() => {
+                    if (mapLayerOn('tfrs') && _mapTfrHits(e.latlng.lat, e.latlng.lng).length) _mapTfrOpen(e.latlng);
+                    else if (mapLayerOn('hazards') && _mapHazHits(e.latlng.lat, e.latlng.lng).length) _mapHazOpen(e.latlng);
+                });
             });
         }
         function mapLayersPanel(open) {
@@ -6040,9 +6048,10 @@
                 + (hz ? `<div class="ml-note">${hzNote}</div><div class="ml-legend">${sw('#ff453a')}Storms ${sw('#ff9f0a')}Turbulence ${sw('#64d2ff')}Icing ${sw('#bf5af2')}Mountain waves / IFR ${sw('#ac8e68')}Ash ${sw('#ffd60a')}Wind shear</div><div class="ml-note">Solid = SIGMET (worldwide). Dashed = G-AIRMET (US only). Tap an area for details.</div>` : '')
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
+                + _mapFeedRows()
                 + (!camsAllowed() ? '' : `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`)
                 + (camsAllowed() && mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note">${_mapCamCredits()}</div>` : '')
-                + `<div class="ml-src">From aviationweather.gov · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
+                + `<div class="ml-src">From aviationweather.gov (TFRs: FAA) · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
         }
         // Layers are extras: an error in them must never break the pins, the forecast slider or Route.
         function _mapLayersSafe(fn) { try { fn(); } catch (e) { console.warn('[map layers]', e); } }
@@ -6052,11 +6061,12 @@
             if (typeof getDashView === 'function' && getDashView() !== 'map') return;
             if (mapLayerOn('hazards')) { if (!_mapHaz.loading && Date.now() - _mapHaz.at > MAP_LAYER_TTL) _mapHazLoad(); else _mapHazDraw(); }
             else _mapHazLayer.clearLayers();
+            _mapFeedUpdate();
             _mapStnUpdate();
             _mapCamUpdate();
             _mapLayersPanelFill();
         }
-        function _mapLayersTime() { if (!_mapHazLayer) return; _mapHazDraw(); _mapStnUpdate(); _mapLayersPanelFill(); }
+        function _mapLayersTime() { if (!_mapHazLayer) return; _mapHazDraw(); _mapTfrDraw(); _mapPirepDraw(); _mapStnUpdate(); _mapLayersPanelFill(); }
         // ── Webcams (5.54.0): Windy webcams near the map centre through /api/map-config?type=webcams (key on the server) ──
         // From zoom 6; radius = centre to the map corner, at most 250 km; up to 50 cameras; kept 5 min per area
         // (the image links stop working after about 10 min). Tap a camera for its latest picture.
@@ -6341,6 +6351,227 @@
                 poly._mapHaz = it;
                 _mapHazLayer.addLayer(poly);
             }
+        }
+        // ── TFRs and PIREPs (5.65.0) ──
+        // /api/weather type=tfrs (FAA TFR site, shared 10 min) and type=pireps (aviationweather.gov, shared 5 min).
+        // Fetched like the hazards: when the map opens or moves and the data is over 5 min old, never on every pan.
+        // TFRs follow the forecast slider (solid = active then, dashed = starts later, ended = hidden).
+        // PIREPs are observations: drawn at NOW only, like the station dots.
+        const MAP_TFR_COLOR = '#ff453a';
+        const MAP_TFR_NOTE = 'FAA TFR data · advisory only · not a sole source for preflight; new TFRs may be missing';
+        const MAP_PIREP_NOTE = 'PIREPs from aviationweather.gov · advisory only';
+        let _mapTfrLayer = null, _mapPirepLayer = null;
+        const _mapTfr = { at: 0, items: null, loading: false, err: false, partial: 0 };
+        const _mapPirep = { at: 0, items: null, loading: false, err: false };
+        async function _mapFeedLoad(type, feed) {
+            if (feed.loading || Date.now() - feed.at <= MAP_LAYER_TTL) return;
+            feed.loading = true;
+            const soon = () => Date.now() - MAP_LAYER_TTL + 60e3;   // ask again in a minute
+            try {
+                const code = typeof _getAccessCode === 'function' ? _getAccessCode() : localStorage.getItem('efb_access_code');
+                const r = await fetch('/api/weather?type=' + type + '&station=ALL', { headers: code ? { 'x-access-code': code } : {}, cache: 'no-store' });
+                const d = r.ok ? await r.json() : null;
+                if (d && Array.isArray(d.items)) { feed.items = d.items; feed.updated = d.at || Date.now(); feed.partial = d.partial || 0; feed.at = d.partial ? soon() : Date.now(); feed.err = false; }
+                else { feed.err = true; feed.at = soon(); }
+            } catch (e) { feed.err = true; feed.at = soon(); }
+            feed.loading = false;
+            _mapLayersSafe(() => { _mapTfrDraw(); _mapPirepDraw(); _mapLayersPanelFill(); });
+            _mapLayersSafe(() => { if (_routeMode) _routeRenderSummary(); });
+        }
+        function _mapFeedUpdate() {
+            if (mapLayerOn('tfrs')) _mapFeedLoad('tfrs', _mapTfr);
+            if (mapLayerOn('pireps')) _mapFeedLoad('pireps', _mapPirep);
+            _mapTfrDraw(); _mapPirepDraw();
+        }
+        /** TFRs with no map area (nationwide or border notices), not counting ones not loaded yet (5.65.0). */
+        function _tfrNoArea() { return Math.max(0, (_mapTfr.items || []).filter(it => !(it.areas && it.areas.length)).length - (_mapTfr.partial || 0)); }
+        function _mapFeedRows() {
+            const sw = (k, label) => `<label class="ml-row"><input type="checkbox" data-layer="${k}" ${mapLayerOn(k) ? 'checked' : ''} onchange="mapLayerSet('${k}', this.checked)"> <b>${label}</b></label>`;
+            const state = f => f.err && !f.items ? 'Not available right now' : !f.items ? 'Loading…' : '';
+            const updated = f => `updated ${_mapZ(f.updated)}${f.err ? ' (not available right now)' : ''}`;
+            let html = sw('tfrs', 'TFRs (US)');
+            if (mapLayerOn('tfrs')) {
+                const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now();
+                const n = new Set(_mapTfrAreasAt(t).map(x => x.it.id)).size;
+                html += `<div class="ml-note">${state(_mapTfr) || `${n} shown${_mapStep > 0 ? ' at ' + _mapZ(t) : ''} · ${updated(_mapTfr)}`}`
+                    + (_mapTfr.partial ? `<div class="ml-warn">${escHtml(String(_mapTfr.partial))} not fully loaded yet</div>` : '')
+                    + (_tfrNoArea() ? `<div class="ml-warn">${_tfrNoArea()} more have no map area (nationwide or border notices) and are not drawn: see tfr.faa.gov</div>` : '')
+                    + `</div><div class="ml-note">Solid = active, dashed = starts later. Tap an area for details.</div><div class="ml-note">${MAP_TFR_NOTE}</div>`;
+            }
+            html += sw('pireps', 'PIREPs (US)');
+            if (mapLayerOn('pireps')) {
+                const i = (c, l) => `<i class="ml-sw" style="border-color:${c};background:${c}"></i>${l}`;
+                html += `<div class="ml-note">${state(_mapPirep) || (_mapStep > 0 ? 'Shown at NOW only (they are observations).' : `${_mapPirep.items.length} recent reports · ${updated(_mapPirep)}`)}</div>`
+                    + `<div class="ml-legend">${i('#8e8e93', 'None / other')} ${i('#ffd60a', 'Light')} ${i('#ff9f0a', 'Moderate')} ${i('#ff453a', 'Severe / urgent')}</div>`
+                    + `<div class="ml-note">∧ turbulence · ✳ icing · ● sky or weather. Number = altitude in hundreds of feet.</div>`;
+            }
+            return html;
+        }
+        // ── TFRs ──
+        const _tfrWin = (it, a) => ({ from: a.from != null ? a.from : it.from, to: a.to != null ? a.to : it.to });
+        /** Areas not over at time t: { it, a, later }. */
+        function _mapTfrAreasAt(t) {
+            const out = [];
+            for (const it of _mapTfr.items || []) for (const a of it.areas || []) {
+                const w = _tfrWin(it, a);
+                if (w.to != null && w.to < t) continue;
+                out.push({ it, a, later: w.from != null && w.from > t });
+            }
+            return out;
+        }
+        function _mapTfrContains(a, lat, lon) {
+            if (a.c) return _gcDistNm({ lat: a.c[0], lon: a.c[1] }, { lat, lon }) <= a.r_nm;
+            return !!a.poly && [lon, lon + 360, lon - 360].some(x => _mapInRing(lat, x, a.poly));
+        }
+        function _mapTfrHits(lat, lon) {
+            const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now();
+            return _mapTfrAreasAt(t).filter(x => _mapTfrContains(x.a, lat, lon)).sort((x, y) => x.later - y.later);
+        }
+        function _mapTfrDraw() {
+            if (!_mapTfrLayer) return;
+            _mapTfrLayer.clearLayers();
+            if (!mapLayerOn('tfrs') || !_mapTfr.items) return;
+            const t = _mapStep > 0 ? mapStepMs(_mapStep) : Date.now();
+            for (const { it, a, later } of _mapTfrAreasAt(t)) {
+                if (!a.c && !(a.poly && a.poly.length >= 3)) continue;
+                const off = _mapWrapOff(a.c ? a.c[1] : a.poly[0][1]) || 0;
+                const style = { pane: 'mapTfr', color: MAP_TFR_COLOR, weight: 2, dashArray: later ? '6 5' : null, fillColor: MAP_TFR_COLOR, fillOpacity: later ? 0.04 : 0.14 };
+                const shape = a.c ? L.circle([a.c[0], a.c[1] + off], Object.assign({ radius: a.r_nm * 1852 }, style))
+                    : L.polygon(off ? _mapShiftLL(a.poly, off) : a.poly, style);
+                shape.on('click', e => { _mapLayersSafe(() => _mapTfrOpen(e.latlng, { it, a, later })); });
+                shape._mapTfr = it.id;
+                _mapTfrLayer.addLayer(shape);
+            }
+        }
+        function _tfrAlt(l) {
+            if (!l) return '';
+            if (l.u === 'FL') return l.v >= 999 ? 'unlimited' : 'FL' + String(Math.round(l.v)).padStart(3, '0');
+            return l.v === 0 ? 'SFC' : `${Number(l.v).toLocaleString('en-US')} ft ${l.ref === 'HEI' ? 'AGL' : 'MSL'}`;
+        }
+        function _tfrAlts(lo, hi) { return lo || hi ? `${_tfrAlt(lo) || '?'} – ${_tfrAlt(hi) || '?'}` : 'altitudes: see the FAA page'; }
+        // Date and time in the display zone (efb_time_zone)
+        function _tfrTimes(from, to) {
+            return `${from != null ? fmtDMHM(from) : 'in effect'} – ${to != null ? fmtDMHM(to) : 'until further notice'}`;
+        }
+        // Like _mapHazStatus, but TFRs can run for months: days from 2 days up
+        function _tfrStatus(from, to) {
+            const now = Date.now(), dur = ms => ms >= 48 * 3600e3 ? `${Math.round(ms / 86400e3)} days` : _mapDur(ms);
+            if (from != null && now < from) return `starts in ${dur(from - now)}`;
+            if (to != null && now > to) return 'ended';
+            return to != null ? `in force · ends in ${dur(to - now)}` : 'in force';
+        }
+        // Detail page on the FAA site: /tfr3/?page=detail_6_2547
+        function _tfrUrl(id) { return /^\d\/\d{3,5}$/.test(id) ? 'https://tfr.faa.gov/tfr3/?page=detail_' + id.replace('/', '_') : 'https://tfr.faa.gov/tfr3/'; }
+        const _tfrType = t => t === 'VIP' ? 'VIP' : String(t || '').charAt(0) + String(t || '').slice(1).toLowerCase();
+        function _mapTfrTitle(it, a) {
+            return `<i class="mh-sw" style="border-color:${MAP_TFR_COLOR};background:${MAP_TFR_COLOR}33"></i>TFR · ${escHtml([it.name, it.state].filter(Boolean).join(', '))}`
+                + (a && a.name && (it.areas || []).length > 1 ? ` <span class="mh-k">${escHtml(a.name)}</span>` : '');
+        }
+        function _mapTfrCard(it, a) {
+            const row = (k, v) => v ? `<div class="mh-r"><span class="mh-rk">${k}</span><span class="mh-rv">${v}</span></div>` : '';
+            const w = _tfrWin(it, a || {});
+            return `<div class="mh-card"><div class="mh-t">${_mapTfrTitle(it, a)}</div>`
+                + row('Type', escHtml(_tfrType(it.type)))
+                + row('NOTAM', `FDC ${escHtml(it.id)}${it.fac ? ` <span class="mh-dim">${escHtml(it.fac)}</span>` : ''}`)
+                + row('Time', `${escHtml(_tfrTimes(w.from, w.to))}<div class="mh-dim">${escHtml(_tfrStatus(w.from, w.to))}</div>`
+                    + ((a && a.sched) || (!a && it.sched) ? '<div class="mh-warn">Times vary — see the FAA page</div>' : ''))
+                + row('Altitude', escHtml(_tfrAlts(a ? a.lo : it.lo, a ? a.hi : it.hi)))
+                + row('Listed as', escHtml(it.desc))
+                + `<a class="mh-link" href="${_tfrUrl(it.id)}" target="_blank" rel="noopener">FAA page for ${escHtml(it.id)} ↗</a></div>`;
+        }
+        /** Every TFR at the tapped point, then any SIGMET / AIRMET areas there. */
+        function _mapTfrPopupAt(lat, lon, tapped) {
+            let hits = _mapTfrHits(lat, lon);
+            if (tapped && !hits.some(h => h.a === tapped.a)) hits.unshift(tapped);
+            if (!hits.length) return '';
+            const more = Math.max(0, hits.length - 8);
+            hits = hits.slice(0, 8);
+            const body = hits.length === 1 ? _mapTfrCard(hits[0].it, hits[0].a)
+                : `<div class="mh-head">${hits.length + more} TFR areas here · tap one for details</div>`
+                    + hits.map((h, i) => `<details class="mh-item"${i === 0 ? ' open' : ''}><summary>${_mapTfrTitle(h.it, h.a)}<div class="mh-sub">${escHtml(_tfrAlts(h.a.lo, h.a.hi))}</div></summary>${_mapTfrCard(h.it, h.a)}</details>`).join('')
+                    + (more ? `<div class="mh-dim">${more} more — zoom in to separate them</div>` : '');
+            return `<div class="map-haz-pop map-tfr-pop">${body}<div class="mh-src">${MAP_TFR_NOTE}</div></div>`
+                + (mapLayerOn('hazards') ? _mapHazPopupAt(lat, lon) : '');
+        }
+        function _mapTfrOpen(latlng, tapped) {
+            if (!_multiMapInstance || typeof _routeMode !== 'undefined' && _routeMode) return;
+            const html = _mapTfrPopupAt(latlng.lat, latlng.lng, tapped);
+            if (!html) return;
+            L.popup({ maxWidth: 320, minWidth: 240, maxHeight: Math.max(220, Math.round(innerHeight * 0.55)), className: 'map-haz-popup', autoPanPadding: [12, 60] })
+                .setLatLng(latlng).setContent(html).openOn(_multiMapInstance);
+        }
+        // ── PIREPs ──
+        const MAP_PIREP_COLOR = ['#8e8e93', '#ffd60a', '#ff9f0a', '#ff453a'];
+        const MAP_PIREP_INT = { NEG: 'None', SMTH: 'Smooth', TRC: 'Trace', 'TRC-LGT': 'Trace to light', LGT: 'Light', 'LGT-MOD': 'Light to moderate', MOD: 'Moderate', 'MOD-SEV': 'Moderate to severe', SEV: 'Severe', HVY: 'Heavy', EXTRM: 'Extreme' };
+        const MAP_PIREP_TYPE = { CHOP: 'chop', CAT: 'clear-air turbulence', LLWS: 'low-level wind shear', MWAVE: 'mountain wave', RIME: 'rime', CLEAR: 'clear', MIXED: 'mixed' };
+        // 0 none / smooth, 1 trace or light, 2 moderate, 3 severe or extreme
+        function _pirepRank(i) {
+            const s = String(i || '').toUpperCase();
+            return /SEV|EXTRM|XTRM|HVY/.test(s) ? 3 : /MOD/.test(s) ? 2 : /LGT|TRC/.test(s) ? 1 : 0;
+        }
+        const _pirepWorst = list => list && list.length ? Math.max(...list.map(x => _pirepRank(x.i))) : -1;
+        function _pirepLook(p) {
+            const tb = _pirepWorst(p.tb), ic = _pirepWorst(p.ic), rank = Math.max(0, tb, ic);
+            return { kind: tb < 0 && ic < 0 ? 'wx' : tb >= ic ? 'tb' : 'ic', rank, color: p.u ? MAP_PIREP_COLOR[3] : MAP_PIREP_COLOR[rank] };
+        }
+        function _pirepIconHtml(p) {
+            const l = _pirepLook(p);
+            const d = { tb: 'M3 13 L9 5 L15 13', ic: 'M9 3 V15 M3.8 6 L14.2 12 M3.8 12 L14.2 6', wx: 'M9 6 a3 3 0 1 0 0.01 0 Z' }[l.kind];
+            const path = (c, w) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            return `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">${p.u ? `<circle cx="9" cy="9" r="8" fill="none" stroke="${l.color}" stroke-width="1.5"/>` : ''}${path('rgba(0,0,0,0.8)', 4.5)}${path(l.color, 2.2)}</svg>`
+                + (p.alt != null ? `<span>${String(Math.round(p.alt / 100)).padStart(3, '0')}</span>` : '');
+        }
+        function _mapPirepDraw() {
+            if (!_mapPirepLayer) return;
+            _mapPirepLayer.clearLayers();
+            if (!mapLayerOn('pireps') || !_mapPirep.items || _mapStep > 0) return;
+            // Oldest first, urgent last, so the newest and the urgent ones are on top
+            const list = [..._mapPirep.items].sort((a, b) => (!!a.u - !!b.u) || a.t - b.t);
+            for (const p of list) {
+                const icon = L.divIcon({ className: 'pirep-pin' + (p.u ? ' pirep-urgent' : ''), html: _pirepIconHtml(p), iconSize: [26, 26], iconAnchor: [13, 13] });
+                const mk = L.marker([p.la, _mapWrapLon(p.lo)], { icon, pane: 'mapPirep', title: (p.u ? 'Urgent ' : '') + 'PIREP', keyboard: true });
+                mk.on('click', () => _mapLayersSafe(() => _mapPirepOpen(p)));
+                mk._mapPirep = p;
+                _mapPirepLayer.addLayer(mk);
+            }
+        }
+        const _pirepFt = v => Number(v).toLocaleString('en-US');
+        function _pirepAlt(v) { return v == null ? '' : v >= 18000 ? 'FL' + String(Math.round(v / 100)).padStart(3, '0') : _pirepFt(v) + ' ft MSL'; }
+        /** "Moderate clear-air turbulence · occasional · 8,000–12,000 ft" (not escaped). */
+        function _pirepLayerText(x) {
+            const word = [MAP_PIREP_INT[x.i] || x.i, MAP_PIREP_TYPE[x.ty] || x.ty].filter(Boolean).join(' ');
+            const lv = x.b != null && x.tp != null ? `${_pirepFt(x.b)}–${_pirepFt(x.tp)} ft` : x.b != null ? `from ${_pirepFt(x.b)} ft` : x.tp != null ? `up to ${_pirepFt(x.tp)} ft` : '';
+            const f = { OCNL: 'occasional', CONT: 'continuous', INT: 'intermittent', ISOL: 'isolated' }[x.f] || x.f;
+            return [word, f, lv].filter(Boolean).join(' · ');
+        }
+        function _pirepAge(t) {
+            const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+            return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+        }
+        function _mapPirepCard(p) {
+            const row = (k, v) => v ? `<div class="mh-r"><span class="mh-rk">${k}</span><span class="mh-rv">${v}</span></div>` : '';
+            const layers = l => (l || []).map(x => escHtml(_pirepLayerText(x))).join('<br>');
+            const sky = (p.sky || []).map(x => escHtml([x.c, x.b != null ? `base ${_pirepFt(x.b)} ft` : '', x.tp != null ? `top ${_pirepFt(x.tp)} ft` : ''].filter(Boolean).join(' '))).join('<br>');
+            const wind = p.wd != null && p.ws != null ? `${String(p.wd).padStart(3, '0')}° at ${p.ws} kt` : '';
+            return `<div class="map-haz-pop map-pirep-pop"><div class="mh-card"><div class="mh-t">${p.u ? '<span class="mh-urgent">URGENT</span> ' : ''}PIREP${p.ac ? ' · ' + escHtml(p.ac) : ''}</div>`
+                + row('Reported', `${escHtml(_pirepAge(p.t))} <span class="mh-dim">${escHtml(_mapZ(p.t))}</span>`)
+                + row('Altitude', escHtml(_pirepAlt(p.alt) || 'not given'))
+                + row('Aircraft', escHtml(p.ac || ''))
+                + row('Turbulence', layers(p.tb))
+                + row('Icing', layers(p.ic))
+                + row('Sky', sky)
+                + row('Visibility', p.vis != null ? escHtml(p.vis + ' SM') : '')
+                + row('Weather', escHtml(p.wx || ''))
+                + row('Temp', p.tc != null ? escHtml(p.tc + ' °C') : '')
+                + row('Wind', escHtml(wind))
+                + (p.mpa ? '<div class="mh-warn">Position approximate</div>' : '')
+                + (p.raw ? `<pre class="mh-raw">${escHtml(p.raw)}</pre>` : '')
+                + `</div><div class="mh-src">${MAP_PIREP_NOTE}</div></div>`;
+        }
+        function _mapPirepOpen(p) {
+            if (!_multiMapInstance) return;
+            L.popup({ maxWidth: 300, minWidth: 230, maxHeight: Math.max(220, Math.round(innerHeight * 0.55)), className: 'map-haz-popup', autoPanPadding: [12, 60] })
+                .setLatLng([p.la, _mapWrapLon(p.lo)]).setContent(_mapPirepCard(p)).openOn(_multiMapInstance);
         }
         // ── Stations ──
         function _mapTilesInView() {
@@ -6858,6 +7089,120 @@
         const _ROUTE_DISCLAIMER = 'Planning aid only — checks airports, not en-route weather. Get an official briefing.';
         function _routeBasisLabel(r) { return r.source === 'NONE' ? 'no data' : r.source; }
 
+        // ── TFRs on route, PIREPs near route (5.65.0) ─────────────────────
+        const ROUTE_TFR_NM = 3, ROUTE_PIREP_NM = 25, ROUTE_PIREP_MS = 2 * 3600e3;
+        // Points about every nautical mile along the route (great circle), for the distance checks
+        function _routeSamples() {
+            const out = [];
+            for (let i = 0; i + 1 < _route.stops.length; i++) {
+                const a = getAirportCoords(_route.stops[i]), b = getAirportCoords(_route.stops[i + 1]);
+                if (a && b) out.push(..._gcPoints(a, b, Math.min(4000, Math.max(1, Math.ceil(_gcDistNm(a, b))))));
+            }
+            return out;
+        }
+        // Flat-earth offset in NM from point p to [lat, lon] (short distances only)
+        function _routeXY(p, q) {
+            const dLon = ((q[1] - p[1]) % 360 + 540) % 360 - 180;
+            return [dLon * 60 * Math.cos(p[0] * Math.PI / 180), (q[0] - p[0]) * 60];
+        }
+        function _routeSegNm(p, a, b) {
+            const [ax, ay] = _routeXY(p, a), [bx, by] = _routeXY(p, b), dx = bx - ax, dy = by - ay;
+            const f = dx || dy ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) : 0;
+            return Math.hypot(ax + f * dx, ay + f * dy);
+        }
+        // Is the area within ROUTE_TFR_NM of the route, or does it contain a route point?
+        function _routeNearArea(a, pts) {
+            const ring = a.c ? [a.c] : a.poly;
+            if (!ring || !ring.length) return false;
+            const reach = (a.c ? a.r_nm : 0) + ROUTE_TFR_NM;
+            const lats = ring.map(q => q[0]), s = Math.min(...lats) - reach / 60, n = Math.max(...lats) + reach / 60;
+            return pts.some(p => {
+                if (p[0] < s || p[0] > n) return false;
+                if (a.c) return Math.hypot(..._routeXY(p, a.c)) <= reach;
+                const lon = ((p[1] + 540) % 360) - 180;
+                return _mapTfrContains(a, p[0], lon) || ring.some((q, i) => _routeSegNm(p, q, ring[(i + 1) % ring.length]) <= ROUTE_TFR_NM);
+            });
+        }
+        /** TFRs active at some time of the flight whose area is on the route: [{ it, areas }]. */
+        function routeTfrHits(pts) {
+            const etas = routeEtaList(), start = etas[0], end = etas[etas.length - 1];
+            const out = [];
+            for (const it of _mapTfr.items || []) {
+                const areas = (it.areas || []).filter(a => {
+                    const w = _tfrWin(it, a);
+                    return (w.from == null || w.from <= end) && (w.to == null || w.to >= Math.max(start, Date.now())) && _routeNearArea(a, pts);
+                });
+                if (areas.length) out.push({ it, areas });
+            }
+            return out;
+        }
+        /** PIREPs of the last 2 h within ROUTE_PIREP_NM of the route, urgent and worst first: [{ p, nm }]. */
+        function routePirepHits(pts) {
+            const since = Date.now() - ROUTE_PIREP_MS, out = [];
+            for (const p of _mapPirep.items || []) {
+                if (p.t < since) continue;
+                let nm = Infinity;
+                for (const q of pts) {
+                    if (Math.abs(q[0] - p.la) * 60 > ROUTE_PIREP_NM) continue;
+                    nm = Math.min(nm, Math.hypot(..._routeXY(q, [p.la, p.lo])));
+                }
+                if (nm <= ROUTE_PIREP_NM) out.push({ p, nm: Math.round(nm) });
+            }
+            const score = x => (x.p.u ? 10 : 0) + _pirepLook(x.p).rank;
+            return out.sort((a, b) => score(b) - score(a) || b.p.t - a.p.t);
+        }
+        // Both sections as data, shared by the panel and the copied text
+        function _routeFeedSections() {
+            const pts = _routeSamples();
+            const status = (f, where) => !f.items ? (f.err ? `Not available right now — check ${where}` : 'Loading…')
+                : f.err ? `Update failed: data from ${_mapZ(f.updated)}` : '';
+            const PIREP_MAX = 8;
+            const unknown = !pts.length;   // no positions for the stops: never report "none found"
+            const tfr = { title: 'TFRs on route', scope: 'US only', status: status(_mapTfr, 'tfr.faa.gov'), ready: !!_mapTfr.items, rows: [], more: 0 };
+            if (_mapTfr.partial) tfr.status = [tfr.status, `⚠️ ${_mapTfr.partial} TFR(s) not loaded yet, so not checked: see tfr.faa.gov`].filter(Boolean).join(' · ');
+            if (_mapTfr.items && _tfrNoArea()) tfr.status = [tfr.status, `⚠️ ${_tfrNoArea()} TFR(s) have no map area (nationwide or border notices), so not checked: see tfr.faa.gov`].filter(Boolean).join(' · ');
+            tfr.rows = routeTfrHits(pts).map(({ it, areas }) => ({
+                head: `${it.id} · ${[it.name, it.state].filter(Boolean).join(', ')} · ${_tfrType(it.type)}`,
+                lines: areas.map(a => { const w = _tfrWin(it, a); return `${areas.length > 1 && a.name ? a.name + ': ' : ''}${_tfrAlts(a.lo, a.hi)} · ${_tfrTimes(w.from, w.to)}${a.sched ? ' · times vary' : ''}`; }),
+                url: _tfrUrl(it.id),
+            }));
+            const pirep = { title: 'PIREPs near route', scope: `within ${ROUTE_PIREP_NM} NM, last 2 h, US only`, status: status(_mapPirep, 'aviationweather.gov'), ready: !!_mapPirep.items, rows: [], more: 0 };
+            const hits = routePirepHits(pts);
+            pirep.more = Math.max(0, hits.length - PIREP_MAX);
+            pirep.rows = hits.slice(0, PIREP_MAX).map(({ p, nm }) => {
+                const worst = list => [...list].sort((a, b) => _pirepRank(b.i) - _pirepRank(a.i))[0];
+                const what = [p.tb ? 'Turbulence: ' + _pirepLayerText(worst(p.tb)) : '', p.ic ? 'Icing: ' + _pirepLayerText(worst(p.ic)) : ''].filter(Boolean);
+                return {
+                    head: `${p.u ? 'URGENT · ' : ''}${_pirepAlt(p.alt) || 'altitude not given'} · ${what.join(' · ') || 'no turbulence or icing reported'}`,
+                    lines: [`${_pirepAge(p.t)} · ${p.ac || 'aircraft not given'} · ${nm} NM from the route`],
+                };
+            });
+            if (unknown) for (const x of [tfr, pirep]) Object.assign(x, { status: 'Not checked: the position of the stops is not known', ready: false });
+            return [tfr, pirep];
+        }
+        function _routeFeedHtml() {
+            return _routeFeedSections().map(s => `<div class="route-sec"><div class="route-sec-t">${escHtml(s.title)} <small>${escHtml(s.scope)}</small></div>`
+                + (s.status ? `<div class="route-hint">${escHtml(s.status)}</div>` : '')
+                + (s.rows.length ? s.rows.map(r => `<div class="route-feed"><b>${escHtml(r.head)}</b>${r.lines.map(l => `<small>${escHtml(l)}</small>`).join('')}`
+                    + (r.url ? `<a href="${escHtml(r.url)}" target="_blank" rel="noopener">FAA page ↗</a>` : '') + '</div>').join('')
+                    : s.ready ? '<div class="route-feed">None found</div>' : '')
+                + (s.more ? `<div class="route-hint">+ ${s.more} more: see the map</div>` : '')
+                + '</div>').join('')
+                + `<div class="route-hint">${escHtml(MAP_TFR_NOTE)}. ${escHtml(MAP_PIREP_NOTE)}.</div>`;
+        }
+        function _routeFeedText() {
+            const out = [];
+            for (const s of _routeFeedSections()) {
+                out.push(`${s.title} (${s.scope}):`);
+                if (s.status) out.push('  ' + s.status);
+                s.rows.forEach(r => out.push('- ' + r.head, ...r.lines.map(l => '  ' + l)));
+                if (!s.rows.length && s.ready) out.push('  none found');
+                if (s.more) out.push(`  + ${s.more} more`);
+            }
+            out.push(MAP_TFR_NOTE + '. ' + MAP_PIREP_NOTE + '.');
+            return out;
+        }
+
         function routeSummaryText() {
             const mins = (typeof activeMinsProfile !== 'undefined') ? activeMinsProfile : null;
             const b = buildRouteBrief(_route.stops, routeEtaList(), mins);
@@ -6867,6 +7212,7 @@
                 lines.push(`${i + 1}. ${r.icao}  ETA ${r.eta}  ${r.cat || '--'} (${_routeBasisLabel(r)}${r.tempo ? ', ' + r.tempo.type + ' ' + r.tempo.cat : ''})  ${v}${r.reason ? ' — ' + r.reason : ''}`);
             });
             lines.push(`${_ROUTE_OVERALL[b.overall]}${b.reason ? ' — ' + b.reason : ''}`);
+            if (_route.stops.length >= 2) lines.push(..._routeFeedText());
             lines.push(_ROUTE_DISCLAIMER);
             return lines.join('\n');
         }
@@ -6903,9 +7249,13 @@
             }).join('');
             el.innerHTML = `${rows}
                 <div class="route-overall v-${b.overall.toLowerCase()}">${escHtml(_ROUTE_OVERALL[b.overall])}${b.reason ? ' — ' + escHtml(b.reason) : ''}</div>
+                <div id="routeFeeds">${_routeFeedHtml()}</div>
                 <button class="route-copy" data-r="copy">📋 Copy summary</button>
                 <button class="route-awc" type="button" onclick="openAwcSheet(_route.stops[0] || awcCurrentIcao())">🌐 AWC SIGMET / AIRMET &amp; more ↗</button>
                 <div class="route-hint">${escHtml(_ROUTE_DISCLAIMER)}</div>`;
+            // 5.65.0: the briefing needs both feeds even with their map layers off
+            _mapFeedLoad('tfrs', _mapTfr);
+            _mapFeedLoad('pireps', _mapPirep);
         }
         function _routeRenderPanel() {
             const el = document.getElementById('routePanel');

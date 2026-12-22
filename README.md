@@ -27,6 +27,7 @@ Dashboard and map
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
 - Map styles in ◫ Layers: Default, Satellite (Esri imagery, needs `ESRI_API_KEY`), FAA VFR sectional and FAA IFR low charts (FAA tile services, zoom 8 and closer, US only, not cached offline)
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider; tap an area for valid time, levels, movement, size and the dashboard airports inside, with overlapping areas listed together), and every METAR station in view as a dot in its flight-category colour. The map scrolls round the world either way, with pins, areas and the route following
+- US TFR (FAA TFR site) and PIREP (aviationweather.gov) map layers with tap-for-details, also listed in the route briefing; advisory only
 - TAF track record: how this airport's TAF did over the last 24 hours (hour by hour, TAF vs METAR) and a 7-day summary
 - Compare models in the 24H trend: Auto, GFS, ECMWF, ICON and JMA flight category hour by hour, an agreement row, and the model closest to the METAR
 - Better / worse arrows on the METAR key numbers (against the METAR about 1 h before); the admin console can hide, show, add (PNG upload) and delete startup / runway aircraft for every user, saved to GitHub, with a reminder before the GitHub token expires
@@ -100,7 +101,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 
 | Path | What it does |
 |---|---|
-| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
+| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=pireps` (US pilot reports, shared 5-minute cache) and `type=tfrs` (US TFRs from tfr.faa.gov, shared 10-minute cache) feed the two extra map layers. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
 | `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA with full text, US NWS alerts by `lat`/`lon`; cached 5 min) |

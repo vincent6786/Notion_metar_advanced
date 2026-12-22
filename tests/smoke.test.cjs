@@ -5593,6 +5593,108 @@ test('5.54.0 map webcams: admin switch, off by default, zoom gate, fetch + marke
     } finally { await browser.close(); server.close(); }
 });
 
+test('map layers (5.65.0): TFR and PIREP layers, popups escaped, route briefing lists them', { timeout: 90000 }, async () => {
+    const server = await serve();
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, base);
+        const errors = [], asked = [];
+        page.on('pageerror', e => errors.push(e.message));
+        const now = Date.now(), H = 3600e3;
+        const lv = (v, u, ref) => ({ v, u, ref });
+        // A square around a point, [lat, lon]
+        const sq = (la, lo, d) => [[la - d, lo - d], [la - d, lo + d], [la + d, lo + d], [la + d, lo - d], [la - d, lo - d]];
+        const tfr = (id, name, from, to, area) => ({ id, type: 'SECURITY', name, city: name, state: 'CA', fac: 'ZOA', from, to, tz: 'PST', lo: area.lo, hi: area.hi, sched: !!area.sched, desc: name + ' <u>desc</u>', areas: [area] });
+        const area = (o) => Object.assign({ lo: lv(4100, 'FT', 'ALT'), hi: lv(180, 'FL', 'ALT'), sched: false }, o);
+        const tfrs = { at: now, items: [
+            tfr('6/1111', '<img src=x onerror=window.__xss=1>', now - H, now + 24 * H, area({ poly: sq(37.67, -122.3, 0.05), sched: true })),   // on the KSFO–KOAK line
+            tfr('6/2222', 'Later', now + 72 * H, now + 80 * H, area({ c: [39.5, -119.8], r_nm: 3, lo: lv(0, 'FT', 'HEI'), hi: lv(3000, 'FT', 'HEI') })),
+            tfr('6/3333', 'Expired', now - 48 * H, now - 2 * H, area({ poly: sq(37.67, -122.3, 0.05) })),
+        ] };
+        const pireps = { at: now, items: [
+            { t: now - 20 * 60e3, la: 37.66, lo: -122.28, alt: 10000, ac: 'C172', tb: [{ i: 'MOD', ty: 'CHOP' }], ic: [{ i: 'LGT', ty: 'RIME' }], tc: -4, wd: 240, ws: 35, mpa: true, raw: 'OAK UA <b>raw</b>' },
+            { t: now - 5 * 60e3, la: 45, lo: -100, alt: null, u: true, tb: [{ i: 'SEV' }], raw: 'far away' },
+        ] };
+        await page.route(/\/api\/weather\?type=(tfrs|pireps)&/, route => {
+            const type = new URL(route.request().url()).searchParams.get('type');
+            asked.push(type);
+            route.fulfill({ json: type === 'tfrs' ? tfrs : pireps });
+        });
+        await page.evaluate(() => {
+            localStorage.clear();
+            // Record what is drawn (the Leaflet stand-in keeps nothing)
+            const shape = kind => (ll, o) => { const s = { kind, ll, o, h: {}, on(e, f) { s.h[e] = f; return s; } }; (window.__shapes = window.__shapes || []).push(s); return s; };
+            L.polygon = shape('polygon'); L.circle = shape('circle');
+            const marker = L.marker;
+            L.marker = (ll, o) => o && o.pane === 'mapPirep' ? shape('pirep')(ll, o) : marker(ll, o);
+            L.popup = () => { const p = { setLatLng: () => p, setContent: h => { window.__popup = h; return p; }, openOn: () => p }; return p; };
+            multiAirports = ['KSFO', 'KOAK']; multiDataCache = {};
+            setTab('dashboard'); setDashView('map');
+        });
+        await page.waitForFunction(() => _mapTfr.items && _mapPirep.items, null, { timeout: 15000 });
+        const r = await page.evaluate(() => {
+            const out = {};
+            const draw = () => { window.__shapes = []; _mapTfrDraw(); _mapPirepDraw(); return window.__shapes; };
+            let s = draw();
+            out.tfr = s.filter(x => x.kind !== 'pirep').map(x => [x.kind, x.o.color, x.o.dashArray]);
+            const pins = s.filter(x => x.kind === 'pirep');
+            out.pins = pins.map(x => [x.o.icon.className, x.o.icon.html]);
+            s.find(x => x.kind === 'polygon').h.click({ latlng: { lat: 37.67, lng: -122.3 } }); out.tfrPop = window.__popup;
+            pins.find(x => x.ll[0] === 37.66).h.click(); out.pirepPop = window.__popup;
+            out.later = _mapTfrPopupAt(39.5, -119.8);
+            mapLayersPanel(true);
+            const p = document.getElementById('mapLayersPanel');
+            out.switches = [...p.querySelectorAll('input[data-layer]')].map(c => [c.dataset.layer, c.checked]);
+            out.panel = p.textContent;
+            out.w = [p.scrollWidth, p.clientWidth, document.documentElement.scrollWidth, innerWidth];
+            for (const c of ['tfrs', 'pireps']) { const box = p.querySelector(`input[data-layer="${c}"]`) || document.querySelector(`#mapLayersPanel input[data-layer="${c}"]`); box.checked = false; box.dispatchEvent(new Event('change')); }
+            out.saved = [localStorage.getItem('efb_map_tfrs'), localStorage.getItem('efb_map_pireps'), 'efb_map_tfrs' in SYNC_KEYS, 'efb_map_pireps' in SYNC_KEYS];
+            out.off = draw().length;
+            // Route briefing lists both, even with the layers off
+            routeEnter();
+            routeSetStops(['KSFO', 'KOAK']);
+            const panel = document.getElementById('routePanel');
+            out.route = document.getElementById('routeFeeds').textContent;
+            out.routeHtml = document.getElementById('routeFeeds').innerHTML;
+            out.link = document.querySelector('#routeFeeds a').href;
+            out.text = routeSummaryText();
+            out.routeW = [panel.scrollWidth, panel.clientWidth];
+            out.xss = !!window.__xss;
+            return out;
+        });
+        assert.ok(asked.includes('tfrs') && asked.includes('pireps'));
+        assert.deepEqual(r.tfr, [['polygon', '#ff453a', null], ['circle', '#ff453a', '6 5']], 'active solid, later dashed, expired hidden');
+        assert.equal(r.pins.length, 2);
+        const low = r.pins.find(p => !/urgent/.test(p[0])), urgent = r.pins.find(p => /urgent/.test(p[0]));
+        assert.match(low[1], /#ff9f0a/); assert.match(low[1], /<span>100<\/span>/);
+        assert.match(urgent[1], /#ff453a/); assert.match(urgent[1], /<circle/); assert.doesNotMatch(urgent[1], /<span>/);
+        assert.match(r.tfrPop, /&lt;img src=x/); assert.doesNotMatch(r.tfrPop, /<img|<u>/);
+        assert.match(r.tfrPop, /4,100 ft MSL – FL180/); assert.match(r.tfrPop, /FDC 6\/1111/); assert.match(r.tfrPop, /\d\d\/\d\d \d\d:\d\dZ – \d\d\/\d\d \d\d:\d\dZ/);
+        assert.match(r.tfrPop, /Times vary — see the FAA page/); assert.match(r.tfrPop, /tfr3\/\?page=detail_6_1111/); assert.match(r.tfrPop, /not a sole source/);
+        assert.doesNotMatch(r.tfrPop, /Expired/);
+        assert.match(r.later, /SFC – 3,000 ft AGL/); assert.match(r.later, /starts in/);
+        assert.match(r.pirepPop, /20 min ago/); assert.match(r.pirepPop, /10,000 ft MSL/); assert.match(r.pirepPop, /Moderate chop/); assert.match(r.pirepPop, /Light rime/);
+        assert.match(r.pirepPop, /240° at 35 kt/); assert.match(r.pirepPop, /Position approximate/); assert.match(r.pirepPop, /OAK UA &lt;b&gt;raw&lt;\/b&gt;/); assert.match(r.pirepPop, /advisory only/);
+        assert.deepEqual(r.switches, [['tfrs', true], ['pireps', true]], 'two switches, on by default');
+        assert.match(r.panel, /TFRs \(US\)/); assert.match(r.panel, /PIREPs \(US\)/);
+        assert.ok(r.w[0] <= r.w[1] && r.w[2] <= r.w[3], `no sideways overflow ${r.w}`);
+        assert.deepEqual(r.saved, ['off', 'off', true, true]);
+        assert.equal(r.off, 0, 'layers off: nothing drawn');
+        assert.match(r.route, /TFRs on route/); assert.match(r.route, /6\/1111/); assert.doesNotMatch(r.route, /6\/2222|6\/3333/);
+        assert.match(r.route, /PIREPs near route/); assert.match(r.route, /Turbulence: Moderate chop/); assert.doesNotMatch(r.route, /URGENT/, 'the far one is not near the route');
+        assert.doesNotMatch(r.routeHtml, /<img/);
+        assert.equal(r.link, 'https://tfr.faa.gov/tfr3/?page=detail_6_1111');
+        assert.match(r.text, /TFRs on route \(US only\):\n- 6\/1111/); assert.match(r.text, /PIREPs near route[^\n]*:\n- 10,000 ft MSL/); assert.match(r.text, /not a sole source/);
+        assert.ok(r.routeW[0] <= r.routeW[1], 'route panel has no horizontal overflow');
+        assert.equal(r.xss, false);
+        // Nothing on the route: both say so
+        const none = await page.evaluate(() => { _mapTfr.items = []; _mapPirep.items = []; _routeRenderSummary(); return document.getElementById('routeFeeds').textContent; });
+        assert.equal((none.match(/None found/g) || []).length, 2);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Layers toggle saved', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -5680,7 +5782,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         // Layers button: in the map toolbar, panel opens with its switches, choices saved
         await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
         assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');
-        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 2, 'hazards, stations (webcams only when the admin allows it)');
+        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 4, 'hazards, stations, TFRs, PIREPs (webcams only when the admin allows it)');
         await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
         assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);

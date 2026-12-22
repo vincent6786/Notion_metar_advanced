@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { gunzipSync } from 'node:zlib';
 
 const kv = new Redis({
     url: process.env.KV_REST_API_URL,
@@ -29,7 +30,7 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
 
-const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area', 'taf_history'];
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area', 'taf_history', 'pireps', 'tfrs'];
 
 // Shared response cache (seconds). Access checks and rate limits still run on
 // every request; a hit only skips the AVWX call, saving quota across users.
@@ -827,6 +828,238 @@ async function handleAwcMap(res, type, station, usageCode) {
     return res.status(200).json({ at: Date.now(), tiles: out, pending });
 }
 
+// ── PIREPs (5.65.0) ───────────────────────────────────────────────────────
+//   type=pireps: AWC's bulk file of all current aircraft reports (gzipped CSV, updated each minute), so one
+//   download serves every user and every map view. AIREPs (airliner cruise reports, mostly oceanic) are left
+//   out. 5-minute shared cache; counts against the global AWC per-minute budget.
+const PIREP_URL = 'https://aviationweather.gov/data/cache/aircraftreports.cache.csv.gz';
+const PIREP_MAX_BYTES = 95000;     // cached answer stays under 100 KB: the oldest routine reports go first
+
+// CSV rows with quoted fields ("" = a quote; commas and new lines allowed inside quotes).
+function _csvRows(text) {
+    const rows = [];
+    let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (q) {
+            if (c !== '"') f += c;
+            else if (text[i + 1] === '"') { f += '"'; i++; }
+            else q = false;
+        } else if (c === '"') q = true;
+        else if (c === ',') { row.push(f); f = ''; }
+        else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+        else if (c !== '\r') f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+}
+// Drop null / '' members; undefined when nothing is left.
+function _compact(o) {
+    const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== ''));
+    return Object.keys(out).length ? out : undefined;
+}
+// The file repeats column names (two sky, two turbulence, two icing groups), so columns are read by index:
+// 1 time, 2 mid point assumed, 6 no level, 7 bad location, 8 aircraft, 9 lat, 10 lon, 11 altitude ft MSL,
+// 12+15 sky (cover, base, top), 18+23 turbulence (type, intensity, base, top, frequency),
+// 28+32 icing (type, intensity, base, top), 36 visibility, 37 weather, 38 temp, 39-40 wind, 42 type, 43 raw.
+export function parsePireps(text) {
+    const rows = _csvRows(text);
+    const h = rows.findIndex(r => r[0] === 'receipt_time');
+    if (h < 0 || rows[h][42] !== 'report_type' || rows[h][43] !== 'raw_text') throw new Error('unexpected PIREP file format');
+    const items = [];
+    for (const r of rows.slice(h + 1)) {
+        if (r[42] !== 'PIREP' && r[42] !== 'Urgent PIREP') continue;
+        const t = Date.parse(r[1]), la = _num(r[9]), lo = _num(r[10]);
+        if (r[7] === 'TRUE' || !isFinite(t) || la == null || lo == null || Math.abs(la) > 90 || Math.abs(lo) > 180) continue;
+        const raw = String(r[43] || '').slice(0, 300);
+        let alt = r[6] === 'TRUE' ? null : _num(r[11]);
+        if (alt === 0 && !/\/FL\s*0+\b/.test(raw)) alt = null;   // FL unknown / during climb or descent comes as 0
+        const groups = (starts, make) => { const l = starts.map(make).filter(Boolean); return l.length ? l : null; };
+        const item = _compact({
+            t, la: Math.round(la * 1e4) / 1e4, lo: Math.round(lo * 1e4) / 1e4,
+            ac: String(r[8] || '').slice(0, 10), u: r[42] === 'Urgent PIREP' || null,
+            tb: groups([18, 23], i => (r[i] || r[i + 1]) ? _compact({ ty: r[i], i: r[i + 1], b: _num(r[i + 2]), tp: _num(r[i + 3]), f: r[i + 4] }) : null),
+            ic: groups([28, 32], i => (r[i] || r[i + 1]) ? _compact({ ty: r[i], i: r[i + 1], b: _num(r[i + 2]), tp: _num(r[i + 3]) }) : null),
+            sky: groups([12, 15], i => r[i] ? _compact({ c: r[i], b: _num(r[i + 1]), tp: _num(r[i + 2]) }) : null),
+            vis: _num(r[36]), wx: r[37], tc: _num(r[38]), wd: _num(r[39]), ws: _num(r[40]),
+            mpa: r[2] === 'TRUE' || null, raw,
+        });
+        item.alt = alt;
+        items.push(item);
+    }
+    items.sort((a, b) => b.t - a.t);
+    // Over the size limit: keep every urgent report, then the newest routine ones
+    let size = 0;
+    const keep = new Set();
+    for (const x of [...items.filter(x => x.u), ...items.filter(x => !x.u)]) {
+        size += JSON.stringify(x).length + 1;
+        if (size > PIREP_MAX_BYTES) break;
+        keep.add(x);
+    }
+    return items.filter(x => keep.has(x));
+}
+async function handlePireps(res, usageCode) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Source', 'awc');
+    const key = 'efb:awc:pireps';
+    let hit = null;
+    try { hit = await kv.get(key); } catch (e) { /* cache optional */ }
+    if (hit && typeof hit === 'object' && Array.isArray(hit.items)) { await countUsage(usageCode, 'calls', 'cached'); return res.status(200).json(hit); }
+    if (!(await awcBudgetOk())) return res.status(503).json({ error: 'Busy, try again in a minute', retry: 60 });
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
+    try {
+        const r = await fetch(PIREP_URL, { headers: { 'User-Agent': AWC_UA }, signal: ctrl.signal });
+        if (!r.ok) throw new Error(`AWC HTTP ${r.status}`);
+        let body = Buffer.from(await r.arrayBuffer());
+        if (body[0] === 0x1f && body[1] === 0x8b) body = gunzipSync(body, { maxOutputLength: 8e6 });   // a gzip file, not Content-Encoding
+        const data = { at: Date.now(), items: parsePireps(body.toString('utf8')) };
+        try { await kv.set(key, data, { ex: MAP_CACHE_TTL }); } catch (e) { /* cache optional */ }
+        await countUsage(usageCode, 'calls', 'awc');
+        return res.status(200).json(data);
+    } catch (e) {
+        console.error('[AWC pireps]', e.message);
+        return res.status(502).json({ error: 'PIREPs unavailable' });
+    } finally { clearTimeout(tId); }
+}
+
+// ── TFRs (5.65.0) ─────────────────────────────────────────────────────────
+//   type=tfrs: US temporary flight restrictions from the FAA TFR site (the endpoints its own web app uses):
+//   the list, then one XNOTAM XML per TFR for times, altitudes and shape. The assembled answer is shared for
+//   10 minutes, each parsed detail for 6 hours. A refresh only fetches details not cached yet, at most
+//   TFR_CONCURRENCY at a time, and starts none after TFR_BUDGET_MS: what is missing is reported as `partial`
+//   and the answer is then kept 1 minute only, so the next call fills in. NOTAM times are UTC.
+const TFR_BASE = 'https://tfr.faa.gov';
+const TFR_LIST_TTL = 600;
+const TFR_PARTIAL_TTL = 60;
+const TFR_DETAIL_TTL = 6 * 3600;
+const TFR_TIMEOUT_MS = 6000;
+const TFR_BUDGET_MS = 7000;
+const TFR_CONCURRENCY = 6;
+const TFR_LOCK_TTL = 15;           // one refresh at a time (many users opening the map at once)
+const TFR_ID = /^\d\/\d{3,5}$/;
+
+const _xmlText = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+const _xml = (s, tag) => { const m = new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(s); return m ? _xmlText(m[1]) : ''; };
+const _xmlBlocks = (s, tag) => [...s.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map(m => m[1]);
+const _utc = s => { const t = Date.parse(s ? s + 'Z' : ''); return isFinite(t) ? t : null; };
+// "39.30098401N" / "121.4375W" -> signed degrees, 4 decimals
+function _tfrDeg(s) {
+    const m = /^(\d+(?:\.\d+)?)([NSEW])$/.exec(s);
+    return m ? Math.round(Number(m[1]) * ('SW'.includes(m[2]) ? -1e4 : 1e4)) / 1e4 : null;
+}
+function _tfrPoint(avx) {
+    const lat = _tfrDeg(_xml(avx, 'geoLat')), lon = _tfrDeg(_xml(avx, 'geoLong'));
+    return lat != null && lon != null ? [lat, lon] : null;
+}
+// Level: v number, u 'FT' | 'FL', ref 'ALT' (MSL) | 'HEI' (AGL)
+function _tfrLevel(a, which) {
+    const v = _num(_xml(a, `valDistVer${which}`));
+    return v == null ? null : { v, u: _xml(a, `uomDistVer${which}`), ref: _xml(a, `codeDistVer${which}`) };
+}
+const _levelFt = l => l.u === 'FL' ? l.v * 100 : l.v;
+const _pick = (list, fn) => list.filter(Boolean).reduce((a, b) => (!a || fn(b, a)) ? b : a, null);
+function _tfrShapes(group) {
+    const out = [];
+    for (const block of _xmlBlocks(group, 'abdMergedArea')) {
+        const poly = _xmlBlocks(block, 'Avx').map(_tfrPoint).filter((p, i, a) => p && !(i && a[i - 1] && p[0] === a[i - 1][0] && p[1] === a[i - 1][1]));
+        if (poly.length >= 3) out.push({ poly });
+    }
+    if (out.length) return out;
+    for (const avx of _xmlBlocks(group, 'Avx')) {   // no merged outline: a plain circle
+        const c = _tfrPoint(avx), r = _num(_xml(avx, 'valRadiusArc'));
+        const nm = { NM: 1, KM: 1 / 1.852, M: 1 / 1852, FT: 1 / 6076.12 }[_xml(avx, 'uomRadiusArc')];
+        if (_xml(avx, 'codeType') === 'CIR' && c && r > 0 && nm) out.push({ c, r_nm: Math.round(r * nm * 100) / 100 });
+    }
+    return out;
+}
+export function parseTfrDetail(xml) {
+    if (!/<Not>/.test(xml)) throw new Error('not a TFR document');
+    const head = xml.split('<TfrNot>')[0];
+    const areas = [], levels = [];
+    let sched = false;
+    for (const g of _xmlBlocks(xml, 'TFRAreaGroup')) {
+        const a = _xmlBlocks(g, 'aseTFRArea')[0] || '';
+        const times = tag => [...a.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, 'g'))].map(m => _utc(m[1])).filter(t => t != null);
+        const from = times('dateEffective'), to = times('dateExpire');
+        const s = _xml(a, 'isScheduledTfrArea') === 'TRUE' || _xml(a, 'isTimeSeparate') === 'TRUE';
+        const info = { name: _xml(a, 'txtName'), lo: _tfrLevel(a, 'Lower'), hi: _tfrLevel(a, 'Upper'),
+            from: from.length ? Math.min(...from) : null, to: to.length ? Math.max(...to) : null, sched: s };
+        sched = sched || s;
+        levels.push(info);
+        for (const shape of _tfrShapes(g)) areas.push({ ...shape, ...info });
+    }
+    return {
+        city: _xml(head, 'txtNameCity'), state: _xml(head, 'txtNameUSState'), fac: _xml(head, 'codeFacility'),
+        from: _utc(_xml(head, 'dateEffective')), to: _utc(_xml(head, 'dateExpire')), tz: _xml(head, 'codeTimeZone'),
+        lo: _pick(levels.map(x => x.lo), (a, b) => _levelFt(a) < _levelFt(b)),
+        hi: _pick(levels.map(x => x.hi), (a, b) => _levelFt(a) > _levelFt(b)),
+        sched, areas,
+    };
+}
+async function _tfrFetch(path, timeoutMs) {
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        const r = await fetch(`${TFR_BASE}/${path}`, { headers: { 'User-Agent': AWC_UA }, signal: ctrl.signal });
+        if (!r.ok) throw new Error(`FAA HTTP ${r.status}`);
+        return await r.text();
+    } catch (err) {
+        throw err && err.name === 'AbortError' ? new Error('FAA request timed out') : err;
+    } finally { clearTimeout(tId); }
+}
+async function handleTfrs(res, usageCode) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Source', 'faa');
+    const key = 'efb:faa:tfrs';
+    let hit = null;
+    try { hit = await kv.get(key); } catch (e) { /* cache optional */ }
+    if (hit && typeof hit === 'object' && Array.isArray(hit.items)) { await countUsage(usageCode, 'calls', 'cached'); return res.status(200).json(hit); }
+    try {
+        if (!(await kv.set(`${key}:lock`, 1, { nx: true, ex: TFR_LOCK_TTL }))) return res.status(503).json({ error: 'Busy, try again in a minute', retry: 60 });
+    } catch (e) { /* lock optional */ }
+    try {
+        const start = Date.now();
+        const list = JSON.parse(await _tfrFetch('tfrapi/exportTfrList', TFR_TIMEOUT_MS));
+        if (!Array.isArray(list)) throw new Error('unexpected TFR list');
+        const seen = new Set();
+        const rows = list.filter(x => x && TFR_ID.test(x.notam_id) && !seen.has(x.notam_id) && seen.add(x.notam_id));
+        const ids = rows.map(x => x.notam_id.replace('/', '_'));
+        let details = [];
+        try { if (ids.length) details = (await kv.mget(...ids.map(id => `efb:faa:tfr:${id}`))) || []; } catch (e) { details = []; }
+        const queue = ids.map((id, i) => i).filter(i => !details[i]);
+        const worker = async () => {
+            while (queue.length && Date.now() - start < TFR_BUDGET_MS) {
+                const i = queue.shift();
+                try {
+                    const left = TFR_BUDGET_MS + 1500 - (Date.now() - start);   // the last ones may not overrun far
+                    details[i] = parseTfrDetail(await _tfrFetch(`download/detail_${ids[i]}.xml`, Math.min(TFR_TIMEOUT_MS, left)));
+                    try { await kv.set(`efb:faa:tfr:${ids[i]}`, details[i], { ex: TFR_DETAIL_TTL }); } catch (e) { /* cache optional */ }
+                } catch (e) { console.warn('[FAA tfr]', ids[i], e.message); }
+            }
+        };
+        await Promise.all(Array.from({ length: TFR_CONCURRENCY }, worker));
+        let partial = 0;
+        const items = rows.map((x, i) => {
+            const d = details[i] && typeof details[i] === 'object' ? details[i] : null;
+            if (!d) partial++;
+            const desc = String(x.description || '').slice(0, 200);
+            return {
+                id: x.notam_id, type: String(x.type || ''), name: (d && d.city) || desc.split(',')[0], city: (d && d.city) || '',
+                state: String(x.state || ''), fac: String(x.facility || ''), from: d ? d.from : null, to: d ? d.to : null, tz: d ? d.tz : '',
+                lo: d ? d.lo : null, hi: d ? d.hi : null, sched: !!(d && d.sched), areas: d ? d.areas : [], desc,
+            };
+        });
+        const data = { at: Date.now(), items, ...(partial ? { partial } : {}) };
+        try { await kv.set(key, data, { ex: partial ? TFR_PARTIAL_TTL : TFR_LIST_TTL }); } catch (e) { /* cache optional */ }
+        await countUsage(usageCode, 'calls', 'awc');   // counted as a free (non-AVWX) live call, like the AWC layers
+        return res.status(200).json(data);
+    } catch (e) {
+        console.error('[FAA tfrs]', e.message);
+        return res.status(502).json({ error: 'TFRs unavailable' });
+    }
+}
+
 // The station's record; for METAR/TAF lists the newest one (obsTime / issueTime), whatever order AWC returns.
 function _awcPick(arr, icao) {
     const t = x => Number(x.obsTime) || Date.parse(x.issueTime || x.reportTime || '') / 1000 || 0;
@@ -995,7 +1228,7 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Invalid station' });
         }
         station = list.join(',');
-    } else if (type === 'hazards') {
+    } else if (type === 'hazards' || type === 'pireps' || type === 'tfrs') {
         station = 'ALL';
     } else if (type === 'metar_area') {
         // "LAT_LON,…": south-west corners of 4°×4° tiles (multiples of 4), up to 16
@@ -1043,7 +1276,7 @@ export default async function handler(req, res) {
 
     // Dashboard map layers / TAF track record from AWC (free, keyless): every user, shared cache, no AVWX call.
     // Same hourly per-user / per-IP limit as other weather requests.
-    if (type === 'hazards' || type === 'metar_area' || type === 'taf_history') {
+    if (['hazards', 'metar_area', 'taf_history', 'pireps', 'tfrs'].includes(type)) {
         const rlAwc = await checkRateLimit(accessCode, clientIp, user);
         if (!rlAwc.allowed) {
             await countUsage(usageCode, 'blocked');
@@ -1055,6 +1288,8 @@ export default async function handler(req, res) {
             });
         }
         if (type === 'taf_history') return handleTafHistory(res, station, usageCode);
+        if (type === 'pireps') return handlePireps(res, usageCode);
+        if (type === 'tfrs') return handleTfrs(res, usageCode);
         return handleAwcMap(res, type, station, usageCode);
     }
     const awcUser  = !!(user && user.data_source === 'awc');

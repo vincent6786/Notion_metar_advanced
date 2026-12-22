@@ -3,6 +3,7 @@
 // Run: npm test   (Node 22+)
 import { test, before, after, mock } from 'node:test';
 import dns from 'node:dns';
+import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { startFakeRedis } from './fake-redis.mjs';
 
@@ -647,6 +648,113 @@ test('weather: map layers — hazards and station tiles from AWC, cached and sha
             assert.equal(r.code, 400, bad);
         }
     } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; }
+});
+
+// ── weather: PIREPs and TFRs (5.65.0) ─────────────────────────────────────
+const resetAwcBudget = () => { for (const k of [...redis.store.keys()]) if (k.startsWith('efb:awc:rl:')) redis.store.delete(k); };
+
+test('weather: map layers — PIREPs from the gzipped AWC file, AIREPs and bad rows dropped, cached and shared', async () => {
+    process.env.AVWX_KEY_1 = 'test-key';
+    resetAwcBudget();
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    const header = 'receipt_time,observation_time,mid_point_assumed,no_time_stamp,flt_lvl_range,above_ground_level_indicated,no_flt_lvl,bad_location,aircraft_ref,latitude,longitude,altitude_ft_msl,'
+        + 'sky_cover,cloud_base_ft_msl,cloud_top_ft_msl,sky_cover,cloud_base_ft_msl,cloud_top_ft_msl,turbulence_type,turbulence_intensity,turbulence_base_ft_msl,turbulence_top_ft_msl,turbulence_freq,'
+        + 'turbulence_type,turbulence_intensity,turbulence_base_ft_msl,turbulence_top_ft_msl,turbulence_freq,icing_type,icing_intensity,icing_base_ft_msl,icing_top_ft_msl,icing_type,icing_intensity,icing_base_ft_msl,icing_top_ft_msl,'
+        + 'visibility_statute_mi,wx_string,temp_c,wind_dir_degrees,wind_speed_kt,vert_gust_kt,report_type,raw_text';
+    const row = o => { const r = new Array(44).fill(''); for (const [i, v] of Object.entries(o)) r[i] = /[",]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v; return r.join(','); };
+    const at = '2026-12-22T20:00:00.000Z';
+    const base = (o) => row({ 0: at, 1: at, 8: 'C172', 9: '38.55392', 10: '-121.29751', 11: '6000', 42: 'PIREP', 43: 'SAC UA /OV SAC', ...o });
+    const csv = [header,
+        base({ 12: 'BKN', 13: '4000', 14: '6000', 18: 'CHOP', 19: 'LGT-MOD', 20: '5000', 21: '8000', 22: 'OCNL', 28: 'RIME', 29: 'LGT', 36: '3', 37: '-RA', 38: '-4', 39: '240', 40: '35', 43: 'SAC UA /OV SAC, "over" the field/TB LGT-MOD' }),
+        base({ 8: 'UAL1', 42: 'AIREP' }),
+        base({ 7: 'TRUE', 8: 'BAD' }),
+        base({ 9: '', 10: '', 8: 'NOPOS' }),
+        base({ 1: '2026-12-22T19:00:00.000Z', 2: 'TRUE', 8: 'B738', 11: '0', 19: 'SEV', 42: 'Urgent PIREP', 43: 'SAC UUA /OV SAC/FLUNKN/TB SEV' }),
+    ].join('\n') + '\n';
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        calls.push(String(url));
+        assert.equal(String(url), 'https://aviationweather.gov/data/cache/aircraftreports.cache.csv.gz');
+        assert.match(opts.headers['User-Agent'], /METAR-GO/);
+        return new Response(gzipSync(csv), { status: 200, headers: { 'Content-Type': 'application/gzip' } });
+    };
+    try {
+        let r = await call('weather', { query: { station: 'ALL', type: 'pireps' }, headers: { ...ip(75), 'x-access-code': 'MAPS-01' } });
+        assert.equal(r.code, 200);
+        assert.equal(r.body.items.length, 2, 'AIREP, bad location and missing position dropped');
+        const [a, u] = r.body.items;
+        assert.deepEqual([a.ac, a.la, a.lo, a.alt, a.u], ['C172', 38.5539, -121.2975, 6000, undefined]);
+        assert.equal(a.raw, 'SAC UA /OV SAC, "over" the field/TB LGT-MOD', 'quoted field with a comma');
+        assert.deepEqual(a.tb, [{ ty: 'CHOP', i: 'LGT-MOD', b: 5000, tp: 8000, f: 'OCNL' }]);
+        assert.deepEqual(a.ic, [{ ty: 'RIME', i: 'LGT' }]);
+        assert.deepEqual(a.sky, [{ c: 'BKN', b: 4000, tp: 6000 }]);
+        assert.deepEqual([a.vis, a.wx, a.tc, a.wd, a.ws], [3, '-RA', -4, 240, 35]);
+        assert.deepEqual([u.u, u.mpa, u.alt], [true, true, null], 'urgent kept; unknown flight level is not 0 ft');
+        r = await call('weather', { query: { station: 'ALL', type: 'pireps' }, headers: { ...ip(76), 'x-access-code': 'MAPS-02' } });
+        assert.equal(r.body.items.length, 2);
+        assert.equal(calls.length, 1, 'second user gets the shared cache');
+
+        redis.store.delete('efb:awc:pireps');
+        globalThis.fetch = async (url, opts) => String(url).startsWith(redis.url) ? origFetch(url, opts) : new Response('nope', { status: 500 });
+        r = await call('weather', { query: { station: 'ALL', type: 'pireps' }, headers: ip(77) });
+        assert.equal(r.code, 502);
+    } finally { globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; redis.store.delete('efb:awc:pireps'); }
+});
+
+test('weather: map layers — TFRs from the FAA list and XML, a failed detail kept without a shape (partial), cached', async () => {
+    process.env.AVWX_KEY_1 = 'test-key';
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    const xml = `\uFEFF<XNOTAM-Update><Group><Add><Not><dateEffective>2026-11-01T10:00:00</dateEffective><dateExpire>2027-03-14T09:59:00</dateExpire><codeTimeZone>PST</codeTimeZone>
+        <AffLocGroup><txtNameCity>Beale &amp; AFB</txtNameCity><txtNameUSState>CALIFORNIA</txtNameUSState></AffLocGroup><codeFacility>ZOA</codeFacility><TfrNot><TFRAreaGroup>
+        <aseTFRArea><txtName>Area A</txtName><codeDistVerUpper>ALT</codeDistVerUpper><valDistVerUpper>180</valDistVerUpper><uomDistVerUpper>FL</uomDistVerUpper>
+        <codeDistVerLower>ALT</codeDistVerLower><valDistVerLower>4100</valDistVerLower><uomDistVerLower>FT</uomDistVerLower><isScheduledTfrArea>FALSE</isScheduledTfrArea></aseTFRArea>
+        <abdMergedArea><Avx><geoLat>39.30098401N</geoLat><geoLong>121.4375W</geoLong></Avx><Avx><geoLat>39.0N</geoLat><geoLong>121.2W</geoLong></Avx><Avx><geoLat>38.9N</geoLat><geoLong>121.6W</geoLong></Avx></abdMergedArea>
+        </TFRAreaGroup><TFRAreaGroup>
+        <aseTFRArea><txtName>Area B</txtName><codeDistVerUpper>HEI</codeDistVerUpper><valDistVerUpper>3000</valDistVerUpper><uomDistVerUpper>FT</uomDistVerUpper>
+        <codeDistVerLower>HEI</codeDistVerLower><valDistVerLower>0</valDistVerLower><uomDistVerLower>FT</uomDistVerLower><isScheduledTfrArea>TRUE</isScheduledTfrArea></aseTFRArea>
+        <aseShapes><Abd><Avx><codeType>CIR</codeType><geoLat>38.5N</geoLat><geoLong>121.5W</geoLong><valRadiusArc>3.0</valRadiusArc><uomRadiusArc>NM</uomRadiusArc></Avx></Abd></aseShapes>
+        </TFRAreaGroup></TfrNot></Not></Add></Group></XNOTAM-Update>`;
+    globalThis.fetch = async (url, opts) => {
+        if (String(url).startsWith(redis.url)) return origFetch(url, opts);
+        const u = String(url); calls.push(u);
+        assert.match(opts.headers['User-Agent'], /METAR-GO/);
+        if (u === 'https://tfr.faa.gov/tfrapi/exportTfrList') return Response.json([
+            { notam_id: '6/2547', type: 'SECURITY', facility: 'ZOA', state: 'CA', description: 'Beale AFB, CA, Local' },
+            { notam_id: '6/4918', type: 'HAZARDS', facility: 'ZMP', state: 'MN', description: 'KEEWATIN, MN, Wednesday' },
+            { notam_id: '6/1/../../x', type: 'VIP', state: 'XX', description: 'bad id' },
+        ]);
+        if (u === 'https://tfr.faa.gov/download/detail_6_2547.xml') return new Response(xml);
+        if (u === 'https://tfr.faa.gov/download/detail_6_4918.xml') return new Response('gone', { status: 404 });
+        throw new Error('unexpected ' + u);
+    };
+    try {
+        let r = await call('weather', { query: { station: 'ALL', type: 'tfrs' }, headers: { ...ip(78), 'x-access-code': 'MAPS-01' } });
+        assert.equal(r.code, 200);
+        assert.equal(calls.length, 3, 'list and two details; the invalid id is ignored');
+        assert.equal(r.body.partial, 1);
+        assert.deepEqual(r.body.items.map(i => [i.id, i.areas.length]), [['6/2547', 2], ['6/4918', 0]]);
+        const b = r.body.items[0];
+        assert.deepEqual(b.areas[0].poly[0], [39.301, -121.4375], '39.30098401N, 121.4375W');
+        assert.deepEqual([b.areas[1].c, b.areas[1].r_nm, b.areas[1].sched], [[38.5, -121.5], 3, true]);
+        assert.deepEqual([b.lo, b.hi], [{ v: 0, u: 'FT', ref: 'HEI' }, { v: 180, u: 'FL', ref: 'ALT' }]);
+        assert.deepEqual([b.from, b.to, b.tz, b.city, b.sched], [Date.UTC(2026, 10, 1, 10), Date.UTC(2027, 2, 14, 9, 59), 'PST', 'Beale & AFB', true]);
+        assert.equal(r.body.items[1].name, 'KEEWATIN');
+        assert.ok(redis.store.get('efb:faa:tfrs').exp - Date.now() <= 61e3, 'partial list kept 1 minute');
+        assert.ok(redis.store.get('efb:faa:tfr:6_2547').exp - Date.now() > 3600e3, 'detail kept 6 hours');
+
+        r = await call('weather', { query: { station: 'ALL', type: 'tfrs' }, headers: { ...ip(79), 'x-access-code': 'MAPS-02' } });
+        assert.equal(r.body.items.length, 2);
+        assert.equal(calls.length, 3, 'second user gets the shared cache');
+        // Next refresh: only the missing detail is asked for again
+        redis.store.delete('efb:faa:tfrs'); redis.store.delete('efb:faa:tfrs:lock');
+        r = await call('weather', { query: { station: 'ALL', type: 'tfrs' }, headers: ip(80) });
+        assert.deepEqual(calls.slice(3), ['https://tfr.faa.gov/tfrapi/exportTfrList', 'https://tfr.faa.gov/download/detail_6_4918.xml']);
+    } finally {
+        globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1;
+        for (const k of [...redis.store.keys()]) if (k.startsWith('efb:faa:')) redis.store.delete(k);
+    }
 });
 
 test('weather: taf_history — 3-hour grid of past TAFs, capped per request, de-duplicated, cached and shared', async () => {
