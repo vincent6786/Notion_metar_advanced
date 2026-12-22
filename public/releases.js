@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.63.9",
+ "title": "DA40 rudder travel",
+ "date": "2026-12-22",
+ "sha": null,
+ "prev": "9d2b6e2",
+ "summary": "v5.63.9: da40 rudder travel",
+ "commits": 3,
+ "items": [
+  {
+   "icon": "🔧",
+   "title": "DA40 rudder travel",
+   "desc": "The Aerodynamics lab's rudder now moves 24° left and 26° right, like the school's DA40."
+  }
+ ],
+ "notes": [
+  "aerodynamics: rudder 24 left / 26 right instead of 24 both ways, the type certificate value for the large rudder (MAM 40-113, factory-fitted from serial 40.363). The school's aircraft has a four-digit serial (owner, 2026-12-22), so aircraft, flight-controls and cooling keep their 24/26. Only the 3D rudder pose changes.",
+  "A first 5.63.9 build set 29 left / 31 right for a serial below 40.363; it was reverted on the dev branch (9a55c1a) before release.",
+  "Rebuilt from mechanic-animation claude/classroom-logic-fixes (017fca1). Checked: the owner's aerodynamics tests, a page diff against 5.63.8 (only the rudder lines change), and a browser check of the yaw lesson with no console errors."
+ ],
+ "stats": null
+},
+{
  "v": "5.63.8",
  "title": "DA40 lab fixes",
  "date": "2026-12-22",
- "sha": null,
+ "sha": "9d2b6e2",
  "prev": "b98ec0b",
  "summary": "v5.63.8: da40 lab fixes",
  "commits": 2,
