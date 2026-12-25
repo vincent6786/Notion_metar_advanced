@@ -1053,7 +1053,10 @@ test('settings sync: format-aware local writes, one batched push, offline queue,
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_vis_unit')), 'sm');
         assert.equal(await page.evaluate(() => localStorage.getItem('not_a_pref')), null);
         assert.ok(gets.some(q => q.includes('_lastUpdated')), 'cheap timestamp check first');
-        await page.waitForTimeout(2500);   // the single reload
+        // The single reload. The new page asks twice at its start (settings, timestamp), about 2.3 s later and more on a busy computer: wait for both, not for a fixed time.
+        for (let i = 0; i < 80 && gets.length < 4; i++) await page.waitForTimeout(250);
+        await page.waitForTimeout(600);
+        assert.equal(gets.length, 4, 'timestamp and settings before the reload, the same two once after it');
         assert.equal(await page.evaluate(() => window.__beforeReload), undefined, 'page reloaded once');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_sync_pulled_at')), '2026-01-03T00:00:00.000Z');
 
@@ -10304,6 +10307,43 @@ test('dashboard cards (5.68.0): nothing is cut off or outside its card in either
         assert.ok(Math.abs(pad.title) <= 1 && pad.row === 0, 'the title starts where the report starts: ' + JSON.stringify(pad)); assert.ok(pad.seen); assert.deepEqual([pad.awos, pad.other], [pad.accent, pad.accent], 'a link, not an alarm');
     }, { width: 1440, height: 900 });
     assert.deepEqual(errors, []);
+});
+
+test('readable in every look (5.68.0): quiz answers, class letters, filters and source tags, group headings, the usage window, the TAF time bubble; MVFR and LIFR badges in all themes', { timeout: 90000 }, async () => {
+    for (const look of ['dark', 'light']) {
+        const { out: r, errors } = await inApp(async look => {
+            const rgb = c => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; }, lum = c => { const f = c.slice(0, 3).map(x => (x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; }, over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+            const back = e => { const st = []; for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3]) st.push(c); if (c[3] === 1) break; } let r = look === 'light' ? [238, 241, 245, 1] : [0, 0, 0, 1]; for (const c of st.reverse()) r = over(c, r); return r; };
+            const ratio = e => { let o = 1; for (let x = e; x; x = x.parentElement) o *= +getComputedStyle(x).opacity || 1; const b = back(e), c = rgb(getComputedStyle(e).color), a = lum(over([c[0], c[1], c[2], c[3] * o], b)), d = lum(b); return +((Math.max(a, d) + 0.05) / (Math.min(a, d) + 0.05)).toFixed(2); };
+            const out = {}, low = (id, list) => { const v = [...list]; out[id] = [v.length, v.length ? Math.min(...v.map(ratio)) : 0]; }, $ = q => document.querySelectorAll(q), still = document.createElement('style'); still.textContent = '#tools-extension-panel *, .tool-view * { animation: none !important; transition: none !important; }'; document.head.append(still);
+            if (look === 'light') setAppearance('light'); setTab('tools');
+            openTool('holding-entry'); setHoldMode('quiz'); holdAnswer(Object.keys(HOLD_NAMES)[0]); low('holding answers', $('.hold-ans')); low('holding turns', $('#holdTurns button:not([data-v="R"])'));
+            openTool('vor-trainer'); for (const m of ['read', 'predict']) { setVorMode(m); vorAnswer($('.vor-ans')[0].dataset.v); low('vor ' + m, $('.vor-ans')); }
+            openTool('airspace-mins'); setAsTab('quiz'); asAnswer(0); low('airspace answers', $('.as-ans'));
+            setAsTab('wx'); for (const c of ['B', 'C', 'D', 'E', 'G']) { asSetWxCls(c); low('class ' + c, [...$('#asLive button')].filter(b => b.textContent === 'CLASS ' + c || /LEARN/.test(b.textContent))); low('steps ' + c, [...$('#asLive span')].filter(e => /^\d$/.test(e.textContent) && e.style.width === '20px')); low('heading ' + c, [...$('#asLive div')].filter(e => e.textContent === 'HOW TO FLY IT')); }
+            setAsTab('ref'); low('reference', [...$('#asTab-ref div')].filter(e => !e.children.length && (/^[A-EG]$/.test(e.textContent.trim()) || /CLEARANCE DIAGRAM|1,200 ft AGL or less/.test(e.textContent))));
+            openTool('morse-trainer'); startMorseQuiz(); $('#morseQuizOptions button')[0].click(); low('morse answers', $('#morseQuizOptions button'));
+            openTool('crosswind'); low('crosswind, other runway', [document.getElementById('cw-rwy2-xw')]);
+            openTool('abbreviations'); await new Promise(r => setTimeout(r, 400)); _aeroData = Object.keys(AERO_SOURCE_COLORS).map((s, i) => ({ source: s, acronym: 'AB' + i, meaning: 'Test', category: 'General' })); _aeroReady = true;
+            for (const s of ['all', 'FAA']) { const b = document.querySelector(`.aero-pill[data-source="${s}"]`); _aeroSetSource(s, b); low('filters, ' + s, $('.aero-pill')); low('tags, ' + s, $('.aero-tag')); }
+            closeToolsExtension(); const add = (html, q = '*') => { const d = document.createElement('div'); d.innerHTML = html; document.querySelector('.view-section.active').append(d); return d.querySelectorAll(q); };
+            low('group headings', add('<div class="multi-group is-favgroup"><div class="multi-group-header"><span class="multi-group-name">Favourites</span><span class="multi-group-code">x</span></div></div><div class="multi-group"><div class="multi-group-header"><span class="multi-group-name">All airports</span></div></div>', 'span'));
+            low('sources disagree', add('<div class="cmp-flag">agree</div><div class="cmp-flag cmp-flag-on">disagree</div>', '.cmp-flag')); low('snow', add('<b style="font-weight:700;color:#85B7EB;">Snow</b><b style="color:#64b5f6;">25–49</b>', 'b'));
+            low('chosen buttons', add('<button class="la-mode on"><b>UTC</b><small>07:12Z</small></button><button class="rp-chip sel">Idea</button>', 'b, small, .rp-chip'));
+            const pair = [...add('<button class="la-mode on">x</button><button class="la-mode">x</button><button class="rp-chip sel">x</button><button class="rp-chip">x</button><button class="la-card sel">x</button><button class="la-card">x</button>', 'button')].map(e => getComputedStyle(e).backgroundColor);
+            out.chosen = pair[0] !== pair[1] && pair[2] !== pair[3] && pair[4] !== pair[5];
+            const tip = document.getElementById('tafNeedleTooltip'); tip.innerHTML = '<div style="color:#fff;">07:12 <span style="color:var(--sub-text);">UTC</span></div>'; tip.style.opacity = 1; low('time bubble', tip.querySelectorAll('div, span'));
+            low('buttons on the accent', [document.getElementById('btnAddCity'), document.querySelector('[onclick="saveCustomMins()"]')].filter(e => look === 'light')); if (look !== 'light') delete out['buttons on the accent'];
+            openApiStatsModal(); await new Promise(r => setTimeout(r, 300)); low('usage window', [...$('#apiStatsModal *')].filter(e => e.offsetWidth && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1)));
+            if (look === 'dark') { const b = add('<span class="badge cat-mvfr">MVFR</span><span class="badge cat-lifr">LIFR</span><span class="taf-grp taf-grp-MVFR">TEMPO</span><span class="taf-grp taf-grp-LIFR">TEMPO</span><span class="dl-cat is-mvfr">MVFR</span><span class="dl-cat is-lifr">LIFR</span>', 'span');
+                out.themes = {}; for (const t of ['default', 'cockpit', 'sectional', 'ifr', 'phosphor', 'contrast', 'aurora', 'sunset', 'graphite', 'christmas', 'newyear']) { setTheme(t); out.themes[t] = Math.min(...[...b].map(ratio)); } }
+            return out;
+        }, look, ['setTab', 'openTool', 'openApiStatsModal']);
+        assert.deepEqual(errors, []);
+        for (const [t, min] of Object.entries(r.themes || {})) assert.ok(min >= 3.4, `${t}: a category badge reaches only ${min}:1`);
+        assert.ok(r.chosen, `${look}: a chosen button does not look like the others`); delete r.themes; delete r.chosen;
+        for (const [k, [n, min]] of Object.entries(r)) { assert.ok(n > 0, `${look}: ${k} found`); assert.ok(min >= 4.4, `${look}: ${k} reaches only ${min}:1`); }
+    }
 });
 
 test('notes at the bottom (5.68.0): centred and on screen from the first frame of the slide-in to the last, long ones wrap; the button stays reachable', { timeout: 60000 }, async () => {

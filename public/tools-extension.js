@@ -1152,7 +1152,7 @@ const AERO_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 const AERO_MAX_CARDS = 80;
 
 const AERO_SOURCE_COLORS = {
-    FAA:    { bg: '#1a3a5c', border: '#0a84ff', text: '#0a84ff' },
+    FAA:    { bg: '#0a1c30', border: '#0a84ff', text: '#0a84ff' },
     SOFEMA: { bg: '#3a2a00', border: '#ff9f0a', text: '#ff9f0a' },
     JEPP:   { bg: '#2a1a3a', border: '#bf5af2', text: '#bf5af2' },
     NOTAM:  { bg: '#3a1a1a', border: '#ff453a', text: '#ff453a' },
@@ -1200,10 +1200,10 @@ function _aeroInjectStyles() {
         .aero-pill {
             font-size:12px; font-weight:800; letter-spacing:0.3px;
             padding:5px 11px; border-radius:20px; cursor:pointer;
-            transition:opacity 0.15s; opacity:0.5;
             text-transform:uppercase; white-space:nowrap;
         }
-        .aero-pill-active { opacity:1 !important; }
+        .aero-pill:not(.aero-pill-active) { background:transparent !important; color:var(--sub-text) !important; }
+        .aero-pill-active { box-shadow:inset 0 0 0 1px currentColor; }
         #aero-search-wrap:focus-within {
             border-color:#0a84ff !important;
             box-shadow:0 0 0 3px rgba(10,132,255,0.15) !important;
@@ -1407,10 +1407,8 @@ function _aeroSetSource(source, el) {
     _aeroActiveSource = source;
     document.querySelectorAll('.aero-pill').forEach(p => {
         p.classList.remove('aero-pill-active');
-        p.style.opacity = '0.5';
     });
     el.classList.add('aero-pill-active');
-    el.style.opacity = '1';
     _aeroRender();
 }
 
@@ -1614,7 +1612,7 @@ function _aeroRender() {
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
                 <div style="font-family:monospace;font-weight:800;font-size:15px;
                             color:#fff;line-height:1.3;word-break:break-all;">${acronymHTML}</div>
-                <span style="flex-shrink:0;font-size:12px;font-weight:800;letter-spacing:0.5px;
+                <span class="aero-tag" style="flex-shrink:0;font-size:12px;font-weight:800;letter-spacing:0.5px;
                              text-transform:uppercase;padding:3px 9px;border-radius:6px;
                              background:${c.bg};border:1px solid ${c.border};color:${c.text};">
                     ${item.source}
@@ -2127,7 +2125,7 @@ function wtDrawSvg(d) {
     const cardHtml = cards.map(([l,deg]) => {
         const lR = R - 20;
         return `<text x="${cx + Math.sin(toRad(deg))*lR}" y="${cy - Math.cos(toRad(deg))*lR + 4}"
-                      text-anchor="middle" fill="#3a3a3a" font-size="9" font-family="monospace" font-weight="700">${l}</text>`;
+                      text-anchor="middle" fill="#8e8e93" font-size="9" font-family="monospace" font-weight="700">${l}</text>`;
     }).join('');
 
     // Wind-from tick on compass ring
@@ -2646,11 +2644,11 @@ function cwUpdateStats() {
     if (r2l) { r2l.textContent = `RWY ${String(rn2).padStart(2,'0')}  HDG ${hdg2}°`; }
     if (r2h) {
         r2h.textContent = `${hw2 >= 0 ? 'Headwind' : 'Tailwind'}: ${Math.abs(hw2).toFixed(1)} kt`;
-        r2h.style.color = hw2 < 0 ? '#ff453a' : '#555';
+        r2h.style.color = hw2 < 0 ? '#ff453a' : 'var(--sub-text)';
     }
     if (r2x) {
         r2x.textContent = `X-Wind: ${xw2a.toFixed(1)} kt (${xw2 >= 0 ? 'Right' : 'Left'})`;
-        r2x.style.color = '#555';
+        r2x.style.color = 'var(--sub-text)';
     }
 
     // Wind readout
@@ -3056,7 +3054,6 @@ function amRender() {
 
     container.innerHTML = list.map(d => {
         const c = d.color;
-        const textColor = d.cls === 'G' ? '#000' : '#fff';
 
         // Chart appearance mini-badge — matches actual sectional symbology
         let chartBadge;
@@ -3139,7 +3136,7 @@ function amRender() {
             return `
             <div style="border-radius:12px; border:1px solid ${c}33; overflow:hidden;">
                 <div style="padding:14px 16px; background:${c}18; display:flex; align-items:center; gap:12px;">
-                    <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; flex-shrink:0;">A</div>
+                    <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#000; flex-shrink:0;">A</div>
                     <div>
                         <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class A</div>
                         <div style="font-size:12px; color:var(--sub-text);">${d.altitude}</div>
@@ -3180,7 +3177,7 @@ function amRender() {
         return `
         <div style="border-radius:12px; border:1px solid ${c}33; overflow:hidden;">
             <div style="padding:14px 16px; background:${c}18; display:flex; align-items:center; gap:12px;">
-                <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:${textColor}; flex-shrink:0;">${d.cls}</div>
+                <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#000; flex-shrink:0;">${d.cls}</div>
                 <div style="flex:1; min-width:0;">
                     <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class ${d.cls}</div>
                     <div style="font-size:12px; color:var(--sub-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.altitude}</div>
@@ -3222,7 +3219,7 @@ function amCloudSVG(cloud) {
     }
 
     return `<div style="margin:10px 0 2px;">
-        <div style="font-size:12px; color:#3a3a3a; font-weight:700; letter-spacing:0.5px; margin-bottom:4px;">CLEARANCE DIAGRAM</div>
+        <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.5px; margin-bottom:4px;">CLEARANCE DIAGRAM</div>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 132" width="100%" style="display:block; overflow:visible;">
           <defs>
             <!-- Cloud body gradient — top cloud -->
@@ -5236,7 +5233,7 @@ function holdSvg(inbound, heading, turns, reveal) {
 
 function _holdSeg(id, items, current, fn) {
     return `<div id="${id}" style="display:grid;grid-template-columns:repeat(${items.length},1fr);background:#0a0a0a;border-radius:8px;padding:3px;gap:2px;border:1px solid #2a2a2a;margin-bottom:12px;">`
-        + items.map(([v, label]) => `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:${v === current ? 'var(--accent)' : 'transparent'};color:${v === current ? '#fff' : '#888'};">${label}</button>`).join('')
+        + items.map(([v, label]) => `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:${v === current ? 'var(--accent)' : 'transparent'};color:${v === current ? '#fff' : 'var(--sub-text)'};">${label}</button>`).join('')
         + `</div>`;
 }
 
@@ -5709,7 +5706,7 @@ function asDetailHtml(c) {
     const list = a => a.map(t => `<div style="display:flex;gap:6px;margin-bottom:4px;"><span style="color:${col};">▸</span><span>${t}</span></div>`).join('');
     const sec = (title, body) => `<div style="margin-top:10px;"><div style="font-size:12px;color:var(--sub-text);font-weight:800;letter-spacing:.6px;margin-bottom:4px;">${title}</div><div style="font-size:12px;color:#ccc;line-height:1.55;">${body}</div></div>`;
     return `<div class="as-in" id="asDetail" style="border:1px solid ${col}55;border-radius:12px;overflow:hidden;margin-top:12px;">`
-        + `<div style="background:${col}22;padding:12px 14px;display:flex;gap:12px;align-items:center;"><div style="width:36px;height:36px;border-radius:8px;background:${col};color:${c === 'G' ? '#000' : '#fff'};font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${c}</div>`
+        + `<div style="background:${col}22;padding:12px 14px;display:flex;gap:12px;align-items:center;"><div style="width:36px;height:36px;border-radius:8px;background:${col};color:#000;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${c}</div>`
         + `<div><div style="font-size:14px;font-weight:800;color:#fff;">${d.name}</div><div style="font-size:12px;color:var(--sub-text);">${d.alt}</div></div></div>`
         + `<div style="padding:4px 14px 14px;background:#0a0a0c;">`
         + sec('WHERE', d.where) + sec('VFR WEATHER MINIMUMS', d.wx + (c !== 'A' ? ` <a href="#" onclick="asGoWx('${c}');return false;" style="color:${col};font-weight:700;">See it animated →</a>` : ''))
@@ -5721,7 +5718,7 @@ function asDetailHtml(c) {
 function _asChips(items, current, fn, color) {
     return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">` + items.map(([v, label, col]) => {
         const on = v === current, c = col || color || 'var(--accent)';
-        return `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:6px 12px;border-radius:20px;border:1px solid ${on ? c : '#3a3a3c'};background:${on ? c : '#1c1c1e'};color:${on ? (c === AS_COLORS.G ? '#000' : '#fff') : '#aaa'};font-size:12px;font-weight:800;cursor:pointer;">${label}</button>`;
+        return `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:6px 12px;border-radius:20px;border:1px solid ${on ? c : '#3a3a3c'};background:${on ? c : '#1c1c1e'};color:${on ? (Object.values(AS_COLORS).includes(c) ? '#000' : '#fff') : '#aaa'};font-size:12px;font-weight:800;cursor:pointer;">${label}</button>`;
     }).join('') + `</div>`;
 }
 
@@ -5837,7 +5834,7 @@ function asWxHtml() {
             + `<div>${r.visOk ? '✓' : '✗'} ${r.visWhy}</div><div>${r.cloudOk ? '✓' : '✗'} ${r.why}</div></div>`;
     } else {
         h += `<div class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-top:4px;"><div style="font-size:12px;font-weight:800;color:${col};letter-spacing:.5px;margin-bottom:6px;">HOW TO FLY IT</div>`
-            + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:${cls === 'G' ? '#000' : '#fff'};font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
+            + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:#000;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
             + `<div style="font-size:12px;color:var(--sub-text);line-height:1.55;border-top:1px solid #222;padding-top:8px;"><b style="color:#bbb;">Why:</b> ${asWhy(m)}</div>`
             + (m.pattern ? `<div style="font-size:12px;color:#ff9f0a;line-height:1.55;margin-top:8px;">⚠️ Exception: in the traffic pattern within ½ SM of the runway you may use 1 SM and clear of clouds.</div>` : '')
             + (cls === 'G' && _as.band === 'high' ? `<div style="font-size:12px;color:var(--sub-text);margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')

@@ -708,7 +708,6 @@
                 const absXW    = Math.abs(xw);
                 const absXWpk  = Math.abs(Math.sin(diffRad) * peakForXW);   // gusts included, like the GO/NO-GO check
                 const isExceeded = !isVrbWind && absXWpk > userLimitXW;
-                const rowOpacity = isExceeded ? '0.85' : '1';
                 const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:12px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
                 const color1 = isVrbWind ? 'inherit' : (hw >= 0 ? 'var(--success)' : 'var(--danger)');
                 const color2 = isVrbWind ? 'inherit' : (hw < 0  ? 'var(--success)' : 'var(--danger)');
@@ -719,7 +718,7 @@
                         <div class="rc-idents"><span style="color:${color1}">${r.ident1}</span> / <span style="color:${color2}">${r.ident2}</span>${warnBadge}</div>
                         <div class="rc-dims">${dimStr}</div>
                     </div>
-                    <div class="rc-strip" style="opacity:${rowOpacity}">
+                    <div class="rc-strip">
                         <div class="rc-id-v">${r.ident1}</div>
                         <div class="rc-data">
                             ${isVrbWind

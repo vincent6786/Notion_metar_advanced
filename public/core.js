@@ -8183,7 +8183,7 @@
         }
 
         function _iRow(label, value, color) {
-            return '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid #2a2a2a;">'
+            return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid #2a2a2a;">'
                  + '<div style="font-size:12px;color:var(--sub-text);">' + label + '</div>'
                  + '<div style="font-size:13px;font-weight:700;color:' + (color||'#fff') + ';font-family:\'SF Mono\',monospace;">' + value + '</div></div>';
         }
