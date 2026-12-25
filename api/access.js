@@ -298,6 +298,11 @@ const PRESET_RULES = {
     efb_dash_card_style: ['raw', 'detailed'],
     efb_time_zone: ['utc', 'airport', 'device'],
     efb_warn_popup: ['on', 'off'],
+    // Startup film (5.67.0): ids as in FILMS in public/startfilm.js; classic = today's splash
+    efb_start_film: ['badge', 'light', 'final', 'fan', 'orbit', 'classic'],
+    efb_start_film_first: ['full', 'short', 'off'],
+    efb_start_film_later: ['full', 'short', 'off'],
+    efb_start_film_wx: ['on', 'off'],
 };
 function cleanPreset(input) {
     const out = {};
@@ -1141,11 +1146,12 @@ export default async function handler(req, res) {
         if (!user) return res.status(404).json({ error: 'User not found' });
         const pkey = `efb:users:${key}:preset`;
         if (action === 'preset_get') {
-            const [pr, gTh] = await Promise.all([kv.get(pkey), kv.get('efb:config:hidden_themes')]);
+            const [pr, gTh, cfg] = await Promise.all([kv.get(pkey), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features')]);
             // Themes this user can't use (everyone's + their own), so the console doesn't offer them as the preset theme (5.42.1).
             const hidden_themes = [...new Set([...(Array.isArray(gTh) ? gTh : []), ...(Array.isArray(user.hidden_themes) ? user.hidden_themes : [])])]
                 .filter(id => typeof id === 'string' && id !== 'default');
-            return res.json({ preset: pr && typeof pr === 'object' ? pr : null, hidden_themes });
+            // features = what this user gets now, so the console can say that a startup film waits until the feature is on (5.67.0)
+            return res.json({ preset: pr && typeof pr === 'object' ? pr : null, hidden_themes, features: featuresFor(featureModes(cfg), user) });
         }
         if (action === 'preset_clear') { await kv.del(pkey); return res.json({ success: true }); }
         const settings = cleanPreset(body.settings);

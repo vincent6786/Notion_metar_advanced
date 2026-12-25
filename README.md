@@ -204,12 +204,15 @@ app-icon.png, diamond.png   Icon images at the repo root
 
 ## Startup films (in testing)
 
-Two films, Your badge and First light, can play in place of the launch screen. The feature is `startfilms` in Admin → Tools → Features in testing and starts on Testers. A tester gets it with a tick on their page in Admin → Access Codes.
+Five films can play in place of the launch screen: Your badge, First light, Short final, Spool-up and From orbit. The feature is `startfilms` in Admin → Tools → Features in testing and starts on Testers. A tester gets it with a tick on their page in Admin → Access Codes. Each user picks a film in Settings → Look & feel → Startup film. An admin can pick one for a user in Admin → Access Codes → 🎛 Settings.
 
-- The first start after the tick only saves the files (about 0.4 MB). The film plays from the next start, offline too.
+- The first start after the tick only saves the files (about 0.5 MB). The film plays from the next start, offline too.
 - `index.html` (top of `#launchScreen`) decides at launch, `startfilm.js` draws, and `dismissSplash()` in `app.js` tells the film when the app is ready. The film never delays the status and access checks.
 - If a film has not started after 1.8 seconds, or cannot run, the normal launch screen shows.
-- After changing a file in `public/startfilm/`, raise `VER` in `startfilm.js` so that phones fetch the new set.
+- Short final and From orbit use only what the phone has already saved: the home airport's runways, position and last report, and the airports on the dashboard. The runway in Short final and the clouds in From orbit are decoration, not advice or weather.
+- When a file in `public/startfilm/` changes, give it a new name and update `FILES` in `startfilm.js`, so that phones fetch only that file.
+- A new film needs an entry in `FILMS` (`startfilm.js`), the list in `index.html` (top of `#launchScreen`), a picture in the tile image, `PRESET_RULES` in `api/access.js` and `PS_FILMS` in `admin.html`. A test checks that the lists match.
+- The coastlines in `earth.webp` come from Natural Earth (public domain), the airport positions in `airports.bin` from airportsdata (MIT, see `public/startfilm/DATA-LICENSE.txt`). Land colours and clouds are invented.
 
 ## Adding aircraft
 

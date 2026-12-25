@@ -40,7 +40,8 @@ const SPECIAL_N = AIRCRAFT.filter(a => a.special).length;
 const AIRLINES = [...new Set(AIRCRAFT.filter(a => !a.special).map(a => a.airline))];   // picker groups in list.js order
 const _cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
 const popupVersionsSince = seen => { const sel = RELEASES.filter(r => !r.status && _cmpV(r.v, seen) > 0 && _cmpV(r.v, LATEST) <= 0);
-    return sel[0] && sel[0].major ? [sel[0].v] : [...new Set(sel.map(r => r.v))].slice(0, 5); };   // a major release stands alone
+    const five = sel[0] && sel[0].major ? [sel[0].v] : [...new Set(sel.map(r => r.v))].slice(0, 5);   // a major release stands alone
+    return five.filter(v => { const r = sel.find(x => x.v === v); return !(r.items || []).length || NEWS(r).length; }); };   // a release with news for testers only is left out
 
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
                 '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf', '.svg': 'image/svg+xml' };
@@ -871,9 +872,9 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         // (b) first run: only the latest release
         ({ ctx, page } = await open(null));
         p = await popup(page);
-        assert.equal(p.active, true);
-        assert.equal(p.sub, `What's new in v${LATEST}`);
-        assert.equal(p.items, Math.max(1, NEWS(RELEASES[0]).length));
+        const forAll = !(RELEASES[0].items || []).length || NEWS(RELEASES[0]).length > 0;   // a release with news for testers only shows nothing to this user
+        assert.equal(p.active, forAll);
+        if (forAll) { assert.equal(p.sub, `What's new in v${LATEST}`); assert.equal(p.items, Math.max(1, NEWS(RELEASES[0]).length)); }
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         // (b2) brand-new user (not onboarded, no airport): no popup on top of the welcome guide
         const fresh = await page.evaluate(() => {
@@ -5419,7 +5420,7 @@ test('admin settings preset: applied once on launch (theme, aircraft, runway, we
     const browser = await playwright[ENGINE].launch();
     try {
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } });
-        let preset = { v: 111, settings: { efb_theme: 'sectional', efb_launch_mode: 'favs', efb_ac_favs: ['cal-a350-pikachu'], efb_runway: 'busy', efb_runway_mode: 'favs', efb_runway_tower: 'on', efb_wx_fx: 'on', efb_dash_group_mode: 'country', efb_runway_picks: 'not-a-list' } };
+        let preset = { v: 111, settings: { efb_theme: 'sectional', efb_launch_mode: 'favs', efb_ac_favs: ['cal-a350-pikachu'], efb_runway: 'busy', efb_runway_mode: 'favs', efb_runway_tower: 'on', efb_wx_fx: 'on', efb_dash_group_mode: 'country', efb_runway_picks: 'not-a-list', efb_start_film: 'orbit', efb_start_film_later: 'off' } };
         let configCalls = 0;
         await ctx.route(`${base}/api/**`, route => {
             const u = new URL(route.request().url());
@@ -5445,6 +5446,7 @@ test('admin settings preset: applied once on launch (theme, aircraft, runway, we
         await page.waitForFunction(() => localStorage.getItem('efb_preset_applied') === '111', null, { timeout: 20000 });
         const ls = () => page.evaluate(() => ({ theme: localStorage.getItem('efb_theme'), mode: localStorage.getItem('efb_launch_mode'), favs: localStorage.getItem('efb_ac_favs'), rw: localStorage.getItem('efb_runway'), rwMode: localStorage.getItem('efb_runway_mode'), tower: localStorage.getItem('efb_runway_tower'), wx: localStorage.getItem('efb_wx_fx'), group: localStorage.getItem('efb_dash_group_mode'), picks: localStorage.getItem('efb_runway_picks') }));
         assert.deepEqual(await ls(), { theme: '"sectional"', mode: 'favs', favs: '["cal-a350-pikachu"]', rw: 'busy', rwMode: 'favs', tower: 'on', wx: 'on', group: 'country', picks: null });
+        assert.deepEqual(await page.evaluate(() => ['', '_first', '_later', '_wx'].map(k => localStorage.getItem('efb_start_film' + k))), ['orbit', null, 'off', null], 'startup film: only what the admin sent');
         assert.ok(await page.evaluate(() => document.body.classList.contains('theme-sectional')), 'theme applied now');
         assert.match(await page.textContent('.toast-msg'), /admin set up your settings/);
         assert.equal(await page.evaluate(() => prepareNextLaunchAircraft()), 'cal-a350-pikachu', 'next launch uses the favorites');
@@ -6416,7 +6418,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
         assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(1\): Andy <b> \(FEA-A1\)$/);
         assert.match(await page.textContent('#featureToggles'), /Webcams on the map \(Windy\)[\s\S]*Off for everyone[\s\S]*Airport cameras \(AviationWX\)/);
-        assert.match(await page.textContent('#featureToggles'), /Startup films[\s\S]*Your badge, First light/);
+        assert.match(await page.textContent('#featureToggles'), /Startup films[\s\S]*Your badge, First light, Short final, Spool-up, From orbit[\s\S]*Access Codes → 🎛 Settings/);
         await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
         await page.waitForSelector('#featureToggles [data-mode="testers"].active');
         assert.deepEqual(sent[0], { webcams: 'testers' });
@@ -6430,6 +6432,41 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         assert.deepEqual(sent[1], { update: 'FEA-T1', features: ['webcams'] });
         assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(2\): Tess \(FEA-T1\), Andy <b> \(FEA-A1\)$/, 'list updated after saving');
         assert.equal(await page.textContent('#filterTesters'), '🧪 Testers (2)');
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
+test('admin → 🎛 Settings: the startup film for one user, with notes when the user has no films yet or an older app', { timeout: 60000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), SECRET = 'S3cretPw-xyz';
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } }), sent = [], errors = []; let saved = null;
+        const users = [{ code: 'FLM-A1', name: 'Tess', active: true, features: ['startfilms'], seen: { at: new Date().toISOString(), ver: LATEST } }, { code: 'FLM-B1', name: 'Nora', active: true, features: [], seen: { at: new Date().toISOString(), ver: '5.66.0' } }];
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), b = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, feature_modes: { startfilms: 'testers' }, features: {} } });
+            if (b.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (b.action === 'whoami') return route.fulfill({ json: OWNER_ME });
+            if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users } });
+            if (b.action === 'preset_get') return route.fulfill({ json: { preset: saved, hidden_themes: [], features: { startfilms: b.code === 'FLM-A1' } } });
+            if (b.action === 'preset_set') { sent.push([b.code, b.settings]); saved = { v: 7, at: new Date().toISOString(), settings: b.settings }; return route.fulfill({ json: { success: true, preset: saved } }); }
+            return route.fulfill({ json: { success: true, configured: false } });
+        });
+        const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
+        await page.goto(base + '/admin.html', { waitUntil: 'load' }); await page.fill('#loginPassword', SECRET); await page.click('#loginBtn');
+        await page.waitForFunction(() => /FLM-B1/.test(document.getElementById('userList').textContent));
+        const open = async code => { await page.evaluate(c => openPreset(c), code); await page.waitForSelector('#psFilmPic', { state: 'attached' }); return page.evaluate(() => document.getElementById('psFilmPic').closest('.ps-sec').textContent); };
+        assert.match(await open('FLM-B1'), /This user has no startup films yet[\s\S]*last seen on v5\.66\.0[\s\S]*plays from the start after the one that receives it/);
+        assert.deepEqual(await page.evaluate(() => [...document.getElementById('ps_efb_start_film').options].map(o => o.textContent)), ['— don\'t change —', 'Your badge', 'First light', 'Short final', 'Spool-up', 'From orbit', 'Today’s splash (no film)']);
+        await page.evaluate(() => closePreset());
+        const mine = await open('FLM-A1'); assert.doesNotMatch(mine, /no startup films yet|last seen/); assert.match(mine, /plays from the start after/);
+        await page.selectOption('#ps_efb_start_film', 'orbit'); await page.selectOption('#ps_efb_start_film_later', 'off'); await page.selectOption('#ps_efb_start_film_wx', 'off');
+        assert.deepEqual(await page.evaluate(() => { const i = document.getElementById('psFilmPic'), s = getComputedStyle(i), d = document.querySelector('#presetModal .drawer'); return [i.className, s.backgroundPosition, /tiles-6\.webp/.test(s.backgroundImage), d.scrollWidth - d.clientWidth]; }), ['on', '50% 100%', true, 0], 'the picture of the chosen film; nothing sticks out on a phone');
+        assert.match(await page.textContent('#psSummary'), /Will send \(3\).*Film: From orbit/);
+        await page.click('#psSaveBtn'); await page.waitForFunction(() => /Sent/.test(document.getElementById('psMsg').textContent));
+        assert.deepEqual(sent, [['FLM-A1', { efb_start_film: 'orbit', efb_start_film_wx: 'off', efb_start_film_later: 'off' }]], 'only what was chosen');
+        await page.evaluate(() => closePreset()); await open('FLM-A1');
+        assert.deepEqual(await page.evaluate(() => ['', '_first', '_later', '_wx'].map(k => document.getElementById('ps_efb_start_film' + k).value)), ['orbit', '', 'off', 'off'], 'shown again next time');
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 });
@@ -8445,9 +8482,9 @@ test('5.48.1: a sideways swipe inside the large wind rose (or any open window) d
     const browser = await playwright[ENGINE].launch();
     try {
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: ENGINE !== 'webkit' });
-        await ctx.addInitScript(() => { try { localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
-        await ctx.route(`${base}/api/**`, route => new URL(route.request().url()).pathname === '/api/status'
-            ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }));
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_access_code', 'TEST-01'); } catch (e) {} });   // with a code: the access-code window would take the focus while this runs
+        await ctx.route(`${base}/api/**`, route => { const u = new URL(route.request().url()).pathname;
+            return u === '/api/status' ? route.fulfill({ json: { maintenance: false, env: 'test' } }) : u === '/api/access' ? route.fulfill({ json: { valid: true, name: 'Test' } }) : route.fulfill({ status: 503, json: { error: 'test' } }); });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -9612,12 +9649,12 @@ async function filmApp(o, run) {
     } finally { await browser.close(); server.close(); }
 }
 
-test('startup films: files, sizes and lights are complete; the weather line quotes the report with its age', () => {
+test('startup films: files, sizes and lights are complete; the weather line quotes the report with its age; Short final picks the runway into the wind', () => {
     const src = fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8'), vm = require('node:vm');
     const w = { console, setTimeout, navigator: {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, document: { getElementById: () => null } }; w.window = w; vm.createContext(w);
-    vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'window.X = { FILES, TIPS };\n})();'), w);
+    vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'window.X = { FILES, TIPS, FILMS };\n})();'), w);
     assert.deepEqual([...w.X.FILES].sort(), [...FILM_FILES].sort(), 'FILES in startfilm.js lists every file in public/startfilm');
-    assert.ok(FILM_FILES.reduce((s, f) => s + fs.statSync(path.join(ROOT, 'startfilm', f)).size, 0) < 450e3, 'the setting says about 0.4 MB');
+    assert.ok(FILM_FILES.reduce((s, f) => s + fs.statSync(path.join(ROOT, 'startfilm', f)).size, 0) < 550e3, 'the setting says about 0.5 MB');
     // An aircraft added on the admin page has no TIPS entry until one is written; it then flies without a wingtip light
     for (const t of w.X.TIPS) { const m = /^[a-z0-9-]+:(\d+),(\d+)\*?$/.exec(t); assert.ok(m && +m[1] < 640 && +m[2] < 213, 'x,y in the 640 x 213 picture: ' + t); }
     const now = Date.parse('2026-12-25T15:07:00Z'), line = (raw, min) => w.FILM.savedWeather(JSON.stringify({ ts: 1, data: { station: raw.slice(0, 4), raw, flight_rules: 'VFR', time: { dt: new Date(now - min * 60e3).toISOString() } } }), 'KXXX', now);
@@ -9625,6 +9662,16 @@ test('startup films: files, sizes and lights are complete; the weather line quot
     for (const [min, want] of [[0, 'just now'], [1, '1 minute ago'], [59, '59 minutes ago'], [61, '1 hour 1 minute ago'], [205, '3 hours 25 minutes ago'], [4400, '3 days ago']]) assert.equal(line(FILM_CASES[0][0], min).age, 'Observed ' + want);
     assert.deepEqual([60, 61].map(m => line(FILM_CASES[0][0], m).old), [false, true], 'amber past one hour');
     for (const bad of [null, '{', '{}', '{"data":{"raw":5,"time":{}}}', '{"data":{"raw":"KMHR","time":{"dt":"x"}}}']) assert.equal(w.FILM.savedWeather(bad, 'KMHR', now), null);
+    // Short final: the end with the most headwind, the longest without a usable wind, 4L in the United States and 04L elsewhere, 22 when nothing is saved
+    const two = [{ ident1: '4L', ident2: '22R', true_heading1: 57, true_heading2: 237, length_ft: 9000 }, { ident1: '4R', ident2: '22L', true_heading1: 57, true_heading2: 237, length_ft: 5000 }, { ident1: '13', ident2: '31', true_heading1: 143, true_heading2: 323, length_ft: 9500 }];
+    const lands = (runways, wind, icao) => { const r = w.X.FILMS.final.landing({ runways }, wind && { parts: [wind] }, icao); return r.n + r.side; };
+    assert.deepEqual([['22008KT', 'KXXX'], ['05012G20KT', 'KXXX'], ['05012KT', 'RCXX'], ['32015MPS', 'KXXX'], ['VRB03KT', 'KXXX'], ['22002KT', 'KXXX'], [null, 'KXXX']].map(([d, i]) => lands(two, d, i)), ['22R', '4L', '04L', '31', '13', '13', '13']);
+    for (const bad of [undefined, null, 7, 'x', [], [null, 5, {}, { ident1: 'H1', ident2: 37 }]]) assert.equal(lands(bad, '22008KT', 'KXXX'), '22');
+    // The film list is written down in five places: a film missing in one of them would be offered and then not play, or not be sent
+    const ids = Object.keys(w.X.FILMS), from = (f, re) => { const m = re.exec(fs.readFileSync(path.join(ROOT, f), 'utf8')); assert.ok(m, f); return m[1].match(/[a-z]+/g); };
+    assert.deepEqual(from('index.html', /\/\^\(([a-z|]+)\)\$\/\.test\(id\)/), ids);
+    assert.deepEqual(from('../api/access.js', /efb_start_film: \[([^\]]+)\]/), [...ids, 'classic']);
+    assert.deepEqual([.../const PS_FILMS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'admin.html'), 'utf8'))[1].matchAll(/\['([a-z]+)', '([^']+)'\]/g)].map(m => [m[1], m[2]]), [...ids.map(i => [i, w.X.FILMS[i].name]), ['classic', 'Today’s splash (no film)']]);
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     assert.ok(/FILM_PREFIX\s*=\s*'metar-go-film-'/.test(sw) && /!k\.startsWith\(FILM_PREFIX\)/.test(sw), 'an app update keeps the saved films');
 });
@@ -9663,14 +9710,41 @@ test('startup films: the first start saves the files, the next plays the film an
     });
 });
 
-// Four moments of the films as a 4 x 8 grid of average colours (premultiplied RGBA, hex), taken from Chromium after looking at the pictures.
+test('startup films: Short final, Spool-up and From orbit play at launch, full and short, also when the saved airport data is unusable', { timeout: 150000 }, async t => {
+    const st = (icao, latitude, longitude, runways) => ['cache_/api/weather?type=station&station=' + icao, JSON.stringify({ ts: Date.now(), data: { icao, latitude, longitude, elevation_ft: 1512, runways } })];
+    const saved = Object.fromEntries([st('KMHR', 38.554, -121.298, [{ ident1: '4R', ident2: '22L', length_ft: 6040 }, { ident1: '4L', ident2: '22R', length_ft: 11301 }]), st('KSFO', 37.619, -122.375, []), ['efb_coords_v1', '{"RCTP":{"lat":25.08,"lon":121.23}}'], ['efb_multi_airports', '["KSFO","RCTP","ZZZZ"]']]);
+    await filmApp({ ls: saved }, async a => {
+        await a.save();
+        const go = async (id, len) => {
+            await a.page.evaluate(([id, len]) => { localStorage.setItem('efb_start_film', id); if (len === 'full') localStorage.removeItem('efb_film_day'); }, [id, len]);
+            const s = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); if (last && last.why === 'gl') return false;   // no WebGL 2 here
+            t.diagnostic(`${id}, ${len}: on screen ${s.gone - s.shown} ms, ${JSON.stringify(last)}`);
+            assert.ok(s.shown != null && s.opening >= s.ready && s.gone > s.opening && s.fade === undefined && !last.why && !last.still, id + ' ' + JSON.stringify([s, last, a.reasons]));
+            assert.deepEqual([await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), s.stages, /film/.test(s.cls)], [[id, len], 0, false]);
+            if (len === 'full') assert.ok(s.gone - s.shown > 2600, id + ' plays all of it: ' + (s.gone - s.shown));
+            return true;
+        };
+        for (const id of ['final', 'fan', 'orbit']) if (!await go(id, 'full') || !await go(id, 'short')) return;
+        await a.page.evaluate(() => { for (const [k, v] of [['cache_/api/weather?type=station&station=KMHR', '{"ts":1,"data":{"latitude":"x","runways":[{"ident1":5},null]}}'], ['efb_coords_v1', '7'], ['efb_multi_airports', '{"a":1}']]) localStorage.setItem(k, v); });
+        for (const id of ['final', 'orbit']) await go(id, 'full');
+    });
+});
+
+// Two moments of each film as a 4 x 8 grid of average colours (premultiplied RGBA, hex), taken from Chromium after looking at the pictures.
 // A broken shader, a missing texture or a hole that does not open shows up here in any browser. After a change of look: run with FILM_GRID=1 and paste the new values.
 const FILM_GRID = {
     'badge 1.92': '24272eff 3a3f4aff 353b44ff 242830ff 272b34ff 373d48ff 333741ff 282c35ff 23262dff 3e424aff 40444bff 2b2e36ff 393b3eff 5c6169ff 5c626aff 36393fff 1e2125ff 4d4e4eff 505251ff 26282dff 08090bff 18191bff 1b1c1fff 0e0f13ff 090a0eff 090b0eff 0b0c10ff 0c0e12ff 080a0eff 090b0eff 090b0fff 0b0c10ff',
     'badge 2.68': '323741ff 3b414dff 373b45ff 30353fff 292e36ff 3f454fff 444951ff 2e333bff 35373dd5 12141855 14171b5b 3a404ae0 1b1c1d3c 00000000 00000000 11141a47 191b1d3f 00000000 00000000 15181e4a 23272fdc 1e212560 20232866 2c3036e5 07080aff 0c0d10ff 0d0f12ff 0b0c0fff 090a0eff 090a0dff 0b0c10ff 0b0d10ff',
     'light 1.45': 'c0c9d9ff c8d0ddff 839fc4ff 5581b7ff 89a9ccff 91aeceff 749dc8ff 568cc2ff 80aacfff 88aed0ff 92b2d1ff a0b8d1ff 95b2c2ff acc3d8ff adc3d8ff a6c0d7ff bdd0ddff bdd0deff bdd0ddff bbceddff d0d4d8ff d4d8dcff d0d5d9ff d0d5d9ff cacccfff ced0d2ff d1d2d4ff c4c6c9ff c4c5c8ff c5c7c9ff c0c2c5ff bebfc2ff',
-    'light 2.7': 'dadcdfee 8d8f92a1 8486899a 6a6c7083 71737686 72747787 adafb3c5 d1d3d7eb 9a9ca0b2 97999daf 96999daf e1e3e8fd bcbec3d7 8082879a 51535769 c8ccd1e7 a7abb0c6 b0b3b9d0 a3a7adc2 c6cad0e7 8d9298b2 cbd0d6f0 dadfe6ff c3c7cee7 a1a7afcb d4dae1fc d8dde4ff d3d9e1fb d5dbe3fe d2d8e1fe d6dce4ff d2d9e2fe' };
-test('startup films: both films draw the right pictures, with and without fine-colour buffers', { timeout: 150000 }, async t => {
+    'light 2.7': 'dadcdfee 8d8f92a1 8486899a 6a6c7083 71737686 72747787 adafb3c5 d1d3d7eb 9a9ca0b2 97999daf 96999daf e1e3e8fd bcbec3d7 8082879a 51535769 c8ccd1e7 a7abb0c6 b0b3b9d0 a3a7adc2 c6cad0e7 8d9298b2 cbd0d6f0 dadfe6ff c3c7cee7 a1a7afcb d4dae1fc d8dde4ff d3d9e1fb d5dbe3fe d2d8e1fe d6dce4ff d2d9e2fe',
+    'final 1.12': '121727ff 121828ff 131828ff 1a1d2bff 222434ff 222535ff 222434ff 1e2131ff 463f4aff 4a424cff 443e4aff 53484dff 574e4eff 7e7371ff 706f74ff 65636aff 212020ff 68645dff 46423cff 1b1b1bff 242724ff 858682ff 4e524cff 1b1f1bff 1c201dff 555751ff 2d312bff 181c18ff 151a21ff 191f26ff 161b21ff 121518ff',
+    'final 2.62': '101626ff 121828ff 1b1f2fff 1a1e2cff 191e2eff 181d2eff 181d2eff 1d2030ff 292a3aff 2d2d3cff 2b2c3bff 2f2e3cff 5f555cff 645f6af6 615d6af7 65585eff 5e5a5bff 77747df6 797981f8 66666aff 2b2c33ff 3d3e44ff 4d4d50ff 323337ff 1a1c20ff 1b1c20ff 3a3a3cff 26272aff 161719ff 16171aff 303132ff 202123ff',
+    'plain final 1.12': '0f1625ff 101626ff 111727ff 191b29ff 202332ff 202332ff 202232ff 1c202fff 423c46ff 453e48ff 403b46ff 504449ff 534a4bff 6c6464ff 66666dff 615e66ff 171817ff 3f3c37ff 2a2823ff 171717ff 171a17ff 393e38ff 1e241dff 171a17ff 161a17ff 2c302aff 1b1f1aff 161916ff 13181fff 141a21ff 13181eff 111417ff',   // less glow around the lights without fine colours
+    'fan 1.02': '171b22ff 191d25ff 171b23ff 14171dff 1e222cff 222833ff 212631ff 1a1e27ff 454b58ff 495161ff 4e5768ff 39404dff 696566ff 363f4eff 4e5159ff 636c79ff 5a5b62ff 3f3835ff 504b49ff 676d78ff 1c212aff 4a505aff 4a505aff 1c2028ff 111419ff 13151bff 13161cff 111319ff 0f1116ff 101217ff 101318ff 0f1216ff',
+    'fan 2.4': '1c202aff 1d212bff 1c202aff 191c24ff 252b37ff 3b414eff 393f4bff 212632ff 727682f7 36404dac 374250ad 606c7df8 5d5857aa 1c222a6c 25292e6b 4b5a6aac 5d5c60ba 181c2266 1a1d2365 646f7dbc 4e5562ff 666d77d3 686f7ad4 525965ff 151920ff 181c24ff 191d25ff 15181fff 111318ff 111419ff 12141aff 101318ff',
+    'orbit 1.62': '040405ff 040405ff 040506ff 050507ff 030304ff 040507ff 050608ff 050506ff 121518ff 0a0d12ff 0b0f15ff 151416ff 222021ff 16171cff 14151aff 252226ff 0e0f14ff 443b33ff 29211dff 565354ff 151518ff 433a31ff 433e36ff 5d6561ff 0a0b0fff 3b342fff 696050ff 4f5d59ff 131823ff 24334bff 63696cff 566b79ff',
+    'orbit 2.75': '181b20ff 16181dff 15171cff 14151aff 1c1e22ff 16181dff 15171cff 131519ff 191c23ff 2a2f3bf4 242a36f5 1d1d20ff 282e3cea 090a0c12 0a0b0d14 252a37ed 2b3240ea 0a0b0d14 0b0c0e16 232935ed 32353aff 353840f6 252934f7 131417ff 0c111bff 1e2025ff 121317ff 151415ff 0a0d15ff 10151fff 121316ff 161515ff' };
+test('startup films: every film draws the right pictures, with and without fine-colour buffers', { timeout: 240000 }, async t => {
     const server = await serve(), browser = await playwright[ENGINE].launch();
     try {
         const page = await browser.newPage({ viewport: { width: 195, height: 422 } });
@@ -9683,11 +9757,14 @@ test('startup films: both films draw the right pictures, with and without fine-c
             document.querySelector('.launch-aircraft-img').src = jet.toDataURL(); window.__launchAircraft = 'test';
             if (!make(2, 2).getContext('webgl2')) return { none: true };
             await FILM.save();
+            for (const [i, latitude, longitude] of [['KMHR', 38.554, -121.298], ['KSFO', 37.619, -122.375], ['KDEN', 39.862, -104.673]]) localStorage.setItem('cache_/api/weather?type=station&station=' + i, JSON.stringify({ ts: 1, data: { latitude, longitude, elevation_ft: 98, runways: [{ ident1: '4L', ident2: '22R', true_heading1: 57, true_heading2: 237, length_ft: 11301 }] } }));
+            localStorage.setItem('efb_multi_airports', '["KSFO","KDEN"]');
+            const now = Date.UTC(2026, 11, 23, 15, 10);   // From orbit shows day and night at this moment
             const ask = WebGL2RenderingContext.prototype.getExtension;
             for (const plain of [false, true]) {
                 WebGL2RenderingContext.prototype.getExtension = function (n) { return plain && /color_buffer/.test(n) ? null : ask.call(this, n); };
-                for (const [id, times] of [['badge', [1.92, 2.68]], ['light', [1.45, 2.7]]]) {
-                    const c = make(W, H), G = new X.Stage(c), E = { w: W, h: H, dpr: 1, idle: 0, tod: 'day', metar: null }; await X.FILMS[id].load(G, E);
+                for (const [id, times] of [['badge', [1.92, 2.68]], ['light', [1.45, 2.7]], ['final', [1.12, 2.62]], ['fan', [1.02, 2.4]], ['orbit', [1.62, 2.75]]]) {
+                    const c = make(W, H), G = new X.Stage(c), E = { w: W, h: H, dpr: 1, idle: 0, pace: 1, tod: 'day', metar: { parts: ['22008KT'] }, icao: 'KMHR', now }; await X.FILMS[id].load(G, E);
                     for (const at of times) {
                         X.FILMS[id].draw(G, at, E);
                         const f = make(W, H).getContext('2d'); f.drawImage(c, 0, 0); const d = f.getImageData(0, 0, W, H).data, sum = new Float64Array(4 * 8 * 5);
@@ -9703,9 +9780,9 @@ test('startup films: both films draw the right pictures, with and without fine-c
         const num = s => s.replace(/ /g, '').match(/../g).map(h => parseInt(h, 16));
         if (process.env.FILM_GRID) console.log(JSON.stringify(got, null, 1));
         for (const k in got) {
-            const a = num(got[k]), b = num(FILM_GRID[k.replace('plain ', '')]), off = a.map((v, i) => Math.abs(v - b[i])), mean = off.reduce((x, y) => x + y) / off.length, max = Math.max(...off);
+            const a = num(got[k]), own = FILM_GRID[k], b = num(own || FILM_GRID[k.replace('plain ', '')]), off = a.map((v, i) => Math.abs(v - b[i])), mean = off.reduce((x, y) => x + y) / off.length, max = Math.max(...off);
             t.diagnostic(`${k}s: average difference ${mean.toFixed(1)} of 255, largest ${max}`);
-            const lim = k.startsWith('plain') ? [5, 32] : [3, 16];   // tight enough to notice a missing aircraft or sky
+            const lim = own ? [3, 16] : [5, 32];   // tight enough to notice a missing aircraft or sky
             assert.ok(mean < lim[0] && max < lim[1], `${k}: ${got[k]}`);
         }
     } finally { await browser.close(); server.close(); }
@@ -9733,8 +9810,12 @@ test('startup films: the setting picks a film, how often it plays and the weathe
         await tap('[data-k=pick][data-v=light]'); await tap('[data-k=first][data-v=short]'); await tap('[data-k=later][data-v=off]'); await tap('#startFilmWx');
         assert.deepEqual(await saved(), ['light', 'short', 'off', 'off']);
         assert.match(await p.textContent('#startFilmSum'), /the short version, about 1 second\. After that: no film, .* No weather on it\./);
-        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#startFilmRow [role=radio]')].map(b => b.getAttribute('aria-checked'))), ['false', 'true', 'false']);
+        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#startFilmRow [role=radio]')].map(b => b.querySelector('b').textContent + ' ' + b.getAttribute('aria-checked'))), ['Your badge false', 'First light true', 'Short final false', 'Spool-up false', 'From orbit false', 'Today’s splash false']);
+        await tap('[data-k=pick][data-v=final]'); assert.match(await p.textContent('#startFilmSum'), /No weather on it\. The runway is one at your home airport\. It is decoration, not a runway to expect\./);
+        await tap('#startFilmWx'); assert.match(await p.textContent('#startFilmSum'), /The runway is one at your home airport, chosen by the wind in your last saved report\. It is decoration/); await tap('#startFilmWx');
         await tap('[data-k=pick][data-v=classic]'); assert.equal(await p.evaluate(() => document.getElementById('startFilmMore').hidden && document.getElementById('startFilmPlay').hidden), true, 'today’s splash has nothing to set');
+        const slow = async (was, pick) => { await p.evaluate(w => localStorage.setItem('efb_film_slow', w), was); await tap(`[data-k=pick][data-v=${pick}]`); return p.evaluate(() => { const v = localStorage.getItem('efb_film_slow'); localStorage.removeItem('efb_film_slow'); return v; }); };
+        assert.deepEqual([await slow('2', 'light'), await slow('2', 'light'), await slow('no', 'orbit')], [null, '2', 'no'], 'another film gets a new chance after slow starts; a browser that cannot draw films stays marked');
         await tap('[data-k=pick][data-v=badge]'); await tap('#startFilmPlay');
         await p.waitForFunction(() => document.querySelector('.film-host .film-stage.on') || /cannot draw/.test(document.getElementById('startFilmNote').textContent), null, { timeout: 45000 });
         await p.evaluate(() => { const h = document.querySelector('.film-host'); if (h) h.click(); });

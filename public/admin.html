@@ -494,6 +494,10 @@
   .ps-select { width: 100%; min-width: 0; background: var(--card2); border: 1px solid var(--border2); color: var(--text); padding: 9px 28px 9px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; outline: none; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238e8e93'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
   .ps-select:focus { border-color: var(--accent); }
   .ps-select.set { border-color: rgba(10,132,255,0.6); background-color: rgba(10,132,255,0.08); }
+  /* Startup film (5.67.0): the chosen film's picture beside its fields */
+  .ps-film { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 2px; }
+  .ps-film i { display: block; aspect-ratio: 3 / 4; border-radius: 9px; border: 1px dashed var(--border2); background: var(--card2); }
+  .ps-film i.on { border: 0; background: #0b0f14 url(/startfilm/tiles-6.webp) no-repeat 0 0 / 300% 200%; }
   .ps-list { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
   .ps-list.on { border-color: rgba(10,132,255,0.6); }
   .ps-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -1646,7 +1650,7 @@ let _hiddenThemes = [];
 const ADMIN_FEATURES = [
   { id: 'webcams', icon: '📷', name: 'Webcams on the map (Windy)', note: 'Windy webcams worldwide in the dashboard map\'s 📷 Webcams layer. Needs WINDY_WEBCAMS_KEY in Vercel.' },
   { id: 'aviationwx', icon: '🛩️', name: 'Airport cameras (AviationWX)', note: 'Aviation cameras at about 60 small airports, mostly in the US, in the same 📷 Webcams layer. Free, no key needed.' },
-  { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'The new films (Your badge, First light) and the setting that picks one: Settings → Look & feel → Startup film.' },
+  { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'Five films (Your badge, First light, Short final, Spool-up, From orbit) and the setting that picks one: Settings → Look & feel → Startup film. To pick one for a user: 👥 Access Codes → 🎛 Settings.' },
 ];
 let _featureModes = {};
 
@@ -2941,9 +2945,16 @@ async function maintToggle() {
 // The admin picks values for one access code; the app applies them once on that user's next launch
 // (the user can change them afterwards; "Save & send" again re-applies). Only fields the admin set are sent:
 // a select left at "— don't change —" and an aircraft list whose "Send" box is unticked are left out.
+// Startup films (5.67.0): ids and order as in FILMS in /startfilm.js and the pictures in /startfilm/tiles-6.webp, three in a row
+const PS_FILMS = [['badge', 'Your badge'], ['light', 'First light'], ['final', 'Short final'], ['fan', 'Spool-up'], ['orbit', 'From orbit'], ['classic', 'Today’s splash (no film)']];
+const PS_FILM_LEN = [['full', 'Full film, about 3 s'], ['short', 'Short, about 1 s'], ['off', 'Off']];
 const PS_SELECTS = {
   efb_theme:           { label: 'Theme', opts: [['default', 'Default (Dark)'], ...ADMIN_THEMES.map(t => [t.id, t.name])] },   // one theme list: ADMIN_THEMES
   efb_launch_mode:     { label: 'Startup mode', opts: [['one', 'One aircraft'], ['rotate', 'Shuffle picks'], ['favs', 'Shuffle favorites'], ['all', 'Surprise me']] },
+  efb_start_film:       { label: 'Film', opts: PS_FILMS },
+  efb_start_film_wx:    { label: 'Last saved weather on it', opts: [['on', 'Show'], ['off', 'Hide']] },
+  efb_start_film_first: { label: 'First open of the day', opts: PS_FILM_LEN },
+  efb_start_film_later: { label: 'Later opens', opts: PS_FILM_LEN },
   efb_ac_group:        { label: 'Picker grouping', opts: [['airline', 'By airline'], ['type', 'By type'], ['maker', 'By manufacturer']] },
   efb_runway:          { label: 'Runway scene', opts: [['off', 'Off'], ['calm', 'Calm (~1–2 min)'], ['busy', 'Busy (~45 s)'], ['rush', 'Rush (~30 s)'], ['refresh', 'On refresh']] },
   efb_runway_ops:      { label: 'Movements', opts: [['both', 'Landings & take-offs'], ['land', 'Landings only'], ['takeoff', 'Take-offs only']] },
@@ -2982,7 +2993,7 @@ async function openPreset(code) {
   const u = (window._allUsers || []).find(x => x.code === code);
   if (!u) return;
   const token = ++_psToken;
-  _ps = { code, name: u.name || '', preset: null, ac: [], lists: {} };
+  _ps = { code, name: u.name || '', ver: (u.seen && u.seen.ver) || '', preset: null, ac: [], lists: {} };
   for (const k in PS_LISTS) _ps.lists[k] = { on: false, sel: new Set() };
 
   document.getElementById('psTitle').innerHTML = `App settings for ${esc(u.name || '—')} <span class="ps-code">(${esc(code)})</span>`;
@@ -3007,6 +3018,7 @@ async function openPreset(code) {
   _ps.ac = ac;
   _ps.preset = res.ok ? (res.d.preset || null) : null;
   _ps.hiddenThemes = res.ok && Array.isArray(res.d.hidden_themes) ? res.d.hidden_themes : [];
+  _ps.films = res.ok && res.d.features ? !!res.d.features.startfilms : null;   // null = not known
 
   // Pre-fill aircraft lists from the saved preset
   const st = (_ps.preset && _ps.preset.settings) || {};
@@ -3097,6 +3109,14 @@ function psListHtml(k) {
   </div>`;
 }
 
+// Startup film: what to know about this user before sending one (5.67.0)
+function psFilmNote() {
+  const out = [];
+  if (_ps.films === false) out.push('⚠️ This user has no startup films yet. Tap the user → Features in testing → Startup films, or set the feature to Everyone in Tools. What you send here waits until then.');
+  if (_ps.ver && cmpVer(_ps.ver, '5.67.0') < 0) out.push(`⚠️ Their app was last seen on v${esc(_ps.ver)}. Only v5.67.0 and newer can take a film from here, so send it after they have updated.`);
+  return [...out, 'The film plays from the start after the one that receives it.'].map(t => `<div class="u-note">${t}</div>`).join('');
+}
+
 function renderPresetForm() {
   const sec = (title, body) => `<div class="ps-sec"><div class="ps-sec-title">${title}</div>${body}</div>`;
   const pair = (a, b) => `<div class="ps-pair">${a}${b}</div>`;
@@ -3104,6 +3124,8 @@ function renderPresetForm() {
     sec('🎨 Theme', psFieldHtml('efb_theme')) +
     sec('🛫 Startup aircraft', psFieldHtml('efb_launch_mode') + psListHtml('efb_launch_aircraft') + psListHtml('efb_launch_picks') +
         psListHtml('efb_ac_favs') + psFieldHtml('efb_ac_group')) +
+    sec('🎬 Startup film', `<div class="ps-film"><i id="psFilmPic" aria-hidden="true"></i><div>${psFieldHtml('efb_start_film')}${psFieldHtml('efb_start_film_wx')}</div></div>` +
+        pair(psFieldHtml('efb_start_film_first'), psFieldHtml('efb_start_film_later')) + psFilmNote()) +
     sec('🛬 Runway scene', pair(psFieldHtml('efb_runway'), psFieldHtml('efb_runway_ops')) +
         pair(psFieldHtml('efb_runway_mode'), psFieldHtml('efb_runway_tower')) + psListHtml('efb_runway_picks')) +
     sec('🌧 Live weather', psFieldHtml('efb_wx_fx')) +
@@ -3217,6 +3239,8 @@ function psUpdate() {
     const box = document.getElementById('psl_' + k);
     if (box) box.style.display = psListVisible(k) ? '' : 'none';
   }
+  const film = PS_FILMS.findIndex(f => f[0] === (document.getElementById('ps_efb_start_film') || {}).value), pic = document.getElementById('psFilmPic');
+  if (pic) { pic.className = film < 0 ? '' : 'on'; pic.style.backgroundPosition = film < 0 ? '' : `${film % 3 * 50}% ${Math.floor(film / 3) * 100}%`; }
   const s = psPayload();
   const parts = Object.keys(s).map(k => {
     if (PS_SELECTS[k]) {

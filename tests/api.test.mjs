@@ -2214,6 +2214,15 @@ test('access presets: admin sets a user\'s app settings (whitelisted), get_confi
         const bad = await adm({ action: 'preset_set', code: 'PRST-01', settings: { efb_time_zone: 'mars' } }, 630);
         assert.ok(bad.code !== 200 || !('efb_time_zone' in (bad.body.preset?.settings || {})), 'unknown time zone value rejected');
         assert.equal(redis.store.get('efb:users:PRST-01').v, userBefore, 'the user record itself is not touched');
+        // startup film (5.67.0): the four fields, wrong values left out; preset_get says whether this user gets films
+        r = await adm({ action: 'preset_set', code: 'PRST-02', settings: { efb_start_film: 'orbit', efb_start_film_first: 'short', efb_start_film_later: 'never', efb_start_film_wx: 'off' } }, 631);
+        assert.deepEqual(r.body.preset.settings, { efb_start_film: 'orbit', efb_start_film_first: 'short', efb_start_film_wx: 'off' });
+        for (const id of ['badge', 'light', 'final', 'fan', 'classic']) assert.equal((await adm({ action: 'preset_set', code: 'PRST-02', settings: { efb_start_film: id } }, 632)).body.preset.settings.efb_start_film, id);
+        assert.equal((await adm({ action: 'preset_set', code: 'PRST-02', settings: { efb_start_film: '<b>' } }, 633)).code, 400);
+        assert.equal((await adm({ action: 'preset_get', code: 'PRST-02' }, 634)).body.features.startfilms, false, 'on testers, and not ticked');
+        addUser('PRST-02', { features: ['startfilms'] });
+        assert.equal((await adm({ action: 'preset_get', code: 'PRST-02' }, 635)).body.features.startfilms, true, 'ticked as a tester');
+        await adm({ action: 'preset_clear', code: 'PRST-02' }, 636);
         r = await adm({ action: 'preset_get', code: 'PRST-01' }, 64);
         assert.equal(r.body.preset.settings.efb_runway, 'busy');
         // delivered with get_config to that user only (no admin password needed)

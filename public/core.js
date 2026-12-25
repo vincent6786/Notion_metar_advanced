@@ -87,8 +87,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.66.0',  // ← set once in index.html
-            title: 'METAR GO — v5.66.0'
+            version: window.APP_VERSION || '5.67.0',  // ← set once in index.html
+            title: 'METAR GO — v5.67.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3045,7 +3045,8 @@
         // applied once per version (efb_preset_applied, synced so a second device does not re-apply it), through the
         // normal setters so the values sync like the user's own. The user can change them after.
         const PRESET_KEYS = ['efb_theme', 'efb_launch_mode', 'efb_launch_aircraft', 'efb_launch_picks', 'efb_ac_favs', 'efb_ac_group',
-            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone', 'efb_warn_popup'];
+            'efb_runway', 'efb_runway_ops', 'efb_runway_mode', 'efb_runway_picks', 'efb_runway_tower', 'efb_wx_fx', 'efb_dash_group_mode', 'efb_dash_card_style', 'efb_time_zone', 'efb_warn_popup',
+            'efb_start_film', 'efb_start_film_first', 'efb_start_film_later', 'efb_start_film_wx'];   // startup film (5.67.0)
         function applyAdminPreset(preset) {
             if (!preset || !preset.v || !preset.settings || typeof preset.settings !== 'object') return false;
             if (localStorage.getItem('efb_preset_applied') === String(preset.v)) return false;
@@ -3069,8 +3070,9 @@
             ['runwayApply', 'wxApply', 'renderLaunchAircraftPicker', 'renderRunwayPicker', 'renderWxPicker', 'prepareNextLaunchAircraft'].forEach(call);
             if (done.includes('efb_time_zone')) call('tzRefresh');
             if (done.includes('efb_warn_popup')) call('renderWarnPopPicker');
+            if (done.some(k => k.startsWith('efb_start_film'))) call('startFilmSync');   // shows the new choice in Settings; it plays from the next start
             if (typeof renderMultiDashboard === 'function' && (done.includes('efb_dash_group_mode') || done.includes('efb_dash_card_style'))) { try { renderMultiDashboard(); } catch (e) {} }
-            if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, aircraft, scene). You can still change them in ⚙ Settings & Help.', 6000);
+            if (done.length && typeof showToast === 'function') showToast('⚙️ Your admin set up your settings (theme, start screen, scene). You can still change them in ⚙ Settings & Help.', 6000);
             return done.length > 0;
         }
 

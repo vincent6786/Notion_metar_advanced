@@ -6,10 +6,37 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.67.0",
+ "title": "Three more startup films",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "b0ea379",
+ "summary": "v5.67.0: three more startup films",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎬",
+   "title": "Three more startup films",
+   "desc": "Short final, Spool-up and From orbit (in testing).",
+   "feature": "startfilms"
+  }
+ ],
+ "notes": [
+  "startfilm.js: FILMS gains final, fan and orbit; the list in index.html (top of #launchScreen) allows them. New files fan.webp, earth.webp and airports.bin; tiles-6.webp (six pictures) replaces tiles.webp. All film files together are about 0.5 MB.",
+  "A phone that already has the films only fetches the new files, about 4 s after a start. Until then a new film falls back to the splash once.",
+  "Short final and From orbit read only what the phone has saved: the station record and last report of the home airport, efb_coords_v1 and efb_multi_airports. No new lookups. Without a saved airport they play with runway 22 and without a home pin.",
+  "Short final: the runway end with the most headwind in the saved report, the longest when that is equal. PAPI, threshold and runway markings follow the FAA layout. It is decoration, not advice.",
+  "While the app is not ready, a film slows down before its opening instead of stopping, and speeds up again when the app is ready.",
+  "Two slow starts still switch a device to the still picture, but picking another film clears that count.",
+  "Admin → Access Codes → 🎛 Settings: Startup film (film, first open, later opens, saved weather). api/access.js: PRESET_RULES gains the four keys, preset_get also returns the features this user gets. The app applies them once (PRESET_KEYS in core.js), and the film plays from the next start."
+ ],
+ "stats": null
+},
+{
  "v": "5.66.0",
  "title": "Startup films",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "b0ea379",
  "prev": "bac8c0a",
  "summary": "v5.66.0: startup films for testers",
  "commits": 1,
@@ -4833,6 +4860,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.67": {
+  "title": "Three more startup films",
+  "highlights": [
+   "🎬 Short final, Spool-up and From orbit (in testing)"
+  ]
+ },
  "5.66": {
   "title": "Startup films",
   "highlights": [
