@@ -33,6 +33,7 @@ const ROOT = path.join(__dirname, '..', 'public');
 // the popup/history tests don't need editing on every release.
 const RELEASES = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'releases.js'), 'utf8'))(w); return w.RELEASES; })();
 const LATEST = RELEASES[0].v;
+const NEWS = r => (r.items || []).filter(c => !c.feature);   // what the popup shows a user without features in testing
 // Aircraft list as the app sees it (public/aircraft/list.js): counts below follow it, so adding or removing an aircraft needs no test edit.
 const AIRCRAFT = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'aircraft', 'list.js'), 'utf8'))(w); return w.LAUNCH_AIRCRAFT.filter(a => a && a.id && a.src); })();
 const SPECIAL_N = AIRCRAFT.filter(a => a.special).length;
@@ -856,7 +857,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         let p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, popupVersionsSince('5.7.12').length > 1 ? "What's new since v5.7.12" : `What's new in v${LATEST}`);
-        if (RELEASES[0].major) assert.equal(p.items, RELEASES[0].items.length, 'major release: only its own cards');
+        if (RELEASES[0].major) assert.equal(p.items, NEWS(RELEASES[0]).length, 'major release: only its own cards');
         { const exp = popupVersionsSince('5.7.12'); assert.deepEqual(p.vers, exp.length > 1 ? exp : []); }   // version headers only when several releases are listed
         assert.ok(p.items >= 1 && p.items <= 8, 'full items ' + p.items);
         assert.match(p.modal, /See full version history/);
@@ -872,7 +873,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         p = await popup(page);
         assert.equal(p.active, true);
         assert.equal(p.sub, `What's new in v${LATEST}`);
-        assert.equal(p.items, Math.max(1, (RELEASES[0].items || []).length));
+        assert.equal(p.items, Math.max(1, NEWS(RELEASES[0]).length));
         assert.doesNotMatch(p.modal, /v5\.7\.17/);
         // (b2) brand-new user (not onboarded, no airport): no popup on top of the welcome guide
         const fresh = await page.evaluate(() => {
@@ -883,6 +884,22 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
             return [document.getElementById('whatsNewModal').classList.contains('active'), localStorage.getItem('efb_seen_version')];
         });
         assert.deepEqual(fresh, [false, LATEST]);
+        await ctx.close();
+
+        // (b3) 5.66.0: news about a feature in testing is only for users who have it, or an admin session; a release with nothing left is skipped
+        ({ ctx, page } = await open(LATEST));
+        const news = await page.evaluate(v => {
+            const list = window.RELEASES, look = () => { document.getElementById('whatsNewModal').classList.remove('active'); localStorage.setItem('efb_seen_version', '1.0.0'); checkWhatsNew();
+                return [document.getElementById('whatsNewModal').classList.contains('active'), [...document.querySelectorAll('#whatsNewList .whatsnew-item-title')].map(e => e.textContent).join()]; };
+            const test = { icon: 'x', title: 'Secret', desc: 'd', feature: 'startfilms' }, open = { icon: 'x', title: 'Open', desc: 'd' }, out = {};
+            window.RELEASES = [{ v, title: 't', summary: 's', items: [test, open] }];
+            window._features = {}; window._isAdminSession = false; out.user = look();
+            window._features = { startfilms: true }; out.tester = look();
+            window._features = {}; window._isAdminSession = true; out.admin = look();
+            window._isAdminSession = false; window.RELEASES = [{ v, title: 't', summary: 's', items: [test] }];
+            document.getElementById('whatsNewList').innerHTML = ''; out.only = look(); window.RELEASES = list; return out;
+        }, LATEST);
+        assert.deepEqual(news, { user: [true, 'Open'], tester: [true, 'Secret,Open'], admin: [true, 'Secret,Open'], only: [false, ''] });
         await ctx.close();
 
         // (c) current version already seen: no popup
@@ -9621,7 +9638,7 @@ test('startup films: without the feature nothing is downloaded, the splash is as
     });
 });
 
-test('startup films: the first start saves the files, the next plays the film and opens the app, later ones are short', { timeout: 150000 }, async () => {
+test('startup films: the first start saves the files, the next plays the film and opens the app, later ones are short', { timeout: 150000 }, async t => {
     await filmApp({}, async a => {
         const first = await a.start();
         assert.equal(first.film, undefined, 'nothing saved yet: today’s splash');
@@ -9631,6 +9648,7 @@ test('startup films: the first start saves the files, the next plays the film an
         const full = await a.start(), last = JSON.parse(await a.ls('efb_film_last'));
         const box = await a.page.evaluate(async () => [await caches.keys(), (await (await caches.open('metar-go-film-1')).keys()).length, !!(await caches.match('/startfilm/archivo.woff2'))]);
         assert.ok(full.film != null, 'the film takes the start screen before the app loads');
+        t.diagnostic('Your badge at launch: ' + JSON.stringify(last));
         if (last && last.why === 'gl') { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
         assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify([full, last, a.reasons, box]));
         assert.ok(!last.why && !last.still && last.at > 0 && last.fps > 0, JSON.stringify(last));
@@ -9638,7 +9656,59 @@ test('startup films: the first start saves the files, the next plays the film an
         assert.deepEqual([full.stages, /film/.test(full.cls)], [0, false], 'nothing left behind for the seasonal preview, which reuses this screen');
         const short = await a.start(); assert.ok(short.shown != null && short.opening != null, JSON.stringify(short));
         assert.equal(await a.page.evaluate(() => __startFilm.len), 'short');
+        await a.page.evaluate(() => { localStorage.setItem('efb_start_film', 'light'); localStorage.removeItem('efb_film_day'); });
+        const light = await a.start(), end = JSON.parse(await a.ls('efb_film_last')); t.diagnostic('First light at launch: ' + JSON.stringify(end));
+        assert.ok(light.shown != null && light.opening >= light.ready && light.fade === undefined && !end.why && !end.still, JSON.stringify([light, end, a.reasons]));
+        assert.deepEqual(await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), ['light', 'full']);
     });
+});
+
+// Four moments of the films as a 4 x 8 grid of average colours (premultiplied RGBA, hex), taken from Chromium after looking at the pictures.
+// A broken shader, a missing texture or a hole that does not open shows up here in any browser. After a change of look: run with FILM_GRID=1 and paste the new values.
+const FILM_GRID = {
+    'badge 1.92': '24272eff 3a3f4aff 353b44ff 242830ff 272b34ff 373d48ff 333741ff 282c35ff 23262dff 3e424aff 40444bff 2b2e36ff 393b3eff 5c6169ff 5c626aff 36393fff 1e2125ff 4d4e4eff 505251ff 26282dff 08090bff 18191bff 1b1c1fff 0e0f13ff 090a0eff 090b0eff 0b0c10ff 0c0e12ff 080a0eff 090b0eff 090b0fff 0b0c10ff',
+    'badge 2.68': '323741ff 3b414dff 373b45ff 30353fff 292e36ff 3f454fff 444951ff 2e333bff 35373dd5 12141855 14171b5b 3a404ae0 1b1c1d3c 00000000 00000000 11141a47 191b1d3f 00000000 00000000 15181e4a 23272fdc 1e212560 20232866 2c3036e5 07080aff 0c0d10ff 0d0f12ff 0b0c0fff 090a0eff 090a0dff 0b0c10ff 0b0d10ff',
+    'light 1.45': 'c0c9d9ff c8d0ddff 839fc4ff 5581b7ff 89a9ccff 91aeceff 749dc8ff 568cc2ff 80aacfff 88aed0ff 92b2d1ff a0b8d1ff 95b2c2ff acc3d8ff adc3d8ff a6c0d7ff bdd0ddff bdd0deff bdd0ddff bbceddff d0d4d8ff d4d8dcff d0d5d9ff d0d5d9ff cacccfff ced0d2ff d1d2d4ff c4c6c9ff c4c5c8ff c5c7c9ff c0c2c5ff bebfc2ff',
+    'light 2.7': 'dadcdfee 8d8f92a1 8486899a 6a6c7083 71737686 72747787 adafb3c5 d1d3d7eb 9a9ca0b2 97999daf 96999daf e1e3e8fd bcbec3d7 8082879a 51535769 c8ccd1e7 a7abb0c6 b0b3b9d0 a3a7adc2 c6cad0e7 8d9298b2 cbd0d6f0 dadfe6ff c3c7cee7 a1a7afcb d4dae1fc d8dde4ff d3d9e1fb d5dbe3fe d2d8e1fe d6dce4ff d2d9e2fe' };
+test('startup films: both films draw the right pictures, with and without fine-colour buffers', { timeout: 150000 }, async t => {
+    const server = await serve(), browser = await playwright[ENGINE].launch();
+    try {
+        const page = await browser.newPage({ viewport: { width: 195, height: 422 } });
+        await page.route('**/startfilm.js', r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.X = { FILMS, Stage };\n})();') }));
+        await page.route('**/film-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="launchScreen"><img class="launch-aircraft-img" alt=""></div><script src="/startfilm.js"></script>' }));
+        await page.goto(`http://127.0.0.1:${server.address().port}/film-test`);
+        const got = await page.evaluate(async () => {
+            const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), W = 195, H = 422, out = {};
+            const jet = make(640, 213), j = jet.getContext('2d'); j.fillStyle = '#f4f4f4'; j.beginPath(); j.ellipse(320, 120, 300, 26, 0, 0, 7); j.fill(); j.fillStyle = '#1b6b3a'; j.fillRect(30, 30, 60, 90);   // a plain stand-in aircraft
+            document.querySelector('.launch-aircraft-img').src = jet.toDataURL(); window.__launchAircraft = 'test';
+            if (!make(2, 2).getContext('webgl2')) return { none: true };
+            await FILM.save();
+            const ask = WebGL2RenderingContext.prototype.getExtension;
+            for (const plain of [false, true]) {
+                WebGL2RenderingContext.prototype.getExtension = function (n) { return plain && /color_buffer/.test(n) ? null : ask.call(this, n); };
+                for (const [id, times] of [['badge', [1.92, 2.68]], ['light', [1.45, 2.7]]]) {
+                    const c = make(W, H), G = new X.Stage(c), E = { w: W, h: H, dpr: 1, idle: 0, tod: 'day', metar: null }; await X.FILMS[id].load(G, E);
+                    for (const at of times) {
+                        X.FILMS[id].draw(G, at, E);
+                        const f = make(W, H).getContext('2d'); f.drawImage(c, 0, 0); const d = f.getImageData(0, 0, W, H).data, sum = new Float64Array(4 * 8 * 5);
+                        for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const k = ((y * 8 / H | 0) * 4 + (x * 4 / W | 0)) * 5, a = d[i + 3] / 255; sum[k] += d[i] * a; sum[k + 1] += d[i + 1] * a; sum[k + 2] += d[i + 2] * a; sum[k + 3] += d[i + 3]; sum[k + 4]++; }
+                        out[(plain ? 'plain ' : '') + id + ' ' + at] = Array.from({ length: 32 }, (_, k) => [0, 1, 2, 3].map(n => Math.round(sum[k * 5 + n] / sum[k * 5 + 4]).toString(16).padStart(2, '0')).join('')).join(' ');
+                    }
+                    G.free();
+                }
+            }
+            return out;
+        });
+        if (got.none) { t.diagnostic('no WebGL 2 in this browser'); return; }
+        const num = s => s.replace(/ /g, '').match(/../g).map(h => parseInt(h, 16));
+        if (process.env.FILM_GRID) console.log(JSON.stringify(got, null, 1));
+        for (const k in got) {
+            const a = num(got[k]), b = num(FILM_GRID[k.replace('plain ', '')]), off = a.map((v, i) => Math.abs(v - b[i])), mean = off.reduce((x, y) => x + y) / off.length, max = Math.max(...off);
+            t.diagnostic(`${k}s: average difference ${mean.toFixed(1)} of 255, largest ${max}`);
+            const lim = k.startsWith('plain') ? [5, 32] : [3, 16];   // tight enough to notice a missing aircraft or sky
+            assert.ok(mean < lim[0] && max < lim[1], `${k}: ${got[k]}`);
+        }
+    } finally { await browser.close(); server.close(); }
 });
 
 test('startup films: no WebGL 2, a missing script or cleared files give today’s splash; Cockpit Night and Off play no film', { timeout: 150000 }, async () => {

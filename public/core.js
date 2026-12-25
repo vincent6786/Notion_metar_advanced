@@ -443,6 +443,11 @@
             return (sel[0] && sel[0].major) ? sel.slice(0, 1) : sel;
         }
 
+        // An item with `feature` (a feature in testing) is left out for users who don't have it; testers and an admin session see it.
+        function _newsItems(r) {
+            return (r.items || []).filter(c => !c.feature || window._isAdminSession || (typeof featureOn === 'function' && featureOn(c.feature)));
+        }
+
         function checkWhatsNew() {
             let seenVersion = null;
             try { seenVersion = localStorage.getItem('efb_seen_version'); } catch (e) {}
@@ -455,7 +460,7 @@
                     return;
                 }
             } catch (e) {}
-            const rels = selectWhatsNewReleases(seenVersion);
+            const rels = selectWhatsNewReleases(seenVersion).filter(r => !(r.items || []).length || _newsItems(r).length);
             if (!rels.length) return;
 
             const sub = document.getElementById('whatsNewVersion');
@@ -465,7 +470,7 @@
 
             let used = 0, full = true;
             const html = rels.map(r => {
-                const items = r.items || [];
+                const items = _newsItems(r);
                 const n = Math.max(items.length, 1);
                 if (full && (used === 0 || used + n <= WHATS_NEW_ITEM_BUDGET)) {
                     used += n;

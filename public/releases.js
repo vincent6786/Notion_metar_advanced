@@ -1,6 +1,6 @@
 // METAR GO release history — newest first. Generated from git history
 // (scripts in the session scratchpad); add one entry at the top for each release.
-// items = what users see in the update popup; notes = technical change log;
+// items = what users see in the update popup (an item with feature: 'id' only if they have that feature in testing); notes = technical change log;
 // sha/prev = commits for the GitHub compare link; stats = git diff --shortstat.
 // title = short plain-English name shown in Version History (no version number).
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
@@ -17,7 +17,8 @@ window.RELEASES = [
   {
    "icon": "🎬",
    "title": "Startup films",
-   "desc": "Two new start screens: Your badge and First light (in testing)."
+   "desc": "Two new start screens: Your badge and First light (in testing).",
+   "feature": "startfilms"
   },
   {
    "icon": "🔘",
@@ -32,6 +33,7 @@ window.RELEASES = [
   "Falls back to the splash: not started after 1.8 s, no WebGL 2, files cleared. Two slow starts = still picture, four = splash (efb_film_slow). Reduce Motion = still picture.",
   "The setting shows how the last start with a film went (efb_film_last): seconds until it began, frames a second, or why there was no film.",
   "Cockpit Night keeps its own start screen, and a seasonal start screen still gets its first showing.",
+  "The update popup leaves out an item whose feature the user does not have (feature: 'startfilms' in releases.js); Version History lists everything.",
   "api/access.js: FEATURE_IDS gains startfilms; FEATURE_UNSET sets its mode to testers while the admin has not chosen one.",
   "styles.css: body.theme-daylight .toggle-slider no longer overrides the colour of a checked switch."
  ],
