@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.68.0">
+    <link rel="stylesheet" href="/styles.css?v=5.69.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.68.0';</script>
+    <script>window.APP_VERSION = '5.69.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.68.0"></script>
+<script src="/init.js?v=5.69.0"></script>
 
     
 
@@ -117,6 +117,7 @@
         // Startup films (5.66.0, Features in Testing "startfilms"; the films themselves are in /startfilm.js). Decided here, before
         // anything is painted, only from what this device has saved: the feature, the choices in Settings → Look & feel → Startup film,
         // and whether the film files are on the phone. If a film has not started after 1.8 s, or cannot run, the splash below shows as usual.
+        // efb_film_all: the films are on for everyone. Whoever has not chosen one keeps the splash then (5.69.0); testers start with Your badge.
         (function () {
             var F = window.__startFilm = { on: false }, ls = document.getElementById('launchScreen');
             function g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -124,7 +125,7 @@
             function j(k) { try { return JSON.parse(g(k)); } catch (e) { return null; } }
             function media(q) { return !!(window.matchMedia && matchMedia(q).matches); }
             var d = new Date(), h = d.getHours(), ymd = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-            var id = g('efb_start_film') || 'badge', slow = g('efb_film_slow'), hid = j('efb_hidden_themes_last') || [], ap = g('efb_appearance');
+            var id = g('efb_start_film') || (g('efb_film_all') ? 'classic' : 'badge'), slow = g('efb_film_slow'), hid = j('efb_hidden_themes_last') || [], ap = g('efb_appearance');
             if ((j('efb_features_last') || {}).startfilms !== true || !/^(badge|light|final|fan|orbit)$/.test(id)) return;
             if (!g('efb_film_ready') || slow === 'no' || +slow > 3) return;   // files not on this device yet, or films do not run here
             // A seasonal start screen still gets its first showing, and Cockpit Night keeps its own dim red one
@@ -178,7 +179,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.68.0"></script>
+            <script src="/aircraft/list.js?v=5.69.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -227,7 +228,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.68.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.69.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -5296,14 +5297,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.68.0"></script>
-<script src="/core.js?v=5.68.0"></script>
-<script src="/app.js?v=5.68.0"></script>
+<script src="/releases.js?v=5.69.0"></script>
+<script src="/core.js?v=5.69.0"></script>
+<script src="/app.js?v=5.69.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.68.0"></script>
-<script src="/airportfrequencies.js?v=5.68.0"></script>
-<script src="/metar-db.js?v=5.68.0"></script>
-<script src="/tools-extension.js?v=5.68.0"></script>
+<script src="/airport-db.js?v=5.69.0"></script>
+<script src="/airportfrequencies.js?v=5.69.0"></script>
+<script src="/metar-db.js?v=5.69.0"></script>
+<script src="/tools-extension.js?v=5.69.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

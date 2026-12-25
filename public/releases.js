@@ -6,10 +6,43 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.69.0",
+ "title": "Finishing touches on the startup films",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "313c813",
+ "summary": "v5.69.0: finishing touches on the startup films",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🔢",
+   "title": "Version on every film",
+   "desc": "Each startup film shows the app version.",
+   "feature": "startfilms"
+  },
+  {
+   "icon": "🌅",
+   "title": "Cleaner First light",
+   "desc": "No more faint lines around the aircraft on iPad.",
+   "feature": "startfilms"
+  }
+ ],
+ "notes": [
+  "startfilm.js: version() draws the app version on every film, bottom centre and inside the safe area, top right on a phone held sideways. ver(E) lets a film ask for dark letters on white cloud, or for a shade behind the letters. Letter by letter, because not every browser knows letter spacing on a canvas.",
+  "First light on iPad: the shader read the aircraft picture with automatic sharpness inside an if. At the edge of that area the level is undefined; Apple graphics chips took the smallest copy of the picture there, which showed as thin dark dashes. The level is now computed once (textureLod), and a test allows nothing else in the shaders.",
+  "Release window for the films: Admin → Tools → Startup films (on or off, headline, text, See it in the app). api/access.js: film_window and set_film_window (permission Tools & aircraft visibility), stored as film_window in efb:config:features. While it is on, get_config returns { id, title, text } to the users who have the films. Switching it on gives it a new id, and efb_film_asked (synced) keeps the id a user has answered.",
+  "The window comes after the app has opened and no other window is open; What's New leads on to it. Not on a first visit, not in Cockpit Night (which plays no films), and not in a browser without WebGL 2. The preview from the admin page saves nothing.",
+  "When the films are on for everyone (efb_film_all), a user who has not chosen one keeps the original start screen. Testers without a choice still start with Your badge.",
+  "What's New: a version with nothing in it for a user now counts as seen.",
+  "Today's splash is called Original in the settings and on the admin page."
+ ],
+ "stats": null
+},
+{
  "v": "5.68.0",
  "title": "Easier to read and use",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "313c813",
  "prev": "ae1d2d1",
  "summary": "v5.68.0: easier to read and use",
  "commits": 1,
@@ -4921,6 +4954,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.69": {
+  "title": "Finishing touches on the startup films",
+  "highlights": [
+   "🔢 The app version on every startup film (in testing)"
+  ]
+ },
  "5.68": {
   "title": "Easier to read and use",
   "highlights": [

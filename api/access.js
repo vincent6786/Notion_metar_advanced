@@ -85,6 +85,7 @@ const ACTION_PERM = {
     list: 'codes', create: 'codes', update: 'codes', revoke: 'codes', restore: 'codes', delete: 'codes', user_detail: 'codes',
     preset_get: 'presets', preset_set: 'presets', preset_clear: 'presets',
     set_config: 'visibility', set_hidden_aircraft: 'visibility', set_hidden_themes: 'visibility', set_features: 'visibility',
+    film_window: 'visibility', set_film_window: 'visibility',
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
     control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
@@ -98,7 +99,7 @@ function adminMay(who, action) {
 }
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
-const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features',
+const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features', 'set_film_window',
     'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'wish_reply', 'set_wish_inbox', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
@@ -144,6 +145,14 @@ function featuresFor(modes, user) {
     const out = {};
     FEATURE_IDS.forEach(id => { out[id] = modes[id] === 'all' || (modes[id] === 'testers' && mine.includes(id)); });
     return out;
+}
+
+// Release window of the startup films (5.69.0): { on, id, title, text }. While it is on, get_config sends id, title and text to the users who
+// have the films, and the app asks each of them once to pick one. Switching it on gives it a new id: a new round, everybody is asked once more.
+// Kept as film_window in efb:config:features, so an app start needs no extra read.
+function filmWindow(raw) {
+    const w = raw && typeof raw === 'object' && raw.film_window && typeof raw.film_window === 'object' ? raw.film_window : {};
+    return { on: w.on === true, id: typeof w.id === 'string' ? w.id : '', title: typeof w.title === 'string' ? w.title : '', text: typeof w.text === 'string' ? w.text : '' };
 }
 
 function sanitizeCode(raw) {
@@ -539,11 +548,12 @@ export default async function handler(req, res) {
                 }
             } catch (e) {}
         }
+        const fw = filmWindow(feat), film_window = fw.on && features.startfilms ? { id: fw.id, title: fw.title, text: fw.text } : null;
         const live = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now());
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
         const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
-        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish, wish_inbox });
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, film_window, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish, wish_inbox });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -719,9 +729,21 @@ export default async function handler(req, res) {
         const f = body.features;
         if (!f || typeof f !== 'object' || Array.isArray(f) || !Object.keys(f).every(k => FEATURE_IDS.includes(k) && FEATURE_MODES.includes(f[k])))
             return res.status(400).json({ error: "features must map " + FEATURE_IDS.join(', ') + " to 'off', 'testers' or 'all'" });
-        const modes = { ...featureModes(await kv.get('efb:config:features')), ...f };
-        await kv.set('efb:config:features', modes);
+        const raw = await kv.get('efb:config:features'), modes = { ...featureModes(raw), ...f };
+        await kv.set('efb:config:features', raw && raw.film_window ? { ...modes, film_window: raw.film_window } : modes);
         return res.json({ success: true, feature_modes: modes });
+    }
+
+    // ── FILM_WINDOW / SET_FILM_WINDOW — the window in which users pick their startup film: { on, id, title, text } (5.69.0) ──
+    if (action === 'film_window' || action === 'set_film_window') {
+        const raw = await kv.get('efb:config:features');
+        let w = filmWindow(raw);
+        if (action === 'set_film_window') {
+            if (typeof body.on !== 'boolean') return res.status(400).json({ error: 'on must be true or false' });
+            w = { on: body.on, id: body.on && !w.on ? 'f' + Date.now().toString(36) : w.id, title: cleanText(body.title, 40), text: cleanText(body.text, 300, true) };
+            await kv.set('efb:config:features', { ...featureModes(raw), film_window: w });
+        }
+        return res.json({ success: true, film_window: w });
     }
 
     // ── SET_HIDDEN_THEMES — app themes hidden from every user (5.42.0). 'default' can never be hidden. ──

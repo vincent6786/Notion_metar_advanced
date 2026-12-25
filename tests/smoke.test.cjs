@@ -899,9 +899,9 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
             window._features = { startfilms: true }; out.tester = look();
             window._features = {}; window._isAdminSession = true; out.admin = look();
             window._isAdminSession = false; window.RELEASES = [{ v, title: 't', summary: 's', items: [test] }];
-            document.getElementById('whatsNewList').innerHTML = ''; out.only = look(); window.RELEASES = list; return out;
+            document.getElementById('whatsNewList').innerHTML = ''; out.only = look(); out.seen = localStorage.getItem('efb_seen_version') === v; window.RELEASES = list; return out;
         }, LATEST);
-        assert.deepEqual(news, { user: [true, 'Open'], tester: [true, 'Secret,Open'], admin: [true, 'Secret,Open'], only: [false, ''] });
+        assert.deepEqual(news, { user: [true, 'Open'], tester: [true, 'Secret,Open'], admin: [true, 'Secret,Open'], only: [false, ''], seen: true }, 'nothing for this user counts as seen: it must not come up the day the feature is switched on for everyone (5.69.0)');
         await ctx.close();
 
         // (c) current version already seen: no popup
@@ -6459,6 +6459,43 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
     } finally { await browser.close(); server.close(); }
 });
 
+test('admin → Tools: the release window of the startup films says who sees it, saves its text and opens a preview', { timeout: 60000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), SECRET = 'S3cretPw-xyz';
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } }), sent = [], errors = []; let modes = { startfilms: 'testers' }, win = { on: false, id: '', title: '', text: '' };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), b = JSON.parse(route.request().postData() || '{}');
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, feature_modes: modes, features: {} } });
+            if (b.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (b.action === 'whoami') return route.fulfill({ json: OWNER_ME });
+            if (b.action === 'list') return route.fulfill({ json: { default_hourly_limit: 1000, users: [] } });
+            if (b.action === 'film_window') return route.fulfill({ json: { success: true, film_window: win } });
+            if (b.action === 'set_film_window') { sent.push([b.on, b.title, b.text]); win = { on: b.on, id: 'f1', title: b.title.trim(), text: b.text.trim() }; return route.fulfill({ json: { success: true, film_window: win } }); }
+            if (b.action === 'set_features') { modes = { ...modes, ...b.features }; return route.fulfill({ json: { success: true, feature_modes: modes } }); }
+            return route.fulfill({ json: { success: true, configured: false } });
+        });
+        const page = await ctx.newPage(), asked = []; let yes = false; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => { asked.push(d.message().split('\n')[0]); yes ? d.accept() : d.dismiss(); });
+        await page.goto(base + '/admin.html', { waitUntil: 'load' }); await page.fill('#loginPassword', SECRET); await page.click('#loginBtn'); await page.click('#tabBtnTools');
+        await page.waitForSelector('#filmWin'); assert.equal(await page.locator('#filmWin').count(), 1, 'on the card of the startup films only');
+        const now = () => page.textContent('#fwNow'), press = async s => { await page.click(s); await page.waitForFunction(s => document.querySelector(s).classList.contains('active'), s); };
+        assert.equal(await now(), 'Nobody sees the window.');
+        await press('[data-fw="on"]'); assert.match(await now(), /^Test\. Only testers see the window, once/); assert.deepEqual(sent, [[true, '', '']]);
+        assert.equal(await page.isDisabled('#fwSave'), true, 'nothing to save yet');
+        await page.fill('#fwTitle', '"Big" <b>news</b> '); await page.fill('#fwText', 'One\nTwo'); assert.deepEqual([await page.textContent('#fwTitleN'), await page.textContent('#fwTextN')], ['18/40', '7/300']);
+        // Everyone while the window is on is the release: it asks first. The text being written stays, and the line says it is released
+        await page.click('[data-feature="startfilms"][data-mode="all"]'); assert.deepEqual([asked, modes.startfilms, await page.inputValue('#fwText')], [['Release the startup films now?'], 'testers', 'One\nTwo'], 'not yet'); yes = true;
+        await press('[data-feature="startfilms"][data-mode="all"]'); assert.match(await now(), /^Released\. Every user sees the window once, at their next start\.$/); assert.equal(await page.inputValue('#fwText'), 'One\nTwo');
+        await page.evaluate(() => { window.open = (...a) => { window.__open = a; }; }); await page.click('#filmWin .btn-ghost');
+        const d = await page.evaluate(() => [window.__open, JSON.parse(localStorage.getItem('efb_film_window_draft'))]); assert.deepEqual([d[0], d[1].title, d[1].text], [['/', '_blank'], '"Big" <b>news</b> ', 'One\nTwo']); assert.ok(Math.abs(Date.now() - d[1].at) < 60e3);
+        await page.click('#fwSave'); await page.waitForFunction(() => document.getElementById('fwTitle').value === '"Big" <b>news</b>'); assert.deepEqual([sent[1], await page.isDisabled('#fwSave')], [[true, '"Big" <b>news</b> ', 'One\nTwo'], true]);
+        await press('[data-fw="off"]'); assert.match(await now(), /^Everyone finds the films in Settings, but nobody is asked\./); assert.deepEqual(sent[2], [false, '"Big" <b>news</b>', 'One\nTwo']);
+        yes = false; await page.click('[data-fw="on"]'); assert.deepEqual([asked.length, sent.length], [3, 3], 'switching the window on for everyone asks as well');
+        await press('[data-feature="startfilms"][data-mode="off"]'); await press('[data-fw="on"]'); assert.equal(await now(), 'The films are off, so nobody sees the window.'); assert.equal(asked.length, 3, 'no question where nobody is asked');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'nothing sticks out on a phone'); assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('admin → 🎛 Settings: the startup film for one user, with notes when the user has no films yet or an older app', { timeout: 60000 }, async () => {
     const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), SECRET = 'S3cretPw-xyz';
     try {
@@ -6480,7 +6517,7 @@ test('admin → 🎛 Settings: the startup film for one user, with notes when th
         await page.waitForFunction(() => /FLM-B1/.test(document.getElementById('userList').textContent));
         const open = async code => { await page.evaluate(c => openPreset(c), code); await page.waitForSelector('#psFilmPic', { state: 'attached' }); return page.evaluate(() => document.getElementById('psFilmPic').closest('.ps-sec').textContent); };
         assert.match(await open('FLM-B1'), /This user has no startup films yet[\s\S]*last seen on v5\.66\.0[\s\S]*plays from the start after the one that receives it/);
-        assert.deepEqual(await page.evaluate(() => [...document.getElementById('ps_efb_start_film').options].map(o => o.textContent)), ['— don\'t change —', 'Your badge', 'First light', 'Short final', 'Spool-up', 'From orbit', 'Today’s splash (no film)']);
+        assert.deepEqual(await page.evaluate(() => [...document.getElementById('ps_efb_start_film').options].map(o => o.textContent)), ['— don\'t change —', 'Your badge', 'First light', 'Short final', 'Spool-up', 'From orbit', 'Original (no film)']);
         await page.evaluate(() => closePreset());
         const mine = await open('FLM-A1'); assert.doesNotMatch(mine, /no startup films yet|last seen/); assert.match(mine, /plays from the start after/);
         await page.selectOption('#ps_efb_start_film', 'orbit'); await page.selectOption('#ps_efb_start_film_later', 'off'); await page.selectOption('#ps_efb_start_film_wx', 'off');
@@ -9694,7 +9731,7 @@ async function filmApp(o, run) {
             const u = new URL(route.request().url()); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false } });
             if (u.pathname === '/api/access' && b.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Test' } });
-            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: 'testers' } } });
+            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: o.mode || 'testers' }, film_window: on && o.window || null } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
         await ctx.route('**/startfilm.js*', r => o.noScript ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'application/javascript', body: FILM_JS(o) }));
@@ -9703,9 +9740,12 @@ async function filmApp(o, run) {
             for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
             const later = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => later(f, ms === 1800 ? 30000 : ms, ...a);
             if (noGl) { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; }
-            const T = window.__T = {}, t0 = performance.now(), mark = k => { if (T[k] == null) T[k] = Math.round(performance.now() - t0); };
+            // The version is drawn letter by letter at the end of each picture: T.ver is what could be read
+            const T = window.__T = {}, C2 = CanvasRenderingContext2D.prototype, write = C2.fillText; let run = '';
+            C2.fillText = function (s, ...a) { if (String(s).length === 1) { run = (run + s).slice(-24); const m = /VERSION \d+\.\d+\.\d+$/.exec(run); if (m && this.globalAlpha > .5) T.ver = m[0]; } return write.call(this, s, ...a); };
+            const t0 = performance.now(), mark = k => { if (T[k] == null) T[k] = Math.round(performance.now() - t0); };
             setInterval(() => { const l = document.getElementById('launchScreen'), F = window.__startFilm; if (!l) return; if (l.classList.contains('film')) mark('film'); if (F && F.shown) mark('shown'); if (l.dataset.dismissed) mark('ready'); if (l.classList.contains('film-open')) mark('opening'); if (l.classList.contains('fade-out')) mark('fade'); if (l.style.display === 'none') mark('gone'); }, 5);
-        }, { noGl: !!o.noGl, ls: { efb_features_last: JSON.stringify({ startfilms: on }), efb_access_code: 'FLM-T1', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_theme: '"default"',
+        }, { noGl: !!o.noGl, ls: { efb_features_last: JSON.stringify({ startfilms: on }), efb_access_code: 'FLM-T1', efb_storage_mode: 'local', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_theme: '"default"',
             'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: { station: 'KMHR', raw: FILM_CASES[0][0], flight_rules: 'VFR', time: { dt } } }), ...(o.ls || {}) } });
         const page = await ctx.newPage();
         page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/^\[film\]/.test(m.text())) reasons.push(m.text()); }); page.on('request', r => { if (/startfilm/.test(r.url())) asked.push(new URL(r.url()).pathname); });
@@ -9740,7 +9780,9 @@ test('startup films: files, sizes and lights are complete; the weather line quot
     const ids = Object.keys(w.X.FILMS), from = (f, re) => { const m = re.exec(fs.readFileSync(path.join(ROOT, f), 'utf8')); assert.ok(m, f); return m[1].match(/[a-z]+/g); };
     assert.deepEqual(from('index.html', /\/\^\(([a-z|]+)\)\$\/\.test\(id\)/), ids);
     assert.deepEqual(from('../api/access.js', /efb_start_film: \[([^\]]+)\]/), [...ids, 'classic']);
-    assert.deepEqual([.../const PS_FILMS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'admin.html'), 'utf8'))[1].matchAll(/\['([a-z]+)', '([^']+)'\]/g)].map(m => [m[1], m[2]]), [...ids.map(i => [i, w.X.FILMS[i].name]), ['classic', 'Today’s splash (no film)']]);
+    assert.deepEqual([.../const PS_FILMS = \[(.+)\];/.exec(fs.readFileSync(path.join(ROOT, 'admin.html'), 'utf8'))[1].matchAll(/\['([a-z]+)', '([^']+)'\]/g)].map(m => [m[1], m[2]]), [...ids.map(i => [i, w.X.FILMS[i].name]), ['classic', 'Original (no film)']]);
+    // A graphics chip may choose the smallest copy of a picture where a shader asks for "the right sharpness" inside an if: faint lines around the aircraft on an iPad
+    assert.deepEqual(src.match(/(?<![.\w])texture\((?!name, o\))/g), null, 'shaders read pictures with textureLod only');
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     assert.ok(/FILM_PREFIX\s*=\s*'metar-go-film-'/.test(sw) && /!k\.startsWith\(FILM_PREFIX\)/.test(sw), 'an app update keeps the saved films');
 });
@@ -9768,14 +9810,14 @@ test('startup films: the first start saves the files, the next plays the film an
         if (last && last.why === 'gl') { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
         assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify([full, last, a.reasons, box]));
         assert.ok(!last.why && !last.still && last.at > 0 && last.fps > 0, JSON.stringify(last));
-        assert.ok(full.gone - full.shown > 2600, 'all of it: ' + (full.gone - full.shown));
+        assert.ok(full.gone - full.shown > 2600, 'all of it: ' + (full.gone - full.shown)); assert.equal(full.ver, 'VERSION ' + LATEST, 'the version is on the film (5.69.0)');
         assert.deepEqual([full.stages, /film/.test(full.cls)], [0, false], 'nothing left behind for the seasonal preview, which reuses this screen');
-        const short = await a.start(); assert.ok(short.shown != null && short.opening != null, JSON.stringify(short));
+        const short = await a.start(); assert.ok(short.shown != null && short.opening != null, JSON.stringify(short)); assert.equal(short.ver, 'VERSION ' + LATEST);
         assert.equal(await a.page.evaluate(() => __startFilm.len), 'short');
         await a.page.evaluate(() => { localStorage.setItem('efb_start_film', 'light'); localStorage.removeItem('efb_film_day'); });
         const light = await a.start(), end = JSON.parse(await a.ls('efb_film_last')); t.diagnostic('First light at launch: ' + JSON.stringify(end));
         assert.ok(light.shown != null && light.opening >= light.ready && light.fade === undefined && !end.why && !end.still, JSON.stringify([light, end, a.reasons]));
-        assert.deepEqual(await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), ['light', 'full']);
+        assert.deepEqual([...await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), light.ver], ['light', 'full', 'VERSION ' + LATEST]);
     });
 });
 
@@ -9789,7 +9831,7 @@ test('startup films: Short final, Spool-up and From orbit play at launch, full a
             const s = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); if (last && last.why === 'gl') return false;   // no WebGL 2 here
             t.diagnostic(`${id}, ${len}: on screen ${s.gone - s.shown} ms, ${JSON.stringify(last)}`);
             assert.ok(s.shown != null && s.opening >= s.ready && s.gone > s.opening && s.fade === undefined && !last.why && !last.still, id + ' ' + JSON.stringify([s, last, a.reasons]));
-            assert.deepEqual([await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), s.stages, /film/.test(s.cls)], [[id, len], 0, false]);
+            assert.deepEqual([await a.page.evaluate(() => [__startFilm.id, __startFilm.len]), s.stages, /film/.test(s.cls), s.ver], [[id, len], 0, false, 'VERSION ' + LATEST]);
             if (len === 'full') assert.ok(s.gone - s.shown > 2600, id + ' plays all of it: ' + (s.gone - s.shown));
             return true;
         };
@@ -9882,9 +9924,76 @@ test('startup films: a phone that is too slow for a film gets its still picture,
             const s = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); if (last && last.why === 'gl') return;   // no WebGL 2 here
             t.diagnostic(`on screen ${s.gone - s.shown} ms, ${JSON.stringify(last)}`);
             assert.ok(s.shown != null && s.opening >= s.ready && s.gone > s.opening && s.fade === undefined && last.still && !last.why, JSON.stringify([s, last, a.reasons]));
-            assert.deepEqual([await a.ls('efb_film_slow'), await a.page.evaluate(() => !!__startFilm.still), s.stages, /film/.test(s.cls)], [count, still, 0, false]);
+            assert.deepEqual([await a.ls('efb_film_slow'), await a.page.evaluate(() => !!__startFilm.still), s.stages, /film/.test(s.cls), s.ver], [count, still, 0, false, 'VERSION ' + LATEST]);
         }
     });
+});
+
+/* The release window (5.69.0): the admin switches it on, then each user who has the films is asked once per round. */
+const FILM_WIN = p => p.evaluate(() => { const w = document.getElementById('filmWindow'); if (!w) return null; const q = s => w.querySelector(s); return { head: q('#filmWinHead').textContent, text: q('#filmWinText').textContent, use: q('#filmWinUse').textContent, note: q('#filmWinNote').textContent, on: q('[aria-checked=true]').dataset.v, tiles: [...w.querySelectorAll('.film-tiles b')].map(b => b.textContent), html: q('#filmWinHead').children.length + q('#filmWinText').children.length, wide: document.documentElement.scrollWidth - innerWidth }; });
+// On this test address What's New is due at every start, as on the preview (unless the newest release has nothing in it for this user): it is closed first, or the window would only be waiting behind it
+const filmNewsAway = async p => {
+    await p.waitForFunction(v => window._filmWindow !== undefined && window.FILM && (document.querySelector('#whatsNewModal.active') || localStorage.getItem('efb_seen_version') === v), LATEST, { timeout: 20000 });
+    if (await p.evaluate(() => !!document.querySelector('#whatsNewModal.active'))) await p.click('#whatsNewModal .whatsnew-btn');
+};
+const filmWinOpen = async p => { await p.waitForSelector('#filmWindow', { timeout: 20000 }); await p.waitForTimeout(700); };   // it ignores taps in its first 0.6 s
+const filmWinQuiet = async p => { await filmNewsAway(p); await p.waitForTimeout(2200); assert.equal(await FILM_WIN(p), null); };
+
+test('startup films: the release window comes once after the app has opened as usual, What’s New leads on to it, and the choice plays from the next start', { timeout: 150000 }, async t => {
+    const o = { mode: 'all', window: { id: 'r1', title: 'Big <b>news</b>', text: 'Line one\nLine two' }, ls: { efb_seen_version: '5.50.0', efb_film_all: '1' } };
+    await filmApp(o, async a => {
+        const p = a.page, news = () => p.evaluate(() => { const m = document.getElementById('whatsNewModal'); return [m.classList.contains('active'), m.querySelector('.whatsnew-btn').textContent.trim()]; });
+        await a.save(); const first = await a.start();
+        assert.equal(first.film, undefined, 'films for everyone: a user who has not chosen one keeps the start screen they know, although the files are there');
+        await p.waitForFunction(() => localStorage.getItem('efb_film_slow') === 'no' || /Next/.test(document.querySelector('#whatsNewModal .whatsnew-btn').textContent), null, { timeout: 20000 });
+        if (await a.ls('efb_film_slow') === 'no') { t.diagnostic('no WebGL 2 in this browser: nobody is asked'); return filmWinQuiet(p); }
+        assert.deepEqual([await news(), await FILM_WIN(p)], [[true, 'Next: your start screen  →'], null], 'one window at a time');
+        const stray = p.evaluate(() => new Promise(r => new MutationObserver((m, o) => { const b = document.getElementById('filmWinUse'); if (b) { o.disconnect(); b.click(); r(!!document.getElementById('filmWindow')); } }).observe(document.body, { childList: true })));
+        await p.click('#whatsNewModal .whatsnew-btn'); await filmWinOpen(p); assert.equal(await stray, true, 'a tap in the moment it comes up does not answer it');
+        assert.deepEqual(await FILM_WIN(p), { head: '✦ Big <b>news</b>', text: 'Line one\nLine two', use: 'Keep the original', note: 'Tap a film to watch it.', on: 'classic', tiles: ['Your badge', 'First light', 'Short final', 'Spool-up', 'From orbit', 'Original'], html: 0, wide: 0 });
+        assert.deepEqual([(await news())[1], await p.evaluate(() => [_wishReady(), document.activeElement.closest('#filmWindow') !== null])], ['Got it  ✓', [false, true]], 'the wishing pond waits, the keyboard is in the window');
+        // A tap plays the film over the window; a tap on the film ends it
+        await p.click('#filmWindow [data-v=light]'); await p.waitForSelector('.film-host .film-stage.on', { timeout: 45000 });
+        await p.evaluate(() => document.querySelector('.film-host').click()); await p.waitForFunction(() => !document.querySelector('.film-host'), null, { timeout: 15000 });
+        const w = await FILM_WIN(p); assert.deepEqual([w.use, w.on, w.note], ['Use First light', 'light', 'First open each day: the full film, about 3 seconds. After that: the short version, about 1 second. ']);
+        await p.focus('#filmWindow [data-v=light]'); await p.keyboard.press('ArrowRight'); assert.deepEqual((({ use, on }) => [use, on])(await FILM_WIN(p)), ['Use Short final', 'final'], 'arrow keys choose without playing');
+        await p.keyboard.press('ArrowLeft'); assert.equal(await a.ls('efb_start_film'), null, 'nothing is saved before the button');
+        await p.click('#filmWinUse'); assert.equal(await FILM_WIN(p), null);
+        assert.deepEqual([await a.ls('efb_start_film'), await a.ls('efb_film_asked'), await p.textContent('.toast-msg')], ['light', 'r1', '🎬 First light plays from your next start']);
+        const next = await a.start(); assert.ok(next.shown != null, JSON.stringify([next, a.reasons])); assert.equal(await p.evaluate(() => __startFilm.id), 'light');
+        await filmWinQuiet(p);
+        // Switched on again by the admin = a new round: the present choice is marked, Escape keeps it
+        o.window = { id: 'r2', title: '', text: '' }; await a.start(); await filmNewsAway(p); await filmWinOpen(p);
+        assert.deepEqual((({ head, use, on }) => [head, use, on])(await FILM_WIN(p)), ['✦ What’s new', 'Keep First light', 'light']);
+        await p.keyboard.press('Escape'); assert.equal(await FILM_WIN(p), null);
+        assert.deepEqual([await a.ls('efb_start_film'), await a.ls('efb_film_asked'), await p.textContent('.toast-msg')], ['light', 'r2', 'You keep First light']);
+    });
+});
+
+test('startup films: no release window when it is off, on a first visit, in Cockpit Night or without WebGL 2; the admin’s preview shows it to that browser only and saves nothing', { timeout: 150000 }, async t => {
+    const win = { id: 'r1', title: 'News', text: '' };
+    await Promise.all([
+        filmApp({ mode: 'all', ls: { efb_film_all: '1' } }, async a => {
+            await a.save(); assert.equal((await a.start()).film, undefined, 'no choice, no film'); await filmWinQuiet(a.page);
+            await a.page.evaluate(() => openSettingsPage('look')); assert.deepEqual(await a.page.evaluate(() => [document.getElementById('startFilmRow').hidden, document.getElementById('startFilmCur').textContent, document.getElementById('startFilmTag').hidden]), [false, 'Original', true], 'the films wait in Settings, no longer marked Testing');
+        }),
+        filmApp({ mode: 'all', window: win, ls: { efb_onboarded: '', efb_default_station: 'null' } }, async a => {
+            await a.start(); await a.page.waitForFunction(() => window._filmWindow && window.FILM, null, { timeout: 20000 }); await a.page.waitForTimeout(2200); assert.equal(await FILM_WIN(a.page), null, 'the welcome comes first');
+        }),
+        filmApp({ mode: 'all', window: win, noGl: true, ls: { efb_seen_version: '5.50.0' } }, async a => {
+            await a.start(); await a.page.waitForFunction(() => localStorage.getItem('efb_film_slow') === 'no', null, { timeout: 20000 });
+            assert.equal((await a.page.textContent('#whatsNewModal .whatsnew-btn')).trim(), 'Got it  ✓', 'What’s New does not announce a window that will not come'); await filmWinQuiet(a.page);
+        })]);
+    const draft = min => JSON.stringify({ title: 'Try it', text: 'Mine', at: Date.now() - min * 60e3 });
+    await Promise.all([
+        filmApp({ on: false, ls: { efb_film_window_draft: draft(0) } }, async a => {
+            await a.start(); await filmNewsAway(a.page); await filmWinOpen(a.page);
+            assert.deepEqual((({ head, text }) => [head, text])(await FILM_WIN(a.page)), ['✦ Try it', 'Mine']);
+            await a.page.focus('#filmWindow [aria-checked=true]'); await a.page.keyboard.press('ArrowRight'); await a.page.click('#filmWinUse');
+            assert.deepEqual([await a.ls('efb_start_film'), await a.ls('efb_film_asked'), await a.ls('efb_film_window_draft'), await a.page.textContent('.toast-msg')], [null, null, null, 'That was a preview. Nothing was saved.']);
+        }),
+        filmApp({ mode: 'all', window: win, ls: { efb_theme: '"cockpit"' } }, async a => { await a.start(); await filmWinQuiet(a.page); assert.equal(await a.ls('efb_film_asked'), null, 'Cockpit Night: asked in another look, not here'); }),
+        filmApp({ ls: { efb_film_window_draft: draft(11) } }, async a => { await a.start(); await filmWinQuiet(a.page); assert.equal(await a.ls('efb_film_window_draft'), null, 'a preview left over from earlier is dropped'); })]);
 });
 
 test('startup films: the setting picks a film, how often it plays and the weather line; Preview plays it and a tap ends it', { timeout: 120000 }, async () => {
@@ -9898,7 +10007,7 @@ test('startup films: the setting picks a film, how often it plays and the weathe
         await tap('[data-k=pick][data-v=light]'); await tap('[data-k=first][data-v=short]'); await tap('[data-k=later][data-v=off]'); await tap('#startFilmWx');
         assert.deepEqual(await saved(), ['light', 'short', 'off', 'off']);
         assert.match(await p.textContent('#startFilmSum'), /the short version, about 1 second\. After that: no film, .* No weather on it\./);
-        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#startFilmRow [role=radio]')].map(b => b.querySelector('b').textContent + ' ' + b.getAttribute('aria-checked'))), ['Your badge false', 'First light true', 'Short final false', 'Spool-up false', 'From orbit false', 'Today’s splash false']);
+        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#startFilmRow [role=radio]')].map(b => b.querySelector('b').textContent + ' ' + b.getAttribute('aria-checked'))), ['Your badge false', 'First light true', 'Short final false', 'Spool-up false', 'From orbit false', 'Original false']);
         await tap('[data-k=pick][data-v=final]'); assert.match(await p.textContent('#startFilmSum'), /No weather on it\. The runway is one at your home airport\. It is decoration, not a runway to expect\./);
         await tap('#startFilmWx'); assert.match(await p.textContent('#startFilmSum'), /The runway is one at your home airport, chosen by the wind in your last saved report\. It is decoration/); await tap('#startFilmWx');
         await tap('[data-k=pick][data-v=classic]'); assert.equal(await p.evaluate(() => document.getElementById('startFilmMore').hidden && document.getElementById('startFilmPlay').hidden), true, 'today’s splash has nothing to set');

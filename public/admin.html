@@ -494,6 +494,19 @@
   .ps-select { width: 100%; min-width: 0; background: var(--card2); border: 1px solid var(--border2); color: var(--text); padding: 9px 28px 9px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; outline: none; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238e8e93'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
   .ps-select:focus { border-color: var(--accent); }
   .ps-select.set { border-color: rgba(10,132,255,0.6); background-color: rgba(10,132,255,0.08); }
+  /* Release window of the startup films (5.69.0): Tools → Startup films */
+  .fw { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .fw-h { font-weight: 700; font-size: 13px; }
+  .fw .u-seg { margin: 8px 0; }
+  .fw-now { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: var(--card2); border: 1px solid var(--border2); }
+  .fw-now.live { border-color: var(--success); }
+  .fw label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin: 10px 0 4px; }
+  .fw label span { font-weight: 500; color: var(--sub); }
+  .fw input[type=text], .fw textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; background: var(--card2); border: 1px solid var(--border2); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 14px; line-height: 1.45; outline: none; }
+  .fw textarea { display: block; resize: vertical; }
+  .fw textarea:focus { border-color: var(--accent); }
+  .fw-b { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .fw-b .btn { width: auto; }
   /* Startup film (5.67.0): the chosen film's picture beside its fields */
   .ps-film { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 2px; }
   .ps-film i { display: block; aspect-ratio: 3 / 4; border-radius: 9px; border: 1px dashed var(--border2); background: var(--card2); }
@@ -1653,6 +1666,7 @@ const ADMIN_FEATURES = [
   { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'Five films (Your badge, First light, Short final, Spool-up, From orbit) and the setting that picks one: Settings → Look & feel → Startup film. To pick one for a user: 👥 Access Codes → 🎛 Settings.' },
 ];
 let _featureModes = {};
+let _fw = null, _fwText = null;   // release window of the startup films (5.69.0): { on, id, title, text } as saved, and the text being written
 
 async function loadToolsConfig() {
   const el = document.getElementById('toolToggles');
@@ -1671,6 +1685,7 @@ async function loadToolsConfig() {
     renderToolToggles();
     renderThemeToggles();
     renderFeatureToggles();
+    adminCall({ action: 'film_window' }).then(d => { _fw = d.film_window || null; _fwText = _fw && { title: _fw.title, text: _fw.text }; renderFeatureToggles(); }).catch(() => {});
   } catch(e) {
     el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load config</div>';
   }
@@ -1752,12 +1767,53 @@ function renderFeatureToggles() {
       </div>
       <div class="u-seg" role="group" aria-label="${esc(f.name)}">${['off', 'testers', 'all'].map(k =>
         `<button class="${k === m ? 'active' : ''}" data-feature="${esc(f.id)}" data-mode="${k}" onclick="setFeatureMode('${esc(f.id)}','${k}')">${FEATURE_MODE_LABEL[k]}</button>`).join('')}</div>
-      ${featureTestersHtml(f.id)}
+      ${featureTestersHtml(f.id)}${f.id === 'startfilms' ? filmWindowHtml(m) : ''}
     </div>`;
   }).join('');
+  if (_fw) filmWindowTyped();
+}
+
+// ── Release window of the startup films (5.69.0): api/access film_window / set_film_window; the window itself is in /startfilm.js ──
+function filmWindowHtml(mode) {
+  if (!_fw) return '';
+  const now = !_fw.on ? (mode === 'all' ? 'Everyone finds the films in Settings, but nobody is asked. The app opens as before until a user picks one.' : 'Nobody sees the window.')
+    : mode === 'all' ? '<b>Released.</b> Every user sees the window once, at their next start.' : mode === 'testers' ? '<b>Test.</b> Only testers see the window, once, at their next start. To release it, set Startup films to Everyone. To ask the testers again as well, switch the window off and on.' : 'The films are off, so nobody sees the window.';
+  return `<div class="fw" id="filmWin">
+    <div class="fw-h">🪟 Release window</div>
+    <div class="u-note" style="margin-top:2px;">The app opens as usual, then this window comes up once. The user picks a film or keeps the original start screen.</div>
+    <div class="u-seg" role="group" aria-label="Release window">${[[false, 'Off'], [true, 'On']].map(([on, t]) => `<button class="${on === _fw.on ? 'active' : ''}" data-fw="${on ? 'on' : 'off'}" aria-pressed="${on === _fw.on}" onclick="filmWindowSave(${on})">${t}</button>`).join('')}</div>
+    <div class="fw-now${_fw.on && mode === 'all' ? ' live' : ''}" id="fwNow">${now}</div>
+    <label for="fwTitle">Headline <span id="fwTitleN"></span></label>
+    <input type="text" id="fwTitle" maxlength="40" placeholder="What’s new" value="${esc(_fwText.title)}" oninput="filmWindowTyped()">
+    <label for="fwText">Text <span id="fwTextN"></span></label>
+    <textarea id="fwText" maxlength="300" rows="3" placeholder="METAR GO can now open with a short film. Pick one, or keep the start screen you know." oninput="filmWindowTyped()">${esc(_fwText.text)}</textarea>
+    <div class="fw-b"><button type="button" class="btn btn-ghost btn-sm" onclick="filmWindowLook()">👁 See it in the app</button><button type="button" class="btn btn-primary btn-sm" id="fwSave" onclick="filmWindowSave(_fw.on)">Save text</button></div>
+  </div>`;
+}
+function filmWindowTyped() {
+  const t = document.getElementById('fwTitle'), x = document.getElementById('fwText'); if (!t || !x) return;
+  _fwText = { title: t.value, text: x.value };
+  document.getElementById('fwTitleN').textContent = `${t.value.length}/40`; document.getElementById('fwTextN').textContent = `${x.value.length}/300`;
+  document.getElementById('fwSave').disabled = t.value.trim() === _fw.title && x.value.trim() === _fw.text;
+}
+const filmRelease = () => confirm('Release the startup films now?\n\nEvery user will be asked, at their next start, to pick a film or keep the original start screen.');
+async function filmWindowSave(on) {
+  const was = _fw.on; if (on && !was && _featureModes.startfilms === 'all' && !filmRelease()) return;
+  try {
+    const d = await adminCall({ action: 'set_film_window', on, title: _fwText.title, text: _fwText.text });
+    _fw = d.film_window; _fwText = { title: _fw.title, text: _fw.text };
+    toast(was === on ? '💾 Text saved' : on ? '🪟 Window on' : '🔒 Window off');
+  } catch (e) { toast('⚠️ Failed to update'); }
+  renderFeatureToggles();
+}
+// Opens the app in a new tab, where /startfilm.js shows the real window with this text. Same browser only, and nothing is saved there.
+function filmWindowLook() {
+  try { localStorage.setItem('efb_film_window_draft', JSON.stringify({ ..._fwText, at: Date.now() })); } catch (e) { return toast('⚠️ This browser blocks the preview'); }
+  window.open('/', '_blank');
 }
 
 async function setFeatureMode(id, mode) {
+  if (id === 'startfilms' && mode === 'all' && _featureModes[id] !== 'all' && _fw && _fw.on && !filmRelease()) return;
   try {
     const d = await adminCall({ action: 'set_features', features: { [id]: mode } });
     _featureModes = d.feature_modes || { ..._featureModes, [id]: mode };
@@ -2946,7 +3002,7 @@ async function maintToggle() {
 // (the user can change them afterwards; "Save & send" again re-applies). Only fields the admin set are sent:
 // a select left at "— don't change —" and an aircraft list whose "Send" box is unticked are left out.
 // Startup films (5.67.0): ids and order as in FILMS in /startfilm.js and the pictures in /startfilm/tiles-6.webp, three in a row
-const PS_FILMS = [['badge', 'Your badge'], ['light', 'First light'], ['final', 'Short final'], ['fan', 'Spool-up'], ['orbit', 'From orbit'], ['classic', 'Today’s splash (no film)']];
+const PS_FILMS = [['badge', 'Your badge'], ['light', 'First light'], ['final', 'Short final'], ['fan', 'Spool-up'], ['orbit', 'From orbit'], ['classic', 'Original (no film)']];
 const PS_FILM_LEN = [['full', 'Full film, about 3 s'], ['short', 'Short, about 1 s'], ['off', 'Off']];
 const PS_SELECTS = {
   efb_theme:           { label: 'Theme', opts: [['default', 'Default (Dark)'], ...ADMIN_THEMES.map(t => [t.id, t.name])] },   // one theme list: ADMIN_THEMES

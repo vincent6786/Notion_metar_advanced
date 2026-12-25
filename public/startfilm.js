@@ -8,7 +8,8 @@
 
    1 Files on this device    2 Small helpers         3 Drawing engine (WebGL2)   4 Lettering and the weather line
    5 Startup aircraft        6 Film: Your badge      7 Film: First light         8 Film: Short final
-   9 Film: Spool-up         10 Film: From orbit     11 Player                   12 Settings */
+   9 Film: Spool-up         10 Film: From orbit     11 Player                   12 Settings
+  13 Release window: users choose a film once, when the admin switches it on */
 (function () {
   'use strict';
   if (window.FILM) return;
@@ -273,6 +274,18 @@ void main(){vec4 s=textureLod(t,uv,0.);vec3 g=textureLod(b,uv,0.).rgb*B;float a=
     C.restore(); sans(C, fs * .94, 500); C.fillStyle = ink; C.globalAlpha = a * (M.old ? 1 : .78); C.textAlign = 'center'; C.fillText(M.age, E.w / 2, y + fs * 1.75); C.restore();
   }
 
+  /* the app version, on every film (5.69.0): centred at the bottom; on a phone held sideways, where that place is taken, top right */
+  const sideways = E => E.h < 500;
+  function version(C, E, a, { ink, shade } = {}) {   // ink: a dark colour for a bright picture; shade: how much the lower edge is darkened behind it, 0..1
+    if (a <= 0 || !window.APP_VERSION) return;
+    const dark = !sideways(E) && ink, s = 'VERSION ' + window.APP_VERSION, fs = clamp(E.w * .032, 12, 13.5), low = sideways(E), edge = E.edge || { r: 0, b: 0 };
+    C.save(); mono(C, fs, 0); const step = C.measureText('0').width + fs * .17, adv = ch => ch === '.' ? step * .5 : step, w = [...s].reduce((n, ch) => n + adv(ch), -fs * .17), y = low ? 32 : E.h - Math.max(32, edge.b + 14); let x = low ? E.w - w - Math.max(24, edge.r + 10) : (E.w - w) / 2;
+    if (shade && !low) { const G = C.createLinearGradient(0, y - 84, 0, E.h); G.addColorStop(0, 'rgba(0,6,16,0)'); G.addColorStop(.62, 'rgba(0,6,16,.52)'); G.addColorStop(1, 'rgba(0,6,16,.62)'); C.globalAlpha = a * shade; C.fillStyle = G; C.fillRect(0, y - 84, E.w, E.h - y + 84); }
+    C.globalAlpha = a * (dark ? .9 : .82); C.fillStyle = dark || '#fff'; C.shadowColor = dark ? 'rgba(255,255,255,.55)' : 'rgba(0,12,30,.7)'; C.shadowBlur = 5 * E.dpr;
+    for (const ch of s) { C.fillText(ch, x - (step - adv(ch)) / 2, y); x += adv(ch); }   // letter by letter: not every phone knows letter spacing on a canvas
+    C.restore();
+  }
+
   /* ================================================================ 5  STARTUP AIRCRAFT
      First light flies the aircraft chosen in Settings → Startup Aircraft. Its cabin windows are found in the picture itself. */
   /* near wingtip in the 640 x 213 launch picture, read from each picture by eye; * = no flashing beacons.
@@ -526,14 +539,15 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
  vec4 C=vec4(0.);vec2 px=uCp;C=textureLod(tC,uv,0.)*.36+(textureLod(tC,uv+vec2(px.x,0.),0.)+textureLod(tC,uv-vec2(px.x,0.),0.)+textureLod(tC,uv+vec2(0.,px.y),0.)+textureLod(tC,uv-vec2(0.,px.y),0.))*.16;
  vec3 col=S*C.a+C.rgb;
  /* the aircraft: painted art, lit again by this sky, this sun and the cloud below it */
- vec2 g;jet(f0,g);vec2 gp=g;if(all(greaterThan(g,vec2(-.02)))&&all(lessThan(g,vec2(1.02)))){vec4 J=texture(tJ,g);float a=sat((J.a-.03)*1.14);
+ vec2 g;jet(f0,g);vec2 gp=g;float gl=log2(float(textureSize(tJ,0).x)/(uJet.z*uR.y));   // which copy of the picture fits this size. Left to the chip, an iPad picks a tiny one along the edge of the picture: thin dark dashes around the aircraft
+ if(all(greaterThan(g,vec2(-.02)))&&all(lessThan(g,vec2(1.02)))){vec4 J=textureLod(tJ,g,gl);float a=sat((J.a-.03)*1.14);
   if(a>.004){vec2 e=vec2(.0052,.0156);vec2 n=vec2(0.);for(int i=0;i<3;i++){float l=2.+float(i);vec2 s=e*pow(2.,float(i))*.55;n+=vec2(al(g-vec2(s.x,0.),l)-al(g+vec2(s.x,0.),l),al(g+vec2(0.,s.y),l)-al(g-vec2(0.,s.y),l));}
    n*=.62;float n1=length(n);if(n1>.96)n*=.96/n1;vec3 N=vec3(n,sqrt(max(1.-dot(n,n),.02)));vec3 A=pow(J.rgb,vec3(2.2));
    vec3 sd=normalize(vec3(uSd.x,uSd.z*1.0+.06,-uSd.y*mix(1.,.15,sm(.2,.5,uSd.z))));float nl=dot(N,sd);vec3 bounce=uAt*.36+uSc*.040+uHor*.16;vec3 up=uMid*.62+uZen*.55+uHor*.20;
    vec3 lit=mix(bounce,up,sat(N.y*.5+.5))*1.05+uSc*(sat(nl)*.30+sat(nl*.6+.4)*.030);
    vec3 c=A*lit;float fr=.035+.60*pow(max(1.-N.z,0.),3.);vec3 Rf=vec3(2.*N.z*N.x,-(2.*N.z*N.z-1.),2.*N.z*N.y);c+=sky(normalize(Rf),0.)*fr*.85;
    float rim=pow(max(1.-N.z,0.),2.4)*sat(dot(normalize(n+1e-4),normalize(vec2(uSd.x,uSd.z+.22)))*.75+.35);c+=uSc*rim*.55;
-   float w=texture(tM,g).r;c=mix(c,vec3(1.,.72,.40)*(uWin*1.7)+c*.4,w*sat(uWin));
+   float w=textureLod(tM,g,gl).r;c=mix(c,vec3(1.,.72,.40)*(uWin*1.7)+c*.4,w*sat(uWin));
    col=mix(col,c,a);}
  }
  /* its lights: x, y in the picture, z = fitted */
@@ -584,6 +598,7 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
       G.finish(S, 1.6, { exposure: P.ex, bloom: .42, vignette: .30 * (1 - sm(1.9, 2.6, t)), grain: P.night ? .035 : .018, holeGlow: .25, t: T, fade: 1 });
     },
     ink: t => { const a = 1 - sm(1.95, 2.3, t); return [sm(.25, 1.1, t), sm(.75, 1.2, t) * a, a]; },
+    ver: E => ({ ink: E.tod === 'day' ? '#1d3854' : '', shade: E.tod === 'dawn' || E.tod === 'dusk' ? .75 : 0 }),   // the version stands on cloud: white by day, golden at dawn and dusk
     overlay(C, t, E) { const y = E.h * (E.w / E.h > .8 ? .12 : .155), [k, wx, a] = this.ink(t); title(C, E, y, k, a); strip(C, E, y + column(E) * MARK.h / MARK.w + Math.min(34, E.h * .06), wx); }
   };
 
@@ -871,7 +886,7 @@ void main(){float v;if(c.a<.5){float y=max(0.,abs(q.y)-sh)/max(1e-3,1.-sh);float
         }, this.t), S);
         G.finish(S, 1.05, { exposure: 1.16, bloom: .26, vignette: .34 * (1 - go), grain: .026, holeGlow: .3, t: T, fade: sm(0, .28, t) });
       },
-      ink: t => { const a = 1 - sm(1.95, 2.25, t); return [sm(.35, 1.15, t), sm(.8, 1.2, t) * a, a]; },
+      ink: t => { const a = 1 - sm(1.95, 2.25, t); return [sm(.3, 1, t), sm(.6, 1, t) * a, a]; },   // complete at `still`
       overlay(C, t, E) { const R = this.rows(E), [k, wx, a] = this.ink(t); title(C, E, R.y, k, a, R.k); strip(C, E, R.line, wx); }
     };
   })();
@@ -973,6 +988,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
       },
       rows: E => { const y = E.h * (E.w / E.h > .8 ? .085 : .115); return { y, line: y + column(E) * MARK.h / MARK.w + Math.min(34, E.h * .06) }; },
       ink: t => { const a = 1 - sm(2.0, 2.35, t); return [sm(.3, 1.15, t), sm(.8, 1.25, t) * a, a]; },
+      ver: () => ({ shade: 1 }),   // desert, sea or cloud at the bottom, depending on the home airport and the hour
       overlay(C, t, E) { const R = this.rows(E), [k, wx, a] = this.ink(t); title(C, E, R.y, k, a); strip(C, E, R.line, wx); },
       hud(X, t, E) {   // the home airport's mark, then the compass ring's figures
         const half = E.h / 2, p = this.pin(this.cam(t, E)), x = E.w / 2 + p[0] * half, y = half - p[1] * half, o = clamp((t - 2.36) / .80), on = this.pinned ? sm(1, 1.3, t) * (1 - sm(2.32, 2.5, t)) : 0;
@@ -997,7 +1013,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
      The clock starts once the first picture is on the screen. The film waits just before its opening until ready() was called
      (the app is there) and the page has stopped being busy; a stall pauses the film, it never makes it jump.
      A film has draw(G, t, E), overlay(C, t, E) for the lettering, ink(t) = what the lettering depends on, and may have hud(C, t, E) for
-     figures that move with the picture. E.idle grows while the film waits, so t + E.idle is the real time since the start. */
+     figures that move with the picture and ver(E), how the version stays readable where the picture is bright. E.idle grows while the film waits, so t + E.idle is the real time since the start. */
   const SLOW = [180, 130, 55];   // milliseconds for one picture that count as too slow: at the first try, while the film runs, over the whole film
   const tooSlow = () => put('efb_film_slow', (+get('efb_film_slow') || 0) + 1);   // 2 in a row = still picture, 4 = today's splash (index.html)
 
@@ -1013,15 +1029,16 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
       const r = host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height), dpr = Math.min(window.devicePixelRatio || 1, 3);
       const set = (c, k) => { const x = Math.max(2, Math.round(w * k)), y = Math.max(2, Math.round(h * k)); if (c.width !== x || c.height !== y) { c.width = x; c.height = y; } };
       set(glc, Math.min(dpr, Math.sqrt(film.maxPixels / (w * h))) * (frozen ? 1 : scale)); set(ink, Math.min(dpr, Math.sqrt(4e6 / (w * h))));
+      const pad = getComputedStyle(stage); E.edge = { r: parseFloat(pad.paddingRight) || 0, b: parseFloat(pad.paddingBottom) || 0 };   // home bar and rounded corners (styles.css)
       E.w = w; E.h = h; E.dpr = ink.width / w; inkNow = '';
     }
     function draw() {
       film.draw(G, t, E);
-      const v = film.ink(t), k = v.map(v => v.toFixed(3)).join(); X.setTransform(E.dpr, 0, 0, E.dpr, 0, 0);
-      if (k !== inkNow) { inkNow = k; X.clearRect(0, 0, E.w + 1, E.h + 1); film.overlay(X, t, E); }   // the lettering is only drawn again when it changes
+      const v = film.ink(t), k = v.map(v => v.toFixed(3)).join(), ver = () => version(X, E, v.length > 1 ? v[0] * v[2] : v[0], film.ver && film.ver(E)), under = film.hud && !sideways(E); X.setTransform(E.dpr, 0, 0, E.dpr, 0, 0);
+      if (k !== inkNow) { inkNow = k; X.clearRect(0, 0, E.w + 1, E.h + 1); film.overlay(X, t, E); if (!under) ver(); }   // the lettering is only drawn again when it changes
       if (!film.hud) return;
       const y = v[2] > 0 ? Math.round(film.rows(E).line + 36) : 0;   // moving figures keep below the lettering while that is there
-      X.save(); X.beginPath(); X.rect(0, y, E.w + 1, E.h + 1 - y); X.clip(); X.clearRect(0, y, E.w + 1, E.h + 1 - y); film.hud(X, t, E); X.restore();
+      X.save(); X.beginPath(); X.rect(0, y, E.w + 1, E.h + 1 - y); X.clip(); X.clearRect(0, y, E.w + 1, E.h + 1 - y); film.hud(X, t, E); if (under) ver(); X.restore();
     }
     /* First time on this phone: time a few real frames and pick the picture size from that. The frame rate alone cannot tell a
        slow graphics chip from Low Power Mode, which holds every page at 30 frames a second. */
@@ -1096,27 +1113,35 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
 
   /* ================================================================ 12  SETTINGS → LOOK & FEEL → STARTUP FILM
      Filled into #startFilmRow (index.html), which stays hidden unless the feature is on or an admin session is open. */
-  const KEYS = { pick: 'efb_start_film', first: 'efb_start_film_first', later: 'efb_start_film_later', wx: 'efb_start_film_wx' };   // synced between devices (SYNC_KEYS in core.js)
+  const KEYS = { pick: 'efb_start_film', first: 'efb_start_film_first', later: 'efb_start_film_later', wx: 'efb_start_film_wx', asked: 'efb_film_asked' };   // synced between devices (SYNC_KEYS in core.js)
+  const everyone = () => !!get('efb_film_all');   // the films are on for all users (tools-extension.js). Nobody gets one unasked then: without a choice the original start screen stays (same rule in index.html)
   const prefs = () => {
     const p = get(KEYS.pick), len = (k, d) => (['full', 'short', 'off'].includes(get(k)) ? get(k) : d);
-    return { pick: FILMS[p] || p === 'classic' ? p : 'badge', first: len(KEYS.first, 'full'), later: len(KEYS.later, 'short'), wx: get(KEYS.wx) !== 'off' };
+    return { pick: FILMS[p] || p === 'classic' ? p : everyone() ? 'classic' : 'badge', first: len(KEYS.first, 'full'), later: len(KEYS.later, 'short'), wx: get(KEYS.wx) !== 'off' };
   };
   const choose = (k, v) => {
     if (k === 'pick' && v !== prefs().pick && get('efb_film_slow') !== 'no') put('efb_film_slow', null);   // another film gets its own chance on this device
     if (typeof syncPref === 'function') syncPref(KEYS[k], v); else put(KEYS[k], v); fetchSoon(400); paint();
   };
+  const say = (f, m) => m === 'off' ? 'no film, the app opens as soon as its checks are done' : m === 'full' ? `the full film, about ${Math.round(f.dur)} seconds` : 'the short version, about 1 second';
+  const plan = (f, p) => `First open each day: ${say(f, p.first)}. After that: ${say(f, p.later)}. `, none = p => p.first === 'off' && p.later === 'off';
   const home = () => { try { const d = JSON.parse(get('efb_default_station')); if (typeof d === 'string' && d) return d; } catch (e) { } return get('efb_last_icao') || ''; };
   const $ = id => document.getElementById(id);
-  const TILES = [...Object.keys(FILMS).map(id => [id, FILMS[id].name, FILMS[id].way]), ['classic', 'Today’s splash', 'No film']];   // same order as the pictures in tiles-6.webp, three in a row
+  const TILES = [...Object.keys(FILMS).map(id => [id, FILMS[id].name, FILMS[id].way]), ['classic', 'Original', 'No film']];   // same order as the pictures in tiles-6.webp, three in a row
+  const tiles = () => TILES.map((x, i) => `<button type="button" role="radio" data-k="pick" data-v="${x[0]}"><i style="background-position:${i % 3 * 50}% ${Math.floor(i / 3) * 100}%" aria-hidden="true"></i><b>${x[1]}</b><small>${x[2]}</small></button>`).join('');
+  const mark = (box, id) => box.querySelectorAll('[role=radio]').forEach(b => { const on = b.dataset.v === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.classList.toggle('on', on); });
+  const arrows = (box, pick) => box.addEventListener('keydown', e => {   // a radio group moves with the arrow keys
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault();
+    const all = [...box.querySelectorAll('[role=radio]')], n = all[(all.indexOf(document.activeElement) + step + all.length) % all.length]; pick(n.dataset.v); n.focus();
+  });
   const backdrop = id => id === 'light' ? 'light-' + todNow() : id;   // styles.css, [data-film]
   let member = false, note = '';
 
   function build(row) {
     const seg = (k, label) => `<div class="film-line"><span id="film-${k}">${label}</span><div class="appearance-seg" role="group" aria-labelledby="film-${k}">${[['full', 'Full'], ['short', 'Short'], ['off', 'Off']].map(b => `<button type="button" data-k="${k}" data-v="${b[0]}">${b[1]}</button>`).join('')}</div></div>`;
-    row.innerHTML = `<details class="set-fold" id="startFilmFold"><summary><span class="sf-title">🎬 Startup film<em class="film-tag">Testing</em></span><span class="sf-cur" id="startFilmCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
+    row.innerHTML = `<details class="set-fold" id="startFilmFold"><summary><span class="sf-title">🎬 Startup film<em class="film-tag" id="startFilmTag">Testing</em></span><span class="sf-cur" id="startFilmCur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary>
       <div class="sf-body">
-        <div class="film-tiles" role="radiogroup" aria-label="Startup film">${TILES.map((x, i) =>
-          `<button type="button" role="radio" data-k="pick" data-v="${x[0]}"><i style="background-position:${i % 3 * 50}% ${Math.floor(i / 3) * 100}%" aria-hidden="true"></i><b>${x[1]}</b><small>${x[2]}</small></button>`).join('')}</div>
+        <div class="film-tiles" role="radiogroup" aria-label="Startup film">${tiles()}</div>
         <div id="startFilmMore">${seg('first', 'First open of the day')}${seg('later', 'Later opens')}
           <div class="film-line"><span id="film-wx">Show my last saved weather</span><label class="toggle-switch"><input type="checkbox" id="startFilmWx" aria-labelledby="film-wx"><span class="toggle-slider"></span></label></div></div>
         <p class="la-note" id="startFilmSum" aria-live="polite"></p>
@@ -1131,10 +1156,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
       else if (b.id === 'startFilmPlay') preview();
       else if (b.id === 'startFilmAgain') { put('efb_film_slow', null); put('efb_film_px', null); paint(); preview(); }
     });
-    row.querySelector('.film-tiles').addEventListener('keydown', e => {   // a radio group moves with the arrow keys
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault();
-      const all = [...row.querySelectorAll('[role=radio]')], n = all[(all.indexOf(document.activeElement) + step + all.length) % all.length]; choose('pick', n.dataset.v); n.focus();
-    });
+    arrows(row.querySelector('.film-tiles'), v => choose('pick', v));
     $('startFilmWx').addEventListener('change', e => choose('wx', e.target.checked ? 'on' : 'off'));
     $('startFilmFold').addEventListener('toggle', paint);
   }
@@ -1142,23 +1164,27 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
   function paint() {
     const row = $('startFilmRow'); if (!row || !row.firstChild) return;
     const p = prefs(), f = FILMS[p.pick], slow = get('efb_film_slow'), icao = home();
-    row.querySelectorAll('[role=radio]').forEach(b => { const on = b.dataset.v === p.pick; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.classList.toggle('on', on); });
+    mark(row, p.pick); $('startFilmTag').hidden = everyone();
     row.querySelectorAll('.film-line [data-k]').forEach(b => { const on = p[b.dataset.k] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     $('startFilmWx').checked = p.wx; $('startFilmMore').hidden = $('startFilmPlay').hidden = !f;
-    $('startFilmCur').textContent = f ? f.name : 'Today’s splash'; $('startFilmPlay').textContent = f ? `▶ Preview ${f.name}` : '';
-    const say = m => m === 'off' ? 'no film, the app opens as soon as its checks are done' : m === 'full' ? `the full film, about ${Math.round(f.dur)} seconds` : 'the short version, about 1 second';
-    $('startFilmSum').textContent = !f ? 'Every open shows today’s splash, exactly as it is now.' : p.first === 'off' && p.later === 'off' ? 'No film. Every open goes to the app as soon as its checks are done.'
-      : `First open each day: ${say(p.first)}. After that: ${say(p.later)}. ` + (!p.wx ? 'No weather on it. ' : icao ? `Your last saved ${icao} report shows on it with its age. ` : '') + (f.about ? f.about(p.wx) + ' ' : '') + 'Tap the screen to skip a film.';
-    let theme = ''; try { theme = JSON.parse(get('efb_theme')); } catch (e) { }
-    const notes = [note];
-    if (f && slow === 'no') notes.push('This browser cannot draw the films, so today’s splash shows instead.');
-    else if (f && +slow > 1) notes.push(`The film started slowly on this device, so ${+slow > 3 ? 'today’s splash' : 'a still picture'} shows instead.`);
-    else if (f && reduced()) notes.push('Reduce Motion is on, so you get a still picture and a fade.');
-    if (f && theme === 'cockpit') notes.push('Cockpit Night keeps its own dim red start screen.');
+    $('startFilmCur').textContent = f ? f.name : 'Original'; $('startFilmPlay').textContent = f ? `▶ Preview ${f.name}` : '';
+    $('startFilmSum').textContent = !f ? 'Every open shows the original start screen with your startup aircraft.' : none(p) ? 'No film. Every open goes to the app as soon as its checks are done.'
+      : plan(f, p) + (!p.wx ? 'No weather on it. ' : icao ? `Your last saved ${icao} report shows on it with its age. ` : '') + (f.about ? f.about(p.wx) + ' ' : '') + 'Tap the screen to skip a film.';
+    const notes = [note, ...(f ? here() : [])];
     if (f && !member) notes.push('You see this as admin. To get films at every start, tick yourself as a tester in the admin page.');
     else if (f && !note && !get('efb_film_ready')) notes.push(saver() ? 'Data Saver is on. Tap Preview once to save the film files (about 0.5 MB).' : 'The film files are being saved on this device (about 0.5 MB, once). The film plays from your next start.');
     $('startFilmNote').textContent = notes.filter(Boolean).join(' '); $('startFilmAgain').hidden = !(f && +slow > 1);
     $('startFilmLast').textContent = f ? lastStart() : '';
+  }
+
+  /* what this device does differently with a film */
+  function here() {
+    const slow = get('efb_film_slow'), out = []; let theme = ''; try { theme = JSON.parse(get('efb_theme')); } catch (e) { }
+    if (slow === 'no') out.push('This browser cannot draw the films, so the original start screen shows instead.');
+    else if (+slow > 1) out.push(`The film started slowly on this device, so ${+slow > 3 ? 'the original start screen' : 'a still picture'} shows instead.`);
+    else if (reduced()) out.push('Reduce Motion is on, so you get a still picture and a fade.');
+    if (theme === 'cockpit') out.push('Cockpit Night keeps its own dim red start screen.');
+    return out;
   }
 
   /* how the last start with a film went on this device: helps to tell a slow phone from a slow connection */
@@ -1170,17 +1196,22 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
   }
 
   let showing = false;
-  async function preview() {   // plays over Settings and opens onto it
-    const p = prefs(); if (showing || !FILMS[p.pick]) return; showing = true;
-    const btn = $('startFilmPlay'); if (btn) btn.disabled = true;
-    if (!get('efb_film_ready')) { note = 'Getting the film files, about 0.5 MB, once…'; paint(); }
-    const ok = await save(), done = () => { showing = false; if (btn) btn.disabled = false; paint(); if (btn) btn.focus({ preventScroll: true }); };
-    note = ok ? '' : 'The film files could not be saved. Check your connection and try again.'; if (!ok) return done();
-    const host = document.createElement('div'); host.className = 'film film-host'; host.dataset.film = backdrop(p.pick); document.body.appendChild(host);
-    const icao = home(), drop = () => { host.remove(); done(); };
-    const run = play(host, { id: p.pick, len: 'full', still: reduced(), stay: 1800, icao, weather: p.wx ? savedWeather(get('cache_/api/weather?type=metar&station=' + icao), icao) : null, onEnd: drop,
-      onFail: why => { if (why === 'gl') put('efb_film_slow', 'no'); note = 'The film could not start here.'; drop(); } });
-    run.ready();
+  /* plays a film over the page and opens onto it. which() = the film, asked again once the files are there; say(text) = what to write meanwhile, '' at the end */
+  async function watch(which, say) {
+    if (showing || !FILMS[which()]) return; showing = true;
+    const end = text => { showing = false; say(text || ''); };
+    say(get('efb_film_ready') ? '' : 'Getting the film files, about 0.5 MB, once…');
+    if (!await save()) return end('The film files could not be saved. Check your connection and try again.');
+    const id = which(); if (!FILMS[id]) return end();
+    say('');
+    const host = document.createElement('div'); host.className = 'film film-host'; host.dataset.film = backdrop(id); document.body.appendChild(host);
+    const icao = home(), drop = text => { host.remove(); end(text); };
+    play(host, { id, len: 'full', still: reduced(), stay: 1800, icao, weather: prefs().wx ? savedWeather(get('cache_/api/weather?type=metar&station=' + icao), icao) : null, onEnd: () => drop(),
+      onFail: why => { if (why === 'gl') put('efb_film_slow', 'no'); drop('The film could not start here.'); } }).ready();
+  }
+  function preview() {   // over Settings
+    const btn = $('startFilmPlay');
+    watch(() => prefs().pick, text => { note = text; if (btn) btn.disabled = showing; paint(); if (btn && !showing) btn.focus({ preventScroll: true }); });
   }
 
   /* from app.js: after launch, and when the admin's switches arrive. on = this user has the feature (not only an admin session) */
@@ -1193,6 +1224,76 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
   function sync(on) {
     member = on; const row = $('startFilmRow'); if (row && !row.firstChild) build(row); paint();
     fetchSoon(4000);   // after the start has settled
+    const w = draft(); if (w) ask(w, true); else if (on) ask(window._filmWindow);
+  }
+
+  /* ================================================================ 13  RELEASE WINDOW
+     Asks each user once: one of the films, or the original start screen? The admin switches it on and writes its headline and text
+     (admin.html → Tools → Startup films); get_config then sends { id, title, text } as film_window to users who have the films. Every
+     time it is switched on it gets a new id, and efb_film_asked keeps the id a user has answered. The app opens as usual first, and the
+     window waits until no other window is open. If What's New is due, its button leads on to this one. */
+  const TRIAL = 'efb_film_window_draft';   // "See it in the app" on the admin page, same browser only: the real window, nothing is saved
+  function draft() {
+    let d = null; try { d = JSON.parse(get(TRIAL)); } catch (e) { } if (!d) return null;
+    put(TRIAL, null); return Date.now() - d.at < 6e5 ? d : null;
+  }
+  const newcomer = !get('efb_onboarded') && !home();   // a first visit has its own welcome: the window comes the next time
+  let asking = 0, draws = null;
+  function ask(w, trial) {
+    clearTimeout(asking); newsLeadsOn(false); if ($('filmWindow') || !w) return;
+    const over = () => !trial && (get(KEYS.asked) === w.id || newcomer || !member || document.body.classList.contains('cockpit-dark') || !drawable());   // also: answered on another device meanwhile; Cockpit Night plays no films, and bright pictures would spoil it
+    let n = 0;
+    const look = () => {
+      const at = document.activeElement; if (over()) return newsLeadsOn(false); newsLeadsOn(true);
+      const busy = document.hidden || showing || (at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) || typeof _wishReady !== 'function' || !_wishReady();
+      if (!busy) show(w, trial); else if (++n < 1500) asking = setTimeout(look, 400);   // up to ten minutes
+    };
+    asking = setTimeout(look, 1200);
+  }
+  function newsLeadsOn(yes) {   // the button of What's New
+    const b = document.querySelector('#whatsNewModal .whatsnew-btn'); if (!b) return;
+    if (!b.dataset.own) b.dataset.own = b.textContent; b.textContent = yes ? 'Next: your start screen  →' : b.dataset.own;
+  }
+  function drawable() {   // without WebGL 2 there is nothing to choose
+    if (draws !== null || get('efb_film_slow') === 'no') return !!draws;
+    let gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) { }
+    draws = !!gl; if (!gl) put('efb_film_slow', 'no');
+    const x = gl && gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return draws;
+  }
+  function show(w, trial) {
+    newsLeadsOn(false);
+    const before = prefs().pick, box = document.createElement('div'), name = id => FILMS[id] ? FILMS[id].name : 'the original'; let pick = before, said = '';
+    box.id = 'filmWindow'; box.className = 'whatsnew-overlay active film-ask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'filmWinTitle');
+    box.innerHTML = `<div class="whatsnew-card" tabindex="-1"><div class="whatsnew-badge" id="filmWinHead"></div><div class="whatsnew-title" id="filmWinTitle">Choose your start screen</div>
+      <div class="whatsnew-list"><p class="film-ask-text" id="filmWinText"></p><div class="film-tiles" role="radiogroup" aria-labelledby="filmWinTitle">${tiles()}</div></div>
+      <p class="film-ask-note" id="filmWinNote" aria-live="polite"></p><button type="button" class="whatsnew-btn" id="filmWinUse"></button>
+      <p class="film-ask-small">Change it any time in Settings → Look &amp; feel</p></div>`;
+    document.body.appendChild(box);
+    $('filmWinHead').textContent = '✦ ' + (w.title || 'What’s new'); $('filmWinText').textContent = w.text || 'METAR GO can now open with a short film. Pick one, or keep the start screen you know.';
+    const again = () => pick !== before && FILMS[pick] && none(prefs());   // a new film for a user who had switched every film off: they play again
+    const fill = () => {
+      mark(box, pick); $('filmWinUse').textContent = (pick === before ? 'Keep ' : 'Use ') + name(pick);
+      $('filmWinNote').textContent = said || (FILMS[pick] ? plan(FILMS[pick], again() ? { first: 'full', later: 'short' } : prefs()) + here().join(' ') : 'Tap a film to watch it.');
+    };
+    const take = v => { pick = v; said = ''; fill(); };
+    const done = v => {
+      pick = v; if (!trial) {
+        if (again()) { choose('first', 'full'); choose('later', 'short'); }
+        choose('pick', v); choose('asked', w.id); if (FILMS[v]) save();
+      }
+      document.removeEventListener('keydown', esc); box.remove();
+      if (typeof showToast === 'function') showToast(trial ? 'That was a preview. Nothing was saved.' : v === before ? `You keep ${name(v)}${FILMS[v] ? '' : ' start screen'}`
+        : FILMS[v] ? `🎬 ${name(v)} plays from your next start` : 'Your next start shows the original start screen', 4000);
+    };
+    const esc = e => { if (e.key === 'Escape' && !showing) done(before); }, born = performance.now();
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || showing && b.id === 'filmWinUse' || performance.now() - born < 600) return;   // a tap meant for the page underneath, as the window came up
+      if (b.id === 'filmWinUse') return done(pick);
+      take(b.dataset.v); if (FILMS[pick]) watch(() => pick, text => { said = text; fill(); });
+    });
+    arrows(box.querySelector('.film-tiles'), take); document.addEventListener('keydown', esc); fill();
+    box.firstChild.focus({ preventScroll: true });
+    if (!saver()) save();   // so that the first film starts at once
   }
 
   window.FILM = { sync, save, preview, savedWeather };

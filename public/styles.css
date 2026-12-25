@@ -4022,7 +4022,9 @@
             align-items: center;
             gap: 6px;
             background: rgba(10,132,255,0.15);
+            background: color-mix(in srgb, var(--accent) 15%, transparent);
             border: 1px solid rgba(10,132,255,0.4);
+            border-color: color-mix(in srgb, var(--accent) 40%, transparent);
             color: var(--accent);
             font-size: 12px;
             font-weight: 800;
@@ -6316,7 +6318,7 @@ body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; 
 .film[data-film="light-night"] { --film-sky: linear-gradient(#11182d 0%, #18233e 18%, #3a4b6b 34%, #394b6d 46%, #354c75 56%, #526687 64%, #5f7088 80%, #4f5260 100%); }
 #launchScreen.film, .film-host { background: var(--film-sky, #06080c); }
 #launchScreen.film.film-open, .film-host.film-open { background: none; }
-.film-stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s linear; cursor: pointer; }
+.film-stage { position: absolute; inset: 0; box-sizing: border-box; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0; opacity: 0; transition: opacity 0.25s linear; cursor: pointer; }
 .film-stage.on { opacity: 1; }
 .film-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Settings → Look & feel → Startup film */
@@ -6326,12 +6328,33 @@ body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; 
 .film-tiles i { display: block; width: 100%; aspect-ratio: 3 / 4; margin-bottom: 4px; border-radius: 7px; background: #0b0f14 url(/startfilm/tiles-6.webp) no-repeat 0 0 / 300% 200%; }
 .film-tiles b { font-size: 12.5px; font-weight: 800; }
 .film-tiles small { font-size: 12px; line-height: 1.3; color: var(--sub-text); }
-.film-tiles button.on { border-color: var(--accent); background: rgba(10,132,255,0.12); }
+.film-tiles button.on { border-color: var(--accent); background: rgba(10,132,255,0.12); background: color-mix(in srgb, var(--accent) 13%, transparent); }
 .film-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 36px; font-size: 13px; font-weight: 700; }
 .film-line .appearance-seg { flex: 0 0 min(190px, 56%); }
 .film-line .appearance-seg button { padding-left: 2px; padding-right: 2px; }
 .film-note:empty { display: none; }
 #startFilmPlay { margin-top: 10px; padding: 11px 8px; }
+/* Release window (5.69.0): each user picks a startup film once */
+.film-ask .whatsnew-card { position: relative; max-width: clamp(400px, 52vh, 560px); padding: 22px 20px 16px; outline: none; }
+.film-ask .whatsnew-badge { align-self: flex-start; text-transform: none; font-size: 13px; color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+.film-ask .whatsnew-title { font-size: 21px; margin-bottom: 8px; color: var(--text); }
+.film-ask .whatsnew-list { display: block; margin-bottom: 0; padding-bottom: 14px; }
+.film-ask-text { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--sub-text); white-space: pre-line; overflow-wrap: anywhere; }
+.film-ask .film-tiles { max-width: none; }
+.film-ask .film-tiles i { position: relative; }
+.film-ask .film-tiles button:not([data-v="classic"]) i::after { content: "▶\FE0E"; position: absolute; right: 5px; bottom: 5px; width: 24px; height: 24px; padding-left: 2px; box-sizing: border-box; border-radius: 50%; background: rgba(0,0,0,0.62); color: #fff; font: 700 12px/24px system-ui, sans-serif; text-align: center; }
+.film-ask-note { min-height: 34px; margin: 0 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--text); text-align: center; }
+.film-ask-small { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--sub-text); text-align: center; }
+@media (max-height: 520px) and (min-width: 640px) {   /* a phone held sideways: one row */
+    .film-ask { padding: 8px; }
+    .film-ask .whatsnew-card { max-width: 760px; max-height: calc(100vh - 16px); padding: 14px 18px 10px; }
+    .film-ask .whatsnew-badge { position: absolute; top: 12px; right: 18px; margin: 0; }
+    .film-ask .whatsnew-title { font-size: 19px; margin-bottom: 4px; }
+    .film-ask .film-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .film-ask .film-tiles small, .film-ask-small { display: none; }
+    .film-ask-text { margin-bottom: 8px; }
+    .film-ask-note { min-height: 0; margin-bottom: 8px; }
+}
 
 /* ── Dashboard (5.68.0): one toolbar, List · Cards · Map, one line per airport ── */
 #tab-dashboard :is(.dash-tb, .multi-add-form)[hidden] { display: none !important; }

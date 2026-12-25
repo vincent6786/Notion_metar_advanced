@@ -4802,6 +4802,9 @@ async function fetchToolVisibility() {
         if (res.ok && data.features && typeof data.features === 'object') {
             window._features = data.features;
             try { localStorage.setItem('efb_features_last', JSON.stringify(data.features)); } catch (e) {}
+            // Startup films (5.69.0): the window in which users choose one, while the admin has it switched on; and whether everyone has the films
+            window._filmWindow = data.film_window && typeof data.film_window === 'object' ? data.film_window : null;
+            try { (data.feature_modes || {}).startfilms === 'all' ? localStorage.setItem('efb_film_all', '1') : localStorage.removeItem('efb_film_all'); } catch (e) {}
             if (typeof _mapLayersUpdate === 'function') { try { _mapLayersUpdate(); } catch (e) {} }
         }
         applyToolVisibility();

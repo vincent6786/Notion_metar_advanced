@@ -610,6 +610,31 @@ test('admin: startup films (5.66.0) are for testers without a first switch, and 
     } finally { delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
 });
 
+test('admin: the release window of the startup films (5.69.0) goes to users who have the films, and switching it on starts a new round', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    let n = 0; const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(700 + n++), body: { ...body, password: pw } });
+    const gets = async code => (await call('access', { method: 'POST', headers: ip(720), body: { action: 'get_config', code } })).body.film_window, set = async b => (await admin({ action: 'set_film_window', ...b })).body.film_window;
+    try {
+        addUser('FLW-T1', { features: ['startfilms'] }); addUser('FLW-N1', {});
+        assert.deepEqual((await admin({ action: 'film_window' })).body.film_window, { on: false, id: '', title: '', text: '' });
+        assert.deepEqual([(await admin({ action: 'set_film_window', on: true }, 'wrong')).code, (await admin({ action: 'film_window' }, 'wrong')).code, (await admin({ action: 'set_film_window', on: 'yes' })).code], [401, 401, 400]);
+        assert.equal(redis.store.has('efb:config:features'), false, 'refused requests store nothing');
+        assert.deepEqual([await gets('FLW-T1'), await gets('FLW-N1'), await gets()], [null, null, null], 'off unless switched on');
+        const text = await set({ on: false, title: '  Hello\n there ' + 'x'.repeat(60), text: ' One\nTwo ' }); assert.deepEqual([text.on, text.id, text.title.length, text.text], [false, '', 40, 'One\nTwo'], 'the text can be written before the window is switched on');
+        const a = await set({ on: true, title: 'Hello', text: 'One\nTwo' }); assert.match(a.id, /^f[a-z0-9]{6,}$/);
+        assert.deepEqual([await gets('FLW-T1'), await gets('FLW-N1'), await gets()], [{ id: a.id, title: 'Hello', text: 'One\nTwo' }, null, null], 'films on Testers: a test round');
+        assert.equal((await set({ on: true, title: 'Hello 2', text: '' })).id, a.id, 'a new text is not a new round');
+        const modes = (await admin({ action: 'set_features', features: { startfilms: 'all' } })).body; assert.deepEqual(modes.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'all' });
+        assert.deepEqual([await gets('FLW-T1'), await gets('FLW-N1')], [{ id: a.id, title: 'Hello 2', text: '' }, { id: a.id, title: 'Hello 2', text: '' }], 'Everyone releases it, and changing a switch keeps the window');
+        await set({ on: false, title: 'Hello 2', text: '' }); assert.equal(await gets('FLW-N1'), null);
+        assert.equal((await call('access', { method: 'POST', headers: ip(721), body: { action: 'get_config' } })).body.features.startfilms, true, 'saving the window keeps the switches');
+        await new Promise(r => setTimeout(r, 5)); const b = await set({ on: true, title: 'Hello 2', text: '' }); assert.notEqual(b.id, a.id, 'switched on again: a new round');
+        // an admin without "Tools & aircraft visibility" may neither read nor change it
+        assert.equal((await admin({ action: 'admin_create', name: 'Film Rep', new_password: 'film-rep-pw-123', perms: ['reports'] })).code, 200);
+        for (const action of ['film_window', 'set_film_window']) assert.equal((await call('access', { method: 'POST', headers: ip(722), body: { action, on: false, admin_name: 'Film Rep', password: 'film-rep-pw-123' } })).code, 403, action);
+    } finally { await admin({ action: 'admin_delete', name: 'Film Rep' }); delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
+});
+
 // ── weather: dashboard map layers from AWC (5.25.0) ───────────────────────
 test('weather: map layers — hazards and station tiles from AWC, cached and shared, tiles validated', async () => {
     process.env.AVWX_KEY_1 = 'test-key';
