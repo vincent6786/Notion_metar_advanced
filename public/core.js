@@ -6508,7 +6508,8 @@
             _applyTafDecoded();
          }
          _applyTafDecoded();
-         [_wideMq, _pairMq].forEach(q => { try { q.addEventListener('change', () => { _applyMetarDecoded(); _applyTafDecoded(); if (q === _pairMq) wxPairSync(); }); } catch (e) {} });
+         [_wideMq, _pairMq].forEach(q => { if (!q) return; const turned = () => { _applyMetarDecoded(); _applyTafDecoded(); if (q === _pairMq) wxPairSync(); };
+             if (q.addEventListener) q.addEventListener('change', turned); else if (q.addListener) q.addListener(turned); });   // addListener: Safari before 14
 
          // ── Startup aircraft (5.16.0). List: public/aircraft/list.js (window.LAUNCH_AIRCRAFT).
          //    Modes (efb_launch_mode): 'one' = efb_launch_aircraft every launch; 'rotate' = shuffle the picks in

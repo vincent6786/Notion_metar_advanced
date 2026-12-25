@@ -4544,8 +4544,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_metar_decoded')), '0', 'saved fold choice untouched');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
         // On its side / desktop (5.68.0): the TAF takes the right half, the decoded cards wait behind their button
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await page.waitForTimeout(300);
+        await resized(page, 1280, 900);
         assert.equal(await vis(`${sel} > .metar-decode-toggle`), true, 'fold button back beside the TAF');
         assert.equal(await vis(`${sel} > .metar-grid`), false, 'decoded cards folded, as saved');
         const pair = await page.evaluate(q => [q, q.replace('metar', 'taf')].map(s => { const r = document.querySelector(s + ' > .raw-text').getBoundingClientRect(); return [r.left, r.right, r.width].map(Math.round); }), sel);
@@ -4652,8 +4651,7 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0', 'saved fold choice untouched');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
         // On its side / desktop (5.68.0): right half of the shared page, chart still open, one column: raw → GO/NO-GO → chart → track record
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await page.waitForTimeout(700);
+        await resized(page, 1280, 900);
         assert.equal(await vis(`${sel} > .taf-decode-toggle`), false); assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'forecast chart shown');
         const col = [await top(`${sel} > .raw-text`), await top(gng), await top(`${sel} > .taf-viz-container`), await top(track)];
         assert.ok(col.every((y, i) => !i || y > col[i - 1]), 'one column: ' + col.map(Math.round));
@@ -7179,6 +7177,14 @@ test('route summary: departure carries the display zone suffix (not a hard-coded
 });
 
 // Boots the app with a faked API (station + METAR per ICAO, TAF optional) and hands the page to fn.
+// After the window changed size: wait until METAR and TAF are side by side (or no longer), then until nothing moves (WebKit on a busy machine needs longer than any fixed pause).
+async function resized(page, width, height) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(want => (document.querySelector('#wxPair.wx-pair, #tab-weather.wx-pair') !== null) === want, width >= 1000 && width > height, { timeout: 15000 });
+    await settled(page);
+}
+const settled = page => page.evaluate(async () => { for (let i = 0; i < 40; i++) { await new Promise(r => requestAnimationFrame(() => r()));
+    const a = document.getAnimations().filter(x => x.playState === 'running' && x.effect.getComputedTiming().endTime < 1500); if (!a.length && i > 1) return; await Promise.all(a.map(x => x.finished.catch(() => {}))); } });
 async function withApi({ stations, metars, tafs = {} }, fn, viewport) {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -10160,7 +10166,7 @@ test('METAR + TAF side by side (5.68.0): one page on wide screens with and witho
             const half = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(), raw = e.querySelector(':scope > .raw-text'); return show(e) ? { left: Math.round(r.left), width: e.offsetWidth, raw: raw.offsetWidth, over: [...e.children].filter(k => show(k) && k.offsetLeft + k.offsetWidth > e.offsetLeft + e.offsetWidth + 1).map(k => k.className || k.id) } : null; };
             return { m: half(ids[0]), t: half(ids[1]), nav: [...document.querySelectorAll(nav)].filter(show).slice(0, 2).map(e => e.innerText.trim().replace(/\s+/g, ' ')), on: [...document.querySelectorAll(nav)].filter(e => e.classList.contains('active')).map(e => e.innerText.trim().replace(/\s+/g, ' ')),
                 cards: show(document.querySelector('#' + ids[0] + ' > .metar-grid')), chart: show(document.querySelector('#' + ids[1] + ' > .taf-viz-container')), wide: document.documentElement.scrollWidth <= innerWidth }; }, [ids, nav]);
-        const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(350); };
+        const size = (width, height) => resized(page, width, height);
         await size(820, 1180); await load('KMHR');
         await open('taf'); let r = await see();
         assert.equal(r.m, null, 'upright iPad: TAF alone'); assert.ok(r.t); assert.deepEqual([r.nav, r.on], [['METAR', 'TAF'], ['TAF']]); assert.equal(r.chart, false, 'chart folded there, as before');
@@ -10290,4 +10296,17 @@ test('dashboard cards (5.68.0): nothing is cut off or outside its card in either
         assert.ok(Math.abs(pad.title) <= 1 && pad.row === 0, 'the title starts where the report starts: ' + JSON.stringify(pad)); assert.ok(pad.seen); assert.deepEqual([pad.awos, pad.other], [pad.accent, pad.accent], 'a link, not an alarm');
     }, { width: 1440, height: 900 });
     assert.deepEqual(errors, []);
+});
+
+test('notes at the bottom (5.68.0): centred and on screen from the first frame of the slide-in to the last, long ones wrap; the button stays reachable', { timeout: 60000 }, async () => {
+    for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+        const { out: r, errors } = await inApp(() => {
+            const at = (text, act) => { showToast(text, 9000, act); const t = document.querySelector('.toast-msg'), a = t.getAnimations(), b = () => { const q = t.getBoundingClientRect(); return { off: Math.round(Math.abs((q.left + q.right) / 2 - innerWidth / 2)), in: q.left >= 15 && q.right <= innerWidth - 15 }; };
+                const frames = [0, 60, 150, 290].map(ms => { a.forEach(x => { x.pause(); x.currentTime = ms; }); return b(); }); a.forEach(x => x.finish()); frames.push(b());
+                const btn = t.querySelector('.toast-btn'), q = (btn || t).getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { n: a.length, frames, hit: !btn || hit === btn, cut: t.scrollWidth > t.clientWidth + 1, h: Math.round(t.getBoundingClientRect().height) }; };
+            return { short: at('Copied'), long: at('Could not load the map layer: the server did not answer in time. The last layer stays on screen.'), act: at('💬 The admin replied to you', { label: 'Open', run: () => {} }), actLong: at('KSFO San Francisco International Airport removed from the dashboard', { label: 'Undo', run: () => {} }) };
+        }, null, ['showToast'], viewport);
+        assert.deepEqual(errors, []);
+        for (const [k, v] of Object.entries(r)) { assert.ok(v.n > 0, 'it slides in'); assert.deepEqual(v.frames.filter(f => f.off > 1 || !f.in), [], `${k} at ${viewport.width} px`); assert.ok(v.hit && !v.cut, `${k}: not covered, not cut`); }
+    }
 });

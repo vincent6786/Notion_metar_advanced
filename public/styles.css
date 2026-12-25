@@ -2225,8 +2225,8 @@
         .toast-msg {
             position: fixed;
             bottom: max(30px, env(safe-area-inset-bottom));
-            left: 50%;
-            transform: translateX(-50%);
+            left: 0; right: 0; margin: 0 auto;   /* centred without a transform: the slide-in animation has its own, so the note started at the right edge and jumped (5.68.0) */
+            width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
             background: #1c1c1e;
             border: 1px solid #38383a;
             color: #fff;
@@ -2235,10 +2235,9 @@
             font-size: 13px;
             font-weight: 600;
             z-index: 9999;
-            white-space: nowrap;
             animation: slideUpFade 0.3s ease-out;
         }
-        .toast-msg.toast-act { z-index: 100000; display: flex; align-items: center; gap: 12px; white-space: normal; padding: 8px 8px 8px 18px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
+        .toast-msg.toast-act { z-index: 100000; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; text-align: left; }
         .toast-act .toast-tx { flex: 1; }
         .toast-btn { flex: none; min-height: 36px; padding: 0 16px; border-radius: 16px; border: none; background: var(--accent, #0a84ff); color: var(--th-on-accent, #fff); font-weight: 700; font-size: 13px; cursor: pointer; }
         .offline-banner {
@@ -5242,6 +5241,7 @@ body.cockpit-dark :is(.metar-decode-toggle, .taf-decode-toggle) { color: var(--t
 body.cockpit-dark :is(.taf-block[style*="--lifr"], .taf-block[style*="--mvfr"]) { color: #ffc9c2; }   /* the two dark reds need light words */
 body.cockpit-dark [style*="color:var(--lifr"]:not([style*="background"]), body.cockpit-dark [style*="color: var(--lifr"]:not([style*="background"]) { color: #ea6557 !important; }
 body.cockpit-dark .td-header > span:last-child { background: #2a0805 !important; color: var(--text) !important; }
+body.cockpit-dark .toast-msg { background: #1c0503; border-color: #5a1710; color: var(--text); }   /* a note such as "KSFO removed · Undo" stays up to 9 s */
 
 /* ── Find an airport (5.68.0): the list under the search field. Phones: the whole page below it; wide screens: a drop-down ── */
 .find-panel { position: fixed; z-index: 1300; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(12px, env(safe-area-inset-right, 0px)) 14px max(12px, env(safe-area-inset-left, 0px)); background: var(--bg); color: var(--text); }
