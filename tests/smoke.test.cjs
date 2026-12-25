@@ -9602,8 +9602,11 @@ test('DA40 systems on a phone (5.62.0): two-column compact grid, sticky row stay
 });
 
 /* ── Startup films (5.66.0, Features in Testing "startfilms") ──
-   Drawn very small here (maxPixels) and without the 1.8 s limit, so a machine without a graphics chip can play them. A browser without
-   WebGL 2 falls back to the splash; that is a pass, any other reason in the console ("[film] load …") is not. */
+   Drawn very small here (maxPixels), without the 1.8 s limit and without the limits for a slow phone (SLOW), so a machine without a graphics
+   chip can play them; { slow: true } does the opposite: every picture counts as too slow. A browser without WebGL 2 falls back to the splash;
+   that is a pass, any other reason in the console ("[film] load …") is not. */
+const FILM_JS = o => { const src = fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8'), out = src.replace(/maxPixels: 1\.\d+e6/g, 'maxPixels: 1.2e4').replace('const SLOW = [180, 130, 55];', `const SLOW = [${o.slow ? '-1, -1, -1' : '1e6, 1e6, 1e6'}];`);
+    assert.ok(/maxPixels: 1\.2e4/.test(out) && !/SLOW = \[180/.test(out), 'the limits these tests change are still there'); return out; };
 const FILM_FILES = fs.readdirSync(path.join(ROOT, 'startfilm')).filter(f => !f.endsWith('.txt'));
 const FILM_CASES = [
     ['KMHR 251453Z 22008KT 10SM FEW045 15/08 A2998 RMK AO2 SLP150', '22008KT|10SM|FEW045'],
@@ -9628,7 +9631,7 @@ async function filmApp(o, run) {
             if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: 'testers' } } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.route('**/startfilm.js*', r => o.noScript ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8').replace(/maxPixels: 1\.\d+e6/g, 'maxPixels: 1.2e4') }));
+        await ctx.route('**/startfilm.js*', r => o.noScript ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'application/javascript', body: FILM_JS(o) }));
         const dt = new Date(Date.now() - 14 * 60e3).toISOString();
         await ctx.addInitScript(({ ls, noGl }) => {
             for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
@@ -9751,8 +9754,8 @@ test('startup films: every film draws the right pictures, with and without fine-
         await page.route('**/startfilm.js', r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.X = { FILMS, Stage };\n})();') }));
         await page.route('**/film-test', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="launchScreen"><img class="launch-aircraft-img" alt=""></div><script src="/startfilm.js"></script>' }));
         await page.goto(`http://127.0.0.1:${server.address().port}/film-test`);
-        const got = await page.evaluate(async () => {
-            const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), W = 195, H = 422, out = {};
+        const res = await page.evaluate(async () => {
+            const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), W = 195, H = 422, out = {}, bad = { looked: 0, at: [] };
             const jet = make(640, 213), j = jet.getContext('2d'); j.fillStyle = '#f4f4f4'; j.beginPath(); j.ellipse(320, 120, 300, 26, 0, 0, 7); j.fill(); j.fillStyle = '#1b6b3a'; j.fillRect(30, 30, 60, 90);   // a plain stand-in aircraft
             document.querySelector('.launch-aircraft-img').src = jet.toDataURL(); window.__launchAircraft = 'test';
             if (!make(2, 2).getContext('webgl2')) return { none: true };
@@ -9771,12 +9774,19 @@ test('startup films: every film draws the right pictures, with and without fine-
                         for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const k = ((y * 8 / H | 0) * 4 + (x * 4 / W | 0)) * 5, a = d[i + 3] / 255; sum[k] += d[i] * a; sum[k + 1] += d[i + 1] * a; sum[k + 2] += d[i + 2] * a; sum[k + 3] += d[i + 3]; sum[k + 4]++; }
                         out[(plain ? 'plain ' : '') + id + ' ' + at] = Array.from({ length: 32 }, (_, k) => [0, 1, 2, 3].map(n => Math.round(sum[k * 5 + n] / sum[k * 5 + 4]).toString(16).padStart(2, '0')).join('')).join(' ');
                     }
+                    // Look through the film for pixels that are not a number: such a pixel is a black dot with a white glow on some graphics chips only
+                    if (!plain && G.hdr) for (let at = .1; at < X.FILMS[id].dur; at += .2) {
+                        X.FILMS[id].draw(G, at, E); const gl = G.gl, T = G.targets.scene, a = new Float32Array(T.w * T.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb); gl.readPixels(0, 0, T.w, T.h, gl.RGBA, gl.FLOAT, a);
+                        bad.looked += gl.getError() ? 0 : 1; for (const v of a) if (!Number.isFinite(v)) { bad.at.push(id + ' ' + at.toFixed(1)); break; }
+                    }
                     G.free();
                 }
             }
-            return out;
+            return { out, bad };
         });
-        if (got.none) { t.diagnostic('no WebGL 2 in this browser'); return; }
+        if (res.none) { t.diagnostic('no WebGL 2 in this browser'); return; }
+        const got = res.out; t.diagnostic(res.bad.looked + ' more pictures searched for pixels that are not a number');
+        assert.deepEqual(res.bad.at, []);
         const num = s => s.replace(/ /g, '').match(/../g).map(h => parseInt(h, 16));
         if (process.env.FILM_GRID) console.log(JSON.stringify(got, null, 1));
         for (const k in got) {
@@ -9797,6 +9807,18 @@ test('startup films: no WebGL 2, a missing script or cleared files give today’
         filmApp({}, async a => { await a.save(); await a.page.evaluate(() => caches.delete('metar-go-film-1')); back(await a.start()); }),
         filmApp({ ls: { efb_theme: '"cockpit"' } }, async a => { await a.save(); const t = await a.start(); assert.equal(t.film, undefined); assert.match(t.cls, /ls-cockpit/); }),
         filmApp({ ls: { efb_start_film_first: 'off' } }, async a => { await a.save(); const t = await a.start(); assert.deepEqual([t.film, await a.page.evaluate(() => __startFilm.off)], [undefined, true]); })]);
+});
+
+test('startup films: a phone that is too slow for a film gets its still picture, the app opens, and after two such starts the picture comes without trying', { timeout: 120000 }, async t => {
+    await filmApp({ slow: true, ls: { efb_start_film: 'final' } }, async a => {
+        await a.save();
+        for (const [count, still] of [['1', false], ['2', false], ['2', true]]) {   // too slow so far, and whether the launch asked for the still picture itself
+            const s = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); if (last && last.why === 'gl') return;   // no WebGL 2 here
+            t.diagnostic(`on screen ${s.gone - s.shown} ms, ${JSON.stringify(last)}`);
+            assert.ok(s.shown != null && s.opening >= s.ready && s.gone > s.opening && s.fade === undefined && last.still && !last.why, JSON.stringify([s, last, a.reasons]));
+            assert.deepEqual([await a.ls('efb_film_slow'), await a.page.evaluate(() => !!__startFilm.still), s.stages, /film/.test(s.cls)], [count, still, 0, false]);
+        }
+    });
 });
 
 test('startup films: the setting picks a film, how often it plays and the weather line; Preview plays it and a tap ends it', { timeout: 120000 }, async () => {

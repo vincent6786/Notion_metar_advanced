@@ -211,6 +211,7 @@ Five films can play in place of the launch screen: Your badge, First light, Shor
 - If a film has not started after 1.8 seconds, or cannot run, the normal launch screen shows.
 - Short final and From orbit use only what the phone has already saved: the home airport's runways, position and last report, and the airports on the dashboard. The runway in Short final and the clouds in From orbit are decoration, not advice or weather.
 - When a file in `public/startfilm/` changes, give it a new name and update `FILES` in `startfilm.js`, so that phones fetch only that file.
+- In the shaders, `pow()` of a negative number is undefined: use `sq()`, or `max(…, 0.)` inside `pow()`. One such pixel shows as a black dot with a glow on some graphics chips.
 - A new film needs an entry in `FILMS` (`startfilm.js`), the list in `index.html` (top of `#launchScreen`), a picture in the tile image, `PRESET_RULES` in `api/access.js` and `PS_FILMS` in `admin.html`. A test checks that the lists match.
 - The coastlines in `earth.webp` come from Natural Earth (public domain), the airport positions in `airports.bin` from airportsdata (MIT, see `public/startfilm/DATA-LICENSE.txt`). Land colours and clouds are invented.
 

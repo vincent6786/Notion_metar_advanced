@@ -28,6 +28,7 @@ window.RELEASES = [
   "Short final: the runway end with the most headwind in the saved report, the longest when that is equal. PAPI, threshold and runway markings follow the FAA layout. It is decoration, not advice.",
   "While the app is not ready, a film slows down before its opening instead of stopping, and speeds up again when the app is ready.",
   "Two slow starts still switch a device to the still picture, but picking another film clears that count.",
+  "Lamps and airports are drawn in one batch, about a third of the work of drawing them one by one. pow() in the shaders never gets a negative number: on some graphics chips that gave a black dot with a glow on the runway.",
   "Admin → Access Codes → 🎛 Settings: Startup film (film, first open, later opens, saved weather). api/access.js: PRESET_RULES gains the four keys, preset_get also returns the features this user gets. The app applies them once (PRESET_KEYS in core.js), and the film plays from the next start."
  ],
  "stats": null
