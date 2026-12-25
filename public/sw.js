@@ -4,12 +4,14 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.65.1';
-const CACHE_VERSION = 'metar-go-v5.65.1';
+const APP_VER       = '5.66.0';
+const CACHE_VERSION = 'metar-go-v5.66.0';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
 const TILE_CACHE    = 'metar-go-tiles-v1';
+// Startup films (5.66.0): startfilm.js saves its own files, only for users who have the feature. Kept across versions.
+const FILM_PREFIX   = 'metar-go-film-';
 // Versioned third-party libraries that are safe to cache (Leaflet etc.)
 const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const TILE_HOSTS    = ['basemaps.cartocdn.com'];   // 5.63.3: Esri tiles (keyed, static-map-tiles-api.arcgis.com) are never cached here: Esri's terms allow offline use only through its own packages
@@ -61,10 +63,12 @@ const API_ROUTES = [
 // ── Install: pre-cache all static assets ──────────────────────
 self.addEventListener('install', event => {
     event.waitUntil(
-        caches.open(STATIC_CACHE).then(cache => {
+        caches.open(STATIC_CACHE).then(async cache => {
+            // Phones that play startup films also need this version's film script at the next launch, offline too
+            const film = (await caches.keys()).some(k => k.startsWith(FILM_PREFIX)) ? ['/startfilm.js' + V] : [];
             // Cache each asset individually so one failure doesn't break all
             return Promise.allSettled(
-                STATIC_ASSETS.map(url =>
+                [...STATIC_ASSETS, ...film].map(url =>
                     cache.add(url).catch(err =>
                         console.warn('[SW] Failed to cache:', url, err)
                     )
@@ -85,7 +89,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys =>
             Promise.all(
                 keys
-                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE)
+                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE && !k.startsWith(FILM_PREFIX))
                     .map(k => caches.delete(k))
             )
         ).then(() => purgeEsriTiles()).then(() => self.clients.claim())
@@ -147,6 +151,12 @@ self.addEventListener('fetch', event => {
     // when saved and refreshed in the background; never replaced by the app shell.
     if (url.pathname.startsWith('/da40/')) {
         event.respondWith(da40Page(request, event));
+        return;
+    }
+
+    // ── Startup films: the copy startfilm.js saved, else the network (never stored twice) ──
+    if (url.pathname === '/startfilm.js' || url.pathname.startsWith('/startfilm/')) {
+        event.respondWith(caches.match(request).then(hit => hit || fetch(request)));
         return;
     }
 

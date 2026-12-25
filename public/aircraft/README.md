@@ -85,6 +85,7 @@ That works, but every phone then downloads the full PNG, often 150–800 KB, ins
 - **Don't rename an `id` once it's live.** Users' choices and favorites are saved by id. An unknown id falls back to the first aircraft.
 - The first entry in `list.js` is the default aircraft.
 - If an image is missing or its file name is mistyped, the launch screen shows the default aircraft instead.
+- The startup film First light (in testing) flies the same aircraft. The place of its green wingtip light is in the `TIPS` table in `public/startfilm.js`; an aircraft without an entry there flies without that light.
 
 ## Remove an aircraft
 

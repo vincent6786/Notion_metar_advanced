@@ -130,12 +130,13 @@ const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT || '1000', 
 const VALIDATE_HOURLY_LIMIT = parseInt(process.env.VALIDATE_HOURLY_LIMIT || '60', 10);
 
 // Features in testing (5.54.3): admin → Visibility sets each to 'off' (nobody), 'testers' (only users ticked as testers
-// in their page) or 'all'. Stored in efb:config:features { id: mode }; testers in the user record's features: [id]. Unset = off.
-const FEATURE_IDS = ['webcams', 'aviationwx'];   // 5.55.0: aviationwx = AviationWX.org airport webcams
+// in their page) or 'all'. Stored in efb:config:features { id: mode }; testers in the user record's features: [id]. Unset = off (see FEATURE_UNSET).
+const FEATURE_IDS = ['webcams', 'aviationwx', 'startfilms'];   // 5.55.0: aviationwx = AviationWX.org airport webcams; 5.66.0: startfilms = startup films
+const FEATURE_UNSET = { startfilms: 'testers' };   // a feature the admin has never set is off, unless listed here
 const FEATURE_MODES = ['off', 'testers', 'all'];
 function featureModes(raw) {
     const out = {};
-    FEATURE_IDS.forEach(id => { out[id] = raw && typeof raw === 'object' && FEATURE_MODES.includes(raw[id]) ? raw[id] : 'off'; });
+    FEATURE_IDS.forEach(id => { out[id] = raw && typeof raw === 'object' && FEATURE_MODES.includes(raw[id]) ? raw[id] : (FEATURE_UNSET[id] || 'off'); });
     return out;
 }
 function featuresFor(modes, user) {

@@ -568,7 +568,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
     try {
         addUser('FEA-T1', {}); addUser('FEA-N1', {});
         let r = await cfg('FEA-T1');
-        assert.deepEqual(r.body.features, { webcams: false, aviationwx: false }, 'off by default'); assert.deepEqual(r.body.feature_modes, { webcams: 'off', aviationwx: 'off' });
+        assert.deepEqual(r.body.features, { webcams: false, aviationwx: false, startfilms: false }, 'nothing for a user who is not a tester'); assert.deepEqual(r.body.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'testers' }, 'off unless set; startup films start on Testers (5.66.0)');
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'all' } }, 'wrong')).code, 401, 'needs the admin password');
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'maybe' } })).code, 400);
         assert.equal((await admin({ action: 'set_features', features: { radar: 'all' } })).code, 400, 'unknown feature');
@@ -578,7 +578,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
         assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, ['webcams']);
         assert.equal((await cfg('FEA-T1')).body.features.webcams, false, 'a tester still sees nothing while it is off');
         r = await admin({ action: 'set_features', features: { webcams: 'testers' } });
-        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers', aviationwx: 'off' }, 'other features keep their mode');
+        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers', aviationwx: 'off', startfilms: 'testers' }, 'other features keep their mode');
         assert.equal((await cfg('FEA-T1')).body.features.webcams, true, 'tester');
         assert.equal((await cfg('FEA-N1')).body.features.webcams, false, 'not a tester');
         assert.equal((await cfg()).body.features.webcams, false, 'no code');
@@ -588,6 +588,25 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
         assert.equal((await cfg()).body.features.webcams, true);
         await admin({ action: 'update', code: 'FEA-T1', features: [] });
         assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, []);
+    } finally { delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
+});
+
+test('admin: startup films (5.66.0) are for testers without a first switch, and can be turned off or on for everyone', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    const admin = body => call('access', { method: 'POST', headers: ip(96), body: { ...body, password: 'pw' } });
+    const films = async code => (await call('access', { method: 'POST', headers: ip(97), body: { action: 'get_config', code } })).body.features.startfilms;
+    const all = async () => [await films('FLM-T1'), await films('FLM-N1'), await films()];
+    try {
+        addUser('FLM-T1', {}); addUser('FLM-N1', {});
+        assert.deepEqual(await all(), [false, false, false], 'nobody has a tick yet');
+        assert.equal((await admin({ action: 'update', code: 'FLM-T1', features: ['startfilms'] })).code, 200);
+        assert.deepEqual(await all(), [true, false, false], 'the tick alone is enough');
+        await admin({ action: 'set_features', features: { webcams: 'all' } });
+        assert.deepEqual(await all(), [true, false, false], 'switching another feature leaves films on Testers');
+        await admin({ action: 'set_features', features: { startfilms: 'off' } });
+        assert.deepEqual(await all(), [false, false, false], 'Off is kept');
+        await admin({ action: 'set_features', features: { startfilms: 'all' } });
+        assert.deepEqual(await all(), [true, true, true]);
     } finally { delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
 });
 

@@ -5423,7 +5423,7 @@ body.theme-daylight :is(.tool-btn, .pin-btn, .rp-chip, .multi-map-locate) { back
 body.theme-daylight .pin-btn:active { background: #dfe4ea; }
 body.theme-daylight :is(select.stealth-select, .conv-inp, .rp-ta, .rp-card) { background: var(--th-input); color: var(--text); }
 body.theme-daylight :is(.taf-bar, .fr-track-modern, .taf-sky-strip) { background: #dde3ea; }
-body.theme-daylight .toggle-slider { background-color: #c9d1dc; }
+body.theme-daylight input:not(:checked) + .toggle-slider { background-color: #c9d1dc; }   /* 5.66.0: only when off; it also greyed every switch that was on */
 body.theme-daylight .mos-bg-NA { background: #dde2e8; }
 body.theme-daylight .atis-body { background: rgba(17,24,39,0.04); }
 body.theme-daylight :is(.wa-table thead th, .wa-table th.wa-alt) { background: #eef1f5; color: var(--text); }
@@ -6149,3 +6149,31 @@ body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; 
 .route-feed a { font-size: 11px; color: var(--accent); font-weight: 700; }
 .route-sec + .route-hint { margin-bottom: 8px; }
 .map-layers-panel .ml-note .ml-warn { color: #ff9f0a; font-weight: 700; }
+
+/* STARTUP FILMS (5.66.0, Features in Testing "startfilms"): /startfilm.js draws on .film-stage above the app. .film sits on #launchScreen
+   (set in index.html before the first paint) or on the preview's own layer (.film-host). The app underneath is never touched. */
+.film-host { position: fixed; inset: 0; z-index: 99999; overflow: hidden; }
+#launchScreen.film > :not(.film-stage) { display: none !important; }
+/* what shows for the moment a film takes to load: near black, or the sky of First light for the hour */
+.film[data-film="light-dawn"] { --film-sky: linear-gradient(#424f7f 0%, #596a98 18%, #b59fab 34%, #c0a6ac 46%, #e2bc8d 56%, #ddb180 64%, #c59879 80%, #9f7865 100%); }
+.film[data-film="light-day"] { --film-sky: linear-gradient(#7a94bc 0%, #6191c2 18%, #9db7d1 34%, #8db5d3 46%, #b6ccdc 56%, #cbd4dc 64%, #cdcfd2 80%, #a3a8b0 100%); }
+.film[data-film="light-dusk"] { --film-sky: linear-gradient(#362751 0%, #4c366d 18%, #a86484 34%, #bd738a 46%, #e5a075 56%, #de9066 64%, #c46e59 80%, #9e5549 100%); }
+.film[data-film="light-night"] { --film-sky: linear-gradient(#11182d 0%, #18233e 18%, #3a4b6b 34%, #394b6d 46%, #354c75 56%, #526687 64%, #5f7088 80%, #4f5260 100%); }
+#launchScreen.film, .film-host { background: var(--film-sky, #06080c); }
+#launchScreen.film.film-open, .film-host.film-open { background: none; }
+.film-stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s linear; cursor: pointer; }
+.film-stage.on { opacity: 1; }
+.film-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Settings → Look & feel → Startup film */
+.film-tag { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.3px; margin-left: 8px; padding: 2px 7px; border-radius: 99px; background: rgba(127,127,127,0.2); color: var(--sub-text); vertical-align: 1px; }
+.film-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 460px; }
+.film-tiles button { display: flex; flex-direction: column; gap: 2px; padding: 5px 5px 8px; border: 1.5px solid var(--border); border-radius: 11px; background: rgba(127,127,127,0.07); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.film-tiles i { display: block; width: 100%; aspect-ratio: 3 / 4; margin-bottom: 4px; border-radius: 7px; background: #0b0f14 url(/startfilm/tiles.webp) no-repeat 0 0 / 300% 100%; }
+.film-tiles b { font-size: 12.5px; font-weight: 800; }
+.film-tiles small { font-size: 10.5px; line-height: 1.3; color: var(--sub-text); }
+.film-tiles button.on { border-color: var(--accent); background: rgba(10,132,255,0.12); }
+.film-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 36px; font-size: 13px; font-weight: 700; }
+.film-line .appearance-seg { flex: 0 0 min(190px, 56%); }
+.film-line .appearance-seg button { padding-left: 2px; padding-right: 2px; }
+.film-note:empty { display: none; }
+#startFilmPlay { margin-top: 10px; padding: 11px 8px; }

@@ -69,6 +69,10 @@ function serve() {
     return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
+// A theme is written to localStorage at once and to IndexedDB a moment later, and a start reads IndexedDB first: a test that reloads straight
+// after a pick has to wait for the second write (it failed at random without this). A loop, because waitForFunction does not wait for a promise.
+const themeStored = (page, name) => page.evaluate(async n => { for (let i = 0; i < 200 && (await Storage.get('efb_theme')) !== n; i++) await new Promise(r => setTimeout(r, 50)); }, name);
+
 test('app loads with no JavaScript errors and core functions work', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -2671,6 +2675,7 @@ test('Season switch: everyone moves to Christmas once, with a note and a one-tap
         assert.equal(await page.evaluate(() => !!document.querySelector('.xm-note .xm-note-opts')), true, 'Open Christmas options button');
         await page.evaluate(() => document.querySelector('.xm-note-back').click());   // the What's New popup may be on top
         assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.xm-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
+        await themeStored(page, 'cockpit');
         await page.reload({ waitUntil: 'domcontentloaded' });
         assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('xmas')), false, 'no Christmas launch screen after switching back');
         await page.waitForFunction(() => document.body.classList.contains('cockpit-dark'), null, { timeout: 30000 });
@@ -2879,7 +2884,7 @@ test('5.52.0 end of season: from 15 Jan 2027 seasonal themes the app switched to
             assert.equal(st.end.from, 'newyear'); assert.equal(st.end.to, 'aurora');
             assert.match(st.toast, /your theme is back to Aurora Glass/);
             // Once only: picking Christmas from the menu afterwards sticks
-            await page.evaluate(() => setTheme('christmas', true));
+            await page.evaluate(() => setTheme('christmas', true)); await themeStored(page, 'christmas');
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => document.body.classList.contains('theme-christmas'), null, { timeout: 30000 });
             await page.waitForTimeout(800);
@@ -3019,6 +3024,7 @@ test('New Year season switch: once, 31 Dec 2026 to 14 Jan 2027 (local date), wit
             assert.deepEqual(await page.$$eval('.ny-note button', b => b.map(x => x.textContent)), ['Keep New Year', 'Switch back', '🎆 New Year options']);
             await page.evaluate(() => document.querySelector('.ny-note-back').click());
             assert.deepEqual(await page.evaluate(() => [document.body.classList.contains('cockpit-dark'), !!document.querySelector('.ny-note'), JSON.parse(localStorage.getItem('efb_theme'))]), [true, false, 'cockpit']);
+            await themeStored(page, 'cockpit');
             await page.reload({ waitUntil: 'domcontentloaded' });
             assert.equal(await page.evaluate(() => document.getElementById('launchScreen').classList.contains('ny')), false, 'no New Year launch screen after switching back');
             await page.waitForFunction(() => document.body.classList.contains('cockpit-dark'), null, { timeout: 30000 });
@@ -6393,6 +6399,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
         assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(1\): Andy <b> \(FEA-A1\)$/);
         assert.match(await page.textContent('#featureToggles'), /Webcams on the map \(Windy\)[\s\S]*Off for everyone[\s\S]*Airport cameras \(AviationWX\)/);
+        assert.match(await page.textContent('#featureToggles'), /Startup films[\s\S]*Your badge, First light/);
         await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
         await page.waitForSelector('#featureToggles [data-mode="testers"].active');
         assert.deepEqual(sent[0], { webcams: 'testers' });
@@ -9538,4 +9545,124 @@ test('DA40 systems on a phone (5.62.0): two-column compact grid, sticky row stay
     assert.ok(r.frameBottom, 'frame bottom within the screen with the panel at the top');
     assert.deepEqual(r.sticky, ['sticky', true, true]);
     assert.deepEqual(errors, []);
+});
+
+/* ── Startup films (5.66.0, Features in Testing "startfilms") ──
+   Drawn very small here (maxPixels) and without the 1.8 s limit, so a machine without a graphics chip can play them. A browser without
+   WebGL 2 falls back to the splash; that is a pass, any other reason in the console ("[film] load …") is not. */
+const FILM_FILES = fs.readdirSync(path.join(ROOT, 'startfilm')).filter(f => !f.endsWith('.txt'));
+const FILM_CASES = [
+    ['KMHR 251453Z 22008KT 10SM FEW045 15/08 A2998 RMK AO2 SLP150', '22008KT|10SM|FEW045'],
+    ['KSFO 251456Z 28018G26KT 1 1/2SM R28R/2400FT +TSRA BR BKN008 OVC015CB 12/11 A2970 RMK AO2 TSB30', '28018G26KT|1 1/2SM|+TSRA|BKN008'],
+    ['KSMF 251453Z AUTO VRB03KT 1/4SM FG VV002 05/05 A3010', 'VRB03KT|1/4SM|FG|VV002'],
+    ['EGLL 251450Z AUTO 24015KT 9999 -RA SCT018 BKN030 09/06 Q0998 TEMPO 4000 RA BKN010', '24015KT|9999|-RA|BKN030'],
+    ['UUEE 251430Z 24005MPS 210V270 3000 -SN BKN011 OVC033 M07/M09 Q1008 NOSIG', '24005MPS|3000|-SN|BKN011'],
+    ['YSSY 251430Z 16012KT CAVOK 25/14 Q1012 NOSIG', '16012KT|CAVOK'],
+    ['EDDF 251450Z AUTO /////KT //// // BKN015/// 04/03 Q1021', 'BKN015']];
+async function filmApp(o, run) {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+        const on = o.on !== false, asked = [], errors = [], reasons = [];
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url()); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false } });
+            if (u.pathname === '/api/access' && b.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: 'testers' } } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('**/startfilm.js*', r => o.noScript ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8').replace(/maxPixels: 1\.\d+e6/g, 'maxPixels: 1.2e4') }));
+        const dt = new Date(Date.now() - 14 * 60e3).toISOString();
+        await ctx.addInitScript(({ ls, noGl }) => {
+            for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
+            const later = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => later(f, ms === 1800 ? 30000 : ms, ...a);
+            if (noGl) { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; }
+            const T = window.__T = {}, t0 = performance.now(), mark = k => { if (T[k] == null) T[k] = Math.round(performance.now() - t0); };
+            setInterval(() => { const l = document.getElementById('launchScreen'), F = window.__startFilm; if (!l) return; if (l.classList.contains('film')) mark('film'); if (F && F.shown) mark('shown'); if (l.dataset.dismissed) mark('ready'); if (l.classList.contains('film-open')) mark('opening'); if (l.classList.contains('fade-out')) mark('fade'); if (l.style.display === 'none') mark('gone'); }, 5);
+        }, { noGl: !!o.noGl, ls: { efb_features_last: JSON.stringify({ startfilms: on }), efb_access_code: 'FLM-T1', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_theme: '"default"',
+            'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: { station: 'KMHR', raw: FILM_CASES[0][0], flight_rules: 'VFR', time: { dt } } }), ...(o.ls || {}) } });
+        const page = await ctx.newPage();
+        page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/^\[film\]/.test(m.text())) reasons.push(m.text()); }); page.on('request', r => { if (/startfilm/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+        const app = { page, asked, reasons, ls: k => page.evaluate(k => localStorage.getItem(k), k),
+            save: async () => { await page.goto(base + '/init.js'); await page.evaluate(async F => { const c = await caches.open('metar-go-film-1'); for (const f of F) await c.put('/startfilm/' + f, await fetch('/startfilm/' + f)); localStorage.setItem('efb_film_ready', '1'); }, FILM_FILES); asked.length = 0; },
+            start: async () => { await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); return page.evaluate(() => ({ ...__T, cls: document.getElementById('launchScreen').className, stages: document.querySelectorAll('.film-stage').length })); } };
+        await run(app);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(reasons.filter(r => !/^\[film\] (gl|files)/.test(r)), [], 'a film may only give up for a known reason');
+    } finally { await browser.close(); server.close(); }
+}
+
+test('startup films: files, sizes and lights are complete; the weather line quotes the report with its age', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'startfilm.js'), 'utf8'), vm = require('node:vm');
+    const w = { console, setTimeout, navigator: {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, document: { getElementById: () => null } }; w.window = w; vm.createContext(w);
+    vm.runInContext(src.replace(/\}\)\(\);\s*$/, 'window.X = { FILES, TIPS };\n})();'), w);
+    assert.deepEqual([...w.X.FILES].sort(), [...FILM_FILES].sort(), 'FILES in startfilm.js lists every file in public/startfilm');
+    assert.ok(FILM_FILES.reduce((s, f) => s + fs.statSync(path.join(ROOT, 'startfilm', f)).size, 0) < 450e3, 'the setting says about 0.4 MB');
+    // An aircraft added on the admin page has no TIPS entry until one is written; it then flies without a wingtip light
+    for (const t of w.X.TIPS) { const m = /^[a-z0-9-]+:(\d+),(\d+)\*?$/.exec(t); assert.ok(m && +m[1] < 640 && +m[2] < 213, 'x,y in the 640 x 213 picture: ' + t); }
+    const now = Date.parse('2026-12-25T15:07:00Z'), line = (raw, min) => w.FILM.savedWeather(JSON.stringify({ ts: 1, data: { station: raw.slice(0, 4), raw, flight_rules: 'VFR', time: { dt: new Date(now - min * 60e3).toISOString() } } }), 'KXXX', now);
+    for (const [raw, want] of FILM_CASES) assert.equal(line(raw, 14).parts.join('|'), want, raw);
+    for (const [min, want] of [[0, 'just now'], [1, '1 minute ago'], [59, '59 minutes ago'], [61, '1 hour 1 minute ago'], [205, '3 hours 25 minutes ago'], [4400, '3 days ago']]) assert.equal(line(FILM_CASES[0][0], min).age, 'Observed ' + want);
+    assert.deepEqual([60, 61].map(m => line(FILM_CASES[0][0], m).old), [false, true], 'amber past one hour');
+    for (const bad of [null, '{', '{}', '{"data":{"raw":5,"time":{}}}', '{"data":{"raw":"KMHR","time":{"dt":"x"}}}']) assert.equal(w.FILM.savedWeather(bad, 'KMHR', now), null);
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    assert.ok(/FILM_PREFIX\s*=\s*'metar-go-film-'/.test(sw) && /!k\.startsWith\(FILM_PREFIX\)/.test(sw), 'an app update keeps the saved films');
+});
+
+test('startup films: without the feature nothing is downloaded, the splash is as before and saved files are freed', { timeout: 90000 }, async () => {
+    await filmApp({ on: false }, async a => {
+        await a.save(); const t = await a.start();
+        assert.equal(t.film, undefined); assert.ok(t.fade != null, 'today’s fade');
+        const left = await a.page.evaluate(async () => { for (let i = 0; i < 100 && (await caches.keys()).length; i++) await new Promise(r => setTimeout(r, 50)); return caches.keys(); });
+        assert.deepEqual([a.asked, left, await a.ls('efb_film_ready'), await a.page.evaluate(() => { const r = document.getElementById('startFilmRow'); return [r.hidden, r.offsetHeight]; })], [[], [], null, [true, 0]]);
+    });
+});
+
+test('startup films: the first start saves the files, the next plays the film and opens the app, later ones are short', { timeout: 150000 }, async () => {
+    await filmApp({}, async a => {
+        const first = await a.start();
+        assert.equal(first.film, undefined, 'nothing saved yet: today’s splash');
+        await a.page.waitForFunction(() => localStorage.getItem('efb_film_ready') === '1', null, { timeout: 20000 });
+        assert.equal(await a.page.evaluate(async () => (await (await caches.open('metar-go-film-1')).keys()).length), FILM_FILES.length + 1, 'all files and the script');
+        await a.page.evaluate(() => localStorage.removeItem('efb_film_day'));
+        const full = await a.start(); assert.ok(full.film != null, 'the film takes the start screen before the app loads');
+        if (a.reasons.some(r => /^\[film\] gl/.test(r))) { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
+        assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify(full));
+        assert.ok(full.gone - full.shown > 2600, 'all of it: ' + (full.gone - full.shown));
+        assert.deepEqual([full.stages, /film/.test(full.cls)], [0, false], 'nothing left behind for the seasonal preview, which reuses this screen');
+        const short = await a.start(); assert.ok(short.shown != null && short.opening != null, JSON.stringify(short));
+        assert.equal(await a.page.evaluate(() => __startFilm.len), 'short');
+    });
+});
+
+test('startup films: no WebGL 2, a missing script or cleared files give today’s splash; Cockpit Night and Off play no film', { timeout: 150000 }, async () => {
+    const back = t => { assert.ok(t.film != null && t.shown === undefined && t.fade != null, JSON.stringify(t)); assert.equal(/film/.test(t.cls), false); };
+    await Promise.all([
+        filmApp({ noGl: true }, async a => { await a.save(); back(await a.start()); assert.equal(await a.ls('efb_film_slow'), 'no'); assert.equal((await a.start()).film, undefined, 'not tried again'); }),
+        filmApp({ noScript: true }, async a => { await a.save(); back(await a.start()); })]);
+    await Promise.all([
+        filmApp({}, async a => { await a.save(); await a.page.evaluate(() => caches.delete('metar-go-film-1')); back(await a.start()); }),
+        filmApp({ ls: { efb_theme: '"cockpit"' } }, async a => { await a.save(); const t = await a.start(); assert.equal(t.film, undefined); assert.match(t.cls, /ls-cockpit/); }),
+        filmApp({ ls: { efb_start_film_first: 'off' } }, async a => { await a.save(); const t = await a.start(); assert.deepEqual([t.film, await a.page.evaluate(() => __startFilm.off)], [undefined, true]); })]);
+});
+
+test('startup films: the setting picks a film, how often it plays and the weather line; Preview plays it and a tap ends it', { timeout: 120000 }, async () => {
+    await filmApp({}, async a => {
+        await a.start(); const p = a.page;
+        await p.evaluate(() => openSettingsPage('look')); await p.waitForFunction(() => document.getElementById('startFilmFold'));
+        await p.evaluate(() => { document.getElementById('startFilmFold').open = true; });
+        assert.equal(await p.textContent('#startFilmCur'), 'Your badge');
+        assert.equal(await p.textContent('#startFilmSum'), 'First open each day: the full film, about 3 seconds. After that: the short version, about 1 second. Your last saved KMHR report shows on it with its age. Tap the screen to skip a film.');
+        const tap = s => p.evaluate(s => document.querySelector('#startFilmRow ' + s).click(), s), saved = () => p.evaluate(() => ['', '_first', '_later', '_wx'].map(k => localStorage.getItem('efb_start_film' + k)));
+        await tap('[data-k=pick][data-v=light]'); await tap('[data-k=first][data-v=short]'); await tap('[data-k=later][data-v=off]'); await tap('#startFilmWx');
+        assert.deepEqual(await saved(), ['light', 'short', 'off', 'off']);
+        assert.match(await p.textContent('#startFilmSum'), /the short version, about 1 second\. After that: no film, .* No weather on it\./);
+        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#startFilmRow [role=radio]')].map(b => b.getAttribute('aria-checked'))), ['false', 'true', 'false']);
+        await tap('[data-k=pick][data-v=classic]'); assert.equal(await p.evaluate(() => document.getElementById('startFilmMore').hidden && document.getElementById('startFilmPlay').hidden), true, 'today’s splash has nothing to set');
+        await tap('[data-k=pick][data-v=badge]'); await tap('#startFilmPlay');
+        await p.waitForFunction(() => document.querySelector('.film-host .film-stage.on') || /cannot draw/.test(document.getElementById('startFilmNote').textContent), null, { timeout: 45000 });
+        await p.evaluate(() => { const h = document.querySelector('.film-host'); if (h) h.click(); });
+        await p.waitForFunction(() => !document.querySelector('.film-host') && !document.getElementById('startFilmPlay').disabled, null, { timeout: 10000 });
+        assert.equal(await p.evaluate(() => document.getElementById('setPage-look').hidden), false, 'back on the setting');
+    });
 });

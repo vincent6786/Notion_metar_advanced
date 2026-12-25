@@ -4858,6 +4858,7 @@ function applyToolVisibility() {
         head.style.display = any ? '' : 'none';
     });
     _learnBestBadges();
+    if (typeof startFilmSync === 'function') { try { startFilmSync(); } catch (e) {} }   // Startup films (5.66.0): the switches or the admin session changed
     if (typeof applyTabPrefs === 'function') applyTabPrefs();   // admin-hidden tabs ('tab:x' ids) ride in the same list
 }
 

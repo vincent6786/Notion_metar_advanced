@@ -185,6 +185,8 @@ public/               The static app, served as-is
   app.js, core.js     Main application code
   init.js             Pre-selects the dashboard tab at startup (launch screen lives in app.js)
   tools-extension.js  Flight tools
+  startfilm.js        Startup films and their setting (in testing; loaded only for users who have the feature)
+  startfilm/          Pictures and fonts of the startup films
   sw.js               Service worker
   manifest.json       PWA manifest
   releases.js         Release notes and version history
@@ -199,6 +201,15 @@ vercel.json           Route rewrites
 package.json          Scripts and dependencies
 app-icon.png, diamond.png   Icon images at the repo root
 ```
+
+## Startup films (in testing)
+
+Two films, Your badge and First light, can play in place of the launch screen. The feature is `startfilms` in Admin → Tools → Features in testing and starts on Testers. A tester gets it with a tick on their page in Admin → Access Codes.
+
+- The first start after the tick only saves the files (about 0.4 MB). The film plays from the next start, offline too.
+- `index.html` (top of `#launchScreen`) decides at launch, `startfilm.js` draws, and `dismissSplash()` in `app.js` tells the film when the app is ready. The film never delays the status and access checks.
+- If a film has not started after 1.8 seconds, or cannot run, the normal launch screen shows.
+- After changing a file in `public/startfilm/`, raise `VER` in `startfilm.js` so that phones fetch the new set.
 
 ## Adding aircraft
 

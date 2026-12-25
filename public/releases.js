@@ -6,10 +6,41 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.66.0",
+ "title": "Startup films",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "bac8c0a",
+ "summary": "v5.66.0: startup films for testers",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🎬",
+   "title": "Startup films",
+   "desc": "Two new start screens: Your badge and First light (in testing)."
+  },
+  {
+   "icon": "🔘",
+   "title": "Switches in Daylight",
+   "desc": "A switch that is on is blue again."
+  }
+ ],
+ "notes": [
+  "New file /startfilm.js and folder /startfilm/ (textures, two fonts, tile picture; about 0.4 MB). Only users with the feature \"startfilms\" (Features in testing, starts on Testers) or an admin session download them.",
+  "The script at the top of #launchScreen in index.html decides before the first paint: feature in efb_features_last, efb_start_film (badge | light | classic), _first and _later (full | short | off), efb_start_film_wx. Files are saved in the cache metar-go-film-1 about 4 s after a start (efb_film_ready), so the film plays from the next start, offline too.",
+  "dismissSplash() hands over to the film (__startFilm.open) instead of fading; the status and access checks are unchanged, and the fixed 0.8 s wait is skipped while a film plays or when the choice is Off.",
+  "Falls back to the splash: not started after 1.8 s, no WebGL 2, files cleared. Two slow starts = still picture, four = splash (efb_film_slow). Reduce Motion = still picture.",
+  "Cockpit Night keeps its own start screen, and a seasonal start screen still gets its first showing.",
+  "api/access.js: FEATURE_IDS gains startfilms; FEATURE_UNSET sets its mode to testers while the admin has not chosen one.",
+  "styles.css: body.theme-daylight .toggle-slider no longer overrides the colour of a checked switch."
+ ],
+ "stats": null
+},
+{
  "v": "5.65.1",
  "title": "Learn tab by default",
  "date": "2026-12-22",
- "sha": null,
+ "sha": "bac8c0a",
  "prev": "009b25d",
  "summary": "v5.65.1: learn is its own tab by default",
  "commits": 1,
@@ -4799,6 +4830,12 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.66": {
+  "title": "Startup films",
+  "highlights": [
+   "🎬 Startup films (in testing)"
+  ]
+ },
  "5.65": {
   "title": "PIREPs and TFRs",
   "highlights": [

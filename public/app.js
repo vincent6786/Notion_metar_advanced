@@ -3749,17 +3749,47 @@
         // ── Dismiss the splash with a smooth fade ────────────────────────
         // The splash fades out while the app fades in underneath (one cross-fade). It is removed only
         // when its fade has finished (it used to be cut off half-way, which looked like a jump).
+        // 5.66.0: when a startup film is playing (index.html, /startfilm.js) it opens onto the app itself, then the same clean-up runs.
         function dismissSplash() {
             const screen = document.getElementById('launchScreen');
             if (!screen || screen.dataset.dismissed) return;
             screen.dataset.dismissed = '1';
-            screen.classList.add('fade-out');
-            document.body.classList.add('app-reveal');
             let done = false;
             const finish = () => { if (done) return; done = true; screen.style.display = 'none'; screen.querySelector('.snow-layer')?.remove(); try { window.XMAS && window.XMAS.afterSplash(); } catch (e) {} try { window.NY && window.NY.afterSplash(); } catch (e) {} setTimeout(() => document.body.classList.remove('app-reveal'), 200); };
-            screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
-            setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
+            const fade = () => {
+                screen.classList.add('fade-out');
+                document.body.classList.add('app-reveal');
+                screen.addEventListener('animationend', e => { if (e.target === screen) finish(); });
+                setTimeout(finish, 900);   // fallback if animationend never fires (reduced motion, background tab)
+            };
+            const film = window.__startFilm;
+            if (film && film.on) film.open(finish, fade); else fade();
         }
+
+        // Startup films (5.66.0, Features in Testing "startfilms"): /startfilm.js is only downloaded for users who have the feature, or in
+        // an admin session. It saves the film files for the next launch and fills Settings → Look & feel → Startup film.
+        function startFilmSync() {
+            const on = featureOn('startfilms'), see = on || !!window._isAdminSession, row = document.getElementById('startFilmRow');
+            if (row) row.hidden = !see;
+            if (!see) {   // the feature was switched off for this user: free the space
+                try {
+                    if (localStorage.getItem('efb_film_ready')) {
+                        localStorage.removeItem('efb_film_ready');
+                        if (window.caches) caches.keys().then(ks => ks.filter(k => k.startsWith('metar-go-film-')).forEach(k => caches.delete(k))).catch(() => {});
+                    }
+                } catch (e) {}
+                return;
+            }
+            if (window.FILM) { window.FILM.sync(on); return; }
+            if (startFilmSync.asked) return;
+            startFilmSync.asked = true;
+            const s = document.createElement('script');
+            s.src = '/startfilm.js?v=' + window.APP_VERSION;
+            s.onload = () => { if (window.FILM) startFilmSync(); };
+            s.onerror = () => { startFilmSync.asked = false; };
+            document.head.appendChild(s);
+        }
+        window.startFilmSync = startFilmSync;
 
         document.addEventListener('DOMContentLoaded', async () => {
             const screen = document.getElementById('launchScreen');
@@ -3767,10 +3797,11 @@
             // Splash watchdog: if startup is still stuck 15 s in, fade the splash out (dismissSplash is idempotent)
             setTimeout(() => { const sp = document.getElementById('launchScreen'); if (sp && !sp.dataset.dismissed && sp.style.display !== 'none') dismissSplash(); }, 15000);
 
-            // Minimum splash visibility (800 ms) + status check — run in parallel
+            // Minimum splash visibility (800 ms) + status check — run in parallel. A startup film, or "Off" in its setting, needs no minimum (5.66.0)
+            const film = window.__startFilm;
             const [status] = await Promise.all([
                 runLaunchAnimation(),
-                new Promise(r => setTimeout(r, 800))
+                new Promise(r => setTimeout(r, film && (film.on || film.off) ? 0 : 800))
             ]);
 
             // Maintenance redirect — before anything else
@@ -3811,6 +3842,7 @@
 
             // ── App is ready — now dismiss splash ──────────────────────────
             dismissSplash();
+            startFilmSync();
 
             window.addEventListener('resize', () => {
                 if (meteoDataCache) drawMeteogram(meteoDataCache);
