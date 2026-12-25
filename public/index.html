@@ -1558,41 +1558,14 @@
              TAB: MULTI-AIRPORT DASHBOARD (Optional)
         ================================================================ -->
         <div id="tab-dashboard" class="view-section">
-            <div class="dash-toolbar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-                <div class="dash-intro" style="color:var(--sub-text);font-size:13px;line-height:1.5;">
-                    Track multiple airports at once. Tap to load
-                </div>
-                <button id="multiRefreshBtn" onclick="forceRefreshDashboard()"
-                        style="background:rgba(10,132,255,0.12); border:1px solid var(--accent); color:var(--accent);
-                               padding:7px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;
-                               display:flex; align-items:center; gap:5px; white-space:nowrap; flex-shrink:0; margin-left:10px;">
-                    ↻ Refresh
-                </button>
-                <button id="btnReorderDashboard"
-                        style="background:rgba(10,132,255,0.12); border:1px solid var(--accent);
-                               color:var(--accent); padding:7px 12px; border-radius:8px;
-                               font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0;">
-                    ⇅ Arrange
-                </button>
-                <button id="dashReportBtn" type="button" onclick="openReport()" title="Report a problem"
-                        style="background:transparent; border:1px solid var(--border); color:var(--sub-text); padding:7px 12px; border-radius:8px;
-                               font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0; margin-left:6px;">
-                    ⚑ Report
-                </button>
+            <div class="dash-toolbar">
+                <div class="dash-count"><span id="multiAirportCount">0 airports</span><small id="multiLastUpdated"></small></div>
+                <button type="button" id="multiRefreshBtn" class="dash-tb" onclick="forceRefreshDashboard()" aria-label="Refresh all airports" title="Refresh all airports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 4.500V11h-6.500"/></svg></button>
+                <button type="button" id="dashAddBtn" class="dash-tb" onclick="dashAdd()" aria-label="Add an airport" title="Add an airport" aria-expanded="false" aria-controls="dashAddForm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                <button type="button" id="btnReorderDashboard" class="dash-tb" title="Move, pin, group or remove airports">Edit</button>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
-                <div style="display:flex;gap:8px;align-items:center;">
-                    <span id="multiAirportCount" style="font-size:11px; font-weight:700; color:var(--sub-text);">0 airports</span>
-                    <div id="multiLastUpdated" style="font-size:10px; color:#555; height:14px;"></div>
-                </div>
-                <button id="usageChip" class="usage-chip" onclick="openApiStatsModal()" title="Tap to see API usage details" style="display:none;">
-                    <span class="usage-chip-label">API</span>
-                    <span class="usage-chip-bar"><span class="usage-chip-fill" id="usageChipFill"></span></span>
-                    <span class="usage-chip-text" id="usageChipText">— / —</span>
-                </button>
-            </div>
-            
-            <div class="multi-add-form">
+
+            <div class="multi-add-form" id="dashAddForm" hidden>
                 <input type="text" 
                        id="multiAddInput" 
                        class="multi-add-input" 
@@ -1606,19 +1579,20 @@
                 <button class="multi-add-btn" onclick="addMultiAirport()">+ Add</button>
             </div>
             
-            <!-- View toggle: Grid (default) ⇄ Map; map-only controls sit in the same row -->
+            <!-- List / Cards / Map; map-only controls sit in the same row -->
             <div class="map-ctl-row" id="mapCtlRow">
-                <div id="multiViewToggle" style="display:flex; gap:2px; background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:8px; padding:3px; width:fit-content;">
-                    <button id="dashViewGrid" class="unit-pill active-unit" onclick="setDashView('grid')">▦ Grid</button>
-                    <button id="dashViewMap"  class="unit-pill"             onclick="setDashView('map')">🗺 Map</button>
+                <div id="multiViewToggle" role="group" aria-label="Dashboard view">
+                    <button type="button" id="dashViewList" class="unit-pill" onclick="setDashView('list')">List</button>
+                    <button type="button" id="dashViewGrid" class="unit-pill" onclick="setDashView('grid')">Cards</button>
+                    <button type="button" id="dashViewMap"  class="unit-pill" onclick="setDashView('map')">Map</button>
                 </div>
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
                 <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn" onclick="mapFsClose()" aria-label="Close map">✕ Close</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>
                 <button type="button" id="mapLayersBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapLayersPanel" onclick="mapLayersPanel()">◫ Layers</button>
                 <button type="button" id="mapGuideBtn" class="guide-q map-only-btn" style="display:none;" onclick="openGuide('map')" aria-label="How to read the map" title="How to read the map">?</button>
-                <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts">🗺️&nbsp;<span class="lbl-wide">AWC&nbsp;</span>GFA ↗</a>
-                <a id="dashCamsBtn" class="unit-pill map-ctl-btn" href="https://weathercams.faa.gov/map/" target="_blank" rel="noopener" onclick="dashCamsHref(this)" aria-label="Open FAA Weather Cams for this map area">📷&nbsp;<span class="lbl-wide">Webcams</span><span class="lbl-narrow">Cams</span>&nbsp;↗</a>
+                <a id="dashAwcBtn" class="unit-pill map-ctl-btn" href="https://aviationweather.gov/gfa/" target="_blank" rel="noopener" aria-label="Open AWC Graphical Forecasts"><span class="lbl-wide">AWC&nbsp;</span>GFA&nbsp;↗</a>
+                <a id="dashCamsBtn" class="unit-pill map-ctl-btn" href="https://weathercams.faa.gov/map/" target="_blank" rel="noopener" onclick="dashCamsHref(this)" aria-label="Open FAA Weather Cams for this map area"><span class="lbl-wide">Webcams</span><span class="lbl-narrow">Cams</span>&nbsp;↗</a>
             </div>
 
             <div id="multiGrid" class="multi-grid">
@@ -1646,6 +1620,14 @@
                 </div>
             </div>
             <div id="routePanel" class="route-panel" style="display:none;"></div>
+            <div class="dash-foot">
+                <button type="button" id="dashReportBtn" onclick="openReport()">⚑ Report a problem</button>
+                <button type="button" id="usageChip" class="usage-chip" onclick="openApiStatsModal()" title="Tap to see API usage details" style="display:none;">
+                    <span class="usage-chip-label">API</span>
+                    <span class="usage-chip-bar"><span class="usage-chip-fill" id="usageChipFill"></span></span>
+                    <span class="usage-chip-text" id="usageChipText">— / —</span>
+                </button>
+            </div>
         </div>
     
     <!-- ================================================================

@@ -779,7 +779,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_route_last, efb_coords_v1, efb_launch_next, efb_film_ready, efb_film_day, efb_film_slow, efb_film_px, efb_film_last, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_dash_layout, efb_route_last, efb_coords_v1, efb_launch_next, efb_film_ready, efb_film_day, efb_film_slow, efb_film_px, efb_film_last, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str', efb_appearance: 'str',
@@ -2242,20 +2242,24 @@
         }
 
         /** Set dashboard grouping mode and refresh */
-        // Dashboard view: 'grid' (default) or 'map' (Leaflet overview)
-        // The map is a full-screen window opened by the Map pill, not a saved view — it always comes back to Grid
-        // when closed. Phones since 5.27; iPad and computers too since 5.63.0 (the old inline map and its saved
-        // efb_dash_view = 'map' are no longer used).
-        function _dashPhone() { return true; }
-        function getDashView() {
-            if (_dashPhone()) return (typeof mapFsOpen === 'function' && mapFsOpen()) ? 'map' : 'grid';
-            return localStorage.getItem('efb_dash_view') || 'grid';
+        // Dashboard view: the layout ('list' or 'grid' = cards), or 'map' while the full-screen map window is open; the map closes
+        // back to the layout. Until the user picks one, phones start with the list and larger screens with the cards. The choice
+        // stays on this device, because the better default differs per screen (efb_dash_view from before 5.63.0 is no longer used).
+        function dashLayout() {
+            let v = null; try { v = localStorage.getItem('efb_dash_layout'); } catch (e) {}
+            if (v === 'list' || v === 'cards') return v === 'list' ? 'list' : 'grid';
+            return Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600 ? 'list' : 'grid';
+        }
+        function getDashView() { return (typeof mapFsOpen === 'function' && mapFsOpen()) ? 'map' : dashLayout(); }
+        function _dashViewPills(view) {
+            [['dashViewList', 'list'], ['dashViewGrid', 'grid'], ['dashViewMap', 'map']].forEach(([id, v]) => { const b = document.getElementById(id); b?.classList.toggle('active-unit', view === v); b?.setAttribute('aria-pressed', String(view === v)); });
         }
         function setDashView(view) {
-            const phone = _dashPhone();
-            if (!phone) syncPref('efb_dash_view', view);
-            document.getElementById('dashViewGrid')?.classList.toggle('active-unit', view === 'grid');
-            document.getElementById('dashViewMap')?.classList.toggle('active-unit',  view === 'map');
+            if (view !== 'map' && view !== dashLayout()) {   // picked: remember it and draw the airports again
+                try { localStorage.setItem('efb_dash_layout', view === 'list' ? 'list' : 'cards'); } catch (e) {}
+                if (typeof renderMultiDashboard === 'function') renderMultiDashboard();
+            }
+            _dashViewPills(view);
             const gridEl = document.getElementById('multiGrid');
             const mapEl  = document.getElementById('multiMap');
             if (gridEl) gridEl.style.display = view === 'map' ? 'none' : '';
@@ -2265,7 +2269,7 @@
             if (reorderBtn) reorderBtn.style.visibility = view === 'map' ? 'hidden' : '';
             if (view === 'map' && typeof _dashArrange !== 'undefined' && _dashArrange && typeof toggleDashArrange === 'function') toggleDashArrange(false);
             document.querySelectorAll('.map-only-btn').forEach(b => { b.style.display = view === 'map' ? '' : 'none'; });
-            if (phone && view === 'map' && typeof mapFullscreen === 'function') mapFullscreen(true);
+            if (view === 'map' && typeof mapFullscreen === 'function') mapFullscreen(true);
             if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
             if (view === 'map' && typeof renderMultiMap === 'function') {
                 renderMultiMap({ recenter: true });
@@ -2484,9 +2488,7 @@
             document.getElementById('dashGroupCustom')?.classList.toggle('active-unit',    group === 'custom');
             document.getElementById('dashGroupCountry')?.classList.toggle('active-unit',   group === 'country');
             document.getElementById('dashGroupContinent')?.classList.toggle('active-unit', group === 'continent');
-            const view = getDashView();
-            document.getElementById('dashViewGrid')?.classList.toggle('active-unit', view === 'grid');
-            document.getElementById('dashViewMap')?.classList.toggle('active-unit',  view === 'map');
+            _dashViewPills(getDashView());
         }
     
         // ================================================================
@@ -4331,7 +4333,7 @@
             _paintAge(el);
         }
         function _paintAges(root) { (root || document).querySelectorAll('.data-age[data-age-ts]').forEach(_paintAge); }
-        const _minuteTick = () => { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); if (typeof renderMetarAnswer === 'function') renderMetarAnswer(); };
+        const _minuteTick = () => { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); if (typeof renderMetarAnswer === 'function') renderMetarAnswer(); if (typeof _dashListTick === 'function') _dashListTick(); };
         setInterval(_minuteTick, 60000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) _minuteTick(); });
 

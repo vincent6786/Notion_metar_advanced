@@ -2422,7 +2422,7 @@ test('WINDS table scrolls sideways: a swipe on it does not change tab, ‹ › b
     }
 });
 
-test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a 📷 Webcams link centred on the area', { timeout: 90000 }, async () => {
+test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a Webcams link centred on the area', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -2441,7 +2441,7 @@ test('webcams: no WEBCAMS mode on the Map tab; dashboard map bar has a 📷 Webc
         assert.deepEqual(r.modes, ['⛅ WEATHER', '✈︎ LIVE TRAFFIC'], 'Map tab: WEBCAMS mode removed');
         assert.equal(r.panel, false);
         assert.equal(r.fallback, true);
-        assert.deepEqual([r.tag, r.target, r.rel, r.text], ['A', '_blank', 'noopener', '📷 Webcams ↗']);
+        assert.deepEqual([r.tag, r.target, r.rel, r.text], ['A', '_blank', 'noopener', 'Webcams ↗']);
         assert.equal(r.bare, 'https://weathercams.faa.gov/map/', 'no airport and no map view: whole US map');
         assert.equal(r.near, 'https://weathercams.faa.gov/map/-122.98000,37.32000,-121.78000,37.92000', 'centred on the loaded airport');
         // the link also sits in the phone map window bar
@@ -4285,7 +4285,7 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         await ctx.addInitScript(() => {
             const s = (k, v) => localStorage.setItem(k, JSON.stringify(v));
             s('efb_multi_airports', ['KSFO', 'KLAX']); s('efb_default_station', 'KSFO'); s('efb_multi_dashboard_enabled', true);
-            localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
+            localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_dash_layout', 'cards');
         });
         const page = await ctx.newPage();
         const errors = [];
@@ -4310,11 +4310,10 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         assert.match(await page.textContent('.multi-card[data-icao="KSFO"] .multi-header'), /VFR\s*\d+m ago/);
         assert.doesNotMatch(await page.textContent('#multiGrid'), /Tap to load full data/);
         assert.equal(await page.locator('#multiGrid .dash-report, #multiGrid .dash-age-row').count(), 0);
-        assert.equal(await page.isVisible('#tab-dashboard .dash-intro'), false);
-        const tb = await page.evaluate(() => ['multiRefreshBtn', 'btnReorderDashboard', 'dashReportBtn'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().top)));
-        assert.equal(new Set(tb).size, 1, 'Refresh, Reorder, Report on one row');
+        const tb = await page.evaluate(() => ['multiRefreshBtn', 'dashAddBtn', 'btnReorderDashboard'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), r.height >= 44 && r.width >= 44]; }));
+        assert.equal(new Set(tb.map(x => x[0])).size, 1, 'Refresh, Add, Edit on one row'); assert.ok(tb.every(x => x[1]), 'finger-sized');
 
-        // ⚑ Report in the toolbar: airport picker (dashboard airports + None); picking KSFO attaches its METAR
+        // ⚑ Report under the airports: airport picker (dashboard airports + None); picking KSFO attaches its METAR
         await page.click('#dashReportBtn');
         await page.waitForSelector('#reportSheet #reportAirports');
         assert.deepEqual(await page.locator('#reportAirports .rp-chip').allTextContents(), ['KSFO', 'KLAX', 'None']);
@@ -5328,7 +5327,7 @@ test('dashboard Arrange: move airports inside any grouping (flat, country, custo
             const s = (k, v) => localStorage.setItem(k, JSON.stringify(v));
             s('efb_multi_airports', ['KSFO', 'RCTP', 'KLAX', 'RCSS', 'KJFK']); s('efb_default_station', 'KSFO'); s('efb_multi_dashboard_enabled', true);
             localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1');
-            localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_dash_group_mode', 'none');
+            localStorage.setItem('efb_runway', 'off'); localStorage.setItem('efb_dash_group_mode', 'none'); localStorage.setItem('efb_dash_layout', 'cards');
             s('efb_dash_custom_groups', { groups: [{ id: 'g1', name: 'Home', icaos: ['RCTP', 'RCSS'] }, { id: 'g2', name: 'Trips', icaos: ['KSFO', 'KLAX', 'KJFK'] }] });
         });
         const page = await ctx.newPage();
@@ -5343,9 +5342,9 @@ test('dashboard Arrange: move airports inside any grouping (flat, country, custo
         const icaoBefore = await page.inputValue('#icao');
 
         // Flat: Arrange → note + controls; a tap on a card doesn't open it; ◀ ▶ move
-        assert.equal(await page.textContent('#btnReorderDashboard'), '⇅ Arrange');
+        assert.equal(await page.textContent('#btnReorderDashboard'), 'Edit');
         await page.click('#btnReorderDashboard');
-        assert.equal(await page.textContent('#btnReorderDashboard'), '✓ Done');
+        assert.equal(await page.textContent('#btnReorderDashboard'), 'Done');
         assert.ok(await page.isVisible('#dashArrangeNote'));
         assert.equal(await page.locator('#multiGrid .multi-card .dash-arr').count(), 5);
         assert.equal(await page.locator('#multiGrid .dash-gmv').count(), 0, 'no groups to move when flat');
@@ -8339,7 +8338,7 @@ test('5.47.0: Dashboard runway line beside a short Forecast button: preferred ru
             });
             await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
             await ctx.addInitScript(st => { const L = localStorage; L.setItem('efb_storage_mode', 'local'); L.setItem('efb_access_code', 'TEST-01'); L.setItem('efb_onboarded', '1'); L.setItem('efb_runway', 'off');
-                L.setItem('efb_multi_dashboard_enabled', 'true'); L.setItem('efb_multi_airports', JSON.stringify(['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE'])); L.setItem('efb_dash_card_style', st);
+                L.setItem('efb_multi_dashboard_enabled', 'true'); L.setItem('efb_multi_airports', JSON.stringify(['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE'])); L.setItem('efb_dash_card_style', st); L.setItem('efb_dash_layout', 'cards');
                 L.setItem('efb_pref_runways_admin', JSON.stringify({ KDDD: { rwy: '22' } })); L.setItem('efb_pref_rwy_KEEE', JSON.stringify('36')); }, style);
             const page = await ctx.newPage();
             const errors = [];
@@ -10002,4 +10001,88 @@ test('airport finder (5.68.0): recent and dashboard airports on a tap, names mat
         assert.deepEqual(await page.evaluate(() => [multiAirports, document.getElementById('multiAddInput').value, document.getElementById('findPanel').hidden]), [['KMHR', 'KSMF'], '', true]);
     }, { width: 390, height: 844 });
     assert.deepEqual(errors, []);
+});
+
+test('dashboard list (5.68.0): one line per airport; what a report leaves out and an old report are said in words; crosswind in the limit colour; the same in Cockpit Night', { timeout: 90000 }, async () => {
+    const at = min => ({ dt: new Date(Date.now() - min * 60000).toISOString() }), st = {}, wx = {};
+    const add = (icao, body, dir, spd, over, station) => { st[icao] = { ..._uStn, icao, name: icao + ' Test Airport', ...station };
+        wx[icao] = _uMetar(icao, body, { time: at(20), wind_direction: dir == null ? null : { value: dir === 'VRB' ? null : dir, repr: String(dir) }, wind_speed: spd == null ? null : { value: spd }, visibility: { value: 10, repr: '10' }, clouds: [], wx_codes: [], ...over }); };
+    add('KMHR', '15016KT 9SM -RA 10/02 A3005', 150, 16, { visibility: { value: 9, repr: '9' }, wx_codes: [{ repr: '-RA' }] }, { name: 'Sacramento Mather Airport' });   // no cloud group
+    add('KSMF', '23514G22KT 10SM OVC042 08/04 A3004', 235, 14, { flight_rules: 'MVFR', wind_gust: { value: 22 }, clouds: [{ type: 'OVC', altitude: 42 }] });
+    add('KLIF', 'VRB04KT 1/2SM FG VV002 08/08 A3004', 'VRB', 4, { flight_rules: 'LIFR', visibility: { value: 0.5, repr: '1/2' }, clouds: [{ type: 'VV', altitude: 2 }], wx_codes: [{ repr: 'FG' }] });
+    add('KCLM', '00000KT 10SM CLR 08/04 A3004', 0, 0);
+    add('KLGT', '15002KT CAVOK 08/04 A3004', 150, 2);
+    add('KOLD', '20010KT 10SM FEW040 08/04 A3004', 200, 10, { time: at(130), clouds: [{ type: 'FEW', altitude: 40 }] });
+    add('KNOW', '/////KT 10SM OVC010 08/04 A3004', null, null, { flight_rules: 'MVFR', clouds: [{ type: 'OVC', altitude: 10 }] });
+    add('KTSR', '19025G38KT 2SM +TSRA BKN030CB 20/18 A2980', 190, 25, { flight_rules: 'IFR', wind_gust: { value: 38 }, visibility: { value: 2, repr: '2' }, clouds: [{ type: 'BKN', altitude: 30 }], wx_codes: [{ repr: '+TSRA' }] });
+    const codes = Object.keys(wx);
+    const { errors } = await withApi({ stations: st, metars: wx }, async page => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        assert.deepEqual(await page.evaluate(() => [dashLayout(), localStorage.getItem('efb_dash_layout')]), ['list', null], 'phones start with the list');
+        await page.evaluate(async c => { document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true); multiAirports = [...c, 'KNEW']; setTab('dashboard'); renderMultiDashboard(); await Promise.all([...c, 'KNEW'].map(fetchMultiAirportData)); }, codes);
+        const rows = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#multiGrid > .dl-row')].map(r => { const t = q => r.querySelector(q)?.textContent.trim() || '';
+            return [r.dataset.icao, { cat: t('.dl-cat'), wd: t('.dl-wd'), wx: t('.dl-wx'), xw: t('.dl-xw'), st: /is-(\w+)/.exec(r.querySelector('.dl-xw')?.className || '')?.[1], rw: t('.dl-rw'), bad: [...r.querySelectorAll('.dl-wx .is-bad')].map(x => x.textContent), warn: [...r.querySelectorAll('.dl-wx .is-warn')].map(x => x.textContent), title: r.title, say: r.getAttribute('aria-label') }]; })));
+        const pick = (c, ...k) => k.map(x => rows[c][x]);
+        assert.deepEqual(pick('KMHR', 'cat', 'wd', 'wx', 'xw', 'st', 'rw', 'warn'), ['VFR', '150° 16 kt', 'No cloud data · 9 SM · -RA', 'XW 16', 'over', 'RWY 22R', ['No cloud data']]);
+        assert.match(rows.KMHR.title, /^KMHR 250655Z 15016KT/); assert.match(rows.KMHR.say, /^KMHR, Sacramento Mather, VFR, wind 150° 16 kt, No cloud data, 9 SM, light rain, Runway 22R \(most headwind\): crosswind 16 kt, headwind 2 kt, over your 10 kt crosswind limit$/);
+        assert.deepEqual(pick('KSMF', 'cat', 'wd', 'wx', 'xw', 'st'), ['MVFR', '235° 14 G22 kt', 'OVC 4,200 ft · 10 SM', 'XW 1', 'ok']);
+        assert.deepEqual(pick('KLIF', 'cat', 'wd', 'wx', 'xw', 'rw', 'warn'), ['LIFR', 'VRB 4 kt', 'VV 200 ft · ½ SM · FG', '–', 'Variable', ['FG']]);
+        assert.deepEqual(pick('KCLM', 'wd', 'wx', 'xw'), ['Calm', 'Clear · 10 SM', 'XW 0']);
+        assert.deepEqual(pick('KLGT', 'wd', 'wx', 'xw', 'rw'), ['150° 2 kt', 'Clear · 10 SM', '–', 'Light wind'], 'no invented zero');
+        assert.deepEqual(pick('KOLD', 'wx', 'bad'), ['2 h 10 min old · No ceiling · 10 SM', ['2 h 10 min old']]);
+        assert.deepEqual(pick('KNOW', 'wd', 'wx', 'xw', 'rw'), ['Wind not reported', 'OVC 1,000 ft · 10 SM', '', '']);
+        assert.deepEqual(pick('KTSR', 'cat', 'wx', 'st', 'bad'), ['IFR', 'BKN 3,000 ft · CB · 2 SM · +TSRA', 'over', ['CB', '+TSRA']]);
+        assert.match(rows.KNEW.wx, /Station not found|404/); assert.match(rows.KNEW.wd, /No report/);
+        const box = await page.evaluate(() => [...document.querySelectorAll('.dl-row')].map(r => { const b = r.getBoundingClientRect(); return [r.offsetHeight >= 56, [...r.children].every(c => { const x = c.getBoundingClientRect(); return !x.width || (x.left >= b.left - 1 && x.right <= b.right + 1 && c.scrollWidth <= c.clientWidth + 1); })]; }));
+        assert.ok(box.every(b => b[0] && b[1]), 'finger-sized, nothing cut off: ' + JSON.stringify(box)); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        // the limit changes, or time passes: the lines follow without a refresh
+        await page.evaluate(() => { activeMinsProfile = { ...activeMinsProfile, maxXW: 18 }; _dashRefreshRwyLines(); }); assert.equal(await page.evaluate(() => document.querySelector('[data-icao="KMHR"] .dl-xw').className), 'dl-xw is-near');
+        assert.match(await page.evaluate(() => { multiDataCache.KCLM.metar.time.dt = new Date(Date.now() - 65 * 60000).toISOString(); _dashListTick(); return document.querySelector('[data-icao="KCLM"] .dl-wx').textContent; }), /^65 min old · Clear/);
+        // Cockpit Night is all red: over and near the limit are also signs
+        assert.deepEqual(await page.evaluate(() => { setTheme('cockpit'); const f = c => getComputedStyle(document.querySelector(`[data-icao="${c}"] .dl-xw`), '::after').content; return [f('KTSR'), f('KMHR'), f('KSMF')]; }), ['" ▲"', '" △"', 'none']);
+        // a tap opens the airport
+        await page.evaluate(() => document.querySelector('[data-icao="KSMF"].dl-row').click()); await page.waitForFunction(() => lastMetarObj && lastMetarObj.station === 'KSMF'); assert.equal(await page.evaluate(() => document.querySelector('.view-section.active').id), 'tab-weather');
+    }, { width: 390, height: 844 });
+    assert.deepEqual(errors, []);
+});
+
+test('dashboard list (5.68.0): Edit moves, pins, groups and removes with Undo; the Add field sits behind +; List or Cards is remembered on this device only; the map closes back to it', { timeout: 90000 }, async () => {
+    const st = {}, wx = {}; for (const c of ['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE']) { st[c] = { ..._uStn, icao: c, name: c + ' Airport' }; wx[c] = _uMetar(c, '15010KT 10SM CLR 10/02 A3005', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 10 }, visibility: { value: 10, repr: '10' }, clouds: [] }); }
+    const flow = async (page, w) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.waitForFunction(() => { const l = document.getElementById('launchScreen'), g = document.getElementById('accessGate'); return (!l || getComputedStyle(l).display === 'none') && g && g.style.display !== 'none' && document.activeElement?.id === 'accessCodeInput'; }, null, { timeout: 20000 });
+        await page.evaluate(() => { document.activeElement.blur(); document.getElementById('accessGate').style.display = 'none'; });   // the start is over: nothing moves the page or takes the focus any more
+        const see = () => page.evaluate(() => ({ list: multiAirports.join(), shown: [...document.querySelectorAll('#multiGrid [data-icao]')].map(e => e.dataset.icao).join(), rows: document.querySelectorAll('.dl-row').length, cards: document.querySelectorAll('.multi-card').length, edit: document.querySelectorAll('.dl-row.is-edit').length,
+            btn: document.getElementById('btnReorderDashboard').textContent, form: document.getElementById('dashAddForm').offsetHeight > 0, bar: ['multiRefreshBtn', 'dashAddBtn', 'btnReorderDashboard'].map(id => document.getElementById(id).offsetHeight > 0), toast: document.querySelector('.toast-tx')?.textContent || '', count: document.getElementById('multiAirportCount').textContent, view: getDashView(), saved: localStorage.getItem('efb_dash_layout') }));
+        const tap = q => page.evaluate(s => document.querySelector(s).click(), q);
+        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true); multiAirports = []; setTab('dashboard'); renderMultiDashboard(); });
+        let s = await see(); assert.deepEqual([s.form, s.bar], [true, [false, false, false]], 'empty: only the Add field');
+        await page.evaluate(async () => { multiAirports = ['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE']; localStorage.setItem('efb_multi_airports', JSON.stringify(multiAirports)); renderMultiDashboard(); await Promise.all(multiAirports.map(fetchMultiAirportData)); });
+        s = await see(); assert.deepEqual([s.form, s.bar, s.count, s.saved, s.view, s.rows, s.cards], [false, [true, true, true], '5 airports', null, ...(w < 600 ? ['list', 5, 0] : ['grid', 0, 5])], 'phones start with the list, larger screens with the cards');
+        if (w >= 600) { await tap('#dashViewList'); s = await see(); assert.deepEqual([s.rows, s.cards, s.saved], [5, 0, 'list']); }
+        // Edit: a tap on the line does nothing, the arrows move, the star pins, × removes
+        await tap('#btnReorderDashboard'); s = await see(); assert.deepEqual([s.btn, s.edit], ['Done', 5]);
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll('.dl-row.is-edit button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 40)), 'finger-sized');
+        const before = await page.inputValue('#icao'); await tap('[data-icao="KBBB"] .dl-id'); assert.equal(await page.inputValue('#icao'), before);
+        assert.equal(await page.evaluate(() => document.querySelector('[data-icao="KAAA"] .dash-mv').disabled), true); await tap('[data-icao="KAAA"] .dash-mv[data-d="1"]'); s = await see(); assert.equal(s.list, 'KBBB,KAAA,KCCC,KDDD,KEEE');
+        await tap('[data-icao="KDDD"] .multi-fav-btn'); await page.waitForTimeout(50); s = await see(); assert.deepEqual([s.shown, s.edit], ['KDDD,KBBB,KAAA,KCCC,KEEE', 5], 'pinned on top, still editing'); await tap('[data-icao="KDDD"] .multi-fav-btn'); await page.waitForTimeout(50);
+        await tap('[data-icao="KCCC"] .multi-folder-btn'); assert.equal(await page.evaluate(() => { const m = document.getElementById('cardGroupPickerModal'), on = m.classList.contains('active'); m.classList.remove('active'); return on; }), true, 'the folder opens the groups');
+        await tap('[data-icao="KAAA"] .multi-remove'); s = await see(); assert.deepEqual([s.list, s.toast], ['KBBB,KCCC,KDDD,KEEE', 'KAAA removed']);
+        await tap('[data-icao="KEEE"] .multi-remove'); s = await see(); assert.deepEqual([s.list, s.toast], ['KBBB,KCCC,KDDD', '2 airports removed']);
+        await tap('.toast-btn'); s = await see(); assert.deepEqual([s.list, s.shown], ['KBBB,KAAA,KCCC,KDDD,KEEE', 'KBBB,KAAA,KCCC,KDDD,KEEE'], 'Undo: both back in their places'); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_multi_airports')).length), 5);
+        await page.evaluate(() => { setTab('weather'); setTab('dashboard'); }); s = await see(); assert.deepEqual([s.btn, s.edit], ['Edit', 0], 'leaving the tab ends Edit'); assert.ok(await page.evaluate(() => !!document.querySelector('[data-icao="KAAA"] .dl-xw').textContent), 'the weather came back too');
+        // + : the field opens with the airport list right under it; Close puts it away; after a pick it stays for the next one
+        await tap('#dashAddBtn'); await page.waitForTimeout(100);
+        await page.evaluate(() => { const d = document.createElement('div'); d.id = 'pushDown'; d.style.height = '40px'; document.querySelector('.dash-toolbar').before(d); }); await page.waitForTimeout(350);   // something appears above the field
+        assert.deepEqual(await page.evaluate(() => { const f = document.getElementById('dashAddForm').getBoundingClientRect(), p = document.getElementById('findPanel').getBoundingClientRect(); return [document.activeElement.id, document.getElementById('dashAddBtn').getAttribute('aria-expanded'), p.height > 0, Math.round(p.top - f.bottom)]; }), ['multiAddInput', 'true', true, 6]);
+        await tap('.fd-x'); s = await see(); assert.equal(s.form, false);
+        await tap('#dashAddBtn'); await page.keyboard.type('klax'); await page.keyboard.press('Enter'); await page.waitForFunction(() => multiAirports.includes('KLAX')); s = await see(); assert.equal(s.form, true); await tap('#dashAddBtn'); s = await see(); assert.equal(s.form, false);
+        // the other view is remembered here and never synced; the map closes back to it
+        await tap('#dashViewGrid'); s = await see(); assert.deepEqual([s.rows, s.cards, s.saved, s.view], [0, 6, 'cards', 'grid']); await tap('#dashViewList'); s = await see(); assert.deepEqual([s.rows, s.saved], [6, 'list']);
+        assert.equal(await page.evaluate(() => 'efb_dash_layout' in SYNC_KEYS), false);
+        await page.evaluate(() => { renderMultiMap = () => {}; setDashView('map'); }); assert.equal((await see()).view, 'map'); await page.evaluate(() => mapFullscreen(false)); s = await see(); assert.deepEqual([s.view, s.rows, await page.evaluate(() => document.getElementById('multiGrid').offsetHeight > 0)], ['list', 6, true]);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    };
+    const all = await Promise.all([[390, 844], [1180, 820]].map(([width, height]) => withApi({ stations: st, metars: wx }, page => flow(page, width), { width, height })));
+    for (const { errors } of all) assert.deepEqual(errors, []);
 });

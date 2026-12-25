@@ -2780,7 +2780,7 @@
                     // 5.61.0: SETTINGS and HELP are no longer tabs; the old calls open the Settings & Help hub (help = the User guide page)
                     if (name === 'settings') { if (typeof openSettingsHub === 'function') openSettingsHub(); return; }
                     if (name === 'help') { if (typeof openSettingsPage === 'function') openSettingsPage('guide'); return; }
-                    if (typeof mapFullscreen === 'function' && name !== 'dashboard') mapFullscreen(false);
+                    if (name !== 'dashboard') { if (typeof mapFullscreen === 'function') mapFullscreen(false); if (_dashArrange) toggleDashArrange(false); if (_dashAdding) dashAdd(false); }
                     // Scroll content area back to top on every tab switch
                     const scroller = document.getElementById('content-scroll');
                     if (scroller) scroller.scrollTop = 0;
@@ -3215,7 +3215,7 @@
             box.style.height = wide ? 'auto' : Math.max(120, Math.round(end - top)) + 'px'; box.style.maxHeight = wide ? Math.max(200, Math.min(600, Math.round(end - top - 14))) + 'px' : 'none';
         }
         function _findOutside(e) {
-            if (!_find.el || e.target.closest('#findPanel') || e.target === _find.el || e.target.closest('#clearBtn')) return;
+            if (!_find.el || e.target.closest('#findPanel, #clearBtn, #dashAddBtn') || e.target === _find.el) return;
             if (e.type === 'focusin') { if (e.target !== document.body) findClose(true); return; }
             if (e.target.closest('[onclick^="loadData"], .multi-add-btn')) return;   // ↻ and Add take what was typed
             findClose(true);
@@ -3230,15 +3230,16 @@
             box.onmousedown = e => e.preventDefault();   // keeps the keyboard and the selection
             box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x) findClose(true); else if (b.dataset.id) findPick(b.dataset.id); };
             ['click', 'focusin'].forEach(t => document.addEventListener(t, _findOutside, true)); window.addEventListener('resize', _findPlace); window.addEventListener('scroll', _findPlace, true); window.visualViewport?.addEventListener('resize', _findPlace);
-            _findPlace(); findRender();
+            _findPlace(); findRender(); clearInterval(_find.follow); _find.follow = setInterval(_findPlace, 250);   // stays under its field when something above it appears (a banner, the recent airports)
         }
         function findClose(restore) {   // restore: nothing was picked, the field shows the loaded airport again
             const el = _find.el; if (!el) return;
-            clearTimeout(_find.timer); if (restore) el.value = _find.add ? '' : _find.prev;
+            clearTimeout(_find.timer); clearInterval(_find.follow); if (restore) el.value = _find.add ? '' : _find.prev;
             _find.el = null; const box = document.getElementById('findPanel'); box.hidden = true; box.innerHTML = '';
             el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); if (document.activeElement === el) el.blur();
             ['click', 'focusin'].forEach(t => document.removeEventListener(t, _findOutside, true)); window.removeEventListener('resize', _findPlace); window.removeEventListener('scroll', _findPlace, true); window.visualViewport?.removeEventListener('resize', _findPlace);
             document.getElementById('clearBtn').style.display = 'none';
+            if (restore && _find.add && _dashAdding) dashAdd(false);   // cancelled: put the Add field away; after a pick it stays for the next airport
         }
         const _findJobs = {};
         function _findAsk(q) {   // more names from the server
@@ -4944,7 +4945,7 @@
             // Paint cards immediately from last-known local cache, then refresh below.
             hydrateMultiCacheFromLocal();
             renderMultiDashboard();
-            // Restore saved view (Grid / Map) — must run after multiGrid + multiMap exist
+            // Show the saved view (List / Cards) — must run after multiGrid + multiMap exist
             if (typeof getDashView === 'function' && typeof setDashView === 'function') {
                 setDashView(getDashView());
             }
@@ -5031,16 +5032,29 @@
             }
         }
 
+        // Remove asks nothing; the note at the bottom brings the airport back, in its old place. Several in a row come back together.
+        let _dashGone = [], _dashGoneT = null;
         function removeMultiAirport(icao) {
+            const at = multiAirports.indexOf(icao); if (at < 0) return;
+            _dashGone.push({ icao, at, data: multiDataCache[icao] });
             multiAirports = multiAirports.filter(i => i !== icao);
             delete multiDataCache[icao];
             saveMultiAirports();
             renderMultiDashboard();
-            
+            clearTimeout(_dashGoneT); _dashGoneT = setTimeout(() => { _dashGone = []; }, 8000);
+            showToast(_dashGone.length > 1 ? `${_dashGone.length} airports removed` : `${icao} removed`, 8000, { label: 'Undo', run: _dashUndoRemove });
+
             if (multiAirports.length === 0 && multiRefreshInterval) {
                 clearInterval(multiRefreshInterval);
                 multiRefreshInterval = null;
             }
+        }
+        function _dashUndoRemove() {
+            clearTimeout(_dashGoneT);
+            const back = _dashGone.splice(0).reverse().filter(g => !multiAirports.includes(g.icao));
+            back.forEach(g => { multiAirports.splice(Math.min(g.at, multiAirports.length), 0, g.icao); if (g.data && !multiDataCache[g.icao]) multiDataCache[g.icao] = g.data; });
+            saveMultiAirports(); renderMultiDashboard();
+            back.filter(g => !multiDataCache[g.icao]).forEach(g => fetchMultiAirportData(g.icao));
         }
 
         async function fetchMultiAirportData(icao) {
@@ -5096,7 +5110,7 @@
 
         async function forceRefreshDashboard() {
             const btn = document.getElementById('multiRefreshBtn');
-            if (btn) { btn.innerText = '⏳ Refreshing...'; btn.disabled = true; }
+            if (btn) { btn.classList.add('is-busy'); btn.disabled = true; }
             
             // Clear cached METAR data for all tracked airports
             multiAirports.forEach(icao => {
@@ -5105,12 +5119,7 @@
             
             await refreshMultiData();
             
-            const now = new Date();
-            const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
-            const el = document.getElementById('multiLastUpdated');
-            if (el) el.innerText = `Last refreshed: ${timeStr}`;
-            
-            if (btn) { btn.innerHTML = '↻ Refresh'; btn.disabled = false; }
+            if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
             showToast('✅ Dashboard refreshed');
         }
     
@@ -5164,7 +5173,7 @@
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
             const el = document.getElementById('multiLastUpdated');
-            if (el) el.innerText = `Updated: ${timeStr}`;
+            if (el) el.innerText = `Updated ${timeStr}`;
 
             // If we're grouping by country/continent and a just-fetched airport's
             // country is now known (it wasn't at render time — e.g. an airport outside
@@ -5226,6 +5235,7 @@
         // Country / Continent keep an order in efb_dash_group_order {country:[…], continent:[…]}
         // (unknown groups follow in the usual alphabetical order). Favourites stay on top.
         let _dashArrange = false;
+        const _DASH_ITEM = ':is(.multi-card, .dl-row)[data-icao]';   // a card, or a line of the list
         function _dashGroupOrder() {
             try { const o = JSON.parse(localStorage.getItem('efb_dash_group_order') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
         }
@@ -5254,11 +5264,10 @@
             if (!_dashArrange) { note?.remove(); grid.querySelectorAll('.dash-arr, .dash-gmv').forEach(el => el.remove()); return; }
             if (!note) { note = document.createElement('div'); note.id = 'dashArrangeNote'; note.className = 'dash-arrange-note'; grid.parentNode.insertBefore(note, grid); }
             const movableGroups = groupMode === 'country' || groupMode === 'continent' || groupMode === 'custom';
-            note.textContent = movableGroups
-                ? 'Drag ⠿ or tap ◀ ▶ to move an airport inside its group. ▲ ▼ moves a whole group. Favourites stay on top. Tap Done when finished.'
-                : 'Drag ⠿ or tap ◀ ▶ to move an airport. Tap Done when finished.';
-            grid.querySelectorAll('.multi-card').forEach(card => {
-                if (card.querySelector(':scope > .dash-arr')) return;
+            const list = dashLayout() === 'list', keys = list ? '▲ ▼' : '◀ ▶';
+            note.textContent = `Drag ⠿ or tap ${keys} to move an airport${movableGroups ? ` inside its group. ▲ ▼ ${list ? 'on a heading ' : ''}moves a whole group. Favourites stay on top` : ''}.${list ? ' ☆ pins it on top, the folder puts it in a group, × removes it.' : ''} Tap Done when finished.`;
+            grid.querySelectorAll(_DASH_ITEM).forEach(card => {
+                if (card.querySelector('.dash-mv')) return;   // the lines of the list bring their own buttons
                 const ic = card.dataset.icao || '';
                 const bar = document.createElement('div');
                 bar.className = 'dash-arr';
@@ -5266,8 +5275,8 @@
                 card.prepend(bar);
             });
             [grid, ...grid.querySelectorAll('.multi-grid-inner')].forEach(box => {
-                const cards = [...box.querySelectorAll(':scope > .multi-card')];
-                cards.forEach((c, i) => { const b = c.querySelectorAll(':scope > .dash-arr .dash-mv'); if (b.length === 2) { b[0].disabled = i === 0; b[1].disabled = i === cards.length - 1; } });
+                const cards = [...box.querySelectorAll(':scope > [data-icao]')];
+                cards.forEach((c, i) => { const b = c.querySelectorAll('.dash-mv'); if (b.length === 2) { b[0].disabled = i === 0; b[1].disabled = i === cards.length - 1; } });
             });
             if (movableGroups) {
                 const secs = _dashMovableSections(grid, groupMode);
@@ -5305,13 +5314,13 @@
             if (focusSel) document.querySelector(focusSel)?.focus();
         }
         function _dashMoveCard(card, d) {
-            const box = card.parentElement, cards = [...box.querySelectorAll(':scope > .multi-card')];
+            const box = card.parentElement, cards = [...box.querySelectorAll(':scope > [data-icao]')];
             const i = cards.indexOf(card), j = i + d;
             if (i < 0 || j < 0 || j >= cards.length) return;
             const order = cards.map(c => c.dataset.icao);
             order.splice(j, 0, order.splice(i, 1)[0]);
             const sec = card.closest('.multi-group');
-            _dashApplyOrder(sec ? sec.dataset.groupCode : '', order, `${sec ? `.multi-group[data-group-code="${CSS.escape(sec.dataset.groupCode)}"] ` : ''}.multi-card[data-icao="${CSS.escape(card.dataset.icao)}"] .dash-mv[data-d="${d}"]:not(:disabled)`);
+            _dashApplyOrder(sec ? sec.dataset.groupCode : '', order, `${sec ? `.multi-group[data-group-code="${CSS.escape(sec.dataset.groupCode)}"] ` : ''}[data-icao="${CSS.escape(card.dataset.icao)}"] .dash-mv[data-d="${d}"]:not(:disabled)`);
         }
         function _dashMoveGroup(sec, d) {
             const mode = getDashGroupMode(), grid = document.getElementById('multiGrid');
@@ -5347,9 +5356,9 @@
             grid.addEventListener('click', e => {
                 if (!_dashArrange) return;
                 const mv = e.target.closest('.dash-mv'), gmv = e.target.closest('.dash-gmv [data-gd]');
-                if (e.target.closest('.multi-remove')) return;
-                if (mv || gmv || e.target.closest('.dash-drag, .dash-gmv') || e.target.closest('.multi-card')) { e.stopPropagation(); e.preventDefault(); }
-                if (mv && !mv.disabled) _dashMoveCard(mv.closest('.multi-card'), Number(mv.dataset.d));
+                if (e.target.closest('.multi-remove, .multi-fav-btn, .multi-folder-btn')) return;
+                if (mv || gmv || e.target.closest('.dash-drag, .dash-gmv') || e.target.closest(_DASH_ITEM)) { e.stopPropagation(); e.preventDefault(); }
+                if (mv && !mv.disabled) _dashMoveCard(mv.closest(_DASH_ITEM), Number(mv.dataset.d));
                 else if (gmv && !gmv.disabled) _dashMoveGroup(gmv.closest('.multi-group'), Number(gmv.dataset.gd));
             }, true);
             // Drag by the ⠿ handle (mouse, pen or touch); only inside the card's own group
@@ -5357,9 +5366,9 @@
                 const h = _dashArrange && e.target.closest('.dash-drag');
                 if (!h) return;
                 e.preventDefault();
-                const card = h.closest('.multi-card'), box = card.parentElement;
+                const card = h.closest(_DASH_ITEM), box = card.parentElement;
                 const sec = card.closest('.multi-group'), code = sec ? sec.dataset.groupCode : '';
-                const list = () => [...box.querySelectorAll(':scope > .multi-card')];
+                const list = () => [...box.querySelectorAll(':scope > [data-icao]')];
                 const before = list().map(c => c.dataset.icao).join();
                 try { h.setPointerCapture(e.pointerId); } catch (err) {}
                 card.classList.add('is-dragging');
@@ -5401,15 +5410,21 @@
             // Favourites pseudo-group is rendered, otherwise each <section> lands
             // in a grid cell and crushes the cards inside.
 
+            const asList = dashLayout() === 'list';
+            if (multiAirports.length === 0) _dashArrange = false;
+            _dashBarSync();
+            grid.classList.toggle('is-list', asList && multiAirports.length > 0);
             if (multiAirports.length === 0) {
                 grid.classList.remove('is-grouped');
                 grid.innerHTML = '<div class="multi-loading">Add airports above to start tracking</div>';
                 _ensureDashboardDelegates(grid);
+                _dashArrangeDecorate(grid, groupMode);
                 return;
             }
 
             const cardHtml = (icao) => {
                 const cached = multiDataCache[icao];
+                if (asList) return _dashRowHTML(icao, cached);
                 if (!cached) {
                     return `
                         <div class="multi-card" data-icao="${icao}">
@@ -5532,15 +5547,11 @@
             _ensureDashboardDelegates(grid);
 
             // Arrange works in every grouping: cards move inside their group, groups move up/down
-            if (multiAirports.length < 2 && _dashArrange) _dashArrange = false;
             if (reorderBtn) {
-                reorderBtn.style.display = multiAirports.length > 1 ? '' : 'none';
                 reorderBtn.onclick = () => toggleDashArrange();
-                reorderBtn.textContent = _dashArrange ? '✓ Done' : '⇅ Arrange';
+                reorderBtn.textContent = _dashArrange ? 'Done' : 'Edit';
                 reorderBtn.setAttribute('aria-pressed', String(_dashArrange));
-                reorderBtn.style.background  = _dashArrange ? 'var(--success)' : 'rgba(10,132,255,0.12)';
-                reorderBtn.style.color       = _dashArrange ? '#000' : 'var(--accent)';
-                reorderBtn.style.borderColor = _dashArrange ? 'var(--success)' : 'var(--accent)';
+                reorderBtn.classList.toggle('is-on', _dashArrange);
             }
             _dashArrangeDecorate(grid, groupMode);
 
@@ -5580,7 +5591,7 @@
             grid.addEventListener('pointerdown', (e) => {
                 const header = e.target.closest('.multi-group-header');
                 if (!header) return;
-                if (e.target.closest('.multi-card')) return;  // safety
+                if (e.target.closest(_DASH_ITEM)) return;  // safety
                 pressedHeader = header;
                 didLongPress  = false;
                 pressTimer    = setTimeout(() => {
@@ -7253,8 +7264,8 @@
             bar.classList.toggle('map-fs-bar', on);
             map.classList.toggle('map-fs', on);
             if (!on) map.style.top = '';
-            // Phone: the map window closes back to the Grid view
-            if (!on && map.style.display === 'block' && typeof setDashView === 'function') setDashView('grid');   // the window closes back to the Grid view
+            // The map window closes back to the list or the cards
+            if (!on && map.style.display === 'block' && typeof setDashView === 'function') setDashView(dashLayout());
             requestAnimationFrame(() => { _mapFsLayout(); if (on) _mapFsAnim(true).then(_mapFsLayout); setTimeout(_mapFsLayout, 120); });
         }
         // Open/close motion: the window rises and fades in (bar drops in from the top); closing reverses it.
@@ -7853,6 +7864,11 @@
         // Keeps the user from staring at a spinner forever when AVWX is down/
         // rate-limited or the network drops.
         function _renderMultiCardError(icao, errMsg) {
+            if (dashLayout() === 'list') {
+                document.querySelectorAll(`#multiGrid .dl-row[data-icao="${icao}"]`).forEach(el => { el.outerHTML = _dashRowHTML(icao, null, errMsg || 'Fetch failed'); });
+                if (_dashArrange) _dashArrangeDecorate(document.getElementById('multiGrid'), getDashGroupMode());
+                return;
+            }
             const cardEl = document.querySelector(`.multi-card[data-icao="${icao}"]`);
             if (!cardEl) return;
             const safe = String(errMsg || 'Fetch failed').slice(0, 80).replace(/[<>&]/g, '');
@@ -7881,11 +7897,10 @@
             const cached = multiDataCache[icao];
             if (!cached) return;
             
-            const cardEl = document.querySelector(`.multi-card[data-icao="${icao}"]`);
-            if (cardEl) {
-                const box = cardEl.parentElement;
-                cardEl.outerHTML = renderMultiCardHTML(icao, cached);
-                if (_dashArrange && box) _dashArrangeDecorate(document.getElementById('multiGrid'), getDashGroupMode());
+            const els = document.querySelectorAll(`#multiGrid > [data-icao="${icao}"], #multiGrid .multi-grid-inner > [data-icao="${icao}"]`);
+            if (els.length) {
+                els.forEach(el => { el.outerHTML = dashLayout() === 'list' ? _dashRowHTML(icao, cached) : renderMultiCardHTML(icao, cached); });
+                if (_dashArrange) _dashArrangeDecorate(document.getElementById('multiGrid'), getDashGroupMode());
             } else {
                 renderMultiDashboard();
             }
@@ -7944,19 +7959,23 @@
             if (lim > 0) { const pk = Math.abs(Math.sin(a)) * Math.max(spd, gust); out.state = pk > lim ? 'over' : pk > lim - 3 ? 'near' : 'ok'; }
             return out;
         }
+        function _dashRwySay(i) {   // the runway line in words (tooltip, screen reader)
+            if (i.vrb) return 'Variable wind: no runway estimate';
+            if (i.calm) return i.ident ? `Calm wind, runway ${i.ident}` : 'Calm wind';
+            return `Runway ${i.ident}${i.src === 'mine' ? ' (your preferred runway)' : i.src === 'pref' ? ' (preferred runway)' : ' (most headwind)'}: crosswind ${i.xw} kt${i.xwG != null && i.xwG > i.xw ? ' (' + i.xwG + ' in gusts)' : ''}, ${i.hw < 0 ? 'tailwind ' + (-i.hw) : 'headwind ' + i.hw} kt`
+                + (i.state === 'over' ? `, over your ${i.lim} kt crosswind limit` : i.state === 'near' ? `, close to your ${i.lim} kt crosswind limit` : i.state === 'ok' ? ', within your crosswind limit' : '');
+        }
         function _dashRwyLineHTML(icao, cached) {
             const i = _dashRwyInfo(icao, cached);
             if (!i) return '';
             const tag = i.src === 'mine' ? '<span class="rl-tag">MY PREF</span>' : i.src === 'pref' ? '<span class="rl-tag">PREF</span>' : '';
-            let body, title, state = i.state || 'neutral';
-            if (i.vrb) { body = `<span class="rl-rwy">VRB</span> ${i.spd}${i.gust > i.spd ? 'G' + i.gust : ''} kt`; title = 'Variable wind: no runway estimate'; }
-            else if (i.calm) { body = `${i.ident ? `<span class="rl-rwy"><span class="rl-pre">RWY </span>${escHtml(i.ident)}</span> · ` : ''}CALM${i.ident ? ' ' + tag : ''}`; title = i.ident ? `Calm wind, runway ${i.ident}` : 'Calm wind'; }
+            let body, state = i.state || 'neutral'; const title = _dashRwySay(i);
+            if (i.vrb) { body = `<span class="rl-rwy">VRB</span> ${i.spd}${i.gust > i.spd ? 'G' + i.gust : ''} kt`; }
+            else if (i.calm) { body = `${i.ident ? `<span class="rl-rwy"><span class="rl-pre">RWY </span>${escHtml(i.ident)}</span> · ` : ''}CALM${i.ident ? ' ' + tag : ''}`; }
             else {
                 const xwT = `XW ${i.xw}${i.xwG != null && i.xwG > i.xw ? 'G' + i.xwG : ''}${state === 'over' ? ' ▲' : ''}`;
                 const hwT = i.hw < 0 ? `<span class="rl-tw">TW ${-i.hw}</span>` : `HW ${i.hw}`;
                 body = `<span class="rl-rwy"><span class="rl-pre">RWY </span>${escHtml(i.ident)}</span> · <span class="rl-xw">${xwT}</span> · ${hwT} ${tag}`;
-                title = `Runway ${i.ident}${i.src === 'mine' ? ' (your preferred runway)' : i.src === 'pref' ? ' (preferred runway)' : ' (most headwind)'}: crosswind ${i.xw} kt${i.xwG != null && i.xwG > i.xw ? ' (' + i.xwG + ' in gusts)' : ''}, ${i.hw < 0 ? 'tailwind ' + (-i.hw) : 'headwind ' + i.hw} kt`
-                    + (state === 'over' ? `, over your ${i.lim} kt crosswind limit` : state === 'near' ? `, close to your ${i.lim} kt crosswind limit` : state === 'ok' ? ', within your crosswind limit' : '');
             }
             return `<div class="rl-line is-${state}" data-rwy-line="${escHtml(icao)}" role="note" title="${escHtml(title)}" aria-label="${escHtml(title)}">${body}</div>`;
         }
@@ -7980,6 +7999,60 @@
                 const html = _dashRwyLineHTML(icao, c);
                 if (html) el.outerHTML = html;
             });
+            if (dashLayout() === 'list') multiAirports.forEach(renderMultiCard);
+        }
+
+        // ── The list (5.68.0): one line per airport ──────────────────────
+        // Category, wind, ceiling, visibility, weather and the crosswind on the same runway and in the same limit colour as on the card.
+        // A tap opens the airport (its raw report is there; with a mouse it also shows on hover). Order, star, folder and remove: Edit.
+        const _reportAge = m => { const t = Date.parse(m && m.time && m.time.dt); return isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : null; };
+        function _dashWx(m) {   // [text, tone] of the second line
+            const s = metarSky(m), ft = getCeilingFt(m.clouds), top = l => ['BKN', 'OVC', 'VV'].includes(l.type), age = _reportAge(m), vis = visFigure(m), out = [];
+            const cb = /\b(?:FEW|SCT|BKN|OVC)\d{3}(CB|TCU)\b/.exec(String(m.raw || '').split(' RMK')[0]);
+            if (age != null && age > 60) out.push([_ansAge(age) + ' old', 'bad']);
+            if (ft != null) out.push([`${s.layers.find(l => top(l) && l.altitude * 100 === ft).type} ${formatAltDisplay(ft)}`]);
+            else if (s.layers.some(top)) out.push([`${s.layers.find(top).type}, height unknown`, 'warn']);
+            else out.push(s.st === 'none' ? ['No cloud data', 'warn'] : [s.st === 'clear' ? 'Clear' : 'No ceiling']);
+            if (cb) out.push([cb[1], 'bad']);
+            out.push(vis ? [vis] : ['No visibility data', 'warn']);
+            (m.wx_codes || []).forEach(x => { const c = String((x && x.repr) || ''); if (c) out.push([c, wxTone(c), true]); });   // true: a weather code, said in words by a screen reader
+            return out;
+        }
+        const _dashWxHTML = m => _dashWx(m).map(([t, k], i, all) => `<span${k ? ` class="is-${k}"` : ''}>${escHtml(t)}</span>${i < all.length - 1 ? ' · ' : ''}`).join('');
+        function _dashRowHTML(icao, cached, error) {
+            const id = escHtml(icao), name = airportShortName(_dashName(icao, cached));
+            if (_dashArrange) return `<div class="dl-row is-edit" data-icao="${id}"><button type="button" class="dash-drag" aria-label="Drag to move ${id}" title="Drag to move">⠿</button>
+                <span class="dl-id">${id}<small>${escHtml(name)}</small></span><button type="button" class="dash-mv" data-d="-1" aria-label="Move ${id} up">▲</button><button type="button" class="dash-mv" data-d="1" aria-label="Move ${id} down">▼</button>
+                ${_dashStarBtnHtml(id)}${_dashFolderBtnHtml(id).replace('📁', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.500a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>')}<button type="button" class="multi-remove" aria-label="Remove ${id}" title="Remove" onclick="removeMultiAirport('${id}')">×</button></div>`;
+            if (error) return `<button type="button" class="dl-row is-err" data-icao="${id}" onclick="forceRefreshDashboard()"><span class="dl-id">${id}</span><span class="dl-wd">No report</span><span class="dl-wx"><span class="is-bad">${escHtml(String(error).slice(0, 80))}</span> · tap to try again</span></button>`;
+            if (!cached) return `<button type="button" class="dl-row is-wait" data-icao="${id}" onclick="loadMultiAirport('${id}')"><span class="dl-id">${id}</span><span class="dl-wd">Loading…</span></button>`;
+            const m = cached.metar, cat = m.flight_rules || '', w = metarWind(m), i = _dashRwyInfo(icao, cached), wind = w ? windFigure(w.dir, w.spd, w.gust) : 'Wind not reported';
+            const air = !!(w && (w.spd > 0 || w.gust > 0));   // the card calls a light wind calm; a number is only given when it is one
+            const xw = !i ? '' : i.calm && !air ? 'XW 0' : i.calm || i.vrb ? '–' : `XW ${windSpeedNum(i.xw)}${i.xwG != null && i.xwG > i.xw ? 'G' + windSpeedNum(i.xwG) : ''}`;
+            const rw = !i ? '' : i.vrb || (i.calm && air && w.dir === 'VRB') ? (w && w.dir === 'VRB' ? 'Variable' : 'No direction') : i.calm && air && !i.ident ? 'Light wind' : i.ident ? `${i.src === 'mine' ? 'My ' : i.src === 'pref' ? 'Pref. ' : ''}RWY ${i.ident}` : '';
+            const say = [icao + (name ? ', ' + name : ''), cat, 'wind ' + wind, ..._dashWx(m).map(x => x[2] ? wxWords(x[0]) : x[0]), i ? (i.calm && air ? 'light wind, no crosswind worked out' : _dashRwySay(i)) : ''].filter(Boolean).join(', ');
+            return `<button type="button" class="dl-row" data-icao="${id}" onclick="loadMultiAirport('${id}')" title="${escHtml(m.raw || '')}" aria-label="${escHtml(say)}"><span class="dl-id">${id}</span><span class="dl-cat is-${escHtml(cat.toLowerCase() || 'none')}">${escHtml(cat || '–')}</span><span class="dl-nm">${escHtml(name)}</span>
+                <span class="dl-wd${w ? '' : ' is-warn'}">${escHtml(wind)}</span><span class="dl-wx">${_dashWxHTML(m)}</span><span class="dl-xw is-${(i && i.state) || 'neutral'}">${escHtml(xw)}</span><span class="dl-rw">${escHtml(rw)}</span></button>`;
+        }
+        function _dashName(icao, cached) {   // the airport's name: from its data, or from the list on board
+            return (cached && cached.stationName !== icao && cached.stationName) || ((typeof AIRPORT_DB !== 'undefined' ? AIRPORT_DB : []).find(a => a.ic === icao) || {}).name || '';
+        }
+        function _dashListTick() {   // once a minute: "1 h 05 min old" appears and counts on without a refresh
+            if (dashLayout() !== 'list' || !document.getElementById('tab-dashboard')?.classList.contains('active')) return;
+            document.querySelectorAll('#multiGrid .dl-row .dl-wx').forEach(el => { const c = multiDataCache[el.parentElement.dataset.icao]; if (c && !el.parentElement.classList.contains('is-err') && _reportAge(c.metar) > 60) el.innerHTML = _dashWxHTML(c.metar); });
+        }
+        // The + button: the Add field shows only while it is needed. An empty dashboard shows nothing else.
+        let _dashAdding = false;
+        function _dashBarSync() {
+            const none = !multiAirports.length, E = id => document.getElementById(id);
+            ['multiRefreshBtn', 'dashAddBtn', 'btnReorderDashboard'].forEach(id => { if (E(id)) E(id).hidden = none; });
+            if (E('dashAddForm')) E('dashAddForm').hidden = !none && !_dashAdding;
+            if (E('dashAddBtn')) { E('dashAddBtn').setAttribute('aria-expanded', String(_dashAdding)); E('dashAddBtn').classList.toggle('is-on', _dashAdding); }
+        }
+        function dashAdd(on) {
+            _dashAdding = on === undefined ? !_dashAdding : !!on; _dashBarSync();
+            const f = document.getElementById('multiAddInput');
+            if (_dashAdding) f?.focus(); else if (_find.el === f) findClose(true);
         }
 
         // Router — picks raw or detailed based on user preference
