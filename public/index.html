@@ -920,7 +920,7 @@
     ================================================================ -->
     <div class="tabs" id="mainTabs">
         <!-- Default state (toggle OFF): METAR + TAF separate, no dashboard -->
-        <div id="tabMetar"     data-tab="metar" class="tab active" onclick="setTab('metar')">METAR</div>
+        <div id="tabMetar"     data-tab="metar" class="tab active" onclick="setTab('metar')">METAR<span class="pair-lbl"> + TAF</span></div>
         <div id="tabTaf"       data-tab="taf" class="tab"        onclick="setTab('taf')">TAF</div>
         <!-- Enhanced state (toggle ON): combined WEATHER + DASHBOARD -->
         <div id="tabDashboard" data-tab="dashboard" class="tab hidden" onclick="setTab('dashboard')">DASHBOARD</div>
@@ -943,6 +943,8 @@
     <!-- ================================================================
          TAB: METAR (original, shown when toggle OFF)
     ================================================================ -->
+    <!-- METAR and TAF: two tabs on phones and upright iPads, one page side by side on wide screens (5.68.0, class wx-pair) -->
+    <div id="wxPair">
     <div id="tab-metar" class="view-section active ans-first">
 
         <!-- Figures first (5.68.0): the large figures, and GO / NO-GO when its banner is switched on (app.js renderMetarAnswer). Settings → Weather & units → METAR tab puts the raw report first again (class ans-first off) -->
@@ -1234,6 +1236,7 @@
         <span id="tafSourceTime" style="color:#333;font-family:'SF Mono',monospace;margin-left:2px;">--:--Z</span>
     </div>
     </div>
+    </div><!-- /#wxPair -->
     
     <!-- ================================================================
          TAB: WEATHER (combined METAR+TAF, shown when toggle ON)
@@ -1242,7 +1245,7 @@
     
         <!-- Pill toggle -->
         <div class="weather-pill-row">
-            <button id="pillMetar" class="pill-btn active" onclick="switchWeatherPane('metar')">METAR</button>
+            <button id="pillMetar" class="pill-btn active" onclick="switchWeatherPane('metar')">METAR<span class="pair-lbl"> + TAF</span></button>
             <button id="pillTaf"   class="pill-btn"        onclick="switchWeatherPane('taf')">TAF</button>
             <button id="pillMos"   class="pill-btn"        onclick="switchWeatherPane('mos')" style="display:none;">MOS</button>
             <button id="pillTrend" class="pill-btn"        onclick="switchWeatherPane('trend')">24H TREND</button>

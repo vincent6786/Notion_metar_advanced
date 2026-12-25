@@ -5142,7 +5142,7 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { flex-direction: row; align-items: center; justify-content: flex-start; gap: 28px; padding: 14px 20px; margin-top: 10px; }
     #tab-metar .wind-controls, #weather-metar-pane .wind-controls { width: auto; flex: 0 1 380px; }
     #tab-metar > #btnFetchLive, #weather-metar-pane > #btnFetchLive2 { margin: 8px 0 4px; align-self: stretch; }
-    #tab-metar.decoded-open > .metar-grid, #weather-metar-pane.decoded-open > .metar-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
+    #tab-metar.decoded-open > .metar-grid, #weather-metar-pane.decoded-open > .metar-grid { align-self: stretch; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
     #tab-metar .sky-section, #weather-metar-pane .sky-section,
     #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 2 !important; }
     #tab-metar .metar-card, #weather-metar-pane .metar-card { grid-column: span 1; }
@@ -5150,11 +5150,11 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar > .nearby-container, #weather-metar-pane > .nearby-container { margin-top: 12px; }
 }
 
-/* ── Compact two columns on iPad landscape / desktop (≥1000px, 5.27.0) ──
+/* ── Compact two columns on a wide upright screen (≥1000px, 5.27.0; since 5.68.0 only upright: 12.9-inch iPad) ──
    Raw first stays top left; the decoded cards (METAR) and the TAF track record (TAF) fill the right column,
    so a whole briefing fits on one screen. Decoded view is always open here (core.js _isWide), so its button hides.
    The last left row is 1fr: it absorbs the right column's extra height instead of spreading gaps between rows. */
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (orientation: portrait) {
     .metar-decode-toggle, .taf-decode-toggle { display: none !important; }
 
     #tab-metar.active, #weather-metar-pane {
@@ -5195,10 +5195,45 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tafTrack, #tafTrack2 { grid-column: 2; grid-row: 1 / 9; align-self: start; margin: 0 !important; }
     #tab-taf > :first-child { border-top: 1px solid #333; margin-top: 14px; padding-top: 12px; }
 }
-@media (min-width: 1100px) {
+@media (min-width: 1100px) and (orientation: portrait) {
     #tab-metar .sky-section, #weather-metar-pane .sky-section,
     #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 1 !important; }
 }
+
+/* ── METAR and TAF on one page (5.68.0): iPad on its side and computers (≥1000px, landscape) ──
+   #wxPair holds the METAR and TAF tabs, #tab-weather the two panes; app.js gives them the class wx-pair while they are shown.
+   Each half keeps the one-column order above. The forecast chart is always open, the decoded cards stay behind their button. */
+#wxPair { display: contents; }
+.pair-lbl { display: none; }
+#tab-metar:not(.active) { display: none; }   /* from 820px the old tablet grid kept it laid out, invisible, behind every other tab: longer pages, and its buttons could be tapped */
+@media (min-width: 1000px) and (orientation: landscape) {
+    .pair-lbl { display: inline; }
+    #tabTaf, #pillTaf, .taf-decode-toggle { display: none !important; }
+    #wxPair.wx-pair, #tab-weather.active.wx-pair { display: grid; grid-area: content; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; align-items: start; }
+    .wx-pair > .weather-pill-row { grid-column: 1 / -1; }
+    .wx-pair > #tab-metar { grid-area: 1 / 1; }
+    .wx-pair > #tab-taf { grid-area: 1 / 2; display: flex; flex-direction: column; animation: tabReveal 0.25s ease forwards; }
+    .wx-pair > #tab-taf > * { animation: slideUpFade 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .wx-pair > :is(#tab-metar, #weather-metar-pane) > .raw-text { font-size: 17px; }
+    .wx-pair > :is(#tab-taf, #weather-taf-pane) > .raw-text { font-size: 15px; }
+    .wx-pair > :is(#tab-metar, #weather-metar-pane) > .section-header-row { flex-wrap: wrap; }
+    .wx-pair > .decoded-open:is(#tab-metar, #weather-metar-pane) > .metar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wx-pair > :is(#tab-metar, #weather-metar-pane) .metar-card.full-width { grid-column: span 2 !important; }
+    /* swiping to or from the page moves both halves */
+    #wxPair.swipe-in { animation: swipeIn var(--swipe-dur, 0.30s) var(--swipe-ease, cubic-bezier(0.22, 1, 0.36, 1)) both; }
+    #wxPair:is(.swipe-in, .swipe-committed) > .view-section { opacity: 1; animation: none; }
+    #wxPair:is(.swipe-in, .swipe-committed) > .view-section > * { animation: none; }
+}
+@media (min-width: 1000px) and (max-width: 1299px) and (orientation: landscape) { .wx-pair .mc-btn { display: none !important; } }   /* no room in the trend's header: like phones, the bar below the strips opens it */
+@media (min-width: 1000px) and (max-width: 1099px) and (orientation: landscape) {   /* 1024 px: 396 px a half */
+    .wx-pair > :is(#tab-metar, #weather-metar-pane) > .wind-vis-container { gap: 16px; padding: 12px 14px; }
+    .wx-pair :is(#windRose, #windRose2) { width: 176px; height: 176px; }
+}
+@media (prefers-reduced-motion: reduce) { #wxPair.swipe-in { animation: none !important; } }
+/* night vision: no blue behind the selected entry of the side menu, no white on the fold buttons */
+@media (min-width: 820px) { body.cockpit-dark .tab.active { background: #2a0805; } }
+body.cockpit-dark :is(.metar-decode-toggle, .taf-decode-toggle) { color: var(--text); }
+body.cockpit-dark .td-header > span:last-child { background: #2a0805 !important; color: var(--text) !important; }
 
 /* ── Find an airport (5.68.0): the list under the search field. Phones: the whole page below it; wide screens: a drop-down ── */
 .find-panel { position: fixed; z-index: 1300; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(12px, env(safe-area-inset-right, 0px)) 14px max(12px, env(safe-area-inset-left, 0px)); background: var(--bg); color: var(--text); }
@@ -5270,7 +5305,7 @@ button.awc-link { width: 100%; font: inherit; text-align: left; cursor: pointer;
     .ma-tile { padding: 11px 14px; } .ma-v { font-size: 25px; } .ma-tile.warn .ma-v { font-size: 22px; line-height: 1.48; } .ma-l, .ma-s { font-size: 13px; }
     .ma-cell { padding-left: 15px; } .ma-c { font-size: 16px; }
 }
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (orientation: portrait) {
     #tab-metar.ans-first > .mans, #weather-metar-pane.ans-first > .mans { grid-column: 1; grid-row: 1; }
     #tab-metar.ans-first > .mans-act, #weather-metar-pane.ans-first > .mans-act { grid-column: 1; grid-row: 3; }
 }

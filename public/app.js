@@ -2776,6 +2776,16 @@
 
         window.addEventListener('resize', _setWindyHeight);
 
+        // METAR and TAF on one page (5.68.0; wxPair() in core.js decides): #wxPair holds the two tabs, #tab-weather the two panes, and the
+        // class wx-pair lays them out side by side. "TAF" then opens the shared page; the one asked for last is shown again on a narrower screen.
+        let _wxAsked = 'metar', _wxPane = 'metar';
+        const _tabPage = name => document.getElementById(name === 'metar' && wxPair() ? 'wxPair' : 'tab-' + name);   // the element that moves when swiping
+        function wxPairSync() {
+            const cur = document.querySelector('.view-section.active')?.id;
+            if (cur === 'tab-metar' || cur === 'tab-taf') setTab(_wxAsked);
+            switchWeatherPane(_wxPane);
+        }
+
         function setTab(name) {
                     // 5.61.0: SETTINGS and HELP are no longer tabs; the old calls open the Settings & Help hub (help = the User guide page)
                     if (name === 'settings') { if (typeof openSettingsHub === 'function') openSettingsHub(); return; }
@@ -2787,6 +2797,9 @@
                     // Map tab needs scroll locked so touch events reach Windy
                     if (scroller) scroller.style.overflow = (name === 'map') ? 'hidden' : '';
 
+                    if (name === 'metar' || name === 'taf') { _wxAsked = name; if (wxPair()) name = 'metar'; }
+                    const pair = name === 'metar' && wxPair(), wx = document.getElementById('wxPair');
+                    if (wx) { wx.classList.remove('swipe-in', 'swipe-committed'); wx.classList.toggle('wx-pair', pair); }
                     document.querySelectorAll('.view-section').forEach(el => {
                         el.classList.remove('active', 'swipe-in', 'swipe-committed');   // swipe markers (5.54.0) only last while the page is shown
                         el.style.display = '';
@@ -2808,7 +2821,7 @@
                     if (name === 'learn' && typeof _learnBestBadges === 'function') _learnBestBadges();
                     if (name === 'world') updateClock();
                     if (name === 'map')   setTimeout(() => initWindyMap(), 50);
-                    if (name === 'taf' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache), 50);
+                    if ((name === 'taf' || pair) && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache), 50);
                     // Redraw wind rose after tab is visible — iOS Safari discards canvas draws on hidden elements
                     if (name === 'metar') setTimeout(() => { if (document.getElementById('rwySelect').value) drawWindRose(); }, 50);
                     if (name === 'weather') setTimeout(() => {
@@ -2961,10 +2974,14 @@
             };
             if (!panes.metar[0] || !panes.taf[0]) return;
             if (!panes[pane]) pane = 'metar';
+            _wxPane = pane;
+            const pair = wxPair() && (pane === 'metar' || pane === 'taf');   // side by side (5.68.0): one pill, both panes
+            document.getElementById('tab-weather').classList.toggle('wx-pair', pair);
             for (const [name, [el, pill]] of Object.entries(panes)) {
-                if (el) el.style.display = name === pane ? '' : 'none';
-                if (pill) pill.classList.toggle('active', name === pane);
+                if (el) el.style.display = name === pane || (pair && (name === 'metar' || name === 'taf')) ? '' : 'none';
+                if (pill) pill.classList.toggle('active', name === (pair ? 'metar' : pane));
             }
+            if (pair && document.getElementById('rwySelect')?.value) setTimeout(() => drawWindRoseOnCanvas('windRose2'), 50);
             // The canvas has no size while hidden; redraw once it's visible.
             try { renderTrendStrips(); } catch (e) {}
             if (pane === 'trend' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache, 'meteoCanvas2'), 120);
@@ -4304,7 +4321,7 @@
         }
         function getTabOrder() {
             const p = readTabPrefs(), dash = _tabDash();
-            return p.order.filter(n => !tabHiddenFor(n, p)).map(n => dash && n === 'metar' ? 'dashboard' : dash && n === 'taf' ? 'weather' : n);
+            return p.order.filter(n => !tabHiddenFor(n, p) && !(n === 'taf' && !dash && wxPair())).map(n => dash && n === 'metar' ? 'dashboard' : dash && n === 'taf' ? 'weather' : n);
         }
         let _tabHiddenPrev = null;
         function applyTabPrefs() {
@@ -4398,6 +4415,7 @@
             writeTabPrefs({ order: TAB_DEFAULT.slice(), hidden: [], learnAsTab: LEARN_TAB_DEFAULT, learnSet: false }); applyTabPrefs();
         }
         try { applyTabPrefs(); } catch (e) { console.warn('[Tabs] apply failed', e); }   // before first paint: this script runs after the tab bar is parsed
+        try { document.getElementById('wxPair').classList.toggle('wx-pair', wxPair()); switchWeatherPane('metar'); } catch (e) { console.warn('[Tabs] pair failed', e); }   // the METAR tab is the one the page starts with
         function handleSwipe() {
             const swipeThreshold = 80;  // Minimum swipe distance
             const verticalThreshold = 50; // Maximum vertical movement
@@ -4661,7 +4679,7 @@
                 setTimeout(() => {
                     clearDrag(out);
                     setTab(next);
-                    const inc = document.getElementById('tab-' + next);
+                    const inc = _tabPage(next);
                     if (!inc) return;
                     inc.style.setProperty('--swipe-from', (-dir * Math.round(w * F.inFrom)) + 'px');
                     inc.style.setProperty('--swipe-y', restY(inc) + 'px');
@@ -4710,7 +4728,7 @@
                 e.preventDefault();
                 lastX = x; lastT = now;
                 // Follow the finger
-                const cur = document.querySelector('.view-section.active');
+                const cur = document.querySelector('#wxPair.wx-pair') || document.querySelector('.view-section.active');
                 if (cur && F && F.style !== 'instant' && !reduced()) {
                     const sc = scroller();
                     pagerOn = F.style === 'pager' && !!sc && getComputedStyle(sc).display !== 'contents';

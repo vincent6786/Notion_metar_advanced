@@ -201,8 +201,8 @@ test('app loads with no JavaScript errors and core functions work', { timeout: 9
             stationOffsetSec = -8 * 3600; const kmhr = _meteoZLabel('2026-12-03T17:00', 0);
             stationOffsetSec = 5.5 * 3600; const ind = _meteoZLabel('2026-12-03T06:00', 0);
             stationOffsetSec = keep;
-            return { tpe, kmhr, ind, panes: [...document.querySelectorAll('.weather-pill-row .pill-btn')].map(b => b.textContent.trim()),
-                     shown: [...document.querySelectorAll('.weather-pill-row .pill-btn')].filter(b => b.style.display !== 'none').map(b => b.textContent.trim()) };
+            return { tpe, kmhr, ind, panes: [...document.querySelectorAll('.weather-pill-row .pill-btn')].map(b => b.firstChild.textContent.trim()),   // firstChild: " + TAF" follows on wide screens (5.68.0)
+                     shown: [...document.querySelectorAll('.weather-pill-row .pill-btn')].filter(b => b.style.display !== 'none').map(b => b.firstChild.textContent.trim()) };
         });
         assert.deepEqual(zl.tpe, ['16z', '01z']);
         assert.equal(zl.kmhr, '01z');
@@ -4515,18 +4515,18 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         await page.click(`${sel} > .metar-decode-toggle`);
         assert.equal(await page.evaluate(q => getComputedStyle(document.querySelector(q + ' > .metar-grid')).gridTemplateColumns.split(' ').length, sel), 4, 'decoded cards in 4 columns');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (wide)');
-        // iPad landscape / desktop (≥1000 px): two columns — raw, key row and runway on the left, decoded cards always shown on the right
-        await page.evaluate(() => toggleMetarDecoded());   // closed again: wide screens show the cards anyway
-        await page.setViewportSize({ width: 1280, height: 900 });
+        // Upright 12.9-inch iPad (≥1000 px): two columns — raw, key row and runway on the left, decoded cards always shown on the right
+        await page.evaluate(() => toggleMetarDecoded());   // closed again: this layout shows the cards anyway
+        await page.setViewportSize({ width: 1024, height: 1366 });
         await page.waitForTimeout(300);
-        assert.equal(await vis(`${sel} > .metar-decode-toggle`), false, 'no fold button on wide screens');
+        assert.equal(await vis(`${sel} > .metar-decode-toggle`), false, 'no fold button in two columns');
         assert.equal(await vis(`${sel} > .metar-grid`), true, 'decoded cards shown');
         // The cards slide in (slideUpFade); measure after it ends (WebKit was caught mid-animation: translateY 20px)
         await page.evaluate(q => Promise.all(document.querySelector(q + ' > .metar-grid').getAnimations({ subtree: true })
             .filter(a => isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished.catch(() => {}))), sel);
         const two = await page.evaluate(q => { const box = s => document.querySelector(q + ' > ' + s).getBoundingClientRect();
             return { raw: box('.raw-text'), wind: box('.wind-vis-container'), grid: box('.metar-grid'), near: box('.nearby-container') }; }, sel);
-        assert.ok(two.grid.left >= two.raw.right && Math.abs(two.grid.top - two.raw.top) < 60, 'decoded cards to the right of the raw METAR');
+        assert.ok(two.grid.left >= two.raw.right && Math.abs(two.grid.top - two.raw.top) < 100, 'decoded cards to the right of the raw METAR');
         assert.ok(two.wind.right <= two.grid.left, 'runway block stays in the left column');
         const boxes = JSON.stringify(Object.fromEntries(Object.entries(two).map(([k, v]) => [k, [v.top, v.bottom, v.left, v.right].map(Math.round)])));
         const rows = await page.evaluate(q => { const c = document.querySelector(q), g = c.querySelector(':scope > .metar-grid'), h = c.querySelector(':scope > .section-header-row');
@@ -4535,6 +4535,14 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         assert.ok(two.near.top >= Math.max(two.wind.bottom, two.grid.bottom) - 1, `nearby stations below both columns ${boxes} rows ${rows}`);
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_metar_decoded')), '0', 'saved fold choice untouched');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
+        // On its side / desktop (5.68.0): the TAF takes the right half, the decoded cards wait behind their button
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.waitForTimeout(300);
+        assert.equal(await vis(`${sel} > .metar-decode-toggle`), true, 'fold button back beside the TAF');
+        assert.equal(await vis(`${sel} > .metar-grid`), false, 'decoded cards folded, as saved');
+        const pair = await page.evaluate(q => [q, q.replace('metar', 'taf')].map(s => { const r = document.querySelector(s + ' > .raw-text').getBoundingClientRect(); return [r.left, r.right, r.width].map(Math.round); }), sel);
+        assert.ok(pair[1][0] > pair[0][1] && Math.abs(pair[0][2] - pair[1][2]) < 3, 'raw METAR left, raw TAF right, same width: ' + JSON.stringify(pair));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (side by side)');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -4624,8 +4632,8 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.equal(await vis(`${sel} > .taf-issued-line`), true);
         assert.equal(await vis(`${sel} > .taf-viz-container`), false, 'chart folded (closed above)');
         assert.ok(await top(`${sel} > .raw-text`) < await top(gng) && await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'raw TAF → GO/NO-GO → fold');
-        // iPad landscape / desktop (≥1000 px): chart always shown under GO/NO-GO, track record in the right column
-        await page.setViewportSize({ width: 1280, height: 900 });
+        // Upright 12.9-inch iPad (≥1000 px): chart always shown under GO/NO-GO, track record in the right column
+        await page.setViewportSize({ width: 1024, height: 1366 });
         await page.waitForTimeout(300);
         assert.equal(await vis(`${sel} > .taf-decode-toggle`), false);
         assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'forecast chart shown');
@@ -4635,6 +4643,13 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.ok(tb.gng.top < tb.viz.top && tb.viz.right <= tb.track.left, 'chart under GO/NO-GO in the left column');
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_taf_decoded')), '0', 'saved fold choice untouched');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (two columns)');
+        // On its side / desktop (5.68.0): right half of the shared page, chart still open, one column: raw → GO/NO-GO → chart → track record
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.waitForTimeout(700);
+        assert.equal(await vis(`${sel} > .taf-decode-toggle`), false); assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'forecast chart shown');
+        const col = [await top(`${sel} > .raw-text`), await top(gng), await top(`${sel} > .taf-viz-container`), await top(track)];
+        assert.ok(col.every((y, i) => !i || y > col[i - 1]), 'one column: ' + col.map(Math.round));
+        assert.equal(await vis(sel.replace('taf', 'metar')), true, 'the METAR stands beside it');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -7837,6 +7852,41 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
     }
 });
 
+test('METAR + TAF side by side (5.68.0): a swipe on the shared page moves both halves and skips TAF, which has no tab of its own there', { timeout: 60000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 1180, height: 820 }, hasTouch: true });
+        await ctx.route(`${base}/api/**`, route => { const u = new URL(route.request().url());
+            if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'T', hidden_tools: [] } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            return route.fulfill({ status: 503, json: { error: 'test' } }); });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_runway', 'off'); });
+        const page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return !el || el.style.display === 'none'; }, null, { timeout: 20000 });
+        const swipe = (x0, x1) => page.evaluate(async ([x0, x1]) => {
+            const el = document.querySelector('.view-section.active'), y = 500, at = () => ['tab-metar', 'tab-taf'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().left));
+            const fire = (type, x) => { const ev = new Event(type, { bubbles: true, cancelable: true }), t = [{ clientX: x, clientY: y }];
+                Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : t }); Object.defineProperty(ev, 'changedTouches', { value: t }); el.dispatchEvent(ev); };
+            const from = at(); fire('touchstart', x0);
+            for (let i = 1; i <= 8; i++) { fire('touchmove', x0 + (x1 - x0) * i / 8); await new Promise(r => setTimeout(r, 16)); }
+            await new Promise(r => requestAnimationFrame(() => r())); const to = at(); fire('touchend', x1);
+            return from.map((x, i) => to[i] - x); }, [x0, x1]);
+        const now = () => page.evaluate(() => { const w = document.getElementById('wxPair'); return { tab: document.querySelector('.view-section.active').id, pair: w.classList.contains('wx-pair'), left: [w.style.transform, w.style.opacity].join(''),
+            shown: ['tab-metar', 'tab-taf'].map(id => { const c = getComputedStyle(document.getElementById(id)); return c.display !== 'none' && c.opacity === '1'; }) }; });
+        await page.evaluate(() => setTab('metar')); await page.waitForTimeout(700);
+        const moved = await swipe(900, 420);
+        assert.ok(moved[0] < -100 && Math.abs(moved[0] - moved[1]) <= 1, 'both halves follow the finger: ' + moved);
+        await page.waitForTimeout(900);
+        assert.deepEqual(await now(), { tab: 'tab-info', pair: false, left: '', shown: [false, false] }, 'next tab: INFO, not TAF');
+        await swipe(420, 900); await page.waitForTimeout(1200);
+        assert.deepEqual(await now(), { tab: 'tab-metar', pair: true, left: '', shown: [true, true] }, 'and back: both halves fully visible');
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('swipes: inside the Settings & Help hub a swipe never changes the tab behind (right on a page = back to the list, left = nothing; the list does not swipe tabs)', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -10085,4 +10135,46 @@ test('dashboard list (5.68.0): Edit moves, pins, groups and removes with Undo; t
     };
     const all = await Promise.all([[390, 844], [1180, 820]].map(([width, height]) => withApi({ stations: st, metars: wx }, page => flow(page, width), { width, height })));
     for (const { errors } of all) assert.deepEqual(errors, []);
+});
+
+// ── 5.68.0: METAR and TAF on one page ───────────────────────────────────────────────────────────────────────
+test('METAR + TAF side by side (5.68.0): one page on wide screens with and without the dashboard, one at a time on upright screens; turning the screen brings back what was open; nothing more is fetched', { timeout: 120000 }, async () => {
+    const H = 3600e3, B = Math.floor(Date.now() / H) * H - 2 * H, iso = h => new Date(B + h * H).toISOString(), U = { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' };
+    const per = (s, e, raw, fr, vis, cl) => ({ start_time: { dt: iso(s) }, end_time: { dt: iso(e) }, type: 'FROM', raw, flight_rules: fr, wind_direction: { value: 150 }, wind_speed: { value: 14 }, visibility: { value: vis }, clouds: cl, wx_codes: [] });
+    const data = { stations: { KMHR: _uStn }, metars: { KMHR: _uMetar('KMHR', '15016KT 9SM OVC030 10/02 A3005', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [{ type: 'OVC', altitude: 30, repr: 'OVC030' }], temperature: { value: 10 }, dewpoint: { value: 2 } }) },
+        tafs: { KMHR: { station: 'KMHR', raw: 'TAF KMHR 250536Z 2506/2606 15014KT P6SM OVC030 FM251200 14009KT 6SM BR OVC015', time: { dt: iso(-1) }, units: U, forecast: [per(0, 6, '15014KT P6SM OVC030', 'MVFR', 9, [{ type: 'OVC', altitude: 30 }]), per(6, 24, 'FM251200 14009KT 6SM BR OVC015', 'MVFR', 6, [{ type: 'OVC', altitude: 15 }])] } } };
+    const flow = async (dash, page, load) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        if (dash) await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true); });
+        const open = what => page.evaluate(([dash, what]) => { if (dash) { setTab('weather'); switchWeatherPane(what); } else setTab(what); }, [dash, what]);
+        const ids = dash ? ['weather-metar-pane', 'weather-taf-pane'] : ['tab-metar', 'tab-taf'], nav = dash ? '.weather-pill-row .pill-btn' : '#mainTabs .tab';
+        const see = () => page.evaluate(([ids, nav]) => { const show = e => !!e && e.offsetWidth > 0 && e.offsetHeight > 0;
+            const half = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(), raw = e.querySelector(':scope > .raw-text'); return show(e) ? { left: Math.round(r.left), width: e.offsetWidth, raw: raw.offsetWidth, over: [...e.children].filter(k => show(k) && k.offsetLeft + k.offsetWidth > e.offsetLeft + e.offsetWidth + 1).map(k => k.className || k.id) } : null; };
+            return { m: half(ids[0]), t: half(ids[1]), nav: [...document.querySelectorAll(nav)].filter(show).slice(0, 2).map(e => e.innerText.trim().replace(/\s+/g, ' ')), on: [...document.querySelectorAll(nav)].filter(e => e.classList.contains('active')).map(e => e.innerText.trim().replace(/\s+/g, ' ')),
+                cards: show(document.querySelector('#' + ids[0] + ' > .metar-grid')), chart: show(document.querySelector('#' + ids[1] + ' > .taf-viz-container')), wide: document.documentElement.scrollWidth <= innerWidth }; }, [ids, nav]);
+        const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(350); };
+        await size(820, 1180); await load('KMHR');
+        await open('taf'); let r = await see();
+        assert.equal(r.m, null, 'upright iPad: TAF alone'); assert.ok(r.t); assert.deepEqual([r.nav, r.on], [['METAR', 'TAF'], ['TAF']]); assert.equal(r.chart, false, 'chart folded there, as before');
+        for (const [w, h] of [[1180, 820], [1024, 768], [1440, 900]]) {
+            await size(w, h); r = await see();
+            assert.ok(r.m && r.t, `${w} px: both shown`); assert.equal(r.m.width, r.t.width, 'halves of the same width');
+            assert.ok(r.t.left >= r.m.left + r.m.width + 12, 'METAR left, TAF right'); assert.deepEqual([r.m.over, r.t.over], [[], []], 'nothing sticks out of its half');
+            assert.equal(r.on.join(), 'METAR + TAF'); assert.ok(!r.nav.includes('TAF') && r.nav[0] === 'METAR + TAF', 'one entry for both: ' + r.nav);
+            assert.deepEqual([r.cards, r.chart, r.wide], [false, true, true], 'cards behind their button, chart open, no sideways scroll');
+        }
+        await size(820, 1180); r = await see(); assert.equal(r.m, null, 'upright again: the TAF that was open'); assert.deepEqual(r.on, ['TAF']);
+        await size(1180, 820); await open('metar'); await size(820, 1180); r = await see(); assert.equal(r.t, null, 'and the METAR after choosing it on the wide page'); assert.deepEqual(r.on, ['METAR']);
+        await size(1024, 1366); r = await see(); assert.equal(r.t, null, 'an upright 12.9-inch iPad keeps one at a time'); assert.equal(r.cards, true, 'with the decoded cards beside the METAR');
+        await size(1180, 820); await page.evaluate(([dash]) => dash ? switchWeatherPane('winds') : setTab('info'), [dash]); r = await see(); assert.deepEqual([r.m, r.t], [null, null], 'another page hides both halves');
+        assert.equal(await page.evaluate(() => { setTab('info'); return getComputedStyle(document.getElementById('tab-metar')).display; }), 'none', 'no invisible METAR behind another tab');
+        await open('taf'); r = await see(); assert.ok(r.m && r.t, '"TAF" opens the shared page');
+        await page.evaluate(() => toggleMetarDecoded()); r = await see(); assert.equal(r.cards, true, 'Decoded view opens inside the left half'); assert.deepEqual(r.m.over, []);
+        const grid = await page.evaluate(id => [...getComputedStyle(document.querySelector('#' + id + ' > .metar-grid')).gridTemplateColumns.split(' ')].length, ids[0]); assert.equal(grid, 2);
+        const gap = await page.evaluate(id => { const e = document.getElementById(id); return e.offsetWidth - e.querySelector(':scope > .metar-grid').offsetWidth; }, ids[0]); assert.ok(gap <= 1, 'cards as wide as the half');
+    };
+    const asked = async (page, load) => { const c = new Set(); page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) c.add(u.pathname + '?' + (u.searchParams.get('type') || '')); }); await load('KMHR'); await page.waitForTimeout(1200); return [...c].sort(); };
+    const [a, b, up, side] = await Promise.all([...[false, true].map(dash => withApi(data, (page, load) => flow(dash, page, load), { width: 820, height: 1180 })), ...[[820, 1180], [1180, 820]].map(([width, height]) => withApi(data, asked, { width, height }))]);
+    for (const { errors } of [a, b, up, side]) assert.deepEqual(errors, []);
+    assert.ok(up.result.includes('/api/weather?taf')); assert.deepEqual(side.result, up.result, 'the shared page asks for the same data as one tab at a time');
 });

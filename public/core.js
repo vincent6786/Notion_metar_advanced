@@ -6453,13 +6453,16 @@
             const rules = ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(d.flight_rules) ? d.flight_rules : '';
             badges.forEach(b => { b.textContent = rules; b.className = 'metar-cat-badge' + (rules ? ' cat-' + rules.toLowerCase() : ''); });
          }
-         // Wide screens (≥1000px, 5.27.0): two columns with the decoded cards / forecast chart always shown;
-         // the saved fold choice is kept for narrower screens.
+         // Wide screens (≥1000px): the forecast chart is always shown (5.27.0). On its side METAR and TAF share one page and the
+         // decoded cards stay behind their button (5.68.0); upright (12.9-inch iPad) METAR keeps its two columns with the cards open.
+         // The saved fold choice is kept for narrower screens.
          const _wideMq = window.matchMedia ? window.matchMedia('(min-width: 1000px)') : null;
+         const _pairMq = window.matchMedia ? window.matchMedia('(min-width: 1000px) and (orientation: landscape)') : null;
          const _isWide = () => !!(_wideMq && _wideMq.matches);
+         const wxPair = () => !!(_pairMq && _pairMq.matches);   // METAR and TAF side by side
          function _applyMetarDecoded() {
             let open = false; try { open = localStorage.getItem('efb_metar_decoded') === '1'; } catch (e) {}
-            open = open || _isWide();
+            open = open || (_isWide() && !wxPair());
             ['tab-metar', 'weather-metar-pane'].forEach(id => document.getElementById(id)?.classList.toggle('decoded-open', open));
             document.querySelectorAll('.metar-decode-toggle').forEach(b => b.setAttribute('aria-expanded', open ? 'true' : 'false'));
          }
@@ -6482,7 +6485,7 @@
             _applyTafDecoded();
          }
          _applyTafDecoded();
-         try { _wideMq && _wideMq.addEventListener('change', () => { _applyMetarDecoded(); _applyTafDecoded(); }); } catch (e) {}
+         [_wideMq, _pairMq].forEach(q => { try { q.addEventListener('change', () => { _applyMetarDecoded(); _applyTafDecoded(); if (q === _pairMq) wxPairSync(); }); } catch (e) {} });
 
          // ── Startup aircraft (5.16.0). List: public/aircraft/list.js (window.LAUNCH_AIRCRAFT).
          //    Modes (efb_launch_mode): 'one' = efb_launch_aircraft every launch; 'rotate' = shuffle the picks in
