@@ -60,7 +60,7 @@ window.RELEASES = [
   "No text under 12 px except in drawings with their own scale; greys at least 4.5 to 1 in all 12 themes. Fixed on the way: Light winds table and Learn cards in Light, NOW line on the TAF chart in dashboard mode, white text on gold buttons.",
   "\"Model disagrees with the current METAR\" never appeared while the METAR said VFR (category 0 was read as missing).",
   "Likely runway: the sentence under the 24 h strip names the change the strip shows (slight, short, light wind, preferred runway) instead of \"no change expected\". The flagged change and the choice of runway are unchanged.",
-  "Dashboard cards: runway line and Forecast button wrap instead of cutting the headwind off. Notes at the bottom are centred from the first frame."
+  "Dashboard cards: runway line and Forecast button wrap instead of cutting the headwind off. Notes at the bottom are centred from the first frame, and letters of the scrolling tabs no longer show beside the ⚙."
  ],
  "stats": null
 },

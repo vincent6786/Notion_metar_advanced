@@ -6214,12 +6214,14 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 /* The gear at the end of the tab bar. A bottom-aligned bar keeps the tab underlines on the bar's border. */
 .tabs { align-items: flex-end; }
 .tab-gear { flex: 0 0 auto; position: sticky; right: 0; min-width: 44px; height: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0 8px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--bg); border: 0; color: #0a84ff; font-family: inherit; font-size: 22px; line-height: 1; font-weight: 400; cursor: pointer; -webkit-tap-highlight-color: transparent; font-variant-emoji: text; }
+.tab-gear::before { content: ''; position: absolute; left: 100%; top: 0; bottom: 0; width: 4px; background: inherit; }   /* covers the bar's padding: letters of the tabs scrolling behind it showed there (5.68.0) */
 .tab-gear:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .tab-gear.active { color: #fff; text-shadow: 0 0 10px rgba(10,132,255,0.8); }
 .tab-gear.active::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 2px; border-radius: 2px; background: #0a84ff; }
 @media (min-width: 820px) {
     .tabs { align-items: stretch; }
     .tab-gear { position: static; width: 100%; min-height: 44px; margin: 6px 0 0; padding: 0; background: transparent; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; }
+    .tab-gear::before { display: none; }
     .tab-gear:hover:not(.active) { background: rgba(255,255,255,0.06); }
     .tab-gear.active { background: rgba(10,132,255,0.14); }
     .tab-gear.active::after { display: none; }
