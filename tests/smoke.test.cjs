@@ -9625,9 +9625,10 @@ test('startup films: the first start saves the files, the next plays the film an
         await a.page.waitForFunction(() => localStorage.getItem('efb_film_ready') === '1', null, { timeout: 20000 });
         assert.equal(await a.page.evaluate(async () => (await (await caches.open('metar-go-film-1')).keys()).length), FILM_FILES.length + 1, 'all files and the script');
         await a.page.evaluate(() => localStorage.removeItem('efb_film_day'));
-        const full = await a.start(); assert.ok(full.film != null, 'the film takes the start screen before the app loads');
-        if (a.reasons.some(r => /^\[film\] gl/.test(r))) { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
-        assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify(full));
+        const full = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); assert.ok(full.film != null, 'the film takes the start screen before the app loads');
+        if (last && last.why === 'gl') { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
+        assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify([full, last, a.reasons]));
+        assert.ok(!last.why && !last.still && last.at > 0 && last.fps > 0, JSON.stringify(last));
         assert.ok(full.gone - full.shown > 2600, 'all of it: ' + (full.gone - full.shown));
         assert.deepEqual([full.stages, /film/.test(full.cls)], [0, false], 'nothing left behind for the seasonal preview, which reuses this screen');
         const short = await a.start(); assert.ok(short.shown != null && short.opening != null, JSON.stringify(short));
@@ -9638,7 +9639,7 @@ test('startup films: the first start saves the files, the next plays the film an
 test('startup films: no WebGL 2, a missing script or cleared files give today’s splash; Cockpit Night and Off play no film', { timeout: 150000 }, async () => {
     const back = t => { assert.ok(t.film != null && t.shown === undefined && t.fade != null, JSON.stringify(t)); assert.equal(/film/.test(t.cls), false); };
     await Promise.all([
-        filmApp({ noGl: true }, async a => { await a.save(); back(await a.start()); assert.equal(await a.ls('efb_film_slow'), 'no'); assert.equal((await a.start()).film, undefined, 'not tried again'); }),
+        filmApp({ noGl: true }, async a => { await a.save(); back(await a.start()); assert.deepEqual([await a.ls('efb_film_slow'), await a.ls('efb_film_last')], ['no', '{"why":"gl","e":"gl"}']); assert.equal((await a.start()).film, undefined, 'not tried again'); }),
         filmApp({ noScript: true }, async a => { await a.save(); back(await a.start()); })]);
     await Promise.all([
         filmApp({}, async a => { await a.save(); await a.page.evaluate(() => caches.delete('metar-go-film-1')); back(await a.start()); }),

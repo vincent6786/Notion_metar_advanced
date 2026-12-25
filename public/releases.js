@@ -30,6 +30,7 @@ window.RELEASES = [
   "The script at the top of #launchScreen in index.html decides before the first paint: feature in efb_features_last, efb_start_film (badge | light | classic), _first and _later (full | short | off), efb_start_film_wx. Files are saved in the cache metar-go-film-1 about 4 s after a start (efb_film_ready), so the film plays from the next start, offline too.",
   "dismissSplash() hands over to the film (__startFilm.open) instead of fading; the status and access checks are unchanged, and the fixed 0.8 s wait is skipped while a film plays or when the choice is Off.",
   "Falls back to the splash: not started after 1.8 s, no WebGL 2, files cleared. Two slow starts = still picture, four = splash (efb_film_slow). Reduce Motion = still picture.",
+  "The setting shows how the last start with a film went (efb_film_last): seconds until it began, frames a second, or why there was no film.",
   "Cockpit Night keeps its own start screen, and a seasonal start screen still gets its first showing.",
   "api/access.js: FEATURE_IDS gains startfilms; FEATURE_UNSET sets its mode to testers while the admin has not chosen one.",
   "styles.css: body.theme-daylight .toggle-slider no longer overrides the colour of a checked switch."

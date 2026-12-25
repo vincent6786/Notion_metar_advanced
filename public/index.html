@@ -139,9 +139,10 @@
             // dismissSplash() in app.js calls open() when the app is ready: done = the usual clean-up, fade = the usual fade-out
             F.open = function (done, fade) { F.ready = true; F.done = done; F.fade = fade; if (F.play) F.play.ready(); setTimeout(F.end, 9000); };
             F.end = function () { if (!F.on) return; F.on = false; if (F.play) F.play.stop(); F.done(); ls.classList.remove('film', 'film-open'); };
-            F.fail = function (why) {
+            F.fail = function (why, e) {
                 if (!F.on) return;
                 F.on = false;
+                s('efb_film_last', JSON.stringify({ why: why, e: e && e.message ? String(e.message).slice(0, 160) : undefined }));   // shown in the setting
                 if (why === 'gl') s('efb_film_slow', 'no'); else if (why === 'slow' && !document.hidden) s('efb_film_slow', (+slow || 0) + 1);
                 ls.classList.remove('film', 'film-open');
                 if (F.play) F.play.stop();

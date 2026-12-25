@@ -570,7 +570,7 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
   /* ================================================================ 8  PLAYER
      play(host, o) paints a film on `host` and returns { ready, skip, stop }.
      o: id, len 'full' | 'short', still (Reduce Motion, or a phone that was too slow), stay (ms a still is shown at least),
-        weather, onStart, onEnd, onFail(reason)
+        weather, onStart, onEnd, onFail(reason, error), report({at, still, fps, size})
      The clock starts once the first picture is on the screen. The film waits just before its opening until ready() was called
      (the app is there) and the page has stopped being busy; a stall pauses the film, it never makes it jump. */
   const tooSlow = () => put('efb_film_slow', (+get('efb_film_slow') || 0) + 1);   // 2 in a row = still picture, 4 = today's splash (index.html)
@@ -628,7 +628,8 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
     }
     function leave(ms) { if (leaving || dead) return; leaving = true; host.classList.add('film-open'); stage.style.transition = `opacity ${ms}ms linear`; stage.style.opacity = '0'; setTimeout(end, ms + 20); }
     function verdict() {   // remember how this phone coped, for the next launch
-      if (frozen || all.length < 20) return; const m = median(all.slice(-40));
+      const m = all.length ? median(all.slice(-40)) : 0; if (o.report && seen) o.report({ at: Math.round(seen), still: frozen, fps: m ? Math.round(1000 / m) : 0, size: Math.round(scale * 100) });
+      if (frozen || all.length < 20) return;
       px[o.id] = m < 22 ? Math.min(1, scale * 1.2) : scale; put('efb_film_px', JSON.stringify(px)); if (m > 55) tooSlow(); else put('efb_film_slow', null);
     }
     function clean() {
@@ -636,7 +637,7 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
       stage.remove(); if (G) { const g = G; G = null; g.free(); }
     }
     function end() { if (dead) return; dead = true; verdict(); try { o.onEnd(); } finally { clean(); } }
-    function fail(why, e) { if (dead) return; dead = true; console.warn('[film]', why, e || ''); try { o.onFail(why); } finally { clean(); } }
+    function fail(why, e) { if (dead) return; dead = true; console.warn('[film]', why, e || ''); try { o.onFail(why, e); } finally { clean(); } }
     const skip = () => { skipped = true; settle(); }, key = e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') skip(); };
     const away = () => { if (document.hidden) skip(); };   // left the app: do not play the rest to nobody
     const turned = () => { if (!G || !seen) return; size(); if (frozen) try { draw(); } catch (e) { fail('draw', e); } };
@@ -659,7 +660,7 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
   const L = window.__startFilm;
   if (L && L.on) {
     L.at = performance.now();
-    L.play = play(document.getElementById('launchScreen'), { id: L.id, len: L.len, still: L.still, weather: savedWeather(L.wx, L.icao), onStart: () => { L.shown = true; }, onEnd: () => L.end(), onFail: why => L.fail(why) });
+    L.play = play(document.getElementById('launchScreen'), { id: L.id, len: L.len, still: L.still, weather: savedWeather(L.wx, L.icao), onStart: () => { L.shown = true; }, onEnd: () => L.end(), onFail: (why, e) => L.fail(why, e), report: r => put('efb_film_last', JSON.stringify(r)) });
     if (L.ready) L.play.ready();
   }
 
@@ -687,6 +688,7 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
         <button type="button" class="tool-btn" id="startFilmPlay"></button>
         <p class="la-note film-note" id="startFilmNote" aria-live="polite"></p>
         <button type="button" class="tool-btn film-again" id="startFilmAgain">Try the moving film again</button>
+        <p class="la-note film-note" id="startFilmLast"></p>
       </div></details>`;
     row.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -721,6 +723,15 @@ void main(){vec2 f0=(gl_FragCoord.xy-.5*uR)/uR.y*2.,f=f0+uSh;vec3 d=ray(f);vec3 
     if (f && !member) notes.push('You see this as admin. To get films at every start, tick yourself as a tester in the admin page.');
     else if (f && !note && !get('efb_film_ready')) notes.push(saver() ? 'Data Saver is on. Tap Preview once to save the film files (about 0.4 MB).' : 'The film files are being saved on this device (about 0.4 MB, once). The film plays from your next start.');
     $('startFilmNote').textContent = notes.filter(Boolean).join(' '); $('startFilmAgain').hidden = !(f && +slow > 1);
+    $('startFilmLast').textContent = f ? lastStart() : '';
+  }
+
+  /* how the last start with a film went on this device: helps to tell a slow phone from a slow connection */
+  function lastStart() {
+    let r = null; try { r = JSON.parse(get('efb_film_last')); } catch (e) { } if (!r) return '';
+    const why = { late: 'the connection was slow', script: 'it could not be loaded', slow: 'it took too long to start', files: 'its files had been cleared', gl: 'this browser cannot draw it' };
+    return 'Last start: ' + (r.why ? `no film, ${why[r.why] || 'error: ' + r.why + (r.e ? ', ' + r.e : '')}.`
+      : `${r.still ? 'still picture' : 'film'} after ${(r.at / 1000).toFixed(1)} s${!r.still && r.fps ? `, ${r.fps} frames a second` : ''}${!r.still && r.size < 100 ? `, picture size ${r.size}%` : ''}.`);
   }
 
   let showing = false;
