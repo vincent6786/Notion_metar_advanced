@@ -3061,9 +3061,228 @@
         }
 
         function clearSearch() {
-            document.getElementById('icao').value = '';
-            document.getElementById('icao').focus();
-            toggleClearBtn();
+            const el = document.getElementById('icao');
+            el.value = '';
+            el.focus();
+            if (_find.el === el) findInput(); else toggleClearBtn();
+        }
+
+        // ================================================================
+        // FIND AN AIRPORT (5.68.0): the search field takes a code or part of a name
+        // A tap selects the old code and opens a list: recent and favourite airports, then the dashboard, with the category
+        // and wind already on this device. Typing filters those and the built-in airport list at once. The server is asked
+        // only for words of 3 letters or more, after a short pause; secureFetch and the server both keep the answer a day.
+        // The dashboard's Add field uses the same list (_find.add).
+        // ================================================================
+        const _find = { el: null, add: false, prev: '', typed: false, rows: [], at: -1, moved: false, timer: 0, asked: {}, far: {}, info: new Map() };
+        const airportShortName = n => String(n || '').replace(/\bInternational\b/g, 'Intl').replace(/\s+Airport(?=\s*\(|\s*$)/i, '').trim();
+        // Wind of any METAR in kt: {dir: 150 | 'VRB' | null, spd, gust}; null when the report has none
+        function metarWind(m) {
+            if (!m || !m.wind_speed || m.wind_speed.value == null) return null;
+            const u = m.units?.wind_speed, d = m.wind_direction?.value;
+            return { dir: m.wind_direction?.repr === 'VRB' ? 'VRB' : d != null && isFinite(Number(d)) ? Number(d) : null, spd: windToKt(m.wind_speed.value, u) ?? 0, gust: windToKt(m.wind_gust?.value ?? null, u) || 0 };
+        }
+        function _windShort(w) {   // 150/16 · 200/17G29 · VRB/4 · calm
+            if (!w) return '';
+            if (!(w.spd > 0) && !(w.gust > 0)) return 'calm';
+            return `${w.dir == null ? '---' : w.dir === 'VRB' ? 'VRB' : String(w.dir).padStart(3, '0')}/${windSpeedNum(w.spd)}${w.gust > w.spd ? 'G' + windSpeedNum(w.gust) : ''}${windUnitLabel() === 'kt' ? '' : ' ' + windUnitLabel()}`;
+        }
+        // Upper case without accents and punctuation, with the place of every letter in the original text (for the highlight)
+        function _findNorm(t) {
+            let s = ''; const at = []; t = String(t || '');
+            for (let i = 0; i < t.length; i++) for (const ch of t[i].normalize('NFD').toUpperCase()) {
+                const c = /[\p{L}\p{N}]/u.test(ch) ? ch : /['’.\u0300-\u036f]/.test(ch) ? '' : ' ';
+                if (c) { s += c; at.push(i); }
+            }
+            return { s, at };
+        }
+        function _findMark(text, q) {
+            const n = _findNorm(text); let i = (' ' + n.s).indexOf(' ' + q); if (i < 0) i = n.s.indexOf(q);
+            if (!q || i < 0) return escHtml(text);
+            const a = n.at[i], b = n.at[i + q.length - 1] + 1;
+            return escHtml(text.slice(0, a)) + '<mark>' + escHtml(text.slice(a, b)) + '</mark>' + escHtml(text.slice(b));
+        }
+        function _findInfo(id) {   // what this device already knows about an airport
+            if (_find.info.has(id)) return _find.info.get(id);
+            const saved = t => { try { return JSON.parse(localStorage.getItem(`cache_/api/weather?type=${t}&station=${id}`) || 'null')?.data || null; } catch (e) { return null; } };
+            const c = (typeof multiDataCache === 'object' && multiDataCache && multiDataCache[id]) || null, s = saved('station'), f = _find.far[id], db = (typeof AIRPORT_DB !== 'undefined' ? AIRPORT_DB : []).find(a => a.ic === id);
+            const m = (c && c.metar) || saved('metar'), now = !!(m && m.time && Date.now() - Date.parse(m.time.dt) < 2 * 3600000);   // older weather is not shown as if it were current
+            const i = { id, iata: (c && c.stationIata) || (s && s.iata) || (f && f.iata) || (db && db.ia) || '', name: airportShortName((c && c.stationName !== id && c.stationName) || (s && s.name) || (f && f.name) || (db && db.name) || ''),
+                city: (s && s.city) || (f && f.city) || '', cat: (now && m.flight_rules) || '', wind: now ? metarWind(m) : null };
+            _find.info.set(id, i);
+            return i;
+        }
+        function _findScore(q, c) {   // how well an airport fits the typed text; 0 = not at all
+            const id = c.id, ia = c.iata || '', n = _findNorm(c.name).s, ci = _findNorm(c.city).s, word = (t, w) => (' ' + t).includes(' ' + w), parts = q.split(' ').filter(Boolean);
+            if (q === id) return 100;
+            if (q.length === 3 && (q === ia || (id[0] === 'K' && q === id.slice(1)))) return 95;
+            if (/^[A-Z0-9]{2,4}$/.test(q) && id.startsWith(q)) return 80;
+            if (n.startsWith(q)) return 70;
+            if (word(n, q)) return 60;
+            if (ci && word(ci, q)) return 50;
+            if (parts.length > 1 && parts.every(w => word(`${n} ${ci} ${id} ${ia}`, w))) return 40;
+            if (q.length > 2 && n.includes(q)) return 30;
+            return /^[A-Z0-9]{2,3}$/.test(q) && (id.includes(q) || ia.startsWith(q)) ? 20 : 0;
+        }
+        const _findText = () => _find.typed ? _findNorm(_find.el.value).s.replace(/\s+/g, ' ').trim() : '';
+        function _findLists() {
+            const cur = _find.add ? '' : _find.prev.trim().toUpperCase(), dash = document.getElementById('toggleMultiDashboard')?.checked && Array.isArray(multiAirports) ? multiAirports.map(x => String(x).toUpperCase()) : [];
+            let hist = []; try { hist = JSON.parse(localStorage.getItem('efb_history')) || []; } catch (e) {}
+            const favs = getFavorites().map(x => String(x).toUpperCase()), skip = x => x !== cur && !(_find.add && dash.includes(x));
+            return { dash, favs: favs.filter(skip), recent: (Array.isArray(hist) ? hist : []).map(x => String(x).toUpperCase()).filter(x => skip(x) && !favs.includes(x)) };
+        }
+        function _findMatches(q) {
+            const L = _findLists(), cand = new Map(), add = i => { if (i.id && !cand.has(i.id)) cand.set(i.id, i); }, mine = new Set([...L.dash, ...L.favs, ...L.recent]);
+            mine.forEach(id => add(_findInfo(id)));
+            Object.values(_find.far).forEach(add);
+            (typeof AIRPORT_DB !== 'undefined' ? AIRPORT_DB : []).forEach(a => add({ id: a.ic, iata: a.ia, name: airportShortName(a.name), city: '' }));
+            const told = Array.isArray(_find.asked[q]) ? _find.asked[q] : [];   // the server's answer for this word, in its order
+            const all = [...cand.values()].filter(c => !(_find.add && L.dash.includes(c.id))).map(c => ({ id: c.id, score: _findScore(q, c) }));
+            let out = all.filter(c => c.score); if (!out.length) out = all.filter(c => told.includes(c.id)).map(c => ({ ...c, score: 10 }));   // only the server saw a likeness (a typing slip): better than nothing
+            out.sort((a, b) => b.score - a.score || mine.has(b.id) - mine.has(a.id) || told.indexOf(a.id) - told.indexOf(b.id));
+            if (_find.shown && _find.shown.q === q) {   // the server's names arrived: lines already on screen keep their place (only an exact code goes on top)
+                const at = c => { const i = _find.shown.ids.indexOf(c.id); return i < 0 ? 999 : i; };
+                out.sort((a, b) => (b.score >= 95) - (a.score >= 95) || at(a) - at(b));
+            }
+            const rows = out.slice(0, 14), nameHit = rows[0] && rows[0].score >= 40 && rows[0].score < 80;
+            if (/^[A-Z0-9]{4}$/.test(q) && !rows.some(r => r.id === q) && !(_find.add && L.dash.includes(q))) rows[nameHit ? 'push' : 'unshift']({ id: q, score: nameHit ? 1 : 90, code: true });   // a code this device does not know
+            return rows;
+        }
+        const _findCode = () => { const v = (_find.el?.value || '').trim().toUpperCase(); return /^[A-Z0-9]{3,4}$/.test(v) ? v : ''; };
+        const _findKnown = v => !!v && typeof FREQ_DB !== 'undefined' && !!FREQ_DB[v];
+        const _findName = r => !!r && r.score >= 40 && r.score < 80;   // fits by name or city, not only by letters of its code
+        function _findTarget() {   // the line Enter takes, -1 = none
+            const r = _find.rows, v = _findCode();
+            if (_find.moved || !_find.typed) return _find.moved ? _find.at : -1;
+            if (r[0] && r[0].score >= 90) return 0;
+            if (_findKnown(v)) return r.findIndex(x => x.id === v);
+            return _findName(r[0]) || (r[0] && !v) ? 0 : -1;
+        }
+        // Enter, the go key, ↻ and the dashboard's Add button. A code is loaded as typed. A word nothing on this device fits waits for the
+        // server's names: one airport is opened, several stay on the list with the first line marked.
+        async function findEnter(stay) {
+            const el = _find.el, q = _findText(), v = _findCode(), r = _find.rows, t = _findTarget();
+            _find.stay = !!stay;
+            if (_find.moved && r[t]) return findPick(r[t].id);
+            if (!_find.typed) { if (v) return findPick(v); if (_find.add) findClose(true); return; }
+            if (!q) return;
+            if (r[0] && r[0].score >= 95) return findPick(r[0].id);
+            if (_findKnown(v)) return findPick(v);
+            if (_findName(r[0])) return findPick(r[0].id);
+            if (q.length > 2 && !Array.isArray(_find.asked[q])) {
+                await _findAsk(q); if (_find.el !== el || _findText() !== q) return;   // typed on in the meantime
+                const real = _find.rows.filter(x => !x.code), hit = real.find(x => x.score >= 95) || (real.filter(_findName).length === 1 ? real.find(_findName) : null);
+                if (hit) return findPick(hit.id);
+                if (real.some(_findName)) return;
+            }
+            if (v) findPick(v);
+        }
+        function _findRowHTML(r, i, q) {
+            const a = _findInfo(r.id), dot = { VFR: 'var(--success)', MVFR: 'var(--mvfr)', IFR: 'var(--danger)', LIFR: 'var(--lifr)' }[a.cat], w = _windShort(a.wind), cityHit = q && a.city && !_findNorm(a.name).s.includes(q) && _findNorm(a.city).s.includes(q);
+            const name = r.code ? (_find.add ? 'Add this code' : 'Open this code') : (cityHit ? _findMark(a.city, q) + ' · ' : '') + _findMark(a.name || 'Name not known', q);
+            return `<button type="button" class="fd-row" role="option" id="fd${i}" data-id="${escHtml(r.id)}" aria-selected="false" aria-label="${escHtml([r.id, r.code ? '' : a.name, a.cat, w && 'wind ' + w].filter(Boolean).join(', '))}"><i class="fd-dot"${dot ? ` style="background:${dot};border-color:${dot}"` : ''}></i><b>${_findMark(r.id, q)}</b><span>${name}</span><em data-cat="${escHtml(a.cat)}">${escHtml(w)}</em></button>`;
+        }
+        function findRender() {
+            const box = document.getElementById('findPanel');
+            if (!_find.el || !box) return;
+            const q = _findText(), L = _findLists(), close = '<button type="button" class="fd-x" data-x="1">Close</button>', head = (t, x) => `<div class="fd-h"><span>${t}</span>${x ? close : ''}</div>`;
+            let html = '';
+            if (!q) {
+                const chips = [...L.favs.map(id => [id, '★ ']), ...L.recent.map(id => [id, ''])].slice(0, 8);
+                _find.rows = _find.add ? [] : L.dash.map(id => ({ id, score: 0 }));
+                if (chips.length) html += head(L.recent.length ? 'Recent' : 'Favourites', true) + '<div class="fd-chips">' + chips.map(([id, st]) => { const a = _findInfo(id), dot = { VFR: 'var(--success)', MVFR: 'var(--mvfr)', IFR: 'var(--danger)', LIFR: 'var(--lifr)' }[a.cat];
+                    return `<button type="button" class="fd-chip" data-id="${escHtml(id)}" aria-label="${escHtml([id, a.name, a.cat].filter(Boolean).join(', '))}"><i class="fd-dot"${dot ? ` style="background:${dot};border-color:${dot}"` : ''}></i>${st}${escHtml(id)}</button>`; }).join('') + '</div>';
+                if (_find.rows.length) html += head('On your dashboard', !chips.length) + `<div role="listbox" aria-label="On your dashboard">${_find.rows.map((r, i) => _findRowHTML(r, i, '')).join('')}</div>`;
+                if (!html || _find.add) html += (html ? '' : head('Find an airport', true)) + '<div class="fd-note">Type a code (KJFK, JFK) or part of a name (sacramento).</div>';
+            } else {
+                _find.rows = _findMatches(q); _find.shown = { q, ids: _find.rows.map(r => r.id) };
+                const st = _find.asked[q], note = st === 'wait' ? 'Looking up more airports…' : st === 'offline' ? 'No connection: only airports saved on this device are searched.' : st === 'fail' ? 'The name search did not answer. A 4-letter code still works.'
+                    : _find.rows.length ? '' : q.length < 3 ? 'Type a little more.' : Array.isArray(st) ? 'No airport found with that name.' : 'Looking up more airports…';
+                html = head(`Airports for “${escHtml(_find.el.value.trim().toLowerCase())}”`, true) + `<div role="listbox" aria-label="Matching airports">${_find.rows.map((r, i) => _findRowHTML(r, i, q)).join('')}</div>${note ? `<div class="fd-note" role="status">${note}</div>` : ''}`;
+            }
+            const top = box.scrollTop; box.innerHTML = html; box.scrollTop = _find.typed ? 0 : top;
+            _find.at = _findTarget(); _findPaint();
+        }
+        function _findPaint() {   // the highlighted line is the one Enter takes
+            const box = document.getElementById('findPanel');
+            box.querySelectorAll('.fd-row').forEach((r, i) => { r.classList.toggle('on', i === _find.at); r.setAttribute('aria-selected', String(i === _find.at)); });
+            if (_find.at >= 0) { _find.el.setAttribute('aria-activedescendant', 'fd' + _find.at); if (_find.moved) box.querySelector('.fd-row.on')?.scrollIntoView({ block: 'nearest' }); } else _find.el.removeAttribute('aria-activedescendant');
+        }
+        function _findPlace() {   // below its field, down to the keyboard (phones) or as a drop-down (wide screens)
+            const box = document.getElementById('findPanel'); if (!_find.el || !box) return;
+            const r = _find.el.closest('.search-box, .multi-add-form')?.getBoundingClientRect() || _find.el.getBoundingClientRect(), vv = window.visualViewport, end = vv ? vv.offsetTop + vv.height : innerHeight, wide = innerWidth >= 820, top = Math.round(r.bottom + 6);
+            box.style.top = top + 'px'; box.style.left = wide ? Math.round(r.left) + 'px' : '0'; box.style.width = wide ? Math.round(Math.min(Math.max(r.width, 380), innerWidth - r.left - 16)) + 'px' : '100%';
+            box.style.height = wide ? 'auto' : Math.max(120, Math.round(end - top)) + 'px'; box.style.maxHeight = wide ? Math.max(200, Math.min(600, Math.round(end - top - 14))) + 'px' : 'none';
+        }
+        function _findOutside(e) {
+            if (!_find.el || e.target.closest('#findPanel') || e.target === _find.el || e.target.closest('#clearBtn')) return;
+            if (e.type === 'focusin') { if (e.target !== document.body) findClose(true); return; }
+            if (e.target.closest('[onclick^="loadData"], .multi-add-btn')) return;   // ↻ and Add take what was typed
+            findClose(true);
+        }
+        function findOpen(el) {
+            if (_find.el === el) return;
+            if (_find.el) findClose(true);
+            Object.assign(_find, { el, add: el.id !== 'icao', prev: el.value, typed: false, rows: [], at: -1, moved: false, stay: false, shown: null }); _find.info.clear();
+            const box = document.getElementById('findPanel'), pick = () => { if (_find.el === el && !_find.typed && el.value) try { el.setSelectionRange(0, el.value.length); } catch (e) {} };
+            pick(); setTimeout(pick, 0); setTimeout(pick, 80);   // iOS puts the cursor back after the tap
+            box.hidden = false; box.scrollTop = 0; el.setAttribute('aria-expanded', 'true');
+            box.onmousedown = e => e.preventDefault();   // keeps the keyboard and the selection
+            box.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.x) findClose(true); else if (b.dataset.id) findPick(b.dataset.id); };
+            ['click', 'focusin'].forEach(t => document.addEventListener(t, _findOutside, true)); window.addEventListener('resize', _findPlace); window.addEventListener('scroll', _findPlace, true); window.visualViewport?.addEventListener('resize', _findPlace);
+            _findPlace(); findRender();
+        }
+        function findClose(restore) {   // restore: nothing was picked, the field shows the loaded airport again
+            const el = _find.el; if (!el) return;
+            clearTimeout(_find.timer); if (restore) el.value = _find.add ? '' : _find.prev;
+            _find.el = null; const box = document.getElementById('findPanel'); box.hidden = true; box.innerHTML = '';
+            el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); if (document.activeElement === el) el.blur();
+            ['click', 'focusin'].forEach(t => document.removeEventListener(t, _findOutside, true)); window.removeEventListener('resize', _findPlace); window.removeEventListener('scroll', _findPlace, true); window.visualViewport?.removeEventListener('resize', _findPlace);
+            document.getElementById('clearBtn').style.display = 'none';
+        }
+        const _findJobs = {};
+        function _findAsk(q) {   // more names from the server
+            clearTimeout(_find.timer);
+            return _findJobs[q] || (_findJobs[q] = (async () => {
+                const say = _find.el.value.trim().toLowerCase();
+                _find.asked[q] = 'wait'; findRender();
+                try {
+                    const d = await secureFetch('/api/weather?type=search&station=' + encodeURIComponent(say)), list = (Array.isArray(d) ? d : Object.values(d || {})).filter(s => s && /^[A-Z0-9]{4}$/.test(s.icao || ''));
+                    list.forEach(s => { _find.far[s.icao] = { id: s.icao, iata: s.iata || '', name: airportShortName(s.name), city: s.city || '' }; _find.info.delete(s.icao); });
+                    _find.asked[q] = list.map(s => s.icao);
+                } catch (e) { _find.asked[q] = navigator.onLine === false || /Failed to fetch|Load failed|NetworkError|unavailable|abort/i.test(e.message || '') ? 'offline' : 'fail'; setTimeout(() => { delete _find.asked[q]; }, 4000); }   // may be tried again
+                delete _findJobs[q];
+                if (_find.el && _findText() === q) findRender();
+            })());
+        }
+        function findInput() {
+            if (!_find.el) return toggleClearBtn();
+            _find.typed = true; _find.moved = false; if (!_find.add) toggleClearBtn();
+            clearTimeout(_find.timer);
+            const q = _findText();
+            if (q.length > 2 && q.length < 41 && !_find.asked[q] && !_findMatches(q).some(r => r.id === q && !r.code)) _find.timer = setTimeout(() => _findAsk(q), 450);
+            findRender();
+        }
+        function findKey(e) {
+            if (!_find.el) { if (e.key !== 'Enter') return; findOpen(e.target); }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return findClose(true); }
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && _find.rows.length) {
+                e.preventDefault(); const n = _find.rows.length;
+                _find.at = _find.at < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (_find.at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; _find.moved = true; return _findPaint();
+            }
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); findEnter();
+        }
+        function findCommit() {   // ↻ (or any other load) while the list is open: false = findEnter() loads what was typed
+            if (_find.el && !_find.add && _find.typed && _find.el.value.trim()) { findEnter(true); return false; }
+            findClose(false);
+            return true;
+        }
+        function findPick(id) {
+            const add = _find.add, stay = _find.stay; findClose(false);
+            if (add) { document.getElementById('multiAddInput').value = ''; addMultiAirport(id); }
+            else if (stay) { document.getElementById('icao').value = id; loadData(true); }   // ↻ keeps the tab
+            else quickLoad(id);
         }
 
         // ================================================================
@@ -4329,6 +4548,7 @@
                        document.body.classList.contains('map-fs-on') || // full-screen map: no tab swipes
                        t.closest('.dash-taf-block') ||        // per-card forecast text — don't swipe
                        t.closest('.leaflet-container') ||      // any other Leaflet map
+                       t.closest('.find-panel') ||            // airport list under the search field
                        (t.tagName === 'INPUT' && t.type === 'range') || // sliders are horizontal too
                        document.getElementById('windsAloftModal')?.style.display === 'flex' || // backdrop tap
                        document.getElementById('formula-modal')?.style.display === 'flex' ||   // other modals
@@ -4742,12 +4962,13 @@
             await Storage.set('efb_multi_airports', multiAirports);
         }
 
-        async function addMultiAirport() {
+        async function addMultiAirport(code) {   // code: picked from the airport list; without it, what was typed
             const input = document.getElementById('multiAddInput');
-            const raw   = input.value.trim().toUpperCase();
+            if (typeof code !== 'string' && _find.el === input && input.value.trim()) return findEnter();
+            const raw   = (typeof code === 'string' ? code : input.value).trim().toUpperCase();
 
             if (!raw || raw.length < 3 || raw.length > 4) {
-                showToast('⚠️ Enter a 3-letter IATA or 4-letter ICAO code');
+                showToast('⚠️ Type a code (KJFK, JFK) or part of a name, then pick from the list');
                 return;
             }
 

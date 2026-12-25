@@ -5203,6 +5203,28 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 1 !important; }
 }
 
+/* ── Find an airport (5.68.0): the list under the search field. Phones: the whole page below it; wide screens: a drop-down ── */
+.find-panel { position: fixed; z-index: 1300; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(12px, env(safe-area-inset-right, 0px)) 14px max(12px, env(safe-area-inset-left, 0px)); background: var(--bg); color: var(--text); }
+.find-panel[hidden] { display: none; }
+.fd-h { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--sub-text); }
+.fd-x { height: 44px; margin-right: -8px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fd-chip { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); color: var(--text); font: 700 15px 'SF Mono', ui-monospace, Menlo, Consolas, monospace; cursor: pointer; }
+.fd-dot { flex: none; box-sizing: border-box; width: 9px; height: 9px; border: 1.5px solid var(--sub-text); border-radius: 50%; }
+.fd-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fd-row b { flex: none; min-width: 52px; font: 700 16px 'SF Mono', ui-monospace, Menlo, Consolas, monospace; }
+.fd-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.fd-row em { flex: none; font-style: normal; font-size: 13px; color: var(--sub-text); white-space: nowrap; }
+.fd-row mark { background: none; color: var(--accent); font-weight: 700; }
+.fd-row.on, .fd-row:active, .fd-chip:active { background: rgba(10,132,255,.16); }
+.fd-row.on { border-radius: 8px; }
+.fd-note { padding: 12px 4px; font-size: 13px; line-height: 1.45; color: var(--sub-text); }
+body.cockpit-dark .fd-row em[data-cat]:not([data-cat=""])::before { content: attr(data-cat) ' '; }   /* all dots are red there */
+body.cockpit-dark :is(.fd-row.on, .fd-row:active, .fd-chip:active) { background: #2a0805; }
+body.cockpit-dark :is(#icao, #multiAddInput)::selection { background: #6a150c; color: #ffb3a8; }   /* the field is selected on every tap: no blue at night */
+@media (hover: hover) { .fd-row:hover { background: rgba(127,127,127,.12); } .fd-row.on:hover { background: rgba(10,132,255,.16); } }
+@media (min-width: 820px) { .find-panel { padding: 4px 14px 10px; border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(var(--card-bg), var(--card-bg)), var(--bg); box-shadow: 0 18px 50px rgba(0,0,0,.5); } }
+
 /* ── Figures first (5.68.0): the top of the METAR tab ──
    .ans-first (Settings → Weather & units → METAR tab) puts the large figures (and GO / NO-GO, when its banner is
    switched on) above the raw METAR and its four buttons below it. The old header row, key numbers and the wide AWOS button hide; the line with time,

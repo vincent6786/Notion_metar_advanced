@@ -877,9 +877,9 @@
             <div class="search-box">
                 <span style="padding-left:4px">🔍</span>
                 <input type="text" id="icao"
-                       placeholder="Search (e.g. KJFK)"
-                       onkeydown="if(event.key==='Enter'){ loadData(); const _en=document.getElementById('toggleMultiDashboard')?.checked; setTab(_en?'weather':'metar'); }"
-                       oninput="toggleClearBtn()"
+                       placeholder="Code or name"
+                       aria-label="Airport code or name" role="combobox" aria-expanded="false" aria-controls="findPanel" aria-autocomplete="list" enterkeyhint="go"
+                       onfocus="findOpen(this)" oninput="findInput()" onkeydown="findKey(event)"
                        autocapitalize="characters"
                        autocomplete="off"
                        autocorrect="off"
@@ -898,6 +898,9 @@
         </div>
         <a id="linkSkyVector" href="#" target="_blank" class="icon-btn" title="Charts">🗺️</a>
     </div>
+
+    <!-- Airport finder (5.68.0): opens under the search field (and under the dashboard's Add field); filled by findRender() in app.js -->
+    <div id="findPanel" class="find-panel" hidden></div>
 
     <!-- Quick-select / Recent History -->
     <div class="quick-select-row" id="recentHistoryRow"></div>
@@ -1593,9 +1596,9 @@
                 <input type="text" 
                        id="multiAddInput" 
                        class="multi-add-input" 
-                       placeholder="ICAO or IATA (e.g. KJFK / JFK)" 
-                       maxlength="4"
-                       onkeypress="if(event.key==='Enter') addMultiAirport()"
+                       placeholder="Code or name"
+                       aria-label="Add an airport: code or name" role="combobox" aria-expanded="false" aria-controls="findPanel" aria-autocomplete="list" enterkeyhint="done"
+                       onfocus="findOpen(this)" oninput="findInput()" onkeydown="findKey(event)"
                        autocapitalize="characters"
                        autocomplete="off"
                        autocorrect="off"
@@ -3106,7 +3109,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Adding Airports (ICAO or IATA)</div>
-                        <div class="help-a">Type either a <b>4-letter ICAO code</b> (e.g. KJFK) or a <b>3-letter IATA code</b> (e.g. JFK) into the add field and tap <b>+ Add</b>. When an IATA code is entered the app automatically resolves it to the correct ICAO code and shows a brief confirmation toast (e.g. <b>🔍 JFK → KJFK</b>). Both code types work identically once added.</div>
+                        <div class="help-a">Type a code (KJFK or JFK) or part of a name (“sac”) into the add field and pick from the list, or tap <b>Add</b>. A 3-letter code is turned into the 4-letter one (e.g. JFK → KJFK).</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Cards</div>
@@ -3179,7 +3182,7 @@
                     <div class="help-section-title">🔍 Search, GPS &amp; Navigation</div>
                     <div class="help-item">
                         <div class="help-q">Search Bar</div>
-                        <div class="help-a">Type any ICAO code (4 letters, e.g. RCTP, KJFK, EGLL) and press Enter or tap ↻. The field auto-capitalises. Recent airports appear as chips above the bar for quick re-loading.</div>
+                        <div class="help-a">Tap the field: your recent and favourite airports open, then the ones on your dashboard, each with its flight category and wind. Tap one to load it. Or type a code (KJFK, RCTP, JFK) or part of a name (“sac”, “reno”) and pick from the list; Enter takes the highlighted line. The list uses what is already on your device; for other names the app looks them up online, so that part needs a connection.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">📍 GPS Button</div>

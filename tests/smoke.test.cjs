@@ -9947,3 +9947,59 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
         'TS = thunderstorm', '+FC = heavy funnel cloud', '-RASN = light rain and snow', 'HZ = haze', 'XYZ = XYZ', 'PL = ice pellets']);
     assert.deepEqual(errors, []);
 });
+
+test('airport finder (5.68.0): recent and dashboard airports on a tap, names matched on the device, the server asked once per word, Enter / ↻ / Escape, and the same list for adding to the dashboard', { timeout: 90000 }, async () => {
+    const us = (icao, name, lat, extra) => _stn(icao, { name, city: 'Sacramento', latitude: lat, longitude: -121.3, iata: icao.slice(1), country: 'US', runways: _uStn.runways, ...extra });
+    const wx = (icao, d, s, rules) => _uMetar(icao, `${d}${s}KT 10SM CLR 10/02 A3005`, { flight_rules: rules, wind_direction: { value: d, repr: String(d) }, wind_speed: { value: s }, visibility: { value: 10, repr: '10' }, clouds: [], temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 } });
+    const stations = { KMHR: us('KMHR', 'Sacramento Mather Airport', 38.55), KSMF: us('KSMF', 'Sacramento International Airport', 38.7), KSAC: us('KSAC', 'Sacramento Executive Airport', 38.5), KCVH: us('KCVH', 'Hollister Municipal Airport', 36.9, { city: 'Hollister' }) };
+    const { errors } = await withApi({ stations, metars: { KMHR: wx('KMHR', 150, 16, 'VFR'), KSMF: wx('KSMF', 140, 14, 'MVFR'), KSAC: wx('KSAC', 140, 12, 'VFR'), KCVH: wx('KCVH', 310, 8, 'VFR') } }, async (page, load) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        const asked = [];
+        await page.context().route('**/api/weather?type=search**', r => { const w = new URL(r.request().url()).searchParams.get('station'); asked.push(w);
+            return r.fulfill({ json: w === 'sac' ? [stations.KSMF, stations.KSAC, { icao: 'RKPS', iata: 'HIN', name: 'Sacheon Air Base', city: 'Sacheon', country: 'KR' }, { icao: null, gps: 'CA99', name: 'Sac Heliport' }] : w === 'hollister' ? [stations.KCVH] : [] }); });
+        for (const c of ['KSAC', 'KSMF', 'KMHR']) await load(c);
+        await page.evaluate(() => { document.getElementById('toggleMultiDashboard').checked = true; multiAirports = ['KMHR', 'KSMF']; localStorage.setItem('efb_favorites', '["KSAC"]'); });
+        const see = () => page.evaluate(() => ({ v: document.getElementById('icao').value, open: !document.getElementById('findPanel').hidden, chips: [...document.querySelectorAll('.fd-chip')].map(c => c.innerText.trim()), rows: [...document.querySelectorAll('.fd-row')].map(r => r.innerText.replace(/\s+/g, ' ').trim()),
+            on: document.querySelector('.fd-row.on')?.dataset.id || null, note: document.querySelector('.fd-note')?.innerText || '', mark: [...document.querySelectorAll('.fd-row mark')].map(m => m.textContent) }));
+        const type = async t => { await page.keyboard.type(t); await page.waitForTimeout(60); }, clear = async () => { await page.evaluate(() => clearSearch()); };
+        // a tap: the old code is selected; recent (not the one on screen), favourites with a star, dashboard with wind
+        await page.focus('#icao'); await page.waitForTimeout(150);
+        let r = await see();
+        assert.deepEqual([r.open, r.chips, r.rows, r.on], [true, ['★ KSAC', 'KSMF'], ['KMHR Sacramento Mather 150/16', 'KSMF Sacramento Intl 140/14'], null]);
+        assert.deepEqual(await page.evaluate(() => { const e = document.getElementById('icao'); return [e.selectionStart, e.selectionEnd, e.getAttribute('aria-expanded')]; }), [0, 4, 'true'], 'typing replaces the old code');
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll('.fd-row, .fd-chip, .fd-x')].every(b => b.getBoundingClientRect().height >= 44)), 'finger-sized');
+        // part of a name: at once from the device, exact code first; the server's extra names go below without moving a line
+        await type('sac'); r = await see();
+        assert.deepEqual(r.rows, ['KSAC Sacramento Executive 140/12', 'KMHR Sacramento Mather 150/16', 'KSMF Sacramento Intl 140/14']); assert.equal(r.on, 'KSAC', 'the line Enter takes is marked');
+        assert.deepEqual(r.mark, ['SAC', 'Sac', 'Sac', 'Sac']); assert.deepEqual(asked, [], 'not asked while typing');
+        await page.waitForFunction(() => document.querySelectorAll('.fd-row').length === 4); r = await see();
+        assert.deepEqual([asked, r.rows.slice(0, 3).map(x => x.slice(0, 4)), r.rows[3]], [['sac'], ['KSAC', 'KMHR', 'KSMF'], 'RKPS Sacheon Air Base']);
+        await clear(); await type('sac'); await page.waitForTimeout(700); assert.deepEqual(asked, ['sac'], 'once per word');
+        await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); assert.equal((await see()).on, 'KSMF');
+        await page.keyboard.press('Escape'); r = await see(); assert.deepEqual([r.open, r.v], [false, 'KMHR'], 'Escape: nothing changed, the field shows the loaded airport');
+        // Enter: a name takes the marked line, a code is loaded as typed, ↻ does the same
+        const loaded = c => page.waitForFunction(x => lastMetarObj && lastMetarObj.station === x && document.getElementById('icao').value.toUpperCase() === x && document.getElementById('findPanel').hidden, c, { timeout: 8000 });
+        await page.focus('#icao'); await type('sac'); await page.keyboard.press('Enter'); await loaded('KSAC');
+        await page.focus('#icao'); await type('hollister'); assert.match((await see()).note, /Looking up/); await page.waitForFunction(() => document.querySelector('.fd-row')); assert.deepEqual((await see()).rows, ['KCVH Hollister Municipal']);
+        await page.evaluate(() => document.querySelector('.fd-row').click()); await loaded('KCVH');
+        await page.focus('#icao'); await type('ksmf'); await page.keyboard.press('Enter'); await loaded('KSMF');
+        await page.focus('#icao'); await type('mather'); await page.evaluate(() => document.querySelector('.top-bar [onclick="loadData(true)"]').click()); await loaded('KMHR');
+        // a name nobody knows never becomes a request for a report
+        await page.focus('#icao'); await type('qqqqqq'); await page.waitForFunction(() => /No airport found/.test(document.querySelector('.fd-note')?.innerText || '')); await page.keyboard.press('Enter'); r = await see(); assert.equal(r.open, true);
+        await page.evaluate(() => document.querySelector('.fd-x').click()); r = await see(); assert.deepEqual([r.open, r.v], [false, 'KMHR']);
+        // Enter before the server has answered: a word opens the one airport it names, a real code is loaded as typed even when it is also a word
+        assert.deepEqual(await page.evaluate(async () => {
+            const f = document.getElementById('icao'), picks = [], keep = quickLoad, ask = secureFetch; quickLoad = c => picks.push(c);
+            const names = { reno: [{ icao: 'KRNO', iata: 'RNO', name: 'Reno/Tahoe International Airport' }], elko: [{ icao: 'KEKO', iata: 'EKO', name: 'Elko Regional Airport' }, { icao: 'KXXE', name: 'Elko East' }], zqx: [], lima: [{ icao: 'SPJC', name: 'Lima' }], cvh: [{ icao: 'KCVH', iata: 'CVH', name: 'Hollister' }] };
+            secureFetch = async u => { await new Promise(r => setTimeout(r, 30)); return names[u.split('station=')[1]] || []; };
+            const go = async w => { findOpen(f); f.value = w; findInput(); await findEnter(); const s = _find.el ? 'list, marked ' + _find.rows[_find.at]?.id : picks[picks.length - 1]; findClose(true); return s; };
+            const out = []; for (const w of ['reno', 'elko', 'zqx', 'lima', 'cvh']) out.push(await go(w)); quickLoad = keep; secureFetch = ask; return out;
+        }), ['KRNO', 'list, marked KEKO', 'ZQX', 'LIMA', 'KCVH']);
+        // the dashboard's Add field: same list, without the airports already there
+        await page.evaluate(() => { setTab('dashboard'); multiAirports = ['KMHR']; window._added = []; const f = document.getElementById('multiAddInput'); findOpen(f); f.value = 'sac'; findInput(); });
+        assert.deepEqual((await see()).rows.map(x => x.slice(0, 4)).slice(0, 2), ['KSAC', 'KSMF']);
+        await page.evaluate(() => document.querySelectorAll('.fd-row')[1].click());
+        assert.deepEqual(await page.evaluate(() => [multiAirports, document.getElementById('multiAddInput').value, document.getElementById('findPanel').hidden]), [['KMHR', 'KSMF'], '', true]);
+    }, { width: 390, height: 844 });
+    assert.deepEqual(errors, []);
+});

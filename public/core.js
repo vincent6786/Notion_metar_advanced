@@ -3766,6 +3766,7 @@
         // 12. MAIN DATA LOADER
         // ================================================================
         async function loadData(force = false) {
+            if (typeof findCommit === 'function' && !findCommit()) return;   // the airport list is open: take what Enter would take
             const icaoVal = document.getElementById('icao').value;
             if (!icaoVal) return;
 
