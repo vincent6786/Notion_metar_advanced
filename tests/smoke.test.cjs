@@ -9199,7 +9199,7 @@ test('hub: at desktop width the gear sits at the bottom of the sidebar below a d
             return { column: getComputedStyle(bar).flexDirection, below: r.top >= lastTab.bottom, divider: parseFloat(getComputedStyle(g).borderTopWidth), inside: r.bottom <= b.bottom + 1 && r.left >= b.left - 1, h: r.height, w: r.width };
         });
         assert.equal(g.column, 'column');
-        assert.ok(g.below && g.inside && g.divider >= 1 && g.h >= 44 && g.w >= 44, JSON.stringify(g));
+        assert.ok(g.below && g.inside && g.divider >= 1 && Math.round(g.h) >= 44 && Math.round(g.w) >= 44, JSON.stringify(g));   // rounded: WebKit can report 43.99997
         await page.evaluate(() => setTab('atc'));
         await page.click('#hubBtn');
         const panel = await page.evaluate(() => { const r = document.getElementById('hubPanel').getBoundingClientRect(); return { w: Math.round(r.width), cx: Math.round(r.left + r.width / 2), top: Math.round(r.top), bottom: Math.round(r.bottom), bg: getComputedStyle(document.getElementById('settingsHub')).backgroundColor }; });
@@ -9209,7 +9209,7 @@ test('hub: at desktop width the gear sits at the bottom of the sidebar below a d
         assert.match(panel.bg, /rgba\(.*0\.\d+\)|rgba\(0, 0, 0, 0\.6\)/, 'dimmed backdrop');
         // every row is visible without scrolling the panel at 1440x900
         assert.equal(await page.evaluate(() => { const r = document.getElementById('hubPanel').getBoundingClientRect(); return [...document.querySelectorAll('#setHome .set-row')].every(x => x.getBoundingClientRect().bottom <= r.bottom); }), true, 'all rows fit');
-        assert.ok(await page.evaluate(() => [...document.querySelectorAll('#setHome .set-row')].every(x => x.getBoundingClientRect().height >= 44)), 'rows >= 44px');
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll('#setHome .set-row')].every(x => Math.round(x.getBoundingClientRect().height) >= 44)), 'rows >= 44px');
         // click inside the panel keeps it open
         await page.click('#hubTitle');
         assert.equal(await hubOpen(page), true);
