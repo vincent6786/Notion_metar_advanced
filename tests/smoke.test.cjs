@@ -9560,9 +9560,12 @@ const FILM_CASES = [
     ['YSSY 251430Z 16012KT CAVOK 25/14 Q1012 NOSIG', '16012KT|CAVOK'],
     ['EDDF 251450Z AUTO /////KT //// // BKN015/// 04/03 Q1021', 'BKN015']];
 async function filmApp(o, run) {
-    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch();
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, opts = { ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block' };
+    // WebKit gets a normal profile on disk: in its private-style test contexts the saved film files were gone after the next page load
+    const browser = ENGINE === 'webkit' ? await playwright.webkit.launchPersistentContext(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'film-')), opts) : await playwright[ENGINE].launch();
     try {
-        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+        const ctx = ENGINE === 'webkit' ? browser : await browser.newContext(opts);
+        await ctx.route(/open-meteo\.com\//, r => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":true}' }));
         const on = o.on !== false, asked = [], errors = [], reasons = [];
         await ctx.route(`${base}/api/**`, async route => {
             const u = new URL(route.request().url()); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
@@ -9625,9 +9628,11 @@ test('startup films: the first start saves the files, the next plays the film an
         await a.page.waitForFunction(() => localStorage.getItem('efb_film_ready') === '1', null, { timeout: 20000 });
         assert.equal(await a.page.evaluate(async () => (await (await caches.open('metar-go-film-1')).keys()).length), FILM_FILES.length + 1, 'all files and the script');
         await a.page.evaluate(() => localStorage.removeItem('efb_film_day'));
-        const full = await a.start(), last = JSON.parse(await a.ls('efb_film_last')); assert.ok(full.film != null, 'the film takes the start screen before the app loads');
+        const full = await a.start(), last = JSON.parse(await a.ls('efb_film_last'));
+        const box = await a.page.evaluate(async () => [await caches.keys(), (await (await caches.open('metar-go-film-1')).keys()).length, !!(await caches.match('/startfilm/archivo.woff2'))]);
+        assert.ok(full.film != null, 'the film takes the start screen before the app loads');
         if (last && last.why === 'gl') { assert.ok(full.fade != null && full.shown === undefined); return; }   // no WebGL 2 here: the splash took over
-        assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify([full, last, a.reasons]));
+        assert.ok(full.shown != null && full.opening >= full.ready && full.gone > full.opening && full.fade === undefined, JSON.stringify([full, last, a.reasons, box]));
         assert.ok(!last.why && !last.still && last.at > 0 && last.fps > 0, JSON.stringify(last));
         assert.ok(full.gone - full.shown > 2600, 'all of it: ' + (full.gone - full.shown));
         assert.deepEqual([full.stages, /film/.test(full.cls)], [0, false], 'nothing left behind for the seasonal preview, which reuses this screen');
