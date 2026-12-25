@@ -790,6 +790,7 @@
             efb_my_resources: 'json', efb_multi_dashboard_enabled: 'json', efb_no_go_banner_enabled: 'json', efb_rose_arcs: 'json',
             efb_xmas_switch_2026: 'json', efb_ny_switch_2027: 'json', efb_season_end_2027: 'json', efb_seasonal_pick: 'str', efb_launch_aircraft: 'str', efb_launch_mode: 'str', efb_launch_picks: 'json',
             efb_runway: 'str', efb_runway_ops: 'str', efb_runway_mode: 'str', efb_runway_picks: 'json', efb_runway_tower: 'str', efb_wx_fx: 'str', efb_ac_favs: 'json', efb_ac_group: 'str', efb_time_zone: 'str', efb_warn_popup: 'str',
+            efb_metar_first: 'str',   // METAR tab: 'answer' (default) or 'raw' on top (5.68.0)
             efb_start_film: 'str', efb_start_film_first: 'str', efb_start_film_later: 'str', efb_start_film_wx: 'str',   // startup films (5.66.0)
             efb_tab_prefs: 'json',   // tab order / hidden tabs / Learn placement (5.60.0)
             efb_preset_applied: 'str'   // so an admin preset applied on one device is not re-applied (over the user's later changes) on another
@@ -1934,7 +1935,8 @@
         /**
          * Evaluate one set of conditions against a personal-minimums profile.
          * cond = {ceilFt, visSM, steady, gust, dirTrue (number | 'VRB' | null)}
-         * Returns {violations: [string], xw}. Strings match what checkMins always showed.
+         * Returns {violations: [string], over: [{k, v, lim}], xw}. Strings match what checkMins always showed;
+         * over has the same entries in the same order as numbers (k: ceil | vis | steady | peak | gust | xw).
          * opts.vrbConservative: for forecasts, treat VRB wind as full crosswind (= peak wind).
          */
         function evaluateAgainstMins(cond, mins, rwyIdent, opts) {
@@ -1959,14 +1961,15 @@
                     xwKnown = false;
                 }
             }
-            const violations = [];
-            if (ceil < mins.minCeil) violations.push(`Ceiling ${ceil}ft < ${mins.minCeil}ft`);
-            if (vis < mins.minVis) violations.push(`Visibility ${+vis.toFixed(2)}SM < ${mins.minVis}SM`);   // 3000 m = 1.86SM, not 1.8641182…
-            if (steady > mins.maxSteady) violations.push(`Steady wind ${Math.round(steady)}kt > ${mins.maxSteady}kt`);
-            if (peak > mins.maxPeak) violations.push(`Peak wind ${Math.round(peak)}kt > ${mins.maxPeak}kt`);
-            if (gustFactor > mins.maxGust) violations.push(`Gust factor ${Math.round(gustFactor)}kt > ${mins.maxGust}kt`);
-            if (rwyIdent && xwKnown && xw > mins.maxXW) violations.push(`Crosswind ${Math.round(xw)}kt > ${mins.maxXW}kt`);
-            return { violations, xw, xwEvaluated: !!rwyIdent && xwKnown };   // xwEvaluated false: no runway, or VRB / unknown direction (xw is then 0, not a measurement)
+            const violations = [], over = [];
+            const hit = (k, v, lim, txt) => { violations.push(txt); over.push({ k, v, lim }); };
+            if (ceil < mins.minCeil) hit('ceil', ceil, mins.minCeil, `Ceiling ${ceil}ft < ${mins.minCeil}ft`);
+            if (vis < mins.minVis) hit('vis', vis, mins.minVis, `Visibility ${+vis.toFixed(2)}SM < ${mins.minVis}SM`);   // 3000 m = 1.86SM, not 1.8641182…
+            if (steady > mins.maxSteady) hit('steady', steady, mins.maxSteady, `Steady wind ${Math.round(steady)}kt > ${mins.maxSteady}kt`);
+            if (peak > mins.maxPeak) hit('peak', peak, mins.maxPeak, `Peak wind ${Math.round(peak)}kt > ${mins.maxPeak}kt`);
+            if (gustFactor > mins.maxGust) hit('gust', gustFactor, mins.maxGust, `Gust factor ${Math.round(gustFactor)}kt > ${mins.maxGust}kt`);
+            if (rwyIdent && xwKnown && xw > mins.maxXW) hit('xw', xw, mins.maxXW, `Crosswind ${Math.round(xw)}kt > ${mins.maxXW}kt`);
+            return { violations, over, xw, xwEvaluated: !!rwyIdent && xwKnown };   // xwEvaluated false: no runway, or VRB / unknown direction (xw is then 0, not a measurement)
         }
 
         // Fields one TAF period explicitly states (null = not stated). strictFrom: a complete FROM
@@ -2217,6 +2220,7 @@
                     drawMeteogram(meteoDataCache, 'meteoCanvas2');
                 }
                 renderTrendStrips();
+                renderMetarAnswer();
                 renderWindsAloftTable();
                 renderWindsGrid();
                 const m = document.getElementById('windsAloftModal');
@@ -2515,6 +2519,7 @@
             await checkNoGoBannerEnabled();
             if (typeof checkRoseArcsEnabled === 'function') await checkRoseArcsEnabled();
             loadUnitPreferences();
+            applyMetarFirst();
             if (typeof loadAeroSearchModeSetting === 'function') loadAeroSearchModeSetting();
             if (typeof fetchToolVisibility === 'function') fetchToolVisibility();
 
@@ -3662,6 +3667,7 @@
             });
         
             ['metarKeyRow', 'metarKeyRow2', 'metarCatBadge', 'metarCatBadge2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
+            renderMetarAnswer('load');
             // Value cards skeleton
             ['mWind','mVis','mCeil','mAlt','mTempC'].forEach(base => {
                 [base, base + '2'].forEach(id => {
@@ -3716,6 +3722,7 @@
             });
             ['mWind', 'mVis', 'mCeil', 'mAlt', 'mTempC', 'mWx'].forEach(b => { set(b, '--'); set(b + '2', '--'); });
             ['metarKeyRow', 'metarKeyRow2', 'metarCatBadge', 'metarCatBadge2'].forEach(id => set(id, ''));
+            renderMetarAnswer('none');
             ['mTempF', 'mAge', 'mSpread', 'mHumidity', 'mSpeciBadge'].forEach(b => { set(b, ''); set(b + '2', ''); });
             // Runway list and wind rose: wind is unknown, which is not the same as calm
             ['rwySelect', 'rwySelect2'].forEach(id => set(id, '<option value="">No wind data</option>'));
@@ -3766,7 +3773,7 @@
             // failed load never leaves the previous airport's button showing.
             _awosLiveReq++;
             _awosLiveIcao = null;
-            ['btnFetchLive', 'btnFetchLive2'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+            _awosBtns().forEach(b => b.classList.add('hidden'));
 
             if (force) {
                 // Only this airport's live data. Station info and other airports'
@@ -3907,6 +3914,7 @@
                         renderSkyVisuals(m);
                         renderFlightRuleBar(m);
                         setupRunwaySelect();
+                        renderMetarAnswer();   // also without a runway (the wind rose calls it otherwise)
                         // Redraw wind rose with a small delay to ensure canvas is visible
                         // (iOS Safari discards draws on display:none canvases)
                         setTimeout(() => {
@@ -4015,20 +4023,21 @@
             } catch (e) {}
             return false;
         }
+        // Every AWOS button: the wide ones under the wind rose (raw report on top) and AWOS in the row under the raw METAR.
+        function _awosBtns() { return [...document.querySelectorAll('#btnFetchLive, #btnFetchLive2, .js-awos')]; }
         // Show the "Live Sensor" buttons only when this airport has an AWOS Live page.
         async function updateAwosLiveButton(icao) {
             icao = String(icao || '').trim().toUpperCase();
-            const btns = [document.getElementById('btnFetchLive'), document.getElementById('btnFetchLive2')];
+            const btns = _awosBtns();
             const my = ++_awosLiveReq;
-            btns.forEach(b => b && b.classList.add('hidden'));
+            btns.forEach(b => b.classList.add('hidden'));
             _awosLiveIcao = null;
             if (!isUSAirspace(icao)) return;
             const ok = await checkAwosLive(icao);
             if (!ok || my !== _awosLiveReq) return;   // airport changed while checking
             _awosLiveIcao = icao;
             btns.forEach(b => {
-                if (!b) return;
-                b.textContent = `📡 Open Live Sensor View AWOS (${icao})`;
+                if (!b.classList.contains('js-awos')) b.textContent = `📡 Open Live Sensor View AWOS (${icao})`;
                 b.classList.remove('hidden');
             });
         }
@@ -4283,7 +4292,7 @@
                 if (!arr || (typeof stationData !== 'undefined' && stationData && stationData.icao && String(stationData.icao).toUpperCase() !== String(icao).toUpperCase())) return;
                 obsHistoryIcao = String(icao).toUpperCase();
                 obsHistory = arr.filter(o => o && o.t && isFinite(Date.parse(o.t))).map(o => Object.assign({ ms: Date.parse(o.t) }, o)).sort((a, b) => a.ms - b.ms);
-                try { if (lastMetarObj) renderMetarKeyRow(lastMetarObj); } catch (e) {}   // key-row trend arrows (5.29.0)
+                try { if (lastMetarObj) { renderMetarKeyRow(lastMetarObj); renderMetarAnswer(); } } catch (e) {}   // trend arrows (5.29.0)
                 if (meteoDataCache) {
                     drawMeteogram(meteoDataCache, 'meteoCanvas');
                     drawMeteogram(meteoDataCache, 'meteoCanvas2');
@@ -4321,8 +4330,9 @@
             _paintAge(el);
         }
         function _paintAges(root) { (root || document).querySelectorAll('.data-age[data-age-ts]').forEach(_paintAge); }
-        setInterval(() => { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); }, 60000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); } });
+        const _minuteTick = () => { _paintAges(); if (typeof _paintMosNow === 'function') _paintMosNow(); if (typeof renderMetarAnswer === 'function') renderMetarAnswer(); };
+        setInterval(_minuteTick, 60000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) _minuteTick(); });
 
         let mosData = null, mosLocalKnown = false, _mosReq = 0, _mosState = 'none';
         const MOS_RE = /^(K[A-Z0-9]{3}|P[A-Z][A-Z0-9]{2}|T[IJ][A-Z0-9]{2})$/;   // US, Alaska/Hawaii/Pacific, Puerto Rico/USVI

@@ -5203,6 +5203,62 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar .fr-bar-container, #weather-metar-pane .fr-bar-container { grid-column: span 1 !important; }
 }
 
+/* ── Figures first (5.68.0): the top of the METAR tab ──
+   .ans-first (Settings → Weather & units → METAR tab) puts the large figures (and GO / NO-GO, when its banner is
+   switched on) above the raw METAR and its four buttons below it. The old header row, key numbers and the wide AWOS button hide; the line with time,
+   spread and humidity moves into the decoded view. Without the class the raw-first layout above applies. */
+.mans, .mans-act { display: none; }
+.ans-first > .mans { display: block; }
+.ans-first > .mans:empty { display: none; }
+#tab-metar.ans-first > .mans, #weather-metar-pane.ans-first > .mans { order: 0; margin-top: 2px; }
+#tab-metar.ans-first > .raw-text, #weather-metar-pane.ans-first > .raw-text { margin-top: 0; }
+#tab-metar.ans-first > .mans-act, #weather-metar-pane.ans-first > .mans-act { order: 3; }
+.ans-first > .section-header-row, .ans-first > .metar-keyrow, .ans-first > #btnFetchLive, .ans-first > #btnFetchLive2 { display: none !important; }
+#tab-metar.ans-first:not(.decoded-open) > .metar-footer, #weather-metar-pane.ans-first:not(.decoded-open) > .metar-footer { display: none; }
+#tab-metar.ans-first > .metar-footer, #weather-metar-pane.ans-first > .metar-footer { order: 8; margin: 4px 0 8px; }
+#tab-metar.ans-first > .metar-grid, #weather-metar-pane.ans-first > .metar-grid { order: 9; }
+#tab-metar.ans-first > .nearby-container, #weather-metar-pane.ans-first > .nearby-container { order: 10; }
+/* the red strip of the other tabs would only repeat the banner */
+body:has(#tab-metar.active.ans-first) #minBanner, body:has(#tab-weather.active > #weather-metar-pane.ans-first:not([style*="none"])) #minBanner { display: none; }
+.ma-go { --bn: #8f1d17; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 9px 13px; border: 0; border-radius: 12px; background: var(--bn); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.ma-go b { flex: none; font-size: 19px; font-weight: 800; white-space: nowrap; }
+.ma-go span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
+.ma-go i { flex: none; font-style: normal; font-size: 20px; opacity: .8; }
+.ma-go.is-go { --bn: #14602f; }
+.ma-go.is-marg { --bn: #7d4c00; }
+.ma-go.is-none { background: var(--card-bg); border: 1px solid var(--border); color: var(--text); }
+.ma-go:focus-visible, .mans-act button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ma-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ma-tile { min-width: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); }
+.ma-l { font-size: 12px; font-weight: 600; color: var(--sub-text); }
+.ma-l .mk-tr { font-weight: 700; white-space: nowrap; }
+.ma-v { font-size: clamp(18px, 5.6vw, 22px); font-weight: 750; letter-spacing: -.3px; line-height: 1.3; color: var(--text); }
+.ma-g { margin-left: 3px; }
+.ma-s { font-size: 12px; line-height: 1.35; color: var(--sub-text); }
+.ma-tile.bad .ma-v, .ma-cell.bad .ma-c, .ma-bad { color: var(--danger); }
+.ma-tile.warn .ma-v, .ma-cell.warn .ma-c, .ma-warn { color: var(--warn); }
+.ma-tile.warn .ma-v { font-size: clamp(17px, 5vw, 20px); line-height: 1.43; }
+.ma-info { color: var(--accent); }
+.ma-row { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; margin: 8px 0 10px; }
+.ma-cell { min-width: 0; padding: 0 0 0 12px; }
+.ma-c { font-size: 15px; font-weight: 650; line-height: 1.35; color: var(--text); white-space: nowrap; }
+.ans-first > .mans-act { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0 0; }
+.mans-act button { height: 44px; padding: 0 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.mans-act .ma-main { background: var(--accent); border-color: var(--accent); color: var(--th-on-accent, #fff); }
+button.awc-link { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+@media (min-width: 820px) {
+    .ma-go { padding: 11px 16px; } .ma-go b { font-size: 21px; } .ma-go span { font-size: 14px; }
+    .ma-tile { padding: 11px 14px; } .ma-v { font-size: 25px; } .ma-tile.warn .ma-v { font-size: 22px; line-height: 1.48; } .ma-l, .ma-s { font-size: 13px; }
+    .ma-cell { padding-left: 15px; } .ma-c { font-size: 16px; }
+}
+@media (min-width: 1000px) {
+    #tab-metar.ans-first > .mans, #weather-metar-pane.ans-first > .mans { grid-column: 1; grid-row: 1; }
+    #tab-metar.ans-first > .mans-act, #weather-metar-pane.ans-first > .mans-act { grid-column: 1; grid-row: 3; }
+}
+/* night vision: no bright fills, the words carry the verdict */
+body.cockpit-dark .ma-go { background: #1c0403; border: 1px solid #5a140e; color: #ff6a5c; }
+body.cockpit-dark .ma-go.is-nogo { background: #4a0d08; color: #ff8d82; }
+
 /* Compare models (5.28.0): the header button only where the header has room; phones use the section bar below the strips. */
 @media (max-width: 599px) { .mc-btn { display: none !important; } }
 

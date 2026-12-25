@@ -940,7 +940,10 @@
     <!-- ================================================================
          TAB: METAR (original, shown when toggle OFF)
     ================================================================ -->
-    <div id="tab-metar" class="view-section active">
+    <div id="tab-metar" class="view-section active ans-first">
+
+        <!-- Figures first (5.68.0): the large figures, and GO / NO-GO when its banner is switched on (app.js renderMetarAnswer). Settings → Weather & units → METAR tab puts the raw report first again (class ans-first off) -->
+        <div class="mans" id="mAns"></div>
     
         <!-- Wind Rose -->
         <div class="wind-vis-container">
@@ -1054,6 +1057,12 @@
             </div>
         </div>
         <div class="raw-text" id="rawMetar">Select an airport above.</div>
+        <div class="mans-act" role="group" aria-label="METAR actions">
+            <button type="button" class="ma-main" onclick="openDecodedMetar()">Decode</button>
+            <button type="button" onclick="openShareSheet()">Share</button>
+            <button type="button" class="js-awos hidden" onclick="openAwosModal()">AWOS</button>
+            <button type="button" onclick="openAwcSheet(awcCurrentIcao())" aria-label="Aviation Weather Center links">AWC ↗</button>
+        </div>
         <div class="metar-footer">
             <span id="mAge">--</span>
             <span id="mSpread">Spread: --</span>
@@ -1238,7 +1247,8 @@
         </div>
     
         <!-- METAR pane -->
-        <div id="weather-metar-pane">
+        <div id="weather-metar-pane" class="ans-first">
+            <div class="mans" id="mAns2"></div>
             <div class="wind-vis-container">
                 <canvas id="windRose2" role="img" aria-label="Wind rose — tap to enlarge" tabindex="0"></canvas>
                 <div class="wind-controls">
@@ -1339,6 +1349,12 @@
                 </div>
             </div>
             <div class="raw-text" id="rawMetar2">Select an airport above.</div>
+            <div class="mans-act" role="group" aria-label="METAR actions">
+                <button type="button" class="ma-main" onclick="openDecodedMetar()">Decode</button>
+                <button type="button" onclick="openShareSheet()">Share</button>
+                <button type="button" class="js-awos hidden" onclick="openAwosModal()">AWOS</button>
+                <button type="button" onclick="openAwcSheet(awcCurrentIcao())" aria-label="Aviation Weather Center links">AWC ↗</button>
+            </div>
             <div class="metar-footer">
                 <span id="mAge2">--</span>
                 <span id="mSpread2">Spread: --</span>
@@ -2272,6 +2288,19 @@
             </div>
             
         </div>
+        <div class="section-title">METAR tab</div>
+        <div class="info-card" id="setRow-metarFirst">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div>
+                    <div style="font-weight:700;font-size:14px;margin-bottom:2px;">On top</div>
+                    <div style="font-size:12px;color:var(--sub-text);">Wind, visibility and ceiling as large figures, or the raw report</div>
+                </div>
+                <div style="display:flex;background:rgba(255,255,255,0.06);border-radius:8px;padding:3px;gap:2px;border:1px solid var(--border);">
+                    <button id="metarFirstAnswer" class="unit-pill active-unit" onclick="setMetarFirst('answer')">Figures</button>
+                    <button id="metarFirstRaw"    class="unit-pill"             onclick="setMetarFirst('raw')">Raw</button>
+                </div>
+            </div>
+        </div>
         <div class="section-title">Time zone</div>
         <div class="info-card set-solo">
             <div id="tzRow" class="la-row">
@@ -2289,8 +2318,8 @@
         <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <div>
-                    <div style="font-weight:700;margin-bottom:4px;">Show NO-GO Banner</div>
-                    <div style="font-size:12px;color:var(--sub-text);">Display alert banner when minimums exceeded</div>
+                    <div style="font-weight:700;margin-bottom:4px;">GO / NO-GO banner</div>
+                    <div style="font-size:12px;color:var(--sub-text);">On top of the METAR tab: GO or NO-GO for your limits, with the reasons. On the other tabs: a red strip when a limit is exceeded</div>
                 </div>
                 <label class="toggle-switch">
                     <input type="checkbox" id="toggleNoGoBanner" onchange="toggleNoGoBanner()">

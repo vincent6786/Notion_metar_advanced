@@ -4466,7 +4466,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
             }
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); });
+        await ctx.addInitScript(() => { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); localStorage.setItem('efb_metar_first', 'raw'); });   // 5.68.0: the raw report on top is a choice
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -9844,4 +9844,106 @@ test('startup films: the setting picks a film, how often it plays and the weathe
         await p.waitForFunction(() => !document.querySelector('.film-host') && !document.getElementById('startFilmPlay').disabled, null, { timeout: 10000 });
         assert.equal(await p.evaluate(() => document.getElementById('setPage-look').hidden), false, 'back on the setting');
     });
+});
+
+// ── 5.68.0: figures first on the METAR tab ──────────────────────────────────────────────────────────────────
+const _uMetar = (icao, body, over) => _metar(icao, { raw: `${icao} 250655Z ${body}`, over: Object.assign({ units: { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' } }, over) });
+const _uStn = _stn('KMHR', { magnetic_variation: 12, runways: [{ ident1: '04L', ident2: '22R', bearing1: 55, bearing2: 235, length_ft: 11301, width_ft: 150 }] });
+
+test('METAR tab, figures first (5.68.0): large figures, raw report, four buttons; GO / NO-GO only when its banner is switched on; raw on top is a remembered choice', { timeout: 90000 }, async () => {
+    const { errors } = await withApi({ stations: { KSAC: { ..._uStn, icao: 'KSAC' } }, metars: {
+        KSAC: _uMetar('KSAC', 'AUTO 15016KT 9SM -RA 10/02 A3005', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [], wx_codes: [{ repr: '-RA', value: 'Light Rain' }], temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 } }) } },
+    async (page, load) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        let awos = false; await page.context().route('**/api/awos-live**', r => r.fulfill({ json: { available: awos, unknown: false } }));
+        await load('KSAC'); await page.evaluate(() => setTab('metar'));
+        const see = () => page.evaluate(() => { const q = s => document.querySelector('#tab-metar > ' + s), box = s => { const e = q(s); return e && e.offsetHeight ? e.getBoundingClientRect() : null; };
+            const t = [...document.querySelectorAll('#mAns .ma-tile')].map(e => e.innerText.replace(/\s+/g, ' ').trim());
+            return { tiles: t, row: [...document.querySelectorAll('#mAns .ma-cell')].map(e => e.innerText.replace(/\s+/g, ' ').trim()), go: document.querySelector('#mAns .ma-go')?.innerText.replace(/\s+/g, ' ') || '',
+                bad: document.querySelectorAll('#mAns .bad, #mAns .ma-bad').length, order: ['.mans', '.raw-text', '.mans-act', '.wind-vis-container', '.metar-decode-toggle'].map(s => box(s)?.top ?? null),
+                old: ['.section-header-row', '.metar-keyrow', '.metar-footer', '#btnFetchLive'].filter(s => box(s)), btns: [...document.querySelectorAll('#tab-metar > .mans-act button')].filter(b => b.offsetHeight).map(b => [b.innerText, b.offsetHeight]),
+                raw: document.getElementById('rawMetar').innerText, wide: document.documentElement.scrollWidth <= innerWidth }; });
+        let r = await see();
+        assert.deepEqual(r.tiles, ['Wind 150° 16 kt no gusts', 'Crosswind 16 kt from left, runway 22R', 'Visibility 9 SM light rain', 'Ceiling Not reported check ATIS or AWOS']);
+        assert.deepEqual(r.row, ['Altimeter A3005', 'Temp / dew point 10 / 2 °C', 'Report 20 min old']);
+        assert.equal(r.go, '', 'no GO / NO-GO unless switched on'); assert.equal(r.bad, 0, 'figures not coloured by the limits either');
+        assert.ok(r.order.every(y => y != null) && r.order.every((y, i) => !i || y > r.order[i - 1]), 'figures, raw report, buttons, runway, decoded view: ' + r.order);
+        assert.deepEqual(r.old, [], 'old header row, key numbers, footer and wide AWOS button hidden');
+        assert.deepEqual(r.btns.map(b => b[0]), ['Decode', 'Share', 'AWC ↗'], 'AWOS only where there is one'); assert.ok(r.btns.every(b => b[1] >= 44));
+        assert.match(r.raw, /KSAC 250655Z AUTO 15016KT 9SM -RA 10\/02 A3005/); assert.ok(r.wide);
+        // AWOS joins the row where the airport has a live page
+        awos = true; await page.evaluate(() => { localStorage.removeItem('efb_awos_live_v1'); return updateAwosLiveButton('KSAC'); });
+        assert.deepEqual((await see()).btns.map(b => b[0]), ['Decode', 'Share', 'AWOS', 'AWC ↗']);
+        // Share: briefing, print, copy
+        await page.evaluate(() => [...document.querySelectorAll('#tab-metar > .mans-act button')].find(b => b.innerText === 'Share').click());   // (the access screen covers the page in this setup)
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#guideBody .awc-link b')].map(b => b.textContent)), ['Send a briefing', 'Print', 'Copy the METAR']);
+        assert.equal(await page.evaluate(() => { let n = 0; window.copyMetar = () => n++; document.querySelectorAll('#guideBody .awc-link')[2].click(); return n + document.getElementById('guideModal').style.display; }), '1none');
+        // the switch in Settings (off by default) adds the verdict, its reasons and the limit colours
+        assert.equal(await page.evaluate(() => document.getElementById('toggleNoGoBanner').checked), false);
+        await page.evaluate(async () => { switchMinsProfile('solo'); const t = document.getElementById('toggleNoGoBanner'); t.checked = true; await toggleNoGoBanner(); });
+        r = await see();
+        assert.equal(r.go, 'NO-GO Crosswind 16 kt, your limit 10 Wind 16 kt, your limit 15 ›'); assert.equal(r.bad, 2, 'wind and crosswind in red');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('minBanner')).display), 'none', 'the red strip does not repeat it here');
+        await page.evaluate(() => setTab('taf'));
+        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('minBanner')).display), 'block', 'other tabs keep the strip');
+        await page.evaluate(async () => { const t = document.getElementById('toggleNoGoBanner'); t.checked = false; await toggleNoGoBanner(); setTab('metar'); });
+        r = await see(); assert.equal(r.go, ''); assert.equal(r.bad, 0);
+        // raw on top: the layout before 5.68.0, remembered and synced
+        await page.evaluate(() => setMetarFirst('raw'));
+        assert.deepEqual(await page.evaluate(() => [document.getElementById('mAns').offsetHeight, document.querySelector('#tab-metar > .section-header-row').offsetHeight > 0, document.querySelector('#tab-metar > .mans-act').offsetHeight, localStorage.getItem('efb_metar_first'), SYNC_KEYS.efb_metar_first, document.getElementById('metarFirstRaw').classList.contains('active-unit')]),
+            [0, true, 0, 'raw', 'str', true]);
+        await page.reload({ waitUntil: 'load' });
+        assert.equal(await page.evaluate(() => document.getElementById('tab-metar').classList.contains('ans-first')), false, 'remembered');
+    }, { width: 390, height: 844 });
+    assert.deepEqual(errors, []);
+});
+
+test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metres, no cloud group against clear, height unknown; the GO / NO-GO bar always agrees with the tool', { timeout: 90000 }, async () => {
+    const { result: r, errors } = await withApi({ stations: { KMHR: _uStn }, metars: { KMHR: _uMetar('KMHR', '21005KT 10SM CLR 10/02 A3005', { wind_direction: { value: 210 }, wind_speed: { value: 5 }, visibility: { value: 10 }, clouds: [], temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 } }) } },
+    async (page, load) => {
+        await load('KMHR');
+        return page.evaluate(() => {
+            localStorage.setItem('efb_no_go_banner_enabled', 'true'); switchMinsProfile('solo');
+            const base = JSON.parse(JSON.stringify(lastMetarObj)), out = { cases: {}, tool: [] }, us = { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt', altitude: 'ft', temperature: 'C' }, si = { ...us, visibility: 'm', altimeter: 'hPa' };
+            const put = (name, body, d, s, g, vis, clouds, more = {}) => {
+                lastMetarObj = { ...base, raw: 'KMHR 250655Z ' + body, clouds, wx_codes: [], units: us, visibility: vis == null ? null : vis, ...more, time: { dt: new Date(Date.now() - (more.age || 20) * 60000).toISOString() } };
+                currentWind = { dir: d, spd: s || 0, gust: g || 0, none: d === null && s == null }; checkMins();
+                const box = document.getElementById('mAns'), txt = e => e ? e.innerText.replace(/\s+/g, ' ').trim() : '', word = txt(box.querySelector('.ma-go b')), st = gngNow().st;
+                out.cases[name] = [txt(box.querySelector('.ma-go')).replace(' ›', ''), ...[...box.querySelectorAll('.ma-tile')].map(e => txt(e).replace(/^(\w+)( [↗↘] (?:better|worse))?/, '$1'))];
+                out.tool.push([name, word, st, (document.getElementById('gngTool').innerText.match(/NO-GO|MARGINAL|GO\b(?! \/)/) || [])[0]]);
+            };
+            const v = (value, repr) => ({ value, repr: repr || String(value) }), C = (type, altitude) => ({ type, altitude });
+            put('clear', '21005KT 10SM CLR 10/02 A3005', 210, 5, 0, v(10), []);
+            put('silent', '21005KT 10SM 10/02 A3005', 210, 5, 0, v(10), []);
+            put('gusts', '14023G36KT 10SM BKN120 08/M20 A2991', 140, 23, 36, v(10), [C('BKN', 120)]);
+            put('calm', '00000KT 1 1/2SM BR FEW004 BKN030 10/09 A3005', 0, 0, 0, v(1.5, '1 1/2'), [C('FEW', 4), C('BKN', 30)], { wx_codes: [{ repr: 'BR' }] });
+            put('vrb', 'VRB04KT 6SM SCT050 10/02 A3005', 'VRB', 4, 0, v(6, 'P6'), [C('SCT', 50)]);
+            put('height', '23008KT 10SM BKN/// 10/02 A3005', 230, 8, 0, v(10), [C('BKN', null)]);
+            put('fog', '00000KT M1/4SM FZFG VV001 M02/M02 A3005', 0, 0, 0, v(0.25, 'M1/4'), [C('VV', 1)], { wx_codes: [{ repr: 'FZFG' }] });
+            put('metres', '05018G30KT 3000 -RA BR BKN030 18/16 Q1021', 50, 18, 30, v(3000), [C('BKN', 30)], { units: si, wx_codes: [{ repr: '-RA' }, { repr: 'BR' }] });
+            put('cavok', '23005KT CAVOK 02/M03 Q1030', 230, 5, 0, v(9999), [], { units: si });
+            put('nothing', 'AUTO RMK AO2', null, null, 0, null, []);
+            put('old', '21005KT 10SM CLR 10/02 A3005', 210, 5, 0, v(10), [], { age: 200 });
+            out.near = _ansReasons([{ k: 'xw', v: 10.4, lim: 10 }, { k: 'vis', v: 1.864, lim: 3 }, { k: 'ceil', v: 1900, lim: 2000 }]);
+            out.wx = ['-RA', '+TSRA', 'VCTS', 'VCSH', 'SHSN', '-SHRA', 'FZFG', 'BCFG', 'MIFG', 'BLSN', 'TS', '+FC', '-RASN', 'HZ', 'XYZ', 'PL'].map(c => c + ' = ' + wxWords(c));
+            return out;
+        });
+    });
+    const c = r.cases;
+    assert.deepEqual(c.clear, ['GO Within your SOLO limits', 'Wind 210° 5 kt no gusts', 'Crosswind 2 kt from left, runway 22R', 'Visibility 10 SM no weather reported', 'Ceiling None clear below 12,000 ft']);
+    assert.deepEqual([c.silent[0], c.silent[4]], ['GO Within your SOLO limits Ceiling not reported', 'Ceiling Not reported check ATIS or AWOS'], 'a report that says nothing about clouds is not called clear');
+    assert.deepEqual(c.gusts.slice(0, 2), ['NO-GO Crosswind 36 kt, your limit 10 Wind 23 kt, your limit 15 and 2 more limits', 'Wind 140° 23G36 kt gust factor 13 kt']); assert.match(c.gusts[2], /^Crosswind 23G36 kt from left/);
+    assert.deepEqual(c.calm.slice(1), ['Wind Calm no wind', 'Crosswind None runway 22R', 'Visibility 1½ SM mist', 'Ceiling 3,000 ft broken, few at 400 ft']);
+    assert.deepEqual([c.vrb[0], c.vrb[1], c.vrb[2], c.vrb[3], c.vrb[4]], ['GO Within your SOLO limits Crosswind not checked: variable wind', 'Wind VRB 4 kt no gusts', 'Crosswind Variable up to 4 kt, from any side', 'Visibility 6+ SM no weather reported', 'Ceiling None scattered at 5,000 ft']);
+    assert.deepEqual([c.height[0], c.height[4]], ['MARGINAL Ceiling height not reported', 'Ceiling Height unknown broken']);
+    assert.deepEqual([c.fog[3], c.fog[4]], ['Visibility < ¼ SM freezing fog', 'Ceiling 100 ft sky obscured']);
+    assert.equal(c.metres[3], 'Visibility 3,000 m 1.86 SM, light rain, mist'); assert.match(c.metres[2], /tailwind 18 kt$/);
+    assert.deepEqual([c.cavok[3], c.cavok[4]], ['Visibility 10 km+ no weather reported', 'Ceiling None CAVOK']);
+    assert.equal(c.nothing[0], 'MARGINAL Visibility not reported Wind not reported Ceiling not reported');
+    assert.equal(c.old[0], 'GO Within your SOLO limits The report is 3 h 20 min old');
+    for (const [name, bar, st, tool] of r.tool) assert.ok(bar === { GO: 'GO', MARGINAL: 'MARGINAL', NOGO: 'NO-GO' }[st] && tool === bar, `${name}: bar ${bar}, verdict ${st}, tool ${tool}`);
+    assert.deepEqual(r.near, ['Ceiling 1,900 ft, your limit 2,000', 'Visibility 1.86 SM, your limit 3', 'Crosswind 10.4 kt, your limit 10'], 'never “10 kt, your limit 10”');
+    assert.deepEqual(r.wx, ['-RA = light rain', '+TSRA = thunderstorm, heavy rain', 'VCTS = thunderstorm nearby', 'VCSH = showers nearby', 'SHSN = snow showers', '-SHRA = light rain showers', 'FZFG = freezing fog', 'BCFG = patches of fog', 'MIFG = shallow fog', 'BLSN = blowing snow',
+        'TS = thunderstorm', '+FC = heavy funnel cloud', '-RASN = light rain and snow', 'HZ = haze', 'XYZ = XYZ', 'PL = ice pellets']);
+    assert.deepEqual(errors, []);
 });

@@ -1674,7 +1674,7 @@
         }
 
         function checkMins() {
-            try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } try { renderTrendStrips(); } catch (e) {} }
+            try { checkMinsImpl(); } finally { try { renderGoNoGo(); } catch (e) { console.warn('[GNG]', e); } try { renderMetarAnswer(); } catch (e) { console.warn('[answer]', e); } try { renderTrendStrips(); } catch (e) {} }
         }
 
         // 'MAG VAR unknown' line for the cards that use the wind against a runway (true wind is used as-is then)
@@ -1871,6 +1871,16 @@
             setTimeout(() => { document.getElementById('gngTool')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
         }
 
+        // The current report against the active minimums. The GO / NO-GO tool, its label on the TAF tab and the top of the
+        // METAR tab all read the verdict here, so they cannot disagree. null: no minimums set, or no report.
+        function gngNow() {
+            if (!activeMinsProfile || !lastMetarObj || !lastMetarObj.raw) return null;
+            const cur = currentMetarCond(), ev = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent), unknowns = [];
+            if (!cur.visKnown) unknowns.push('visibility not reported');
+            if (cur.ceilUnknown) unknowns.push('ceiling height not reported');
+            return { cur, ev, unknowns, st: ev.violations.length ? 'NOGO' : unknowns.length ? 'MARGINAL' : 'GO' };
+        }
+
         // Evaluates once, then renders the full timeline into #gngTool (Tools tab)
         // and a compact tappable label into #gngCard / #gngCard2 (TAF areas).
         function renderGoNoGo() {
@@ -1905,17 +1915,12 @@
             }
 
             // NOW (METAR) row
-            let nowEv = null, nowMarginal = false;
+            let nowEv = null;
             const steadyOrGust = c => (c.steady || 0) > 0 || (c.gust || 0) > 0;
-            if (lastMetarObj && lastMetarObj.raw) {
-                const cur = currentMetarCond();
-                nowEv = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent);
-                const bad = nowEv.violations.length > 0;
-                const unknowns = [];
-                if (!cur.visKnown) unknowns.push('visibility not reported');
-                if (cur.ceilUnknown) unknowns.push('ceiling height not reported');
-                const marginal = !bad && unknowns.length > 0;
-                nowMarginal = marginal;
+            const nowR = gngNow();
+            if (nowR) {
+                const { cur, unknowns } = nowR, bad = nowR.st === 'NOGO', marginal = nowR.st === 'MARGINAL';
+                nowEv = nowR.ev;
                 const chip = bad
                     ? `<span style="display:inline-block;background:var(--danger);color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: NO-GO ⛔</span>`
                     : marginal
@@ -1934,7 +1939,7 @@
             } else {
                 nowBlock = '<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): load an airport to check current conditions.</div>';
             }
-            const nowSt = nowEv ? (nowEv.violations.length ? 'NOGO' : nowMarginal ? 'MARGINAL' : 'GO') : null;
+            const nowSt = nowR ? nowR.st : null;
             const noTafLab = { now: nowSt, text: nowEv ? 'no TAF' : 'no METAR/TAF' };
             if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
                 return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'), noTafLab);
@@ -2058,6 +2063,181 @@
             }
 
             put(wrap(`${controls}<div style="font-size:14px;font-weight:800;color:${sumColor};margin-bottom:8px;">${summary}</div>${strip}${detail}`), { now: nowSt, plan: planSt, range });
+        }
+
+        // ================================================================
+        // FIGURES FIRST (5.68.0): the top of the METAR tab
+        // Wind, crosswind, visibility and ceiling as large figures, then altimeter, temperature and age. With the
+        // GO / NO-GO banner switched on, the verdict for the active minimums and its reasons stand above them.
+        // The raw report follows unchanged. Drawn into #mAns and #mAns2.
+        // ================================================================
+        // GO / NO-GO on top is opt-in (Settings → Weather & units → Safety Alerts, off by default): many people only look at the
+        // weather. Off: no banner, and the figures are not coloured by the personal limits either.
+        function goNoGoOnTop() { try { return localStorage.getItem('efb_no_go_banner_enabled') === 'true'; } catch (e) { return false; } }
+        function metarAnswerFirst() { try { return localStorage.getItem('efb_metar_first') !== 'raw'; } catch (e) { return true; } }
+        function applyMetarFirst() {
+            const on = metarAnswerFirst();
+            ['tab-metar', 'weather-metar-pane'].forEach(id => document.getElementById(id)?.classList.toggle('ans-first', on));
+            document.getElementById('metarFirstAnswer')?.classList.toggle('active-unit', on);
+            document.getElementById('metarFirstRaw')?.classList.toggle('active-unit', !on);
+        }
+        function setMetarFirst(v) { syncPref('efb_metar_first', v === 'raw' ? 'raw' : 'answer'); applyMetarFirst(); }
+        applyMetarFirst();
+
+        // Wind as people say it, in the chosen unit: 150° 16 kt · 140° 23 G36 kt · VRB 4 kt · Calm
+        function windFigure(dir, spdKt, gustKt) {
+            if (spdKt == null || !isFinite(spdKt)) return 'Not reported';
+            if (!(spdKt > 0) && !(gustKt > 0)) return 'Calm';
+            const d = typeof dir === 'number' ? String(dir).padStart(3, '0') + '° ' : dir === 'VRB' ? 'VRB ' : '';
+            return `${d}${windSpeedNum(spdKt)}${gustKt > 0 ? ' G' + windSpeedNum(gustKt) : ''} ${windUnitLabel()}`;
+        }
+        // Visibility as the report gives it (9 SM, 1½ SM, 6+ SM, 3,500 m), or in the unit picked in Settings.
+        function visFigure(m) {
+            const v = m && m.visibility ? m.visibility.value : null;
+            if (v == null) return null;
+            const unit = String((m.units && m.units.visibility) || 'sm').toLowerCase();
+            let pref = null; try { pref = localStorage.getItem('efb_vis_unit'); } catch (e) {}
+            if (pref && (pref === 'km') === (unit === 'sm')) return formatVisDisplay(visToSM(v, unit), m.visibility);
+            if (unit === 'm') return v >= 9999 ? '10 km+' : `${v.toLocaleString('en-US')} m`;
+            if (unit === 'km') return v >= 10 ? '10 km+' : `${v} km`;
+            const r = String(m.visibility.repr == null ? '' : m.visibility.repr).trim().toUpperCase();
+            if (/^P\d/.test(r)) return `${r.replace(/^P|SM$/g, '')}+ SM`;
+            const w = Math.floor(v), f = { 0.125: '⅛', 0.25: '¼', 0.375: '⅜', 0.5: '½', 0.625: '⅝', 0.75: '¾', 0.875: '⅞' }[v - w];
+            return `${/^M/.test(r) ? '< ' : ''}${f ? (w || '') + f : +v.toFixed(2)} SM`;
+        }
+        // What the report says about the sky. 'none' = no cloud group at all: unknown, which is not the same as clear.
+        function metarSky(m) {
+            const layers = ((m && m.clouds) || []).filter(c => c && ['FEW', 'SCT', 'BKN', 'OVC', 'VV'].includes(c.type));
+            if (layers.length) return { st: 'layers', layers };
+            const body = String((m && m.raw) || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0], c = /\b(CAVOK|CLR|SKC|NSC|NCD)\b/.exec(body);
+            return c ? { st: 'clear', code: c[1], layers } : { st: 'none', layers };
+        }
+        // Present weather in words: -RA light rain · +TSRA thunderstorm, heavy rain · VCSH showers nearby · FZFG freezing fog
+        function wxWords(repr) {
+            const s = String(repr || '').toUpperCase(), P = { DZ: 'drizzle', RA: 'rain', SN: 'snow', SG: 'snow grains', IC: 'ice crystals', PL: 'ice pellets', GR: 'hail', GS: 'small hail', UP: 'precipitation',
+                BR: 'mist', FG: 'fog', FU: 'smoke', VA: 'volcanic ash', DU: 'dust', SA: 'sand', HZ: 'haze', PY: 'spray', PO: 'dust whirls', SQ: 'squalls', FC: 'funnel cloud', SS: 'sandstorm', DS: 'dust storm' };
+            const m = /^([+-]|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:[A-Z]{2})*)$/.exec(s);
+            const ph = m ? (m[3].match(/../g) || []) : [];
+            if (!m || ph.some(x => !P[x]) || (!ph.length && m[2] !== 'TS' && m[2] !== 'SH')) return s;
+            const near = m[1] === 'VC' ? ' nearby' : '', deg = m[1] === '+' ? 'heavy ' : m[1] === '-' ? 'light ' : '', what = ph.map(x => P[x]).join(' and ');
+            if (m[2] === 'TS') return 'thunderstorm' + near + (what ? ', ' + deg + what : '');
+            if (m[2] === 'SH') return (what ? deg + what + ' showers' : 'showers') + near;
+            return deg + ({ MI: 'shallow ', PR: 'partial ', BC: 'patches of ', DR: 'drifting ', BL: 'blowing ', FZ: 'freezing ' }[m[2]] || '') + what + near;
+        }
+        // Red: thunderstorm, funnel cloud. Amber: fog, freezing, ice, squalls. (Same groups as PRESENT WEATHER in the decoded view.)
+        function wxTone(repr) { return /TS|FC/.test(repr) ? 'bad' : /FG|FZ|IC|PL|SQ/.test(repr) ? 'warn' : ''; }
+
+        // The reasons for a NO-GO in words, most limiting groups first. Limits are set in ft, SM and kt, so the reasons use them too.
+        function _ansReasons(over) {
+            const by = k => over.find(o => o.k === k), out = [];
+            const n = (v, lim) => { const r = Math.round(v); return r === Math.round(lim) ? +v.toFixed(1) : r.toLocaleString('en-US'); };   // 10.4 kt over a limit of 10 must not read 10
+            const c = by('ceil'), v = by('vis'), x = by('xw'), s = by('steady'), p = by('peak'), g = by('gust');
+            if (c) out.push(`Ceiling ${n(c.v, c.lim)} ft, your limit ${c.lim.toLocaleString('en-US')}`);
+            if (v) out.push(`Visibility ${+v.v.toFixed(2)} SM, your limit ${v.lim}`);
+            if (x) out.push(`Crosswind ${n(x.v, x.lim)} kt, your limit ${x.lim}`);
+            if (s) out.push(`Wind ${n(s.v, s.lim)} kt, your limit ${s.lim}`);
+            if (p && !(s && p.v === s.v)) out.push(`${s || currentWind.gust > currentWind.spd ? 'Gusts' : 'Wind'} ${n(p.v, p.lim)} kt, your limit ${p.lim}`);
+            if (g) out.push(`Gust factor ${n(g.v, g.lim)} kt, your limit ${g.lim}`);
+            return out;
+        }
+        function _ansAgeMin() { const t = Date.parse(lastMetarObj?.time?.dt); return isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : null; }
+        const _ansAge = min => min < 100 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+        function _ansBannerHTML(sky) {
+            const btn = (cls, big, lines, act) => `<button type="button" class="ma-go ${cls}" onclick="${act || 'openGoNoGoTool()'}"><b>${big}</b><span>${lines.map(escHtml).join('<br>')}</span><i aria-hidden="true">›</i></button>`;
+            const r = gngNow();
+            if (!r) return btn('is-none', 'GO / NO-GO', ['Set your limits to see it here'], 'openGoNoGoTool();gngOpenMins()');
+            const age = _ansAgeMin(), old = age != null && age > 60 ? [`The report is ${_ansAge(age)} old`] : [];
+            if (r.st === 'NOGO') {
+                const why = _ansReasons(r.ev.over);
+                return btn('is-nogo', 'NO-GO', [...(why.length > 3 ? [...why.slice(0, 2), `and ${why.length - 2} more limits`] : why), ...old]);
+            }
+            const cap = t => t.charAt(0).toUpperCase() + t.slice(1), notes = r.unknowns.map(cap);
+            if (currentWind.none) notes.push('Wind not reported');
+            if (sky.st === 'none') notes.push('Ceiling not reported');
+            if (r.cur.rwyIdent && !r.ev.xwEvaluated && r.cur.peak > 0) notes.push(currentWind.dir === 'VRB' ? 'Crosswind not checked: variable wind' : 'Crosswind not checked: no wind direction');
+            return r.st === 'MARGINAL' ? btn('is-marg', 'MARGINAL', [...notes, ...old]) : btn('is-go', 'GO', [`Within your ${activeMinsProfile.name || ''} limits`.replace('  ', ' '), ...notes, ...old]);
+        }
+        function _ansTilesHTML(m, sky) {
+            const r = gngNow(), limits = goNoGoOnTop(), bad = k => !!(limits && r && r.ev.over.some(o => k.includes(o.k))), W = currentWind, tr = typeof _metarKeyTrends === 'function' ? _metarKeyTrends(m) : {};
+            const trend = t => {   // better / worse than the report about 1 h (or 3 h) before, as in the old key row
+                if (!t || t.trend === 'steady') return '';
+                const up = t.trend === 'improving', ago = t.mins ? (t.mins >= 120 ? Math.round(t.mins / 60) + ' h' : '1 h') : '1–3 h', txt = `${up ? 'Better' : 'Worse'} than ${ago} ago`;
+                return ` <span class="mk-tr ${up ? 'mk-tr-better' : 'mk-tr-worse'}" title="${txt}" aria-label="${txt}">${up ? '↗ better' : '↘ worse'}</span>`;
+            };
+            const tile = (cls, label, big, sub) => `<div class="ma-tile${cls ? ' ' + cls : ''}"><div class="ma-l">${label}</div><div class="ma-v">${big}</div><div class="ma-s">${sub}</div></div>`;
+            const red = t => `<span class="ma-bad">${t}</span>`, amber = t => `<span class="ma-warn">${t}</span>`, fig = t => escHtml(t).replace(/ G(\d+)/, '<span class="ma-g">G$1</span>');   // 23G36: a small gap, one word
+            const u = windUnitLabel(), out = [];
+
+            // Wind
+            const gf = W.gust > W.spd ? W.gust - W.spd : 0, vr = (m.wind_variable_direction || []).map(x => x && x.value).filter(x => typeof x === 'number');
+            const sub1 = W.none ? 'check ATIS or AWOS' : !(W.spd > 0) && !W.gust ? 'no wind' : [gf ? (bad(['gust']) ? red(`gust factor ${windSpeedNum(gf)} ${u}`) : `gust factor ${windSpeedNum(gf)} ${u}`) : 'no gusts',
+                vr.length === 2 ? `varies ${String(vr[0]).padStart(3, '0')}° to ${String(vr[1]).padStart(3, '0')}°` : '', W.dir === null ? 'direction not reported' : ''].filter(Boolean).join(', ');
+            out.push(tile(W.none ? 'warn' : bad(['steady', 'peak']) ? 'bad' : '', 'Wind' + trend(W.none ? null : tr.windSpd), W.none ? 'Not reported' : fig(windFigure(W.dir, W.spd, W.gust)), sub1));
+
+            // Crosswind on the selected runway (the limit counts the gusts, as in the GO / NO-GO tool)
+            const ident = document.getElementById('rwySelect')?.value || '', lim = limits && activeMinsProfile && activeMinsProfile.maxXW > 0 ? activeMinsProfile.maxXW : 0;
+            if (!ident) out.push(tile('', 'Crosswind', '–', 'no runway data'));
+            else if (W.none) out.push(tile('', 'Crosswind', '–', `runway ${escHtml(ident)}`));
+            else if (!(W.spd > 0) && !W.gust) out.push(tile('', 'Crosswind', 'None', `runway ${escHtml(ident)}`));
+            else if (typeof W.dir !== 'number') out.push(tile('', 'Crosswind', W.dir === 'VRB' ? 'Variable' : 'Unknown', W.dir === 'VRB' ? `up to ${windSpeedNum(Math.max(W.spd, W.gust))} ${u}, from any side` : 'wind direction not reported'));
+            else {
+                const a = (W.dir - getMagVar().value - runwayHeadingFor(ident).magnetic) * Math.PI / 180, s = Math.sin(a), hw = Math.cos(a) * W.spd;
+                const xw = windSpeedNum(Math.abs(s) * W.spd), xg = W.gust > W.spd ? windSpeedNum(Math.abs(s) * W.gust) : xw, near = lim && Math.abs(s) * Math.max(W.spd, W.gust) > lim - 3;
+                out.push(tile(bad(['xw']) ? 'bad' : near ? 'warn' : '', 'Crosswind', `${xw}${xg > xw ? `<span class="ma-g">G${xg}</span>` : ''} ${u}`,
+                    `${xg > 0 ? `from ${s > 0 ? 'right' : 'left'}, ` : ''}runway ${escHtml(ident)}` + (hw <= -0.5 ? '<br>' + amber(`tailwind ${windSpeedNum(-hw)} ${u}`) : '') + (getMagVar().known ? '' : '<br>' + amber('mag. variation unknown'))));
+            }
+
+            // Visibility and present weather
+            const vis = visFigure(m), wx = (m.wx_codes || []).map(w => String((w && w.repr) || '')).filter(Boolean), sm = visToSM(m.visibility?.value, m.units?.visibility);
+            const inSM = vis && !/SM$/.test(vis) && sm != null && sm < 6.2 ? [`${+sm.toFixed(2)} SM`] : [];   // metres: say it in the unit of the limit too
+            const wxT = wx.map(c => { const t = escHtml(wxWords(c)), k = wxTone(c); return k === 'bad' ? red(t) : k === 'warn' ? amber(t) : t; });
+            out.push(tile(vis ? (bad(['vis']) ? 'bad' : '') : 'warn', 'Visibility' + trend(vis ? tr.vis : null), vis ? escHtml(vis) : 'Not reported', [...inSM, ...(wxT.length ? wxT : vis ? ['no weather reported'] : ['check ATIS or AWOS'])].join(', ')));
+
+            // Ceiling: the lowest broken or overcast layer, or vertical visibility
+            const cft = getCeilingFt(m.clouds), WORD = { FEW: 'few', SCT: 'scattered', BKN: 'broken', OVC: 'overcast', VV: 'sky obscured' }, cb = /\b(?:FEW|SCT|BKN|OVC)\d{3}(CB|TCU)\b/.exec(String(m.raw || '').split(' RMK')[0]);
+            const cbT = cb ? [red(cb[1] === 'CB' ? 'thunderclouds (CB)' : 'towering cumulus')] : [], has = c => c.altitude != null && isFinite(c.altitude), at = c => `${WORD[c.type]} at ${formatAltDisplay(c.altitude * 100)}`;
+            if (cft != null) {
+                const c = sky.layers.find(l => ['BKN', 'OVC', 'VV'].includes(l.type) && has(l)), low = sky.layers.find(l => has(l) && l.altitude * 100 < cft);
+                out.push(tile(bad(['ceil']) ? 'bad' : '', 'Ceiling' + trend(tr.ceil), formatAltDisplay(cft), [WORD[c.type], ...(low ? [at(low)] : []), ...cbT].join(', ')));
+            } else if (r ? r.cur.ceilUnknown : sky.layers.some(l => ['BKN', 'OVC', 'VV'].includes(l.type))) out.push(tile('warn', 'Ceiling', 'Height unknown', [WORD[(sky.layers.find(l => ['BKN', 'OVC', 'VV'].includes(l.type)) || {}).type] || 'cloud', ...cbT].join(', ')));
+            else if (sky.st === 'none') out.push(tile('warn', 'Ceiling', 'Not reported', 'check ATIS or AWOS'));
+            else out.push(tile('', 'Ceiling' + trend(tr.ceil), 'None', [sky.st === 'layers' ? (has(sky.layers[0]) ? at(sky.layers[0]) : WORD[sky.layers[0].type]) : { CLR: 'clear below 12,000 ft', SKC: 'sky clear', NSC: 'no significant cloud', NCD: 'no cloud detected', CAVOK: 'CAVOK' }[sky.code], ...cbT].join(', ')));
+
+            // Altimeter as the report gives it, temperature / dew point, age
+            const al = m.altimeter?.value, inHg = String(m.units?.altimeter || '').toLowerCase() === 'inhg' || al < 100, t = m.temperature?.value, d = m.dewpoint?.value, age = _ansAgeMin(), type = String(m.type || '').toUpperCase();
+            const cell = (label, big, sub, cls) => `<div class="ma-cell${cls ? ' ' + cls : ''}"><div class="ma-l">${label}</div><div class="ma-c">${big}</div>${sub ? `<div class="ma-s">${sub}</div>` : ''}</div>`;
+            const tail = cell('Altimeter', al == null ? '–' : inHg ? 'A' + Math.round(al * 100) : 'Q' + Math.round(al))
+                + cell('Temp / dew point', t == null ? '–' : `${tempNum(t)} / ${d == null ? '–' : tempNum(d)} °${getTempUnit() === 'f' ? 'F' : 'C'}`, t != null && d != null && t - d <= 3 ? amber('fog risk') : '')
+                + cell('Report' + (type === 'SPECI' || type === 'COR' ? ` <span class="${type === 'SPECI' ? 'ma-warn' : 'ma-info'}" title="${type === 'SPECI' ? 'Special observation: a sudden, significant change' : 'Corrected report'}">${type}</span>` : ''), age == null ? '–' : _ansAge(age) + (age < 100 ? ' old' : ''), '', age > 60 ? 'bad' : age > 45 ? 'warn' : '');
+            return `<div class="ma-tiles">${out.join('')}</div><div class="ma-row">${tail}</div>`;
+        }
+        // state: 'load' = placeholders while an airport loads, 'none' = nothing to show; default = from the current report
+        let _ansLast = null;
+        function renderMetarAnswer(state) {
+            const boxes = ['mAns', 'mAns2'].map(id => document.getElementById(id)).filter(Boolean);
+            let html = '';
+            if (state === 'load') html = (goNoGoOnTop() ? '<div class="ma-go is-none skeleton"></div>' : '') + '<div class="ma-tiles">' + ['Wind', 'Crosswind', 'Visibility', 'Ceiling'].map(l => `<div class="ma-tile"><div class="ma-l">${l}</div><div class="skeleton" style="height:22px;width:70%;margin:5px 0;"></div><div class="skeleton-text" style="width:50%;"></div></div>`).join('') + '</div>';
+            else if (state !== 'none' && lastMetarObj && lastMetarObj.raw) { const sky = metarSky(lastMetarObj); html = (goNoGoOnTop() ? _ansBannerHTML(sky) : '') + _ansTilesHTML(lastMetarObj, sky); }
+            else if (!state && _ansLast && /skeleton/.test(_ansLast)) return;   // still loading: keep the placeholders
+            if (html === _ansLast) return;
+            _ansLast = html;
+            boxes.forEach(b => { b.innerHTML = html; b.setAttribute('aria-busy', state === 'load' ? 'true' : 'false'); });
+        }
+
+        // Share (the row under the raw METAR): briefing, print and copy on one sheet
+        function openShareSheet() {
+            const modal = document.getElementById('guideModal');
+            if (!modal) return;
+            const icao = (document.getElementById('icao')?.value || '').trim().toUpperCase();
+            modal.classList.remove('cmp-open');
+            document.getElementById('guideTitle').textContent = icao ? `Share ${icao}` : 'Share';
+            document.getElementById('guideBody').innerHTML = '<div class="awc-links">' + [
+                ['📤', 'Send a briefing', 'Station, METAR and TAF as text', 'shareBriefing()'],
+                ['🖨️', 'Print', 'One page, or save it as a PDF', 'showPrintPreview()'],
+                ['📋', 'Copy the METAR', 'The raw report', 'copyMetar()']
+            ].map(([ic, t, d, fn]) => `<button type="button" class="awc-link" onclick="closeGuide();${fn}"><span class="awc-ic">${ic}</span><span class="awc-tx"><b>${t}</b><span>${d}</span></span><span class="awc-go" aria-hidden="true">›</span></button>`).join('') + '</div>';
+            document.getElementById('guideMore').style.display = 'none';
+            modal.style.display = 'block';
         }
 
         // Initialize on load
@@ -2726,10 +2906,11 @@
                 } else {
                     // Immediately hide banner
                     banner.className = 'hidden';
+                    renderMetarAnswer();
                 }
             }
             
-            showToast(enabled ? '⚠️ NO-GO banner enabled' : 'NO-GO banner disabled');
+            showToast(enabled ? 'GO / NO-GO banner on' : 'GO / NO-GO banner off');
         }
     
         function applyDashboardMode(enabled) {
