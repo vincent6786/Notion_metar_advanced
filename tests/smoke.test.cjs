@@ -10236,3 +10236,58 @@ test('small print (5.68.0): no text under 12 px in the app files or on the main 
         assert.equal(Object.keys(r.greys).length, 12); for (const [k, v] of Object.entries(r.greys)) assert.ok(v[0] >= 4.5 && v[1] >= 4.5, `${k}: small print ${v}`);
     }
 });
+
+// ── 5.68.0: four small display fixes ─────────────────────────────────────────────────────────────────
+test('likely runway sentence (5.68.0): it never says "no change" under a bar that changes; slight, short, light-wind, preferred-runway and unknown-now cases each say what the TAF wind does', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const H = 3600000, t0 = Math.floor(Date.now() / H) * H, at = n => fmtHM(t0 + n * H), P = (s, e, dir, spd, gust) => ({ type: 'FROM', start_time: { dt: new Date(t0 + s * H).toISOString() }, end_time: { dt: new Date(t0 + e * H).toISOString() }, wind_direction: { value: dir }, wind_speed: { value: spd }, wind_gust: gust ? { value: gust } : null, visibility: { value: 10 }, clouds: [] });
+        stationData = { icao: 'RCTP', magnetic_variation: 0, runways: [{ ident1: '05L', ident2: '23R', true_heading1: 50, true_heading2: 230 }, { ident1: '05R', ident2: '23L', true_heading1: 50, true_heading2: 230 }] };
+        tafUnitsCache = { wind_speed: 'kt', visibility: 'sm' }; _rwy7d.RCTP = { top: '23', pct: 80, total: 100 };
+        const say = (now, taf, pref) => { applyPrefRunways(pref ? { RCTP: { rwy: pref, note: '' } } : {}); currentWind = Object.assign({ gust: 0 }, now); tafDataCache = taf; renderLikelyRunway(); const e = document.getElementById('likelyRwy');
+            return { say: (e.querySelector('.lr-ok, .lr-chg') || {}).textContent, bar: [...e.querySelectorAll('.lr-n')].map(x => x.textContent), kind: e.querySelector('.lr-chg') ? 'change' : 'ok', same: document.getElementById('likelyRwy2').innerHTML === e.innerHTML }; };
+        const W = { dir: 230, spd: 12 };
+        return { t5: at(5), t1: at(1),
+            none: say(W, [P(-1, 30, 230, 12)]), change: say(W, [P(-1, 5, 230, 12), P(5, 30, 50, 14)]),
+            slight: say(W, [P(-1, 5, 230, 12), P(5, 30, 135, 14)]), already: say(W, [P(-1, 30, 135, 14)]), hour: say(W, [P(-1, 5, 230, 12), P(5, 6, 50, 14), P(6, 30, 230, 12)]),
+            light: say({ dir: 50, spd: 10 }, [P(-1, 5, 50, 10), P(5, 30, 0, 0)]), pref: say({ dir: 50, spd: 10 }, [P(-1, 5, 50, 10), P(5, 30, 150, 20)], '05'), back: say(W, [P(-1, 5, 230, 12), P(5, 30, 120, 8)], '05'),
+            unknown: say({ dir: 'VRB', spd: 10 }, [Object.assign(P(-1, 5, null, 10), { wind_direction: { value: null, repr: 'VRB' } }), P(5, 30, 230, 12)]) };
+    }, null, ['renderLikelyRunway', 'applyPrefRunways']);
+    assert.deepEqual(errors, []); for (const [k, v] of Object.entries(r)) if (v.say) assert.ok(v.same, k + ': both copies the same');
+    const no = 'No runway change expected in the TAF (next 24 h)';
+    assert.deepEqual([r.none.say, r.none.bar], [no, ['23']]); assert.equal(r.change.kind, 'change'); assert.match(r.change.say, /^⚠️ Runway change likely around /);
+    assert.deepEqual([r.slight.say, r.slight.bar], [`The TAF wind only slightly favours RWY 05L/05R from ${r.t5} (at most 1 kt tailwind on RWY 23L/23R)`, ['23', '05']]);
+    assert.equal(r.already.say, 'The TAF wind only slightly favours RWY 05L/05R now (at most 1 kt tailwind on RWY 23L/23R)');
+    assert.equal(r.hour.say, `The TAF wind favours RWY 05L/05R around ${r.t5} (at most 14 kt tailwind on RWY 23L/23R)`);
+    assert.equal(r.light.say, `Light or calm wind from ${r.t5} in the TAF: RWY 23L/23R more likely (most used in the last 7 days)`);
+    assert.equal(r.pref.say, `RWY 23L/23R more likely from ${r.t5}: 20 kt crosswind on RWY 05L/05R`);
+    assert.equal(r.back.say, `RWY 05L/05R more likely from ${r.t5}: preferred runway, wind within its limits`);
+    assert.equal(r.unknown.say, `The TAF wind favours RWY 23L/23R from ${r.t5}`);
+    for (const v of Object.values(r)) if (v.bar && new Set(v.bar).size > 1) assert.notEqual(v.say, no, 'never "no change" under a changing bar');
+});
+
+test('dashboard cards (5.68.0): nothing is cut off or outside its card in either style from 320 to 1920 px; RAW METAR starts at the left edge on an upright iPad; the AWOS button looks like a link', { timeout: 120000 }, async () => {
+    const at = min => ({ dt: new Date(Date.now() - min * 60000).toISOString() }), iso = h => new Date(Date.now() + h * 36e5).toISOString(), st = {}, wx = {}, tafs = {}, U = { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' };
+    const rw = (a, b, h) => [{ ident1: a + 'L', ident2: b + 'R', bearing1: h, bearing2: h + 180, length_ft: 9000 }, { ident1: a + 'R', ident2: b + 'L', bearing1: h, bearing2: h + 180, length_ft: 9000 }];
+    const add = (icao, body, dir, spd, gust, fr, base, taf) => { st[icao] = { ..._uStn, icao, iata: icao.slice(1), name: icao + ' Long Name International Airport', magnetic_variation: 13, runways: rw('17', '35', 180) };
+        wx[icao] = _uMetar(icao, body, { flight_rules: fr, time: at(17), wind_direction: { value: dir, repr: String(dir) }, wind_speed: { value: spd }, wind_gust: gust ? { value: gust } : null, visibility: { value: 7, repr: '7' }, temperature: { value: 13 }, dewpoint: { value: 11 }, altimeter: { value: 30.06 }, clouds: [{ type: 'BKN', altitude: base }], wx_codes: [{ repr: '-RA' }] });
+        tafs[icao] = { station: icao, raw: `TAF ${icao} TEST`, time: { dt: iso(-1) }, units: U, forecast: taf.map((c, i) => ({ start_time: { dt: iso(i * 6 - 1) }, end_time: { dt: iso(i * 6 + 5) }, type: 'FROM', raw: c, flight_rules: c, wind_direction: { value: dir }, wind_speed: { value: spd }, visibility: { value: 7 }, clouds: [], wx_codes: [] })) }; };
+    add('KRNO', '14023G36KT 7SM -RA BKN120 AUTO 08/M20 A2991', 140, 23, 36, 'VFR', 120, ['VFR', 'MVFR']); add('KSFO', '20017G29KT 7SM -RA BKN023 13/11 A3006', 200, 17, 29, 'MVFR', 23, ['MVFR', 'LIFR']); add('KSTS', '15010KT 7SM -RA BKN014 12/11 A2998', 150, 10, 0, 'MVFR', 14, ['LIFR', 'LIFR']); add('KMHR', '35016KT 7SM -RA BKN050 10/02 A3005', 350, 16, 0, 'VFR', 50, ['VFR', 'VFR']);
+    const codes = Object.keys(wx), { errors } = await withApi({ stations: st, metars: wx, tafs }, async (page, load) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });
+        await page.evaluate(async c => { document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true); multiAirports = c; setTab('dashboard'); setDashView('cards'); await Promise.all(c.map(fetchMultiAirportData)); }, codes);
+        const cut = () => page.evaluate(() => { const bad = [], cards = [...document.querySelectorAll('#multiGrid .multi-card')]; for (const c of cards) { const C = c.getBoundingClientRect(), id = c.dataset.icao;
+            for (const e of c.querySelectorAll('button, .multi-remove')) if (e.offsetWidth) { const q = e.getBoundingClientRect(); if (q.right > C.right - 2 || q.left < C.left) bad.push(id + ' outside: ' + e.textContent.trim()); }
+            const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) { const e = t.parentElement; if (!t.data.trim() || !e.offsetWidth) continue; const g = document.createRange(); g.selectNodeContents(t);
+                for (const q of g.getClientRects()) for (let x = e; x && x !== c.parentElement; x = x.parentElement) { const o = getComputedStyle(x), k = x.getBoundingClientRect(); if (/hidden|clip/.test(o.overflowX) && o.textOverflow !== 'ellipsis' && q.width > 1 && (q.right > k.right + 1 || q.left < k.left - 1)) { bad.push(id + ' cut: ' + t.data.trim().slice(0, 24)); break; } if (o.textOverflow === 'ellipsis') break; } } }
+            return { n: cards.length, lines: cards.map(c => c.querySelector('[data-rwy-line]').textContent.trim()), bad, split: [...document.querySelectorAll('#multiGrid [title^="TAF: "]')].map(e => e.title) }; });
+        for (const style of ['raw', 'detailed']) { await page.evaluate(s => { setDashCardStyle(s); renderMultiDashboard(); }, style);
+            for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [1180, 820], [1366, 768], [1440, 900], [1920, 1080]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120); const r = await cut();
+                assert.equal(r.n, 4); assert.deepEqual(r.bad, [], `${style} at ${width} px`); assert.match(r.lines[0], /^RWY 17L\/R · XW \d+G\d+ ▲ · HW \d+/); if (style === 'detailed') assert.deepEqual(r.split, ['TAF: VFR initially → MVFR worst', 'TAF: MVFR initially → LIFR worst']); } }
+        // upright iPad, dashboard mode, raw report on top
+        await page.setViewportSize({ width: 820, height: 1180 }); await load('KMHR'); await page.evaluate(() => { setMetarFirst('raw'); setTab('weather'); switchWeatherPane('metar'); document.getElementById('btnFetchLive2').classList.remove('hidden'); }); await page.waitForTimeout(300);
+        const pad = await page.evaluate(() => { const row = document.querySelector('#weather-metar-pane > .section-header-row'), raw = document.querySelector('#weather-metar-pane > .raw-text'), b = document.getElementById('btnFetchLive2'), probe = document.createElement('i'); probe.style.color = 'var(--accent)'; document.body.appendChild(probe); const accent = getComputedStyle(probe).color; probe.remove();
+            const g = document.createRange(); g.selectNodeContents(row.firstElementChild); return { title: Math.round(g.getBoundingClientRect().left - raw.getBoundingClientRect().left), row: row.offsetWidth - raw.offsetWidth, awos: getComputedStyle(b).color, accent, seen: b.offsetWidth > 0, other: getComputedStyle(document.getElementById('btnFetchLive')).color }; });
+        assert.ok(Math.abs(pad.title) <= 1 && pad.row === 0, 'the title starts where the report starts: ' + JSON.stringify(pad)); assert.ok(pad.seen); assert.deepEqual([pad.awos, pad.other], [pad.accent, pad.accent], 'a link, not an alarm');
+    }, { width: 1440, height: 900 });
+    assert.deepEqual(errors, []);
+});

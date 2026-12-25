@@ -5221,7 +5221,7 @@
                     let g = null, calm = false;
                     if (p && p.calm) { calm = true; if (!p.group) needs7d = true; g = _rwyCalmChoice(icao, p, groups).group; }
                     else if (p && p.group) g = p.group;
-                    hours.push({ t, key: g ? g.key : null, group: g, calm, wind: w });
+                    hours.push({ t, key: g ? g.key : null, group: g, calm, wind: w, pref: !!(p && p.source === 'pref') });
                 }
             }
             if (needs7d && !_rwy7d[icao]) _rwyLoad7d(icao);
@@ -5241,6 +5241,25 @@
                 if (c.hw < -RWY_PREF_TAIL) change = h;
             }
 
+            // No change flagged, but the bar shows another direction: say what the wind does there and how much it matters
+            // (5.68.0; it said "no change expected" under a bar that changed colour).
+            let say = 'No runway change expected in the TAF (next 24 h)';
+            const oi = change ? -1 : hours.findIndex(h => h.key && h.key !== base), o = hours[oi];
+            if (o) {
+                let n = 0, tail = 0, cross = 0;
+                for (let j = oi; j < hours.length && hours[j].key === o.key && hours[j].calm === o.calm; j++, n++) {
+                    if (!baseG || o.calm || typeof hours[j].wind.dir !== 'number') continue;
+                    const c = _rwyComp(baseG.hdg, hours[j].wind.dir - mv, pref ? Math.max(hours[j].wind.spd, hours[j].wind.gust || 0) : hours[j].wind.spd);   // gusts count for a preferred runway, as in rwyPick
+                    tail = Math.max(tail, -c.hw); cross = Math.max(cross, c.xw);
+                }
+                const when = oi === 0 ? 'now' : (n < RWY_CHANGE_MIN_H ? 'around ' : 'from ') + fmtHM(o.t), to = _rwyLabel(o.group), on = _rwyLabel(baseG);
+                if (o.calm) say = `Light or calm wind ${when} in the TAF: ${to} more likely (${o.pref ? 'preferred runway' : 'most used in the last 7 days'})`;
+                else if (!baseG) say = `The TAF wind favours ${to} ${when}`;
+                else if (o.pref) say = `${to} more likely ${when}: preferred runway, wind within its limits`;
+                else if (pref && tail <= RWY_PREF_TAIL && cross > RWY_PREF_XW) say = `${to} more likely ${when}: ${r1(cross)} kt crosswind on ${on}`;
+                else say = `The TAF wind ${tail <= RWY_PREF_TAIL ? 'only slightly ' : ''}favours ${to} ${when} (${tail < 0.5 ? 'no' : 'at most ' + r1(tail) + ' kt'} tailwind on ${on})`;
+            }
+
             const fmtH = t => fmtHH(t);
             const keys = [...new Set(hours.map(h => h.key).filter(Boolean))];
             const colorOf = k => k === base ? 'lr-c0' : 'lr-c' + (1 + (keys.filter(x => x !== base).indexOf(k) % 3));
@@ -5253,7 +5272,7 @@
                 return `<div class="lr-h ${h.key ? colorOf(h.key) : 'lr-none'}${h.calm ? ' lr-calm' : ''}" title="${fmtHM(h.t)} ${esc(tip)}"><b>${lbl}</b><i>${i % 3 === 0 ? fmtH(h.t) : ''}</i></div>`;
             }).join('')}</div>` : '';
             const chg = change ? `<div class="lr-chg">⚠️ Runway change likely around ${fmtHM(change.t)} → ${esc(_rwyLabel(change.group))} (TAF ${String(change.wind.dir).padStart(3, '0')}° ${r1(change.wind.spd)} kt)</div>`
-                      : (hours.length ? '<div class="lr-ok">No runway change expected in the TAF (next 24 h)</div>' : '');
+                      : (hours.length ? `<div class="lr-ok">${esc(say)}</div>` : '');
             const html = `<div class="lr-head"><span class="lr-lbl">Likely runway</span> <b class="lr-rwy">${esc(_rwyLabel(nowG))}</b></div>
                 <div class="lr-why">${esc(why)}</div>${atisHtml}${strip}${chg}
                 <div class="lr-note">Situational awareness only — ATC / ATIS assigns the runway.</div>`;

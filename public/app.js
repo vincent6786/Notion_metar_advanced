@@ -8178,7 +8178,7 @@
             return `
                 <div class="multi-card" data-icao="${icao}" onclick="loadMultiAirport('${icao}')">
                     <div class="multi-header">
-                        <div style="display:flex;align-items:center;gap:10px;">
+                        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0 10px;min-width:0;">
                             <div style="display:flex;align-items:baseline;gap:5px;">
                                 <div class="multi-icao">${icao}</div>
                                 ${cached.stationIata
@@ -8189,7 +8189,7 @@
                             <div style="background:${rulesBg};color:${rulesColor};font-size:12px;font-weight:900;padding:3px 9px;border-radius:5px;letter-spacing:0.5px;">${rules}</div>
                             <div class="dash-age" style="color:${ageColor};">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago</div>
                         </div>
-                        <div style="display:flex;align-items:center;gap:6px;">
+                        <div style="display:flex;align-items:center;gap:6px;flex:none;">
                             ${_dashStarBtnHtml(icao)}
                             ${_dashFolderBtnHtml(icao)}
                             <div class="multi-remove" onclick="event.stopPropagation();removeMultiAirport('${icao}')">×</div>
@@ -8420,26 +8420,26 @@
                                             </div>`;
                                     }
                                 
-                                    // Split pill — show initial | worst
+                                    // Split pill — initial on top, worst below (side by side they no longer fit at 12 px)
                                     const worstBg    = bgMap[worst]  || '#555';
                                     const worstColor = colorMap[worst] || '#fff';
                                 
                                     return `
                                         <div title="TAF: ${initial} initially → ${worst} worst"
-                                             style="display:flex;border-radius:5px;overflow:hidden;
-                                                    font-size:12px;font-weight:900;letter-spacing:0.2px;width:58px;">
-                                            <div style="flex:1;background:${initBg};color:${initColor};
-                                                        text-align:center;padding:3px 2px;line-height:1.2;">
+                                             style="display:flex;flex-direction:column;border-radius:5px;overflow:hidden;
+                                                    font-size:12px;font-weight:900;letter-spacing:0.2px;width:44px;">
+                                            <div style="background:${initBg};color:${initColor};
+                                                        text-align:center;padding:2px 0 1px;line-height:1.2;">
                                                 ${initial}
                                             </div>
-                                            <div style="width:1px;background:rgba(0,0,0,0.3);"></div>
-                                            <div style="flex:1;background:${worstBg};color:${worstColor};
-                                                        text-align:center;padding:3px 2px;line-height:1.2;">
+                                            <div style="height:1px;background:rgba(0,0,0,0.3);"></div>
+                                            <div style="background:${worstBg};color:${worstColor};
+                                                        text-align:center;padding:1px 0 2px;line-height:1.2;">
                                                 ${worst}
                                             </div>
                                         </div>`;
                                 })() : ''}
-                                ${isAuto ? badge('AUTO', '#555', '#ccc')   : ''}
+                                ${isAuto ? badge('AUTO', '#555', '#f2f2f7')   : ''}
                             </div>
 
                         </div>

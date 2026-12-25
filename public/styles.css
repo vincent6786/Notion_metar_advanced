@@ -3636,6 +3636,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             margin-bottom: 10px;
         }
         .multi-icao {
@@ -5137,7 +5138,7 @@ body.cockpit-dark .la-star.on { color: var(--accent); text-shadow: none; }
     #tab-metar > *, #weather-metar-pane > * { align-self: stretch; }
     #tab-metar > .raw-text, #weather-metar-pane > .raw-text, #tab-metar > .metar-footer, #weather-metar-pane > .metar-footer,
     #tab-metar > .wind-vis-container, #weather-metar-pane > .wind-vis-container { align-self: stretch; }
-    #tab-metar > .section-header-row, #weather-metar-pane > .section-header-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+    #tab-metar > .section-header-row, #weather-metar-pane > .section-header-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; }
     #tab-metar > .raw-text, #weather-metar-pane > .raw-text { font-size: 18px; line-height: 1.55; padding: 14px 18px; margin-top: 8px; max-height: none; overflow: visible; }
     #tab-taf > .raw-text, #weather-taf-pane > .raw-text { font-size: 16px; line-height: 1.6; padding: 14px 18px; }
     .metar-keyrow { padding: 12px 20px; }
@@ -5484,9 +5485,9 @@ body.cockpit-dark #windRoseModal .rose-modal-close { box-shadow: 0 24px 0 var(--
 /* 5.47.0: Dashboard cards — runway line beside a short Forecast button; the forecast opens below at full width.
    Bar on the left: green = crosswind in the gusts within the limit, amber = within 3 kt, red = over, grey = no limit. */
 .dash-taf-row.rl-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.dash-taf-row.rl-row > .dash-taf-toggle { width: auto; flex: 0 0 auto; white-space: nowrap; }
+.dash-taf-row.rl-row > .dash-taf-toggle { width: auto; flex: 1 0 auto; white-space: nowrap; }   /* 5.68.0: moves below the line when the card is too narrow for both (was: headwind cut off) */
 .dash-taf-row.rl-row > .dash-taf-block { flex: 1 0 100%; margin-top: 0; }
-.rl-line { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 6px;
+.rl-line { flex: 999 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; padding: 5px 8px; border-radius: 6px;
     background: rgba(255,255,255,0.04); border-left: 3px solid var(--border); font: 600 12px/1.3 'SF Mono', monospace;
     color: var(--text); white-space: nowrap; overflow: hidden; }
 .rl-line.is-ok   { border-left-color: var(--success); }
