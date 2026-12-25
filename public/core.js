@@ -1431,12 +1431,12 @@
                         warningDiv.id = 'codeWarning';
                         warningDiv.innerHTML = `
                             <div style="color:#ff9f0a;font-weight:800;margin-bottom:6px;font-size:13px;">⚠️ Code Already In Use</div>
-                            <div style="color:#8e8e93;font-size:11px;line-height:1.6;margin-bottom:12px;">
+                            <div style="color:var(--sub-text);font-size:12px;line-height:1.6;margin-bottom:12px;">
                                 This Backup Code already has saved data.<br>Choose a different code or restore the existing backup instead.
                             </div>
                             <div style="display:flex;gap:8px;justify-content:center;">
                                 <button onclick="dismissCodeWarning()" style="background:#333;border:1px solid #555;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Choose Different</button>
-                                <button onclick="restoreExistingInstead('${entered}')" style="background:var(--accent);border:none;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Restore Instead</button>
+                                <button onclick="restoreExistingInstead('${entered}')" style="background:var(--accent);border:none;color:var(--th-on-accent, #fff);padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Restore Instead</button>
                             </div>`;
                         const numpad = document.querySelector('#pinSetup > div[style*="grid-template-columns"]');
                         if (numpad) numpad.before(warningDiv);
@@ -1549,7 +1549,7 @@
         function renderMyUsageSheet(u, st) {
             const el = document.getElementById('apiStatsContent');
             if (!el) return;
-            const row = (k, v) => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2a2a2c;font-size:13px;"><span style="color:#8e8e93;">${k}</span><span style="font-weight:700;color:#fff;">${v}</span></div>`;
+            const row = (k, v) => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2a2a2c;font-size:13px;"><span style="color:var(--sub-text);">${k}</span><span style="font-weight:700;color:#fff;">${v}</span></div>`;
             let html = '';
             if (st && st.maintenance) {
                 html += `<div id="myUsageMaint" style="padding:10px 12px;border-radius:10px;background:rgba(255,159,10,0.12);border:1px solid rgba(255,159,10,0.3);color:var(--warn);font-weight:700;font-size:13px;margin-bottom:14px;">🔧 App is in maintenance mode</div>`;
@@ -1557,7 +1557,7 @@
                 html += `<div id="myUsageMaint" style="font-size:12px;color:var(--success);margin-bottom:14px;">✅ App status: operational</div>`;
             }
             if (!u || !u.authenticated) {
-                html += `<div id="myUsageNoCode" style="padding:24px;text-align:center;color:#8e8e93;font-size:13px;">Sign in with your access code to see your usage.</div>`;
+                html += `<div id="myUsageNoCode" style="padding:24px;text-align:center;color:var(--sub-text);font-size:13px;">Sign in with your access code to see your usage.</div>`;
             } else {
                 const used = Number(u.hourly?.used) || 0, limit = Number(u.hourly?.limit) || 0;
                 const pct = Math.max(0, Math.min(100, Number(u.hourly?.pct) || 0));
@@ -1568,10 +1568,10 @@
                 const mins = u.hourly?.resets_in_ms != null ? Math.max(1, Math.ceil(u.hourly.resets_in_ms / 60000)) : null;
                 html += `
                     <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:16px;margin-bottom:14px;">
-                        <div style="font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">This hour</div>
-                        <div id="myUsageHour" style="font-size:26px;font-weight:800;color:#fff;">${_fmtInt(used)} <span style="font-size:15px;color:#8e8e93;">/ ${_fmtInt(limit)}</span></div>
+                        <div style="font-size:12px;color:var(--sub-text);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">This hour</div>
+                        <div id="myUsageHour" style="font-size:26px;font-weight:800;color:#fff;">${_fmtInt(used)} <span style="font-size:15px;color:var(--sub-text);">/ ${_fmtInt(limit)}</span></div>
                         <div style="height:6px;background:#222;border-radius:3px;overflow:hidden;margin:10px 0 6px;"><div id="myUsageBar" style="height:100%;width:${pct}%;background:${col};"></div></div>
-                        <div style="font-size:11px;color:#8e8e93;">${pct}% of your hourly limit${mins != null ? ` · resets in ${mins} min` : ''}</div>
+                        <div style="font-size:12px;color:var(--sub-text);">${pct}% of your hourly limit${mins != null ? ` · resets in ${mins} min` : ''}</div>
                     </div>
                     <div style="background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:4px 16px;margin-bottom:14px;">
                         <div id="myUsageSource">${row('Data source', isAwc ? 'AWC (beta)' : 'AVWX')}</div>
@@ -1580,7 +1580,7 @@
                         ${d.awc != null && (isAwc || d.awc > 0) ? `<div id="myUsageAwc">${row('From AWC today', _fmtInt(d.awc))}</div>` : ''}
                         ${d.blocked != null ? `<div id="myUsageBlocked">${row('Blocked today', _fmtInt(d.blocked))}</div>` : ''}
                     </div>
-                    <div style="font-size:11px;color:#555;margin-bottom:14px;">Counters are UTC-based and reset daily${u.error ? ' · usage temporarily unavailable' : ''}.</div>`;
+                    <div style="font-size:12px;color:var(--sub-text);margin-bottom:14px;">Counters are UTC-based and reset daily${u.error ? ' · usage temporarily unavailable' : ''}.</div>`;
             }
             el.innerHTML = html;
         }
@@ -1591,7 +1591,7 @@
             modal.classList.add('active');
             _refreshAdminPreviewUi();
             const el = document.getElementById('apiStatsContent');
-            if (el) el.innerHTML = `<div style="text-align:center;padding:30px;color:#8e8e93;">⏳ Loading...</div>`;
+            if (el) el.innerHTML = `<div style="text-align:center;padding:30px;color:var(--sub-text);">⏳ Loading...</div>`;
             const code = _getAccessCode();
             const [u, st] = await Promise.all([
                 code ? fetch('/api/my-usage', { headers: { 'x-access-code': code }, cache: 'no-store' })
@@ -3632,7 +3632,7 @@
             const fc = document.getElementById('freqContainer');
             if (fc) fc.innerHTML = '';
             const ap = document.getElementById('atisPhones');
-            if (ap) ap.innerHTML = '<div style="color:#555;font-size:12px;padding:8px;">Loading...</div>';
+            if (ap) ap.innerHTML = '<div style="color:var(--sub-text);font-size:12px;padding:8px;">Loading...</div>';
             // Mirror IDs for weather tab (suffix '2')
             const pairs = [
                 ['rawMetar', 'rawMetar2'],
@@ -3711,10 +3711,10 @@
             document.querySelectorAll('.load-err-banner').forEach(b => b.remove());
             ['tab-metar', 'tab-weather'].forEach(id => document.getElementById(id)?.insertAdjacentHTML('afterbegin', banner));
 
-            const none = '<div style="color:#666;font-size:12px;padding:6px 0;">No data</div>';
+            const none = '<div style="color:var(--sub-text);font-size:12px;padding:6px 0;">No data</div>';
             const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
             const metarOnly = (kind === 'nometar' || kind === 'metardown');
-            ['rawMetar', 'rawMetar2'].forEach(id => set(id, `<div style="color:#888;font-size:12px;padding:8px 0;">${T[1]}</div>`));
+            ['rawMetar', 'rawMetar2'].forEach(id => set(id, `<div style="color:var(--sub-text);font-size:12px;padding:8px 0;">${T[1]}</div>`));
             ['skyLayersContainer', 'skyLayersContainer2'].forEach(id => set(id, none));
             ['', '2'].forEach(s => {
                 const t = (id, v) => { const el = document.getElementById(id + s); if (el) el.innerText = v; };
@@ -3734,7 +3734,7 @@
             });
             if (metarOnly) return;
 
-            ['nearList', 'nearList2'].forEach(id => set(id, '<span style="color:#555;font-size:12px;">No nearby stations.</span>'));
+            ['nearList', 'nearList2'].forEach(id => set(id, '<span style="color:var(--sub-text);font-size:12px;">No nearby stations.</span>'));
             ['rawTaf', 'rawTaf2'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = 'No TAF.'; });
             ['tafBar', 'tafBar2'].forEach(id => set(id, ''));
             // 24H trend: keep it only if it was started for THIS airport (known coordinates)
@@ -3809,7 +3809,7 @@
             
             // Show skeletons immediately for instant feedback
             showLoadingSkeletons();
-            document.getElementById('nearList').innerHTML = '<span style="color:#555;font-size:12px;">Scanning…</span>';
+            document.getElementById('nearList').innerHTML = '<span style="color:var(--sub-text);font-size:12px;">Scanning…</span>';
 
             try {
                 // Start the 24H trend right away when coordinates are already known
@@ -3872,7 +3872,7 @@
                     if (_meteoStartedFor !== icao) fetchMeteogram(stationData.latitude, stationData.longitude, icao);
                 } else {
                     document.getElementById('nearList').innerHTML =
-                        '<span style="color:#555;font-size:12px;">No station data — coordinates unavailable.</span>';
+                        '<span style="color:var(--sub-text);font-size:12px;">No station data — coordinates unavailable.</span>';
                 }
                 
                 fetchMos(icao);   // MOS guidance (US airports only; no card elsewhere)
@@ -4180,7 +4180,7 @@
                                style="width:100%;height:32px;border-radius:16px;">
                             <source src="${s.src}" type="audio/mpeg">
                         </audio>
-                        <div style="display:none;font-size:11px;color:var(--warn);
+                        <div style="display:none;font-size:12px;color:var(--warn);
                                     padding:8px 10px;background:rgba(255,159,10,0.08);
                                     border-radius:8px;border:1px solid rgba(255,159,10,0.25);
                                     align-items:center;justify-content:space-between;gap:8px;">
@@ -4192,7 +4192,7 @@
                             </span>
                         </div>
                     </div>`).join('') +
-                    `<div style="font-size:10px;color:#555;margin-top:8px;text-align:right;">Source: TWATC.net & LiveATC</div>`;
+                    `<div style="font-size:12px;color:var(--sub-text);margin-top:8px;text-align:right;">Source: TWATC.net & LiveATC</div>`;
 
                 // The native onerror only fires on hard HTTP failures. Icecast
                 // streams that accept the TCP connection but never send audio
@@ -4228,7 +4228,7 @@
                 });
             } else {
                 label.innerText = "AUDIO STREAMS";
-                container.innerHTML = `<div style="color:var(--sub-text);font-size:13px;text-align:center;padding:10px 0;">No direct in-app stream available for ${icao}.<br><span style="font-size:11px;color:#555;">Use the LiveATC button below.</span></div>`;
+                container.innerHTML = `<div style="color:var(--sub-text);font-size:13px;text-align:center;padding:10px 0;">No direct in-app stream available for ${icao}.<br><span style="font-size:12px;color:var(--sub-text);">Use the LiveATC button below.</span></div>`;
             }
         }
 
@@ -4665,7 +4665,7 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 el.style.display = 'block';
-                el.innerHTML = '⚠️ Trend data unavailable<br><button onclick="retryMeteogram()" style="margin-top:8px;background:var(--accent,#0a84ff);border:none;color:#fff;padding:6px 14px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;">↻ Retry</button>';
+                el.innerHTML = '⚠️ Trend data unavailable<br><button onclick="retryMeteogram()" style="margin-top:8px;background:var(--accent,#0a84ff);border:none;color:var(--th-on-accent, #fff);padding:6px 14px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;">↻ Retry</button>';
             });
         }
         function retryMeteogram() {
@@ -4779,7 +4779,7 @@
                 : '—';
 
             const row = (label, val, extra='') =>
-                `<tr><td style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#888;font-size:12px;">${label}</td><td style="text-align:right;font-weight:700;font-size:13px;${extra}">${val}</td></tr>`;
+                `<tr><td style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:var(--sub-text);font-size:12px;">${label}</td><td style="text-align:right;font-weight:700;font-size:13px;${extra}">${val}</td></tr>`;
 
             content.innerHTML = `<table style="width:100%;border-collapse:collapse;">
                 ${row('Visibility (est.)', visSm)}
@@ -4788,7 +4788,7 @@
                 ${row('CAPE', capeStr + (cape != null ? ' J/kg' : ''), `color:${capeColor};`)}
                 ${row('Precipitation', prec != null ? prec.toFixed(1) + ' mm/h' : '—')}
                 ${row('FL340 Wind', w250str)}
-                <tr><td style="padding:7px 0;color:#888;font-size:12px;">FL340 Temp</td><td style="text-align:right;font-weight:700;font-size:13px;">${t250 != null ? Math.round(t250) + '°C' : '—'}</td></tr>
+                <tr><td style="padding:7px 0;color:var(--sub-text);font-size:12px;">FL340 Temp</td><td style="text-align:right;font-weight:700;font-size:13px;">${t250 != null ? Math.round(t250) + '°C' : '—'}</td></tr>
             </table>`;
             modal.style.display = 'block';
         }
@@ -4857,7 +4857,7 @@
             ctx.strokeStyle = 'rgba(10,132,255,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
             ctx.beginPath(); ctx.moveTo(nowX, padding.top); ctx.lineTo(nowX, H - padding.bottom); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(10,132,255,0.2)'; ctx.fillRect(nowX - 14, padding.top - 18, 28, 14);
-            ctx.fillStyle = '#0a84ff'; ctx.font = '700 11px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
+            ctx.fillStyle = '#4aa3ff'; ctx.font = '700 12px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
             ctx.restore();
             if (!window._meteoNowInterval) {
                 window._meteoNowInterval = setInterval(() => {
@@ -4895,12 +4895,12 @@
                 ctx.save(); ctx.translate(x, H - 25); ctx.rotate((windDir + 180) * Math.PI / 180);
                 ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-5, 5); ctx.lineTo(0, 2); ctx.lineTo(5, 5); ctx.closePath();
                 ctx.fillStyle = '#0a84ff'; ctx.fill(); ctx.restore();
-                ctx.font = '700 11px "SF Mono",monospace';
+                ctx.font = '700 12px "SF Mono",monospace';
                 let spdText = `${windSpeedNum(windSpd)}`;
                 if (windGust - windSpd >= 10) {   // same threshold as the trend strips / guide: gusts 10 kt or more above the steady wind
                     spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
                 ctx.fillText(spdText, x, H - 10);
-                ctx.fillStyle = '#8e8e93'; ctx.font = '11px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
+                ctx.fillStyle = '#aeaeb2'; ctx.font = '12px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
         }
 
@@ -5247,7 +5247,8 @@
             const atis = _rwyAtis[icao] && typeof _rwyAtis[icao] === 'object' ? _rwyAtis[icao] : null;
             const atisHtml = atis ? `<div class="lr-atis">📻 In use (ATIS${atis.letter ? ' ' + esc(atis.letter) : ''}): ${atis.arr.length ? 'LDG ' + atis.arr.map(esc).join(' ') : ''}${atis.arr.length && atis.dep.length ? ' · ' : ''}${atis.dep.length ? 'DEP ' + atis.dep.map(esc).join(' ') : ''}</div>` : '';
             const strip = hours.length ? `<div class="lr-strip" role="img" aria-label="Likely runway, next 24 hours (hours ${tzSuffix().trim()})">${hours.map((h, i) => {
-                const lbl = h.key && (i === 0 || h.key !== hours[i - 1].key) ? h.key : '';
+                const first = h.key && (i === 0 || h.key !== hours[i - 1].key), wide = first && hours[i + 1] && hours[i + 1].key === h.key;
+                const lbl = first ? `<span class="lr-n${wide ? ' lr-n2' : ''}">${h.key}</span>` : '';
                 const tip = h.nodata ? 'no TAF' : (h.group ? _rwyLabel(h.group) : (h.calm ? 'calm, no preference' : 'variable')) + (h.wind ? ` · ${h.wind.dir === 'VRB' ? 'VRB' : h.wind.dir != null ? String(h.wind.dir).padStart(3, '0') + '°' : ''} ${r1(h.wind.spd)}${h.wind.gust ? 'G' + r1(h.wind.gust) : ''} kt` : '');
                 return `<div class="lr-h ${h.key ? colorOf(h.key) : 'lr-none'}${h.calm ? ' lr-calm' : ''}" title="${fmtHM(h.t)} ${esc(tip)}"><b>${lbl}</b><i>${i % 3 === 0 ? fmtH(h.t) : ''}</i></div>`;
             }).join('')}</div>` : '';
@@ -5290,7 +5291,7 @@
         function modelVsMetarCheck(h, metar) {
             const out = { model: null, metar: null, offBy: 0 };
             const mc = metar && metar.flight_rules;
-            if (!h || !h.time || !_CAT_RANK[mc]) return out;
+            if (!h || !h.time || _CAT_RANK[mc] == null) return out;   // 5.68.0: "!rank" also skipped VFR (rank 0), so a VFR METAR never got the note
             let idx = -1, best = Infinity;
             for (let i = 0; i < h.time.length; i++) {
                 const d = _trendHourDate(h, i);
@@ -5367,7 +5368,7 @@
             const rwy = document.getElementById('rwySelect')?.value || '';
             const units = (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null;
             const taf = (typeof tafDataCache !== 'undefined') ? tafDataCache : null;
-            const lbl = 'font-size:10px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:6px 0 2px;';
+            const lbl = 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--sub-text);text-transform:uppercase;margin:6px 0 2px;';
             // Same x-geometry as drawMeteogram (points at 15px + i*(W-30)/(N-1)): cell i is centred on point i.
             const rowCss = `display:grid;grid-template-columns:repeat(${N},minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/${2 * (N - 1)});`;
             const past = i => i < nowIdx ? 'filter:brightness(0.62);' : '';
@@ -5378,11 +5379,14 @@
             const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
             // Values wider than a cell are printed on every Nth cell only (same step as the chart labels) and may spill sideways.
             const lblStep = N > 26 ? 4 : 3;
-            const spill = (txt, color) => txt ? `<span style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:10px;font-weight:700;line-height:16px;color:${color};">${txt}</span>` : '';
+            // halo: the cell's own colour around the figures, so they can still be read over a neighbour of another colour (5.68.0)
+            const spill = (txt, color, halo) => txt ? `<span class="tr-lbl" style="position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:1;white-space:nowrap;font-size:12px;font-weight:700;line-height:16px;color:${color};${halo ? `--halo:${halo};` : ''}">${txt}</span>` : '';
+            const haloOf = (bg, i) => /^#[23][ac]/.test(bg) ? 'var(--card-bg)' : `rgb(${[1, 3, 5].map(k => Math.round(parseInt(bg.slice(k, k + 2), 16) * (i < nowIdx ? 0.62 : 1))).join()})`;   // grey cell: the theme's card colour; past hours are darker
             let obsR = '', cats = '', tafs = '', winds = '', gusts = '', clouds = '', rain = '', frz = '', qnh = '';
             const gustLbl = []; let anyGust = false;
             const hasObs = !!(obsHistory && obsHistory.length);
             const check = modelVsMetarCheck(h, (typeof lastMetarObj !== 'undefined') ? lastMetarObj : null);
+            const dim = check.offBy >= 2 ? '59' : '';   // the model is off: its colours at 35 %, the ⚠ signs stay readable
             for (let i = 0; i < N; i++) {
                 if (hasObs) {
                     const o = obsForHour(h, i);
@@ -5393,7 +5397,7 @@
                 const when = _trendHourDate(h, i);
                 const tc = when ? tafCategoryAt(taf, units, new Date(when.getTime() + 1800000)) : null;
                 const worse = cat && tc && _CAT_RANK[cat] > _CAT_RANK[tc];
-                cats += `<div ${cellBase(i)}height:16px;background:${cat ? _CAT_COLOR[cat] : '#3a3a3c'};${sel(i)}font-size:9px;line-height:16px;text-align:center;color:#000;">${worse ? '⚠' : ''}</div>`;
+                cats += `<div ${cellBase(i)}height:16px;background:${cat ? _CAT_COLOR[cat] + dim : '#3a3a3c'};${sel(i)}font-size:min(12px,3.34vw);line-height:16px;text-align:center;color:${dim ? 'var(--text)' : '#000'};">${worse ? '⚠' : ''}</div>`;
                 tafs += `<div ${cellBase(i)}height:6px;background:${tc ? _CAT_COLOR[tc] : '#3a3a3c'};opacity:${tc ? 0.85 : 0.5};"></div>`;
                 const w = trendWindAt(h, i, mins, rwy);
                 let bg = '#3a3a3c', fg = '#ddd';
@@ -5406,7 +5410,7 @@
                 }
                 // Wind row = steady wind; colour = the minimums check (steady, gust, crosswind). Number on every 2nd hour
                 // so two-digit values never touch (colour still shows every hour).
-                winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(windSpeedNum(w.steady), fg) : ''}</div>`;
+                winds += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${bg};${pastImg(i)}${sel(i)}">${i % 2 === 0 ? spill(windSpeedNum(w.steady), fg, haloOf(bg, i)) : ''}</div>`;
                 // Gust row: only hours with a gust are tinted, the number sits on the gusting hour itself
                 // (skipped when the hour before already shows one, so numbers never touch).
                 const gl = w.gust > 0 && !gustLbl[i - 1];
@@ -5422,13 +5426,13 @@
                 const ph = pp != null ? Math.max(0, Math.min(100, pp)) : 0;
                 rain += `<div ${cellBase(i)}height:16px;position:relative;background:${rbg};${sel(i)}">` +
                     `<div style="position:absolute;left:1px;right:1px;bottom:0;height:${(ph / 100 * 16).toFixed(1)}px;background:#5ac8fa;opacity:${pp != null ? (0.3 + 0.7 * ph / 100).toFixed(2) : 0};"></div>` +
-                    (risk === 'HIGH' ? '<div style="position:absolute;inset:0;font-size:9px;line-height:16px;text-align:center;">⚡</div>' : '') + '</div>';
+                    (risk === 'HIGH' ? '<div style="position:absolute;inset:0;font-size:12px;line-height:16px;text-align:center;">⚡</div>' : '') + '</div>';
 
                 // Freezing level
                 const fl = freezingLevelFt(h, i);
                 const fbg = fl == null ? '#3a3a3c' : fl < elev + 3000 ? '#ff453a' : fl < elev + 8000 ? '#ff9f0a' : '#2c2c2e';
                 const ffg = fl != null && fl < elev + 8000 ? (fl < elev + 3000 ? '#fff' : '#000') : '#ddd';
-                frz += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${fbg};${pastImg(i)}${sel(i)}">${i % lblStep === 0 && fl != null ? spill(altThousands(fl), ffg) : ''}</div>`;
+                frz += `<div ${cellTxt(i)}height:16px;position:relative;overflow:visible;background:${fbg};${pastImg(i)}${sel(i)}">${i % lblStep === 0 && fl != null ? spill(altThousands(fl), ffg, haloOf(fbg, i)) : ''}</div>`;
 
                 // QNH / density altitude
                 const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null;
@@ -5441,7 +5445,7 @@
                 qnh += `<div ${cellTxt(i)}position:relative;overflow:visible;${sel(i)}"><div style="height:16px;background:#2c2c2e;${pastImg(i)}"></div><div style="height:3px;background:${dbg};${pastImg(i)}"></div>` +
                     (i % lblStep === 0 && q != null ? spill(pressNum(q) + arrowHtml, '#ddd') : '') + '</div>';   // trend for other hours: tap detail
             }
-            let detail = '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour for details.</div>';
+            let detail = '<div style="font-size:12px;color:var(--sub-text);margin-top:6px;">Tap an hour for details.</div>';
             if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
                 const i = _trendSel;
                 const cat = modelFlightCategory(h, i), ce = modelCeilingFt(h, i);
@@ -5478,32 +5482,32 @@
                     (q != null && q3 != null) ? `3-h ${_dQnhStr(q - q3)}` : null,
                     da != null ? `DA ${formatAltDisplay(da)}` : null
                 ].filter(Boolean).map(escHtml);
-                detail = `<div style="font-size:11px;color:#ddd;margin-top:6px;line-height:1.5;">${parts.join(' · ')}` +
+                detail = `<div style="font-size:12px;color:#ddd;margin-top:6px;line-height:1.5;">${parts.join(' · ')}` +
                     (w.violations.length ? `<div style="color:#ff453a;">${w.violations.map(escHtml).join(' · ')}</div>` : '') + '</div>';
             }
             const html = `<div style="margin-top:8px;">
-                ${hasObs ? `<div style="${lbl}margin-top:0;">OBS <span style="color:#636366;">· real METAR category (past hours)</span></div><div style="${rowCss}">${obsR}</div>` : ''}
-                <div style="${lbl}">Est. category <span style="color:#636366;">· ⚠ worse than TAF</span></div>
-                ${check.offBy >= 2 ? `<div style="font-size:10px;color:#ff9f0a;margin:2px 0 3px;line-height:1.35;">⚠ Model disagrees with the current METAR (model ${escHtml(check.model)}, METAR ${escHtml(check.metar)}) — treat model visibility/cloud as unreliable right now.</div>` : ''}
-                <div style="${rowCss}${check.offBy >= 2 ? 'opacity:0.35;' : ''}">${cats}</div>
+                ${hasObs ? `<div style="${lbl}margin-top:0;">OBS <span style="color:var(--sub-text);">· real METAR category (past hours)</span></div><div style="${rowCss}">${obsR}</div>` : ''}
+                <div style="${lbl}">Est. category <span style="color:var(--sub-text);">· ⚠ worse than TAF</span></div>
+                ${check.offBy >= 2 ? `<div style="font-size:12px;color:#ff9f0a;margin:2px 0 3px;line-height:1.35;">⚠ Model disagrees with the current METAR (model ${escHtml(check.model)}, METAR ${escHtml(check.metar)}) — treat model visibility/cloud as unreliable right now.</div>` : ''}
+                <div style="${rowCss}">${cats}</div>
                 <div style="${lbl}margin-top:2px;">TAF</div>
                 <div style="${rowCss}">${tafs}</div>
-                <div style="${lbl}">Wind ${windUnitLabel()} <span style="color:#636366;">· steady${mins ? '' : ' · set minimums'}</span></div>
+                <div style="${lbl}">Wind ${windUnitLabel()} <span style="color:var(--sub-text);">· steady${mins ? '' : ' · set minimums'}</span></div>
                 <div style="${rowCss}">${winds}</div>
-                ${anyGust ? `<div style="${lbl}margin-top:3px;">Gust ${windUnitLabel()} <span style="color:#636366;">· shown when ${windSpeedNum(10)}+ ${windUnitLabel()} above steady</span></div>
+                ${anyGust ? `<div style="${lbl}margin-top:3px;">Gust ${windUnitLabel()} <span style="color:var(--sub-text);">· shown when ${windSpeedNum(10)}+ ${windUnitLabel()} above steady</span></div>
                 <div style="${rowCss}">${gusts}</div>` : ''}
                 <div style="${lbl}">Cloud L / M / H</div>
                 <div style="${rowCss}">${clouds}</div>
-                <div style="${lbl}">Rain % / Storm <span style="color:#636366;">· ⚡ high risk, amber moderate</span></div>
+                <div style="${lbl}">Rain % / Storm <span style="color:var(--sub-text);">· ⚡ high risk, amber moderate</span></div>
                 <div style="${rowCss}">${rain}</div>
-                <div style="${lbl}">Freezing lvl <span style="color:#636366;">· k${altUnitLabel()} AMSL</span></div>
+                <div style="${lbl}">Freezing lvl <span style="color:var(--sub-text);">· k${altUnitLabel()} AMSL</span></div>
                 <div style="${rowCss}">${frz}</div>
-                <div style="${lbl}">Model MSLP / DA <span style="color:#636366;">· not an altimeter setting · ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
+                <div style="${lbl}">Model MSLP / DA <span style="color:var(--sub-text);">· not an altimeter setting · ${getPressUnit() === 'inhg' ? 'inHg' : 'hPa'}, ↑↓ 3-h change, bar = density alt.</span></div>
                 <div style="${rowCss}">${qnh}</div>
-                <div style="font-size:9px;color:#8e8e93;margin-top:6px;">
+                <div style="font-size:12px;color:var(--sub-text);margin-top:6px;">
                     <span style="color:#32d74b;">■</span> VFR <span style="color:#0a84ff;">■</span> MVFR <span style="color:#ff453a;">■</span> IFR <span style="color:#bf5af2;">■</span> LIFR · wind check (steady, gust, crosswind) <span style="color:#32d74b;">■</span> ok <span style="color:#ff9f0a;">■</span> within 3 kt <span style="color:#ff453a;">■</span> over limit · darker = past</div>
                 ${detail}
-                <div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. OBS row = real METARs. Advisory only.</div>
+                <div style="font-size:12px;color:var(--sub-text);margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo) — cloud base estimated from temp/dew-point spread; models handle fog poorly. OBS row = real METARs. Advisory only.</div>
             </div>`;
             targets.forEach(t => { t.innerHTML = html; });
             try { renderTrendCompare(); } catch (e) { console.warn('[compare]', e); }
@@ -5658,16 +5662,16 @@
             const h = meteoDataCache;
             if (!h || !h.time || !h.time.length) { targets.forEach(t => { t.innerHTML = ''; }); return; }
             const open = trendCompareOpen();
-            const btn = 'background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;';
+            const btn = 'background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;padding:2px 7px;border-radius:4px;font-size:12px;font-weight:700;cursor:pointer;';
             const head = `<div class="mc-head" role="button" tabindex="0" onclick="trendCompareToggle()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();trendCompareToggle();}" aria-expanded="${open}" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0 4px;border-top:1px solid rgba(255,255,255,0.08);margin-top:10px;">
-                <span style="font-size:11px;font-weight:800;letter-spacing:0.6px;color:#ddd;">${open ? '▾' : '▸'} COMPARE MODELS <span style="font-weight:600;color:#8e8e93;letter-spacing:0;">· Auto · GFS · ECMWF · ICON · JMA</span></span>
-                <span style="font-size:10px;color:#8e8e93;">${open ? 'hide' : 'show'}</span></div>`;
+                <span style="font-size:12px;font-weight:800;letter-spacing:0.6px;color:#ddd;">${open ? '▾' : '▸'} COMPARE MODELS <span style="font-weight:600;color:var(--sub-text);letter-spacing:0;">· Auto · GFS · ECMWF · ICON · JMA</span></span>
+                <span style="font-size:12px;color:var(--sub-text);">${open ? 'hide' : 'show'}</span></div>`;
             if (!open) { targets.forEach(t => { t.innerHTML = head; }); return; }
             const key = _mcKey((typeof _meteoLast !== 'undefined') ? _meteoLast : null);
             if (key && _mc.key !== key && !_mc.loading) { setTimeout(_mcLoad, 0); }
             const N = h.time.length;
             const nowIdx = meteoIndexAt(h, Date.now());
-            const lbl = 'font-size:10px;font-weight:700;letter-spacing:0.6px;color:#8e8e93;text-transform:uppercase;margin:5px 0 2px;';
+            const lbl = 'font-size:12px;font-weight:700;letter-spacing:0.6px;color:var(--sub-text);text-transform:uppercase;margin:5px 0 2px;';
             const rowCss = `display:grid;grid-template-columns:repeat(${N},minmax(0,1fr));margin:0 calc(15px - (100% - 30px)/${2 * (N - 1)});`;
             const past = i => i < nowIdx ? 'filter:brightness(0.62);' : '';
             const sel = i => _trendSel === i ? 'outline:2px solid #fff;outline-offset:-2px;' : '';
@@ -5688,27 +5692,27 @@
                 agree += `<div ${cell(i)}height:8px;background:${abg};${sel(i)}"></div>`;
             }
             let status = '';
-            if (!loaded && _mc.loading) status = '<div style="font-size:11px;color:#8e8e93;margin:4px 0;">Loading GFS / ECMWF / ICON / JMA…</div>';
-            else if (!loaded && _mc.err) status = `<div style="font-size:11px;color:#ff9f0a;margin:4px 0;">Other models unavailable (${escHtml(_mc.err)}). <button type="button" onclick="trendCompareRetry()" style="${btn}">Retry</button></div>`;
+            if (!loaded && _mc.loading) status = '<div style="font-size:12px;color:var(--sub-text);margin:4px 0;">Loading GFS / ECMWF / ICON / JMA…</div>';
+            else if (!loaded && _mc.err) status = `<div style="font-size:12px;color:#ff9f0a;margin:4px 0;">Other models unavailable (${escHtml(_mc.err)}). <button type="button" onclick="trendCompareRetry()" style="${btn}">Retry</button></div>`;
             let html = head + status;
             MC_MODELS.forEach((m, k) => {
                 const missing = m.id !== 'best_match' && loaded && !_mc.data[m.id];
-                html += `<div style="${lbl}">${escHtml(m.name)}${ceilOnlyIds.has(m.id) ? ' <span style="color:#636366;">· ceiling only (no visibility)</span>' : ''}${missing ? ' <span style="color:#636366;">· no data here</span>' : ''}</div><div style="${rowCss}">${rows[k]}</div>`;
+                html += `<div style="${lbl}">${escHtml(m.name)}${ceilOnlyIds.has(m.id) ? ' <span style="color:var(--sub-text);">· ceiling only (no visibility)</span>' : ''}${missing ? ' <span style="color:var(--sub-text);">· no data here</span>' : ''}</div><div style="${rowCss}">${rows[k]}</div>`;
             });
-            html += `<div style="${lbl}margin-top:6px;">Agreement <span style="color:#636366;">· <span style="color:#32d74b;">■</span> same <span style="color:#ff9f0a;">■</span> 1 apart <span style="color:#ff453a;">■</span> 2+ apart / wind ${windSpeedNum(10)}+ ${windUnitLabel()}</span></div><div style="${rowCss}">${agree}</div>`;
+            html += `<div style="${lbl}margin-top:6px;">Agreement <span style="color:var(--sub-text);">· <span style="color:#32d74b;">■</span> same <span style="color:#ff9f0a;">■</span> 1 apart <span style="color:#ff453a;">■</span> 2+ apart / wind ${windSpeedNum(10)}+ ${windUnitLabel()}</span></div><div style="${rowCss}">${agree}</div>`;
             const cl = loaded ? _mcClosest(h, nowIdx) : null;
-            if (cl) html += `<div class="mc-closest" style="font-size:11px;color:#ddd;margin-top:6px;">Closest to the METAR, last ${cl.hours} h: <b>${escHtml(cl.best.name)}</b> (${cl.best.same}/${cl.best.n} h same category${cl.best.wN ? `, wind ±${windSpeedNum(cl.best.w)} ${windUnitLabel()}` : ''})</div>`;
+            if (cl) html += `<div class="mc-closest" style="font-size:12px;color:#ddd;margin-top:6px;">Closest to the METAR, last ${cl.hours} h: <b>${escHtml(cl.best.name)}</b> (${cl.best.same}/${cl.best.n} h same category${cl.best.wN ? `, wind ±${windSpeedNum(cl.best.w)} ${windUnitLabel()}` : ''})</div>`;
             if (_trendSel != null && _trendSel >= 0 && _trendSel < N) {
                 const i = _trendSel;
                 const when = _trendHourDate(h, i);
                 const ts = when ? tafStateAt((typeof tafDataCache !== 'undefined') ? tafDataCache : null, (typeof tafUnitsCache !== 'undefined') ? tafUnitsCache : null, new Date(when.getTime() + 1800000)) : null;
                 const td = 'padding:2px 6px 2px 0;white-space:nowrap;';
                 const dirS = d => d != null ? String(Math.round(d) % 360 || 360).padStart(3, '0') + '°' : '–';
-                let t = `<table class="mc-detail" style="font-size:11px;color:#ddd;border-collapse:collapse;margin-top:6px;"><tr style="color:#8e8e93;"><td style="${td}">${escHtml(_meteoZLabel(h.time[i], i))}</td><td style="${td}">Cat</td><td style="${td}">Ceiling</td><td style="${td}">Vis</td><td style="${td}">Wind ${windUnitLabel()}</td><td style="${td}">Rain</td></tr>`;
+                let t = `<table class="mc-detail" style="font-size:12px;color:#ddd;border-collapse:collapse;margin-top:6px;"><tr style="color:var(--sub-text);"><td style="${td}">${escHtml(_meteoZLabel(h.time[i], i))}</td><td style="${td}">Cat</td><td style="${td}">Ceiling</td><td style="${td}">Vis</td><td style="${td}">Wind ${windUnitLabel()}</td><td style="${td}">Rain</td></tr>`;
                 _mcRow(h, i).forEach(x => {
                     if (x.cat == null && x.steady == null) { t += `<tr><td style="${td}">${escHtml(x.name)}</td><td style="${td}" colspan="5">–</td></tr>`; return; }
                     t += `<tr><td style="${td}font-weight:700;">${escHtml(x.name)}</td>` +
-                        `<td style="${td}color:${x.cat ? _CAT_COLOR[x.cat] : '#8e8e93'};font-weight:700;">${escHtml(x.cat || '–')}${x.ceilOnly ? '*' : ''}</td>` +
+                        `<td style="${td}color:${x.cat ? _CAT_COLOR[x.cat] : 'var(--sub-text)'};font-weight:700;">${escHtml(x.cat || '–')}${x.ceilOnly ? '*' : ''}</td>` +
                         `<td style="${td}">${x.ce != null ? escHtml(formatAltDisplay(x.ce, { approx: true })) : 'none'}</td>` +
                         `<td style="${td}">${x.vis != null ? (x.vis >= 10 ? '10+' : x.vis.toFixed(1)) + ' SM' : '–'}</td>` +
                         `<td style="${td}">${dirS(x.dir)} ${x.steady != null ? windSpeedNum(x.steady) : '–'}${x.gust != null ? 'G' + windSpeedNum(x.gust) : ''}</td>` +
@@ -5716,13 +5720,13 @@
                 });
                 if (ts) {
                     const tw = ts.wind;
-                    t += `<tr style="border-top:1px solid rgba(255,255,255,0.12);"><td style="${td}font-weight:700;">TAF</td><td style="${td}color:${_CAT_COLOR[ts.cat] || '#8e8e93'};font-weight:700;">${escHtml(ts.cat || '–')}${ts.temp ? ' / ' + escHtml(ts.temp.type) + ' ' + escHtml(ts.temp.cat) : ''}</td>` +
+                    t += `<tr style="border-top:1px solid rgba(255,255,255,0.12);"><td style="${td}font-weight:700;">TAF</td><td style="${td}color:${_CAT_COLOR[ts.cat] || 'var(--sub-text)'};font-weight:700;">${escHtml(ts.cat || '–')}${ts.temp ? ' / ' + escHtml(ts.temp.type) + ' ' + escHtml(ts.temp.cat) : ''}</td>` +
                         `<td style="${td}">${ts.ceil != null && ts.ceil < 9999 ? escHtml(formatAltDisplay(ts.ceil)) : 'none'}</td><td style="${td}">${ts.vis != null ? (ts.vis >= 10 ? '10+' : (+ts.vis).toFixed(1)) + ' SM' : '–'}</td>` +
                         `<td style="${td}">${tw && tw.spd != null ? (tw.dir != null && tw.dir !== 'VRB' ? dirS(tw.dir) : 'VRB') + ' ' + windSpeedNum(tw.spd) + (tw.gust ? 'G' + windSpeedNum(tw.gust) : '') : '–'}</td><td style="${td}"></td></tr>`;
                 } else t += `<tr><td style="${td}font-weight:700;">TAF</td><td style="${td}" colspan="5">not covering this hour</td></tr>`;
-                html += t + '</table>' + (ceilOnlyIds.size ? '<div style="font-size:9px;color:#8e8e93;">* ceiling only: this model gives no visibility here.</div>' : '');
-            } else html += '<div style="font-size:11px;color:#8e8e93;margin-top:6px;">Tap an hour to see each model side by side with the TAF.</div>';
-            html += `<div style="font-size:9px;color:#8e8e93;margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo), wind direction true. Ceilings estimated from cloud cover and the temperature / dew-point spread. Where the models disagree, expect the forecast to be less reliable. Advisory only.${loaded && _mc.ts ? ' Downloaded ' + escHtml(_ageTxt(_mc.ts)) + '.' : ''}</div>`;
+                html += t + '</table>' + (ceilOnlyIds.size ? '<div style="font-size:12px;color:var(--sub-text);">* ceiling only: this model gives no visibility here.</div>' : '');
+            } else html += '<div style="font-size:12px;color:var(--sub-text);margin-top:6px;">Tap an hour to see each model side by side with the TAF.</div>';
+            html += `<div style="font-size:12px;color:var(--sub-text);margin-top:6px;line-height:1.4;">Model estimates (Open-Meteo), wind direction true. Ceilings estimated from cloud cover and the temperature / dew-point spread. Where the models disagree, expect the forecast to be less reliable. Advisory only.${loaded && _mc.ts ? ' Downloaded ' + escHtml(_ageTxt(_mc.ts)) + '.' : ''}</div>`;
             targets.forEach(t => { t.innerHTML = html; });
         }
 
@@ -5796,7 +5800,7 @@
             const hourLabel = document.getElementById('windsAloftHourLabel');
             const nowBadge  = document.getElementById('windsAloftNowBadge');
             const slider    = document.getElementById('windsAloftSlider');
-            if (hourLabel) hourLabel.innerHTML = `<span>${escHtml(zTxt)}</span><span style="font-size:12px;font-weight:700;color:#aaa;">${tzMode() === 'utc' ? ' · ' + escHtml(lclTxt) + ' LCL' : ''} · ${escHtml(relTxt)}</span>`;
+            if (hourLabel) hourLabel.innerHTML = `<span>${escHtml(zTxt)}</span><span style="font-size:12px;font-weight:700;color:var(--sub-text);">${tzMode() === 'utc' ? ' · ' + escHtml(lclTxt) + ' LCL' : ''} · ${escHtml(relTxt)}</span>`;
             if (nowBadge)  nowBadge.textContent  = dateTxt;
             if (slider)    { slider.max = Math.max(0, meteoLen(h) - 1); slider.value = hour; }
 
@@ -5818,7 +5822,7 @@
             const fl = freezingLevelFt(h, hour);
             const viol = (w.violations || []).join('|');
             const RED = '#ff453a';
-            const chip = (label, c) => `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:800;background:${c ? _CAT_COLOR[c] : '#3a3a3c'};color:${c ? '#000' : '#ddd'};">${escHtml(label)} ${escHtml(c || '–')}</span>`;
+            const chip = (label, c) => `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:800;background:${c ? _CAT_COLOR[c] : '#3a3a3c'};color:${c ? '#000' : '#ddd'};">${escHtml(label)} ${escHtml(c || '–')}</span>`;
             let chips = chip('MODEL', cat);
             if (hour < nowIndex) {
                 const o = obsForHour(h, hour);
@@ -5832,7 +5836,7 @@
                 if (tc) chips += ' ' + chip('TAF', tc);
             } catch (e) { /* TAF chip is optional */ }
 
-            const cell = (label, value, color) => `<div style="min-width:0;"><div style="font-size:9px;font-weight:700;letter-spacing:0.5px;color:#8e8e93;text-transform:uppercase;">${escHtml(label)}</div><div style="font-size:13px;font-weight:700;font-family:'SF Mono',monospace;color:${color || '#fff'};margin-top:1px;overflow-wrap:anywhere;">${value}</div></div>`;
+            const cell = (label, value, color) => `<div style="min-width:0;"><div style="font-size:12px;font-weight:700;letter-spacing:0.5px;color:var(--sub-text);text-transform:uppercase;">${escHtml(label)}</div><div style="font-size:13px;font-weight:700;font-family:'SF Mono',monospace;color:${color || '#fff'};margin-top:1px;overflow-wrap:anywhere;">${value}</div></div>`;
             const windTxt = (num('wind_speed_10m') == null) ? '–'
                 : `${w.dirTrue != null ? String(Math.round(w.dirTrue)).padStart(3, '0') + '°' : 'VRB'} ${windSpeedNum(w.steady)}${w.gust > 0 ? 'G' + windSpeedNum(w.gust) : ''} ${windUnitLabel()}`;
             const windBad = /Steady|Peak|Gust/.test(viol);
@@ -5843,7 +5847,7 @@
             const dq = (q != null && q3 != null) ? q - q3 : null;
             const pc = k => num(k) != null ? Math.round(num(k)) : '–';
             const surface = `<div style="margin:6px 16px 0;padding:12px;background:#141416;border:1px solid #2a2a2a;border-radius:12px;">
-                <div style="font-size:10px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:8px;">SURFACE</div>
+                <div style="font-size:12px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:8px;">SURFACE</div>
                 <div style="margin-bottom:10px;">${chips}</div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;">
                     ${cell('Wind', escHtml(windTxt), windBad ? RED : '')}
@@ -5853,7 +5857,7 @@
                     ${cell('Cloud L/M/H', `${pc('cloud_cover_low')}/${pc('cloud_cover_mid')}/${pc('cloud_cover_high')}%`)}
                     ${cell('Temp / Dew', tt != null && td != null ? `${escHtml(String(tempNum(tt)))} / ${escHtml(tempStr(td))}` : '–')}
                     ${cell('Spread', spread != null ? `${tempDeltaNum(spread)}°${getTempUnit() === 'f' ? 'F' : 'C'}` : '–', spread != null && spread < 2 ? RED : '')}
-                    ${cell('QNH', q != null ? escHtml(pressStr(q)) + (dq != null ? ` <span style="font-size:11px;color:${dq >= 0 ? '#32d74b' : '#ff9f0a'};">${escHtml(_dQnhStr(dq).replace(/ (hPa|inHg)$/, ''))}</span>` : '') : '–')}
+                    ${cell('QNH', q != null ? escHtml(pressStr(q)) + (dq != null ? ` <span style="font-size:12px;color:${dq >= 0 ? '#32d74b' : '#ff9f0a'};">${escHtml(_dQnhStr(dq).replace(/ (hPa|inHg)$/, ''))}</span>` : '') : '–')}
                     ${cell('Density alt.', da != null ? escHtml(formatAltDisplay(da)) : '–')}
                     ${cell('Rain', pp != null ? Math.round(pp) + '%' : '–')}
                     ${cell('Storm risk', risk ? escHtml(risk) : (num('cape') != null || num('lifted_index') != null ? 'low' : '–'), risk === 'HIGH' ? RED : risk === 'MOD' ? '#ff9f0a' : '')}
@@ -5877,7 +5881,7 @@
                 if (w) levelData.push({ lv: { ft, hPa: waLbl }, dir: w.lv ? null : w.dir, spd: w.spd, temp: w.t, rh: w.rh, lt: w.lv });
             });
             if (!waSet) ensureWindsGrid(false, true);
-            const th = 'font-size:9px;font-weight:800;color:#666;text-transform:uppercase;letter-spacing:0.5px;padding:6px 8px;';
+            const th = 'font-size:12px;font-weight:800;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;padding:6px 8px;';
             let rows = `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;background:#111;border-bottom:1px solid #222;">
                 <div style="${th}">Level</div><div style="${th}">Wind</div><div style="${th}">Temp</div><div style="${th}">ISA dev</div></div>`;
             levelData.forEach((entry, idx) => {
@@ -5885,7 +5889,7 @@
                 const isSfc = lv.hPa === 'SFC';
                 const dev = (temp != null && !isSfc) ? +(temp - isaStd(lv.ft)).toFixed(1) : null;
                 const devStr = dev != null ? `${dev >= 0 ? '+' : ''}${tempDeltaNum(dev)}°` : '–';
-                const devCol = dev == null ? '#555' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#64b5f6' : '#32d74b';
+                const devCol = dev == null ? 'var(--sub-text)' : dev > 5 ? 'var(--warn)' : dev < -5 ? '#64b5f6' : '#32d74b';
                 const tmpCol = (temp != null && temp <= 0) ? 'var(--warn)' : '#ccc';
                 let hazard = '';
                 if (temp != null && temp <= 0 && temp > -20 && spd > 0 && (rh == null || rh >= WA_ICE_RH)) hazard = '❄️ Icing possible';
@@ -5898,30 +5902,30 @@
                     const altDiff = (lv.ft - prev.lv.ft) / 1000;
                     if (altDiff > 0 && spd != null && prev.spd != null) {
                         const shear = Math.abs(spd - prev.spd) / altDiff;
-                        if (shear >= 3) shearTag = `<span style="font-size:10px;font-weight:700;color:${shear >= 10 ? '#ff453a' : '#ff9f0a'};white-space:nowrap;">shear ${Math.round(shear)} kt/1000ft</span>`;
+                        if (shear >= 3) shearTag = `<span style="font-size:12px;font-weight:700;color:${shear >= 10 ? '#ff453a' : '#ff9f0a'};white-space:nowrap;">shear ${Math.round(shear)} kt/1000ft</span>`;
                     }
                 }
-                const tags = [hazard ? `<span style="font-size:10px;color:var(--warn);white-space:nowrap;">${hazard}</span>` : '', shearTag].filter(Boolean).join(' ');
+                const tags = [hazard ? `<span style="font-size:12px;color:var(--warn);white-space:nowrap;">${hazard}</span>` : '', shearTag].filter(Boolean).join(' ');
                 const lvlTxt = isSfc ? 'Surface' : formatAltDisplay(lv.ft, { approx: true });
                 rows += `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) 46px 58px;border-top:1px solid #1e1e1e;background:${isSfc ? '#1a1a1a' : '#141414'};align-items:start;">
                     <div style="padding:8px;"><div style="font-size:12px;font-weight:800;color:var(--accent);font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(lvlTxt)}</div>
-                        <div style="font-size:9px;color:#777;margin-top:1px;">${isSfc ? 'SFC' : escHtml(lv.hPa) + ' model'}</div></div>
+                        <div style="font-size:12px;color:var(--sub-text);margin-top:1px;">${isSfc ? 'SFC' : escHtml(lv.hPa) + ' model'}</div></div>
                     <div style="padding:8px;min-width:0;">
                         <div style="display:flex;align-items:center;gap:4px;">${arrowSvg(dir, spd)}<span style="font-size:12px;font-weight:700;color:#fff;font-family:'SF Mono',monospace;white-space:nowrap;">${lt ? 'LT VAR' : dir != null ? escHtml(`${String(Math.round(dir)).padStart(3,'0')}°/${windSpeedNum(spd)} ${windUnitLabel()}`) : '–'}</span></div>
                         ${tags ? `<div style="display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:2px;">${tags}</div>` : ''}
                     </div>
                     <div style="padding:8px 4px;font-size:12px;font-weight:700;color:${tmpCol};font-family:'SF Mono',monospace;white-space:nowrap;">${temp != null ? escHtml(String(tempNum(temp))) + '°' : '–'}</div>
-                    <div style="padding:8px 4px;font-size:11px;font-weight:700;color:${devCol};font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(devStr)}</div>
+                    <div style="padding:8px 4px;font-size:12px;font-weight:700;color:${devCol};font-family:'SF Mono',monospace;white-space:nowrap;">${escHtml(devStr)}</div>
                 </div>`;
             });
             const aloft = `<div style="margin:12px 16px 0;">
-                <div style="font-size:10px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:6px;">WINDS &amp; TEMPS ALOFT <span style="color:#777;font-weight:600;">· ${getTempUnit() === 'f' ? '°F' : '°C'}</span></div>
+                <div style="font-size:12px;font-weight:800;letter-spacing:0.8px;color:var(--accent);margin-bottom:6px;">WINDS &amp; TEMPS ALOFT <span style="color:var(--sub-text);font-weight:600;">· ${getTempUnit() === 'f' ? '°F' : '°C'}</span></div>
                 <div style="border:1px solid #222;border-radius:10px;overflow:hidden;">${rows}</div></div>`;
 
             const body = document.getElementById('windsAloftModalBody');
             if (!body) return;
             const aloftNote = !waSet ? 'Loading winds aloft…' : levelData.length < 2 ? 'No winds-aloft data for this hour' : `Aloft: same data as the WINDS table (${escHtml(waLbl)} model)`;
-            body.innerHTML = `${surface}${aloft}<div style="font-size:11px;color:#666;text-align:center;padding:12px 0 14px;">${aloftNote} · NWP model · advisory only</div>`;
+            body.innerHTML = `${surface}${aloft}<div style="font-size:12px;color:var(--sub-text);text-align:center;padding:12px 0 14px;">${aloftNote} · NWP model · advisory only</div>`;
 
             // ── Show modal (first time only — already visible when navigating) ──
             const modal = document.getElementById('windsAloftModal');
@@ -7273,10 +7277,10 @@
             if (speciBadge) {
                 const type = (d.type || '').toUpperCase();
                 if (type === 'SPECI') {
-                    speciBadge.innerHTML = '<span style="background:rgba(255,159,10,0.15);border:1px solid var(--warn);color:var(--warn);font-size:10px;font-weight:800;padding:2px 8px;border-radius:4px;letter-spacing:0.5px;animation:lightPulse 1.5s infinite;">⚡ SPECI</span>';
+                    speciBadge.innerHTML = '<span style="background:rgba(255,159,10,0.15);border:1px solid var(--warn);color:var(--warn);font-size:12px;font-weight:800;padding:2px 8px;border-radius:4px;letter-spacing:0.5px;animation:lightPulse 1.5s infinite;">⚡ SPECI</span>';
                     speciBadge.title = 'Special observation — sudden significant change in conditions';
                 } else if (type === 'COR') {
-                    speciBadge.innerHTML = '<span style="background:rgba(10,132,255,0.1);border:1px solid var(--accent);color:var(--accent);font-size:10px;font-weight:800;padding:2px 8px;border-radius:4px;letter-spacing:0.5px;">✎ COR</span>';
+                    speciBadge.innerHTML = '<span style="background:rgba(10,132,255,0.1);border:1px solid var(--accent);color:var(--accent);font-size:12px;font-weight:800;padding:2px 8px;border-radius:4px;letter-spacing:0.5px;">✎ COR</span>';
                     speciBadge.title = 'Corrected observation';
                 } else {
                     speciBadge.innerHTML = '';
@@ -7298,7 +7302,7 @@
                     };
                     wxEl.innerHTML = wxCodes.map(wx => {
                         const col = wxColor(wx.repr);
-                        return `<span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:${col};font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.3px;">${wx.repr}</span>`;
+                        return `<span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:${col};font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;letter-spacing:0.3px;">${wx.repr}</span>`;
                     }).join(' ');
                 }
             }
@@ -7410,7 +7414,7 @@
                 return;
             }
         
-            const loadingHTML = '<span style="color:#555;font-size:12px;">Scanning…</span>';
+            const loadingHTML = '<span style="color:var(--sub-text);font-size:12px;">Scanning…</span>';
             list.innerHTML  = loadingHTML;
             if (list2) list2.innerHTML = loadingHTML;
         
@@ -7452,7 +7456,7 @@
                 if (list2) list2.innerHTML = '';
         
                 if (others.length === 0) {
-                    const emptyHTML = '<span style="color:#555;font-size:12px;">No stations found nearby.</span>';
+                    const emptyHTML = '<span style="color:var(--sub-text);font-size:12px;">No stations found nearby.</span>';
                     list.innerHTML  = emptyHTML;
                     if (list2) list2.innerHTML = emptyHTML;
                     return;
@@ -7474,7 +7478,7 @@
                     const innerHTML = `
                         <span>✈</span>
                         <span>${icao}</span>
-                        <span style="color:var(--sub-text);font-size:10px;">${nm}nm${bearingStr}</span>`;
+                        <span style="color:var(--sub-text);font-size:12px;">${nm}nm${bearingStr}</span>`;
         
                     // ── Primary list (METAR tab) ──
                     const btn = document.createElement('div');
@@ -7497,7 +7501,7 @@
         
             } catch(e) {
                 console.error('[Nearby] ❌ Error:', e);
-                const errHTML = '<span style="color:#555;font-size:12px;">Failed to load nearby stations.</span>';
+                const errHTML = '<span style="color:var(--sub-text);font-size:12px;">Failed to load nearby stations.</span>';
                 list.innerHTML  = errHTML;
                 if (list2) list2.innerHTML = errHTML;
             }
@@ -7551,23 +7555,23 @@
                     document.getElementById('nearModalWeather').innerHTML = `
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                             <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:8px;">
-                                <div style="font-size:10px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Wind</div>
+                                <div style="font-size:12px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Wind</div>
                                 <div style="font-size:14px;font-weight:700;color:var(--text);">${wind}</div>
                             </div>
                             <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:8px;">
-                                <div style="font-size:10px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Visibility</div>
+                                <div style="font-size:12px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Visibility</div>
                                 <div style="font-size:14px;font-weight:700;color:var(--text);">${vis}</div>
                             </div>
                             <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:8px;">
-                                <div style="font-size:10px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Ceiling</div>
+                                <div style="font-size:12px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Ceiling</div>
                                 <div style="font-size:14px;font-weight:700;color:var(--text);">${ceil}</div>
                             </div>
                             <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:8px;">
-                                <div style="font-size:10px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Temp · Alt</div>
+                                <div style="font-size:12px;color:var(--sub-text);margin-bottom:2px;text-transform:uppercase;">Temp · Alt</div>
                                 <div style="font-size:13px;font-weight:700;color:var(--text);">${temp} · ${alt}</div>
                             </div>
                         </div>
-                        <div style="font-size:10px;color:${ageColor};text-align:right;padding-top:4px;border-top:1px solid var(--border);">
+                        <div style="font-size:12px;color:${ageColor};text-align:right;padding-top:4px;border-top:1px solid var(--border);">
                             ${mins > 60 ? '⚠️ ' : ''}Updated ${mins}m ago
                         </div>`;
                 } else {
@@ -7659,13 +7663,13 @@
                 fContainer.innerHTML = '';
                 dbFreqs.forEach(f => {
                     const card = document.createElement('div'); card.className = 'freq-card';
-                    const label = f.d ? `${f.t}<br><span style="font-size:9px;color:#555;font-weight:400;">${f.d}</span>` : f.t;
+                    const label = f.d ? `${f.t}<br><span style="font-size:12px;color:var(--sub-text);font-weight:400;">${f.d}</span>` : f.t;
                     card.innerHTML = `<div class="freq-type">${label}</div><div class="freq-val">${f.f}</div>`;
                     fContainer.appendChild(card);
                 });
                 const note = document.createElement('div');
-                note.style.cssText = 'grid-column:1/-1;font-size:9px;color:#444;text-align:right;margin-top:4px;';
-                note.innerHTML = `<a href="https://ourairports.com/airports/${icao}/frequencies.html" target="_blank" style="color:#555;text-decoration:none;">OurAirports ↗</a>`;
+                note.style.cssText = 'grid-column:1/-1;font-size:12px;color:var(--sub-text);text-align:right;margin-top:4px;';
+                note.innerHTML = `<a href="https://ourairports.com/airports/${icao}/frequencies.html" target="_blank" style="color:var(--sub-text);text-decoration:none;">OurAirports ↗</a>`;
                 fContainer.appendChild(note);
             } else {
                 // ── Layer 2: AVWX frequencies[] ──
@@ -7679,7 +7683,7 @@
                     });
                 } else {
                     // ── Layer 3: aviationweather.gov ──
-                    fContainer.innerHTML = '<div style="color:#555;font-size:11px;padding:6px;">Checking online…</div>';
+                    fContainer.innerHTML = '<div style="color:var(--sub-text);font-size:12px;padding:6px;">Checking online…</div>';
                     fetchAirportSupplementary(icao).then(awData => {
                         const awFreqs = awData?.comms || [];
                         if (awFreqs.length > 0) {
@@ -7691,7 +7695,7 @@
                             });
                         } else {
                             fContainer.innerHTML = `
-                                <div style="grid-column:1/-1;font-size:11px;color:#555;padding:8px;text-align:center;">
+                                <div style="grid-column:1/-1;font-size:12px;color:var(--sub-text);padding:8px;text-align:center;">
                                     No frequency data available.
                                     <a href="https://ourairports.com/airports/${icao}/frequencies.html" target="_blank"
                                        style="color:#e8a020;margin-left:6px;text-decoration:none;">OurAirports ↗</a>
@@ -7717,9 +7721,9 @@
                             <a href="tel:${p.phone.replace(/[^\d+]/g,'')}" class="phone-number">📞 ${p.phone}</a>
                         </div>`).join('');
                 } else if (atisEntry) {
-                    phoneContainer.innerHTML = `<div style="color:#555;font-size:12px;padding:8px;">ATIS ${atisEntry.f} MHz — no phone on file</div>`;
+                    phoneContainer.innerHTML = `<div style="color:var(--sub-text);font-size:12px;padding:8px;">ATIS ${atisEntry.f} MHz — no phone on file</div>`;
                 } else {
-                    phoneContainer.innerHTML = `<div style="color:#555;font-size:12px;padding:8px;">No phone data — <a href="https://www.airnav.com/airport/${icao}" target="_blank" style="color:#e8a020;text-decoration:none;">AirNav ↗</a></div>`;
+                    phoneContainer.innerHTML = `<div style="color:var(--sub-text);font-size:12px;padding:8px;">No phone data — <a href="https://www.airnav.com/airport/${icao}" target="_blank" style="color:#e8a020;text-decoration:none;">AirNav ↗</a></div>`;
                 }
             }
         }
@@ -7943,7 +7947,7 @@
             const el = document.getElementById('infoMagVar');
             if (!el) return;
             const v = d ? d.magnetic_variation : null;
-            if (v == null || v === '' || !isFinite(Number(v))) { el.textContent = 'Not published'; el.style.color = '#888'; el.title = 'No variation in the airport data: crosswinds use the true wind'; return; }
+            if (v == null || v === '' || !isFinite(Number(v))) { el.textContent = 'Not published'; el.style.color = 'var(--sub-text)'; el.title = 'No variation in the airport data: crosswinds use the true wind'; return; }
             const n = Number(v);
             el.textContent = n === 0 ? '0°' : `${Math.abs(n)}° ${n > 0 ? 'E' : 'W'}`;
             el.style.color = ''; el.title = '';
@@ -7959,7 +7963,7 @@
             try { if (!_owLast || _owLast.icao !== String(d.icao || '').toUpperCase() || Date.now() - (_owLast.at || 0) > 300000) loadOfficialWarnings(d.icao, d.latitude, d.longitude); } catch (e) { console.warn('[info] warnings', e); }
             const n = _getAtmoNumbers(d);
             const paEl = document.getElementById('calcPA'), daEl0 = document.getElementById('calcDA'), isaEl = document.getElementById('calcISA');
-            const na = (el, why) => { el.innerText = '—'; el.style.color = '#888'; el.title = why; };
+            const na = (el, why) => { el.innerText = '—'; el.style.color = 'var(--sub-text)'; el.title = why; };
             if (n && n.pa != null) { paEl.innerText = `${n.pa} ft`; paEl.style.color = ''; paEl.title = ''; } else na(paEl, 'No altimeter setting in the METAR');
             if (n && n.da != null) {
                 daEl0.innerText = `${n.da} ft`; daEl0.title = '';
@@ -7974,7 +7978,7 @@
             let helper = document.getElementById('sunHelper');
             if (!helper) {
                 helper = document.createElement('div'); helper.id = 'sunHelper';
-                helper.style.cssText = 'font-size:10px;color:var(--sub-text);margin-top:4px;font-style:italic;';
+                helper.style.cssText = 'font-size:12px;color:var(--sub-text);margin-top:4px;font-style:italic;';
                 sunEl.parentElement.appendChild(helper);
             }
             helper.innerText = "(Tap time to toggle UTC / Local)";
@@ -8005,7 +8009,7 @@
             const sky = (code, oktas, desc, color) =>
                 `<div style="display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid #1e1e1e;">
                     <span style="font-family:'SF Mono',monospace;font-size:13px;font-weight:800;color:${color};min-width:36px;">${code}</span>
-                    <span style="font-size:11px;color:#666;min-width:80px;">${oktas}</span>
+                    <span style="font-size:12px;color:var(--sub-text);min-width:80px;">${oktas}</span>
                     <span style="font-size:12px;color:#ccc;">${desc}</span>
                 </div>`;
 
@@ -8020,7 +8024,7 @@
                         ${_iRow('VRB', 'Variable direction — light wind (ICAO: ≤ 3 kt, or variation ≥ 180°; US: ≤ 6 kt)')}
                         ${_iRow('CALM', '00000KT — no significant wind')}
                         ${sep()}
-                        ${div('Wind in a METAR is <b style="color:#fff;">True north</b>. On the ground, ATC uses <b style="color:#fff;">magnetic</b>. Apply mag variation to align with your runway heading.', 'font-size:11px;color:#888;line-height:1.7;')}
+                        ${div('Wind in a METAR is <b style="color:#fff;">True north</b>. On the ground, ATC uses <b style="color:#fff;">magnetic</b>. Apply mag variation to align with your runway heading.', 'font-size:12px;color:var(--sub-text);line-height:1.7;')}
                         ${_iNote('The POH demonstrated crosswind is not a limit; set your own personal maximum.')}
                     `); break;
 
@@ -8031,7 +8035,7 @@
                         ${_iRow('m', 'Meters — used internationally (ICAO)')}
                         ${_iRow('9999', '10 km or more (ICAO standard ceiling)')}
                         ${sep()}
-                        ${div('<b style="color:#fff;font-size:11px;">VFR FLIGHT CATEGORY THRESHOLDS</b>', 'font-size:11px;margin-bottom:4px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">VFR FLIGHT CATEGORY THRESHOLDS</b>', 'font-size:12px;margin-bottom:4px;')}
                         ${_iRow('VFR',  '> 5 SM',  'var(--success)')}
                         ${_iRow('MVFR', '3 – 5 SM',  'var(--mvfr)')}
                         ${_iRow('IFR',  '1 – 3 SM',  'var(--danger)')}
@@ -8042,7 +8046,7 @@
 
                 case 'ceil':
                     _openInfoModal('Sky Cover & Ceiling', `
-                        ${div('<b style="color:#fff;font-size:11px;">SKY COVER CODES (OKTAS = eighths of sky)</b>', 'font-size:11px;margin-bottom:2px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">SKY COVER CODES (OKTAS = eighths of sky)</b>', 'font-size:12px;margin-bottom:2px;')}
                         ${sky('SKC', '0 / 8', 'Sky clear — human observer. No clouds.', 'var(--success)')}
                         ${sky('CLR', '0 / 8', 'Clear below 12,000 ft — automated station.', 'var(--success)')}
                         ${sky('FEW', '1–2 / 8', 'Few clouds. VFR maintained. Not a ceiling.', '#30d158')}
@@ -8051,9 +8055,9 @@
                         ${sky('OVC', '8 / 8', 'Overcast. Total coverage — always a ceiling.', '#ff453a')}
                         ${sky('VV',  '—', 'Vertical visibility into obscured sky (fog/smoke/dust).', '#8e8e93')}
                         ${sep()}
-                        ${div('<b style="color:#fff;">What is a Ceiling?</b><br>The lowest <b style="color:var(--danger);">BKN</b> or <b style="color:#ff453a;">OVC</b> layer, or a VV obscuration. FEW and SCT are <em>not</em> ceilings. Altitude is in hundreds of feet <b style="color:#fff;">AGL</b>.', 'font-size:11px;color:#888;line-height:1.7;')}
+                        ${div('<b style="color:#fff;">What is a Ceiling?</b><br>The lowest <b style="color:var(--danger);">BKN</b> or <b style="color:#ff453a;">OVC</b> layer, or a VV obscuration. FEW and SCT are <em>not</em> ceilings. Altitude is in hundreds of feet <b style="color:#fff;">AGL</b>.', 'font-size:12px;color:var(--sub-text);line-height:1.7;')}
                         ${sep()}
-                        ${div('<b style="color:#fff;font-size:11px;">CEILING FLIGHT CATEGORIES</b>', 'font-size:11px;margin-bottom:4px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">CEILING FLIGHT CATEGORIES</b>', 'font-size:12px;margin-bottom:4px;')}
                         ${_iRow('VFR',  '> 3,000 ft AGL',  'var(--success)')}
                         ${_iRow('MVFR', '1,000 – 3,000 ft', 'var(--mvfr)')}
                         ${_iRow('IFR',  '500 – 1,000 ft',   'var(--danger)')}
@@ -8067,24 +8071,24 @@
                         ${_iRow('A (inHg)', 'US format — e.g. A2992 = 29.92 inHg')}
                         ${_iRow('Standard ATM', '1013.25 hPa / 29.92 inHg')}
                         ${sep()}
-                        ${div('<b style="color:#fff;">Why it matters:</b> Setting QNH makes your altimeter read altitude <b style="color:#fff;">above mean sea level (MSL)</b>. Terrain on your chart is also in MSL — so a correct altimeter setting keeps terrain clearance accurate.', 'font-size:11px;color:#888;line-height:1.7;')}
+                        ${div('<b style="color:#fff;">Why it matters:</b> Setting QNH makes your altimeter read altitude <b style="color:#fff;">above mean sea level (MSL)</b>. Terrain on your chart is also in MSL — so a correct altimeter setting keeps terrain clearance accurate.', 'font-size:12px;color:var(--sub-text);line-height:1.7;')}
                         ${sep()}
                         ${_iRow('High → low QNH', 'Not reset: altimeter reads higher than true altitude (you are lower)', 'var(--warn)')}
                         ${_iRow('Low → high QNH', 'Not reset: altimeter reads lower than true altitude (you are higher)', 'var(--success)')}
                         ${sep()}
-                        ${div('📌 <b style="color:#fff;">"High to Low, Look Out Below"</b> — flying into lower QNH without resetting means you are <em>lower</em> than your altimeter shows.', 'font-size:11px;color:#888;line-height:1.7;')}
+                        ${div('📌 <b style="color:#fff;">"High to Low, Look Out Below"</b> — flying into lower QNH without resetting means you are <em>lower</em> than your altimeter shows.', 'font-size:12px;color:var(--sub-text);line-height:1.7;')}
                         ${_iNote('Pressure altitude (PA) uses standard 1013.25 hPa and is used for density altitude and performance calculations — see the E6B tool.')}
                     `); break;
 
                 case 'wx': {
                     _openInfoModal('Present Weather', `
-                        ${div('<b style="color:#fff;font-size:11px;">INTENSITY PREFIX</b>', 'font-size:11px;margin-bottom:4px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">INTENSITY PREFIX</b>', 'font-size:12px;margin-bottom:4px;')}
                         ${_iRow('–  (light)', 'Below moderate intensity')}
                         ${_iRow('(none)', 'Moderate — default when no prefix')}
                         ${_iRow('+  (heavy)', 'Heavy intensity', 'var(--danger)')}
                         ${_iRow('VC', 'In the vicinity — 5 to 10 SM from airport')}
                         ${sep()}
-                        ${div('<b style="color:#fff;font-size:11px;">PHENOMENA</b>', 'font-size:11px;margin-bottom:4px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">PHENOMENA</b>', 'font-size:12px;margin-bottom:4px;')}
                         ${_iRow('RA', 'Rain')}
                         ${_iRow('SN', 'Snow', '#85B7EB')}
                         ${_iRow('DZ', 'Drizzle')}
@@ -8116,10 +8120,10 @@
                         ${_iRow('Spread (T − Dp)', spread != null ? `${spread}°C` : '--', spreadColor)}
                         ${_iRow('Rel. Humidity', rh != null ? `${rh}%` : '--')}
                         ${sep()}
-                        ${div('<b style="color:#fff;font-size:11px;">CLOUD BASE ESTIMATE (rule of thumb)</b>', 'font-size:11px;margin-bottom:4px;')}
-                        ${div('Cloud base ≈ Spread ÷ 2.5 × 1,000 ft AGL<br>' + (spread != null ? `→ ${spread}°C spread ≈ <b style="color:var(--accent);">${Math.round(spread/2.5*1000).toLocaleString()} ft AGL</b>` : '(load an airport for a live estimate)'), 'font-size:12px;color:#888;font-family:\'SF Mono\',monospace;line-height:1.8;background:#111;padding:10px 14px;border-radius:8px;margin:8px 0;')}
+                        ${div('<b style="color:#fff;font-size:12px;">CLOUD BASE ESTIMATE (rule of thumb)</b>', 'font-size:12px;margin-bottom:4px;')}
+                        ${div('Cloud base ≈ Spread ÷ 2.5 × 1,000 ft AGL<br>' + (spread != null ? `→ ${spread}°C spread ≈ <b style="color:var(--accent);">${Math.round(spread/2.5*1000).toLocaleString()} ft AGL</b>` : '(load an airport for a live estimate)'), 'font-size:12px;color:var(--sub-text);font-family:\'SF Mono\',monospace;line-height:1.8;background:#111;padding:10px 14px;border-radius:8px;margin:8px 0;')}
                         ${sep()}
-                        ${div('<b style="color:#fff;font-size:11px;">SPREAD WARNINGS</b>', 'font-size:11px;margin-bottom:4px;')}
+                        ${div('<b style="color:#fff;font-size:12px;">SPREAD WARNINGS</b>', 'font-size:12px;margin-bottom:4px;')}
                         ${_iRow('≤ 2°C spread', 'Fog / low cloud imminent — monitor closely', 'var(--danger)')}
                         ${_iRow('≤ 4°C spread', 'High humidity, possible visibility reduction', 'var(--warn)')}
                         ${_iRow('OAT ≤ 0°C + moisture', 'Structural icing possible', 'var(--warn)')}
@@ -8175,7 +8179,7 @@
                  + '<div style="font-size:22px;font-weight:800;color:' + (color||'var(--accent)') + ';font-family:\'SF Mono\',monospace;">' + value + '</div></div>';
         }
         function _iNote(html) {
-            return '<div style="font-size:11px;color:#555;margin-top:10px;line-height:1.6;">' + html + '</div>';
+            return '<div style="font-size:12px;color:var(--sub-text);margin-top:10px;line-height:1.6;">' + html + '</div>';
         }
 
         function showPADetail() {
@@ -8188,7 +8192,7 @@
                 _iRow('QNH', (n.unit === 'inHg' ? n.qnhRaw + ' inHg / ' : '') + n.qnhHpa + ' hPa') +
                 _iRow('Standard Pressure', '1013.25 hPa') +
                 _iRow('QNH Deviation', s + n.dev + ' hPa') +
-                '<div style="margin-top:14px;font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
+                '<div style="margin-top:14px;font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
                 _iFormula('PA = Elevation + 145366.45 x (1 - (QNH / 1013.25) ^ 0.190284)\nPA = ' + n.elev + ' ' + cs + n.correction + ' (QNH ' + n.qnhHpa + ')') +
                 _iResult('Pressure Altitude', n.pa + ' ft') +
                 _iNote('About +30 ft for each 1 hPa below standard and -30 ft for each 1 hPa above, near sea level.'));
@@ -8205,7 +8209,7 @@
                 _iRow('ISA Temp at PA', n.isaTemp + '\u00b0C') +
                 _iRow('Actual OAT', n.temp + '\u00b0C') +
                 _iRow('ISA Deviation', is + n.isaDev + '\u00b0C', n.isaDev > 0 ? 'var(--warn)' : '#32d74b') +
-                '<div style="margin-top:14px;font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
+                '<div style="margin-top:14px;font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
                 _iFormula('ISA Temp = 15 - (2 x PA / 1000)\n        = 15 - (2 x ' + n.pa + ' / 1000) = ' + n.isaTemp + 'C\n\nDA = PA + 120 x (OAT - ISA)\nDA = ' + n.pa + ' + 120 x (' + n.temp + ' - ' + n.isaTemp + ')\nDA = ' + n.pa + ' ' + ds + n.daDiff) +
                 _iResult('Density Altitude', n.da + ' ft', daColor) +
                 _iNote(n.isaDev > 0
@@ -8222,7 +8226,7 @@
             _openInfoModal('ISA Deviation',
                 _iRow('Pressure Altitude', n.pa + ' ft') +
                 _iRow('Actual OAT', n.temp + '\u00b0C') +
-                '<div style="margin-top:14px;font-size:11px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
+                '<div style="margin-top:14px;font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;">Formula</div>' +
                 _iFormula('ISA Temp = 15 - (2 x PA / 1000)\n        = 15 - (2 x ' + n.pa + ' / 1000)\n        = ' + n.isaTemp + 'C\n\nISA Dev = OAT - ISA Temp\n        = ' + n.temp + ' - ' + n.isaTemp + ' = ' + s + n.isaDev + 'C') +
                 _iResult('ISA Deviation', s + n.isaDev + '\u00b0C', color) +
                 _iNote('ISA: 15\u00b0C at sea level, -2\u00b0C per 1,000 ft.<br>' +

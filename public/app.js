@@ -180,8 +180,9 @@
                 for (let b = 0; b < 360; b += 30) {
                     const card = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[b];
                     const [x, y] = pt(cx, cy, Rl, b);
-                    ctx.font = card ? `800 ${T(11, 10)}px ${sans}` : `600 ${T(8.5, 8)}px ${sans}`;
-                    ctx.fillStyle = card === 'N' ? pal.north : card ? pal.text : hexA(pal.text, 0.6);
+                    const fmin = S >= 130 ? 12 : 10;   // 12 px where the ring has room (5.68.0)
+                    ctx.font = card ? `800 ${T(12, fmin)}px ${sans}` : `600 ${T(9.5, fmin)}px ${sans}`;
+                    ctx.fillStyle = card === 'N' ? pal.north : card ? pal.text : hexA(pal.text, 0.78);
                     ctx.fillText(card || String(b / 10), x, y + 0.5 * k);
                 }
 
@@ -687,13 +688,13 @@
 
             if (!isVrbWind && !mvInfo.known && currentWind.spd > 0) {
                 const note = document.createElement('div');
-                note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
+                note.style.cssText = 'font-size:12px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
                 note.textContent = '⚠ MAG VAR unknown — true wind used';
                 container.appendChild(note);
             }
             if (isVrbWind) {
                 const note = document.createElement('div');
-                note.style.cssText = 'font-size:10px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
+                note.style.cssText = 'font-size:12px;font-weight:700;color:#ff9f0a;margin-bottom:6px;';
                 note.textContent = currentWind.dir === 'VRB' ? 'VRB — Variable wind, components N/A' : 'Wind direction not reported — components N/A';
                 container.appendChild(note);
             }
@@ -707,14 +708,14 @@
                 const absXW    = Math.abs(xw);
                 const absXWpk  = Math.abs(Math.sin(diffRad) * peakForXW);   // gusts included, like the GO/NO-GO check
                 const isExceeded = !isVrbWind && absXWpk > userLimitXW;
-                const rowOpacity = isExceeded ? '0.7' : '1';
-                const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
+                const rowOpacity = isExceeded ? '0.85' : '1';
+                const warnBadge  = isExceeded ? `<span style="background:var(--danger);color:#fff;font-size:12px;padding:2px 6px;border-radius:4px;margin-left:8px;font-weight:800;">⚠️ LIMIT (${userLimitXW}kt)</span>` : '';
                 const color1 = isVrbWind ? 'inherit' : (hw >= 0 ? 'var(--success)' : 'var(--danger)');
                 const color2 = isVrbWind ? 'inherit' : (hw < 0  ? 'var(--success)' : 'var(--danger)');
                 const div = document.createElement('div'); div.className = 'rwy-complex';
                 if (isExceeded) div.style.border = '1px solid var(--danger)';
                 div.innerHTML = `
-                    <div class="rc-header" style="opacity:${rowOpacity}">
+                    <div class="rc-header">
                         <div class="rc-idents"><span style="color:${color1}">${r.ident1}</span> / <span style="color:${color2}">${r.ident2}</span>${warnBadge}</div>
                         <div class="rc-dims">${dimStr}</div>
                     </div>
@@ -722,7 +723,7 @@
                         <div class="rc-id-v">${r.ident1}</div>
                         <div class="rc-data">
                             ${isVrbWind
-                                ? `<div class="wind-comp" style="color:#ff9f0a;"><span style="font-weight:700;">VRB</span><span style="font-size:10px;margin-left:6px;">components N/A</span></div>`
+                                ? `<div class="wind-comp" style="color:#ff9f0a;"><span style="font-weight:700;">VRB</span><span style="font-size:12px;margin-left:6px;">components N/A</span></div>`
                                 : `<div class="wind-comp" style="color:${color1}"><span style="font-weight:700;">${Math.abs(hw)}kt</span><span>${hw >= 0 ? '⬆' : '⬇'}</span></div>
                             <div class="wind-comp" style="margin-left:12px;color:#0a84ff;"><span style="font-weight:700;${isExceeded ? 'color:var(--danger);' : ''}">${absXW}kt</span><span>${xw >= 0 ? '➡' : '⬅'}</span></div>`}
                         </div>
@@ -777,7 +778,7 @@
 
             // Guard: need both TAF periods and current METAR
             if (!tafDataCache || !lastMetarObj) {
-                const msg = `<div style="color:var(--sub-text);font-size:11px;text-align:center;padding:12px;">${!tafDataCache ? 'Load an airport to see the TAF crosscheck.' : 'No METAR data loaded.'}</div>`;
+                const msg = `<div style="color:var(--sub-text);font-size:12px;text-align:center;padding:12px;">${!tafDataCache ? 'Load an airport to see the TAF crosscheck.' : 'No METAR data loaded.'}</div>`;
                 panel.innerHTML = msg;
                 if (panel2) panel2.innerHTML = msg;
                 return;
@@ -801,7 +802,7 @@
                 }
             }
             if (activeIdx === -1) {
-                const msg = `<div style="color:var(--sub-text);font-size:11px;text-align:center;padding:12px;">⚠️ No active TAF period — TAF may be expired.</div>`;
+                const msg = `<div style="color:var(--sub-text);font-size:12px;text-align:center;padding:12px;">⚠️ No active TAF period — TAF may be expired.</div>`;
                 panel.innerHTML = msg;
                 if (panel2) panel2.innerHTML = msg;
                 return;
@@ -940,7 +941,7 @@
             const metarRules = m.flight_rules   || '--';
             const catBadge = (rules) => {
                 const cls = rules.toLowerCase();
-                return `<span class="badge cat-${cls}" style="padding:2px 8px;border-radius:5px;font-size:11px;font-weight:800;">${rules}</span>`;
+                return `<span class="badge cat-${cls}" style="padding:2px 8px;border-radius:5px;font-size:12px;font-weight:800;">${rules}</span>`;
             };
 
             // Score + educational tip
@@ -962,21 +963,21 @@
             const html = `
                 <div class="xcheck-header">
                     <span>TAF vs METAR Crosscheck</span>
-                    <span style="font-weight:400;color:#555;text-transform:none;letter-spacing:0;">Period: ${periodStr}</span>
+                    <span style="font-weight:400;color:var(--sub-text);text-transform:none;letter-spacing:0;">Period: ${periodStr}</span>
                 </div>
                 <div class="xcheck-cat-row">
-                    <span style="font-size:10px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;">Forecast</span>
+                    <span style="font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;">Forecast</span>
                     ${catBadge(tafRules)}
-                    <span style="color:#444;margin:0 2px;">→</span>
-                    <span style="font-size:10px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;">Actual</span>
+                    <span style="color:var(--sub-text);margin:0 2px;">→</span>
+                    <span style="font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;">Actual</span>
                     ${catBadge(metarRules)}
                 </div>
                 <table class="xcheck-table">
                     <thead>
                         <tr>
                             <td class="xcheck-param"></td>
-                            <td style="font-size:10px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;padding:4px 4px 6px;">TAF Forecast</td>
-                            <td style="font-size:10px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;padding:4px 4px 6px;">METAR Actual</td>
+                            <td style="font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;padding:4px 4px 6px;">TAF Forecast</td>
+                            <td style="font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.4px;padding:4px 4px 6px;">METAR Actual</td>
                             <td></td>
                         </tr>
                     </thead>
@@ -1035,7 +1036,7 @@
                     <span style="white-space:nowrap;">Issued: ${issuedStr}</span>
                     <span style="color:${expiryColor};white-space:nowrap;margin-left:8px;">⏱ ${timeLeftStr}</span>
                 `;
-                issuedEl.style.cssText = 'display:flex;align-items:center;flex-wrap:nowrap;overflow:hidden;min-width:0;font-size:11px;';
+                issuedEl.style.cssText = 'display:flex;align-items:center;flex-wrap:nowrap;overflow:hidden;min-width:0;font-size:12px;';
             } else {
                 issuedEl.innerText = '--';
             }
@@ -1074,13 +1075,14 @@
             const _isTempType = t => /^(TEMPO|INTER|PROB)/.test(String(t || '').toUpperCase());
             const hasTempo = d.forecast.some(f => _isTempType(f.type));
             // A narrow block gets a short label (or none) so text is never cut at both ends ("ECM" for BECMG).
-            const barPx = bar.clientWidth || (bar.parentElement && bar.parentElement.clientWidth) || 360;
+            const barPx = bar.clientWidth || (bar.parentElement && bar.parentElement.clientWidth) || Math.min(360, window.innerWidth - 26);
             const _short = t => ({ FROM: 'FM', BECMG: 'BC', TEMPO: 'TE', INTER: 'IN' }[t] || String(t).replace(/^PROB(\d+).*/, 'P$1'));
-            const _fitLbl = (t, pct, pxPerChar) => {
-                const px = barPx * pct / 100, full = String(t || '');
-                if (px >= full.length * pxPerChar + 6) return full;
+            const _mctx = document.createElement('canvas').getContext('2d'), _fam = getComputedStyle(bar).fontFamily;
+            const _fitLbl = (t, pct, band) => {   // measured at the drawn size (12 px, 5.68.0); the TEMPO / PROB band is set a little tighter
+                const px = barPx * pct / 100 - (band ? 1 : 3), full = String(t || ''), w = x => { if (!_mctx) return x.length * 9; _mctx.font = `${band ? 700 : 800} 12px ${_fam}`; return _mctx.measureText(x).width - (band ? 0.3 * x.length : 0); };
+                if (px >= w(full)) return full;
                 const sh = _short(full);
-                return px >= sh.length * pxPerChar + 4 ? sh : '';
+                return px >= w(sh) ? sh : '';
             };
             d.forecast.forEach((f, index) => {
                 const temp = _isTempType(f.type);
@@ -1089,7 +1091,7 @@
                 const fEnd   = new Date(f.end_time.dt);
                 const l = _pct(fStart.getTime()), r = _pct(fEnd.getTime());
                 block.style.position = 'absolute'; block.style.left = `${l}%`; block.style.width = `${Math.max(0, r - l)}%`;
-                block.style.top = temp ? 'auto' : '0'; block.style.bottom = '0'; block.style.height = temp ? '11px' : '100%';
+                block.style.top = temp ? 'auto' : '0'; block.style.bottom = '0'; block.style.height = temp ? '15px' : '100%';
                 block.style.boxSizing = 'border-box'; block.style.overflow = 'hidden';
                 let col = '#555';
                 if (f.flight_rules === 'VFR')  col = 'var(--success)';
@@ -1106,9 +1108,10 @@
                 if (temp) {
                     block.style.backgroundImage = 'repeating-linear-gradient(45deg, rgba(0,0,0,0) 0 3px, rgba(0,0,0,0.28) 3px 6px)';
                     block.style.borderTop = '1px solid rgba(255,255,255,0.7)';
-                    block.style.fontSize = '8px'; block.style.lineHeight = '1'; block.style.zIndex = '2';
+                    block.style.fontSize = '12px'; block.style.lineHeight = '1'; block.style.zIndex = '2';
                     if (isActive) { block.style.outline = '1px solid #fff'; block.style.outlineOffset = '-1px'; }
-                    block.innerText = _fitLbl(typeLbl, wPct, 5.5);
+                    block.style.fontWeight = '700'; block.style.letterSpacing = '-0.3px'; block.style.whiteSpace = 'nowrap';
+                    block.innerText = _fitLbl(typeLbl, wPct, true);
                 } else if (isActive) {
                     block.style.outline = '2px solid #fff';
                     block.style.outlineOffset = '-2px';
@@ -1116,11 +1119,11 @@
                     block.style.flexDirection = 'column';
                     block.style.lineHeight = '1.1';
                     if (hasTempo) { block.style.justifyContent = 'flex-start'; block.style.paddingTop = '2px'; }
-                    const aLbl = _fitLbl(f.type, wPct, 7);
-                    block.innerHTML = aLbl ? `<span style="font-size:9px;font-weight:900;letter-spacing:0.3px;display:block;">${aLbl}</span><span style="font-size:8px;opacity:0.85;">NOW</span>` : '';
+                    const aLbl = _fitLbl(f.type, wPct);
+                    block.innerHTML = aLbl ? `<span style="font-size:12px;font-weight:800;display:block;">${aLbl}</span><span style="font-size:12px;">NOW</span>` : '';
                 } else {
                     if (hasTempo) { block.style.alignItems = 'flex-start'; block.style.paddingTop = '5px'; }
-                    block.innerText = _fitLbl(f.type, wPct, 7.5);
+                    block.innerText = _fitLbl(f.type, wPct);
                 }
                 block.setAttribute('onclick', `showTafDetail(${index}, '${col}')`);
                 bar.appendChild(block);
@@ -1131,7 +1134,7 @@
             for (let tk = 0, i = 0; tk <= totalDur; tk += stepH * 3600000, i++) {
                 const lbl = document.createElement('div'); lbl.className = 'taf-axis-lbl';
                 const at = tk / totalDur * 100;
-                lbl.style.position = 'absolute'; lbl.style.left = `${at}%`; lbl.style.whiteSpace = 'nowrap'; lbl.style.fontSize = '10px'; lbl.style.color = 'var(--sub-text)';
+                lbl.style.position = 'absolute'; lbl.style.left = `${at}%`; lbl.style.whiteSpace = 'nowrap'; lbl.style.fontSize = '12px'; lbl.style.color = 'var(--sub-text)';
                 lbl.style.transform = i === 0 ? 'none' : 'translateX(-50%)';
                 if (at > 94 && i > 0) lbl.style.transform = 'translateX(-100%)';
                 lbl.innerText = fmtHH(startT.getTime() + tk) + (i === 0 ? tzSuffix().trim().toLowerCase().replace(/^z$/, 'z') : '');
@@ -1181,9 +1184,9 @@
                 localLabel = `UTC${offsetHrs >= 0 ? '+' : ''}${offsetHrs}`;
             }
             tooltip.innerHTML = `
-                <div style="color:#ff453a;font-weight:800;margin-bottom:3px;font-size:10px;">NOW</div>
-                <div style="color:#fff;">${utcStr} <span style="color:#8e8e93;">UTC</span></div>
-                <div style="color:#0a84ff;">${localStr} <span style="color:#8e8e93;">${localLabel}</span></div>`;
+                <div style="color:#ff453a;font-weight:800;margin-bottom:3px;font-size:12px;">NOW</div>
+                <div style="color:#fff;">${utcStr} <span style="color:var(--sub-text);">UTC</span></div>
+                <div style="color:#0a84ff;">${localStr} <span style="color:var(--sub-text);">${localLabel}</span></div>`;
             tooltip.classList.add('visible');
             setTimeout(() => tooltip.classList.remove('visible'), 3000);
         }
@@ -1370,10 +1373,10 @@
             toast.id = 'worldClockBackupToast';
             toast.innerHTML = `
                 <div style="font-weight:700;margin-bottom:6px;">☁️ Back Up World Clock?</div>
-                <div style="font-size:12px;color:#8e8e93;margin-bottom:12px;line-height:1.5;">Save your cities to your Cloud Backup so they restore on any device.</div>
+                <div style="font-size:12px;color:var(--sub-text);margin-bottom:12px;line-height:1.5;">Save your cities to your Cloud Backup so they restore on any device.</div>
                 <div style="display:flex;gap:8px;">
-                    <button onclick="declineWorldClockBackup()" style="flex:1;background:#333;border:1px solid #555;color:#8e8e93;padding:8px;border-radius:8px;font-size:12px;cursor:pointer;">No Thanks</button>
-                    <button onclick="enableWorldClockBackup()" style="flex:1;background:var(--accent);border:none;color:#fff;padding:8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Yes, Back Up</button>
+                    <button onclick="declineWorldClockBackup()" style="flex:1;background:#333;border:1px solid #555;color:var(--sub-text);padding:8px;border-radius:8px;font-size:12px;cursor:pointer;">No Thanks</button>
+                    <button onclick="enableWorldClockBackup()" style="flex:1;background:var(--accent);border:none;color:var(--th-on-accent, #fff);padding:8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Yes, Back Up</button>
                 </div>`;
             document.body.appendChild(toast);
         }
@@ -1680,7 +1683,7 @@
         // 'MAG VAR unknown' line for the cards that use the wind against a runway (true wind is used as-is then)
         function _magVarNote(rwyIdent) {
             if (!rwyIdent || getMagVar().known || typeof currentWind.dir !== 'number' || !(currentWind.spd > 0)) return '';
-            return '<div style="color:var(--warn);font-size:11px;font-weight:700;margin-top:4px;">⚠ MAG VAR unknown — true wind used</div>';
+            return '<div style="color:var(--warn);font-size:12px;font-weight:700;margin-top:4px;">⚠ MAG VAR unknown — true wind used</div>';
         }
 
         // Current METAR conditions in the shape evaluateAgainstMins expects.
@@ -1758,7 +1761,7 @@
             if (!activeMinsProfile) {
                 compactStatus.innerText = 'TAP TO SET LIMITS';
                 compactStatus.style.backgroundColor = '#333';
-                compactStatus.style.color = '#aaa';
+                compactStatus.style.color = 'var(--sub-text)';
                 card.style.borderLeftColor = '#555';
                 banner.className = 'hidden';
                 detailsDiv.innerHTML = 'Load airport data to check limits';
@@ -1769,7 +1772,7 @@
             if (!currentMetar || !stationData) {
                 compactStatus.innerText = 'LOAD AIRPORT DATA';
                 compactStatus.style.backgroundColor = '#333';
-                compactStatus.style.color = '#aaa';
+                compactStatus.style.color = 'var(--sub-text)';
                 card.style.borderLeftColor = '#555';
                 banner.className = 'hidden';
                 detailsDiv.innerHTML = 'Select an airport to check against your minimums';
@@ -1794,7 +1797,7 @@
 
             // KMHR-specific note about AWOS
             const kmhrAwosNote = (activeMinsProfile.name === 'KMHR' && currentIcao === 'KMHR') 
-                ? '<div style="margin-top:10px; padding:8px; background:rgba(10,132,255,0.08); border-radius:6px; font-size:11px; color:var(--accent);">💡 Live AWOS available - check for most current conditions</div>'
+                ? '<div style="margin-top:10px; padding:8px; background:rgba(10,132,255,0.08); border-radius:6px; font-size:12px; color:var(--accent);">💡 Live AWOS available - check for most current conditions</div>'
                 : '';
 
             // Update UI
@@ -1890,9 +1893,9 @@
             const RANK = { NODATA: 0, GO: 1, MARGINAL: 2, NOGO: 3 };
             const LAB = { GO: ['GO ✅', 'var(--success)'], MARGINAL: ['MARGINAL ⚠️', 'var(--warn, #ff9f0a)'], NOGO: ['NO-GO ⛔', 'var(--danger)'], NODATA: ['no data', 'var(--sub-text)'] };
             const colors = { GO: 'var(--success)', MARGINAL: 'var(--warn, #ff9f0a)', NOGO: 'var(--danger)', NODATA: '#333' };
-            const fg = { GO: '#000', MARGINAL: '#000', NOGO: '#fff', NODATA: '#777' };
+            const fg = { GO: '#000', MARGINAL: '#000', NOGO: '#fff', NODATA: 'var(--sub-text)' };
             const head = '';   // the Tools tab section title already names it
-            const foot = '<div style="font-size:10px;color:#8e8e93;margin-top:8px;line-height:1.4;">Planning aid only — forecasts change. Get an official briefing before flight.</div>';
+            const foot = '<div style="font-size:12px;color:var(--sub-text);margin-top:8px;line-height:1.4;">Planning aid only — forecasts change. Get an official briefing before flight.</div>';
             let nowBlock = '';
             const wrap = inner => `<div class="info-card" style="margin:10px 0;padding:10px;border-left:4px solid #555;">${head}${nowBlock}${inner}${foot}</div>`;
             // lab: { now: status|null, plan: status|null, range, text } -> compact label
@@ -1928,12 +1931,12 @@
                     : `<span style="display:inline-block;background:var(--success);color:#000;font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;">NOW: GO ✅</span>`;
                 const why = (bad ? nowEv.violations.map(v => `<div style="color:var(--danger);font-size:12px;">• NOW: ${escHtml(v)}</div>`).join('') : '')
                     + unknowns.map(u => `<div style="color:var(--warn, #ff9f0a);font-size:12px;">• NOW: ${escHtml(u)}</div>`).join('')
-                    + (cur.rwyIdent && !nowEv.xwEvaluated && steadyOrGust(cur) ? `<div style="color:var(--sub-text);font-size:11px;">Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'direction not reported'}) — not evaluated</div>` : '')
+                    + (cur.rwyIdent && !nowEv.xwEvaluated && steadyOrGust(cur) ? `<div style="color:var(--sub-text);font-size:12px;">Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'direction not reported'}) — not evaluated</div>` : '')
                     + _magVarNote(cur.rwyIdent);
                 const ageMin = Math.floor((Date.now() - new Date(lastMetarObj.time?.dt).getTime()) / 60000);
                 const ageLbl = isFinite(ageMin) && ageMin > 60 ? ` · METAR ${Math.floor(ageMin / 60)} h ${ageMin % 60} min old` : ' (METAR)';
                 nowBlock = `<div style="margin-bottom:10px;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;">
-                    <div style="font-size:10px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:4px;">NOW${ageLbl}</div>
+                    <div style="font-size:12px;font-weight:800;letter-spacing:0.5px;color:var(--sub-text);margin-bottom:4px;">NOW${ageLbl}</div>
                     <div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;word-break:break-word;margin-bottom:6px;">${buildHighlightedMetarHtml(lastMetarObj.raw, nowEv.violations, cur)}</div>
                     ${chip}${why ? `<div style="margin-top:6px;">${why}</div>` : ''}</div>`;
             } else {
@@ -1993,15 +1996,15 @@
                 summary = `GO ✅ ${range} (${label})`; sumColor = 'var(--success)'; planSt = 'GO';
             }
             if (inWin.length && wE > validEnd) {
-                summary += `<div style="font-size:11px;color:var(--sub-text);font-weight:400;margin-top:2px;">Window extends beyond the TAF (ends ${gngHM(new Date(validEnd))}).</div>`;
+                summary += `<div style="font-size:12px;color:var(--sub-text);font-weight:400;margin-top:2px;">Window extends beyond the TAF (ends ${gngHM(new Date(validEnd))}).</div>`;
             }
 
             const controls = `
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Depart (${escHtml(tzSuffix().trim())})
+                    <label style="font-size:12px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Depart (${escHtml(tzSuffix().trim())})
                         <input type="time" value="${escHtml(dep)}" onchange="gngSetDep(this.value)" style="background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:6px;padding:4px 6px;font-size:13px;">
                     </label>
-                    <label style="font-size:11px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Duration
+                    <label style="font-size:12px;color:var(--sub-text);display:flex;align-items:center;gap:6px;">Duration
                         <select onchange="gngSetDur(this.value)" style="background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:6px;padding:4px 6px;font-size:13px;">
                             ${[1,2,3,4,5,6].map(n => `<option value="${n}"${n === gngDuration ? ' selected' : ''}>${n} h</option>`).join('')}
                         </select>
@@ -2026,7 +2029,7 @@
                 const pp = i > 0 ? tzParts(slots[i - 1].start.getTime()) : null;
                 const midnight = !!pp && (pp.d !== tp.d || pp.mo !== tp.mo);
                 const lbl = midnight ? dayFmt(s.start) : (i % step === 0 ? gngPad(h) : '');
-                hrLbls += `<div style="font-size:9px;line-height:11px;color:${midnight ? 'var(--text, #fff)' : '#8e8e93'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
+                hrLbls += `<div style="font-size:12px;line-height:11px;color:${midnight ? 'var(--text, #fff)' : 'var(--sub-text)'};font-weight:${midnight ? 800 : 600};white-space:nowrap;overflow:visible;">${lbl}</div>`;
                 bars += `<div onclick="gngSelect(${ms})" title="${fmtHM(ms)} ${escHtml(s.status === 'NOGO' ? 'NO-GO' : s.status)}" style="height:26px;background:${colors[s.status]};cursor:pointer;box-sizing:border-box;${midnight ? 'border-left:2px solid #fff;' : ''}${sel ? 'outline:2px solid #fff;outline-offset:-2px;' : ''}"></div>`;
                 bracket += `<div style="height:4px;margin-top:3px;background:${inW ? 'var(--accent, #0a84ff)' : 'transparent'};"></div>`;
             });
@@ -2034,7 +2037,7 @@
             if (nowEv) {
                 const st = nowEv.violations.length ? 'NOGO' : 'GO';
                 const selN = gngSelected === 'now';
-                nowCell = `<div onclick="gngSelect('now')" title="NOW (METAR): ${st === 'NOGO' ? 'NO-GO' : 'GO'}" style="flex:0 0 38px;height:26px;margin-top:11px;border-radius:5px;background:${colors[st]};color:${fg[st]};font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;${selN ? 'outline:2px solid #fff;outline-offset:1px;' : ''}">NOW</div>`;
+                nowCell = `<div onclick="gngSelect('now')" title="NOW (METAR): ${st === 'NOGO' ? 'NO-GO' : 'GO'}" style="flex:0 0 38px;height:26px;margin-top:11px;border-radius:5px;background:${colors[st]};color:${fg[st]};font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box;${selN ? 'outline:2px solid #fff;outline-offset:1px;' : ''}">NOW</div>`;
             }
             const strip = `<div style="display:flex;gap:6px;align-items:flex-start;padding:2px 0 4px;">
                 ${nowCell}
@@ -2044,7 +2047,7 @@
                     <div style="display:grid;grid-template-columns:${cols};">${bracket}</div>
                 </div>
             </div>
-            <div style="font-size:9px;color:#8e8e93;margin-top:2px;">Hours in ${escHtml(tzEffective().label)} (${escHtml(tzSuffix().trim())}) · <span style="color:var(--accent, #0a84ff);">▬</span> planned window · tap a bar for details</div>`;
+            <div style="font-size:12px;color:var(--sub-text);margin-top:2px;">Hours in ${escHtml(tzEffective().label)} (${escHtml(tzSuffix().trim())}) · <span style="color:var(--accent, #0a84ff);">▬</span> planned window · tap a bar for details</div>`;
 
             let detail = '';
             const selSlot = slots.find(s => s.start.getTime() === gngSelected);
@@ -3416,7 +3419,7 @@
                     <div style="font-size:17px;font-weight:800;color:#fff;margin-bottom:10px;">
                         Cannot display in-app
                     </div>
-                    <div style="font-size:13px;color:#8e8e93;line-height:1.7;max-width:280px;margin-bottom:28px;">
+                    <div style="font-size:13px;color:var(--sub-text);line-height:1.7;max-width:280px;margin-bottom:28px;">
                         This site blocks embedded viewing for security reasons.
                         Tap the button below to open it in your browser.
                     </div>
@@ -3426,7 +3429,7 @@
                               font-size:15px;font-weight:800;display:inline-block;">
                         Open in Browser ↗
                     </a>
-                    <div style="margin-top:16px;font-size:11px;color:#444;">${safeText}</div>
+                    <div style="margin-top:16px;font-size:12px;color:var(--sub-text);">${safeText}</div>
                 </body></html>`;
                 return;
             }
@@ -3480,7 +3483,7 @@
                         <div style="font-size:17px;font-weight:800;color:#fff;margin-bottom:10px;">
                             Cannot display in-app
                         </div>
-                        <div style="font-size:13px;color:#8e8e93;line-height:1.7;max-width:280px;
+                        <div style="font-size:13px;color:var(--sub-text);line-height:1.7;max-width:280px;
                                     margin-bottom:28px;">
                             1800wxbrief.com blocks embedded viewing for security reasons.
                             Tap the button below to open it in your browser.
@@ -3491,7 +3494,7 @@
                                   font-size:15px;font-weight:800;display:inline-block;">
                             Open FlightService ↗
                         </a>
-                        <div style="margin-top:16px;font-size:11px;color:#444;">
+                        <div style="margin-top:16px;font-size:12px;color:var(--sub-text);">
                             ${links.flightservice}
                         </div>
                     </body>
@@ -3646,7 +3649,7 @@
                 <span>⚡ OFFLINE MODE</span>
                 <span style="margin:0 8px;opacity:0.3;">|</span>
                 <span>Showing cached data · ${ageStr}</span>
-                <span style="margin-left:8px;background:rgba(0,0,0,0.25);padding:2px 10px;border-radius:10px;font-size:10px;">
+                <span style="margin-left:8px;background:rgba(0,0,0,0.25);padding:2px 10px;border-radius:10px;font-size:12px;">
                     ${navigator.onLine ? 'Tap to refresh ↻' : 'No connection'}
                 </span>`;
 
@@ -4019,9 +4022,9 @@
                     const color  = cc[f.flight_rules] || '#333';
                     return `<div class="pp-taf-period" style="${isNow ? 'background:#e8f5e8;border-left:3px solid #1a7a1a;padding-left:9px;' : ''}">` +
                         `<span style="font-weight:700;color:#222;">${fmtT(f.start_time.dt)}–${fmtT(f.end_time.dt)}</span>` +
-                        (type ? `<span style="background:#ddd;color:#555;padding:1px 5px;border-radius:3px;font-size:10px;margin-left:6px;">${type}</span>` : '') +
+                        (type ? `<span style="background:#ddd;color:#555;padding:1px 5px;border-radius:3px;font-size:12px;margin-left:6px;">${type}</span>` : '') +
                         `<span style="float:right;font-weight:900;color:${color};">${f.flight_rules || '—'}</span>` +
-                        `<div style="margin-top:3px;color:#444;font-size:10.5px;">Wind ${fmtW(f)} · Vis ${fmtV(f)}${ceil ? ' · ' + ceil : ''}${wxP ? ' · ' + wxP : ''}</div>` +
+                        `<div style="margin-top:3px;color:#444;font-size:12px;">Wind ${fmtW(f)} · Vis ${fmtV(f)}${ceil ? ' · ' + ceil : ''}${wxP ? ' · ' + wxP : ''}</div>` +
                         `</div>`;
                 }).join('');
                 tafHTML = '';
@@ -4041,11 +4044,11 @@
                         <div>
                             <div style="font-size:26px;font-weight:900;letter-spacing:2px;font-family:'SF Mono','Courier New',monospace;color:#111;">${escHtml(icao)}</div>
                             <div style="font-size:14px;color:#333;margin-top:2px;font-weight:600;">${escHtml(stName)}</div>
-                            <div style="font-size:11px;color:#777;margin-top:2px;">${escHtml([stElev, stCoords].filter(Boolean).join("  ·  "))}</div>
+                            <div style="font-size:12px;color:#5c5c62;margin-top:2px;">${escHtml([stElev, stCoords].filter(Boolean).join("  ·  "))}</div>
                         </div>
                         <span class="pp-cat" style="background:${catBg[rules]||'#f4f4f6'};color:${catColor[rules]||'#333'};flex-shrink:0;">${rules}</span>
                     </div>
-                    <div style="font-size:10px;color:#999;margin-top:8px;">Generated ${utcStr}</div>
+                    <div style="font-size:12px;color:#5c5c62;margin-top:8px;">Generated ${utcStr}</div>
                 </div>
 
                 <h2>METAR</h2>
@@ -4078,14 +4081,14 @@
             const content = document.getElementById('printPreviewContent').innerHTML;
             const printStyles = `
                 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111; background: #fff; margin: 0; padding: 20px 28px; font-size: 13px; line-height: 1.5; max-width: 720px; }
-                h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #444; border-bottom: 1.5px solid #e0e0e0; padding-bottom: 4px; margin: 18px 0 8px; }
+                h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #444; border-bottom: 1.5px solid #e0e0e0; padding-bottom: 4px; margin: 18px 0 8px; }
                 h2:first-of-type { margin-top: 4px; }
-                .pp-raw { font-family: 'SF Mono','Courier New',monospace; font-size: 11px; background: #f4f4f6; border-radius: 6px; padding: 8px 12px; word-break: break-all; margin-bottom: 8px; color: #111; border-left: 3px solid #ccc; }
+                .pp-raw { font-family: 'SF Mono','Courier New',monospace; font-size: 12px; background: #f4f4f6; border-radius: 6px; padding: 8px 12px; word-break: break-all; margin-bottom: 8px; color: #111; border-left: 3px solid #ccc; }
                 .pp-grid { display: grid; grid-template-columns: 120px 1fr; gap: 3px 10px; font-size: 12px; margin-bottom: 6px; }
-                .pp-label { font-weight: 700; color: #555; font-size: 11px; }
+                .pp-label { font-weight: 700; color: #555; font-size: 12px; }
                 .pp-cat { display: inline-block; padding: 4px 14px; border-radius: 6px; font-weight: 900; font-size: 14px; letter-spacing: 1.5px; }
-                .pp-taf-period { font-size: 11px; margin: 3px 0; padding: 5px 10px; background: #f4f4f6; border-radius: 5px; font-family: 'SF Mono','Courier New',monospace; }
-                .pp-footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 9px; color: #999; text-align: center; }
+                .pp-taf-period { font-size: 12px; margin: 3px 0; padding: 5px 10px; background: #f4f4f6; border-radius: 5px; font-family: 'SF Mono','Courier New',monospace; }
+                .pp-footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #ddd; font-size: 12px; color: #5c5c62; text-align: center; }
                 @media print { body { padding: 8px; } }
             `;
             const fullHTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
@@ -4124,19 +4127,19 @@
                     <td style="font-weight:700;color:#0a6abf;font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(l.label)}</td>
                     <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(wind)}</td>
                     <td style="font-family:'SF Mono','Courier New',monospace;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(temp)}</td>
-                    <td style="font-size:10px;font-weight:700;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(isa)}</td>
+                    <td style="font-size:12px;font-weight:700;padding:4px 10px;border-bottom:1px solid #eee;">${escHtml(isa)}</td>
                 </tr>`;
             }).join('');
             return `<table style="border-collapse:collapse;font-size:12px;width:100%;margin-bottom:4px;border:1px solid #e0e0e0;border-radius:6px;overflow:hidden;">
                 <thead><tr style="background:#f4f4f6;">
-                    <th style="text-align:left;padding:5px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Level</th>
-                    <th style="text-align:left;padding:5px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Wind</th>
-                    <th style="text-align:left;padding:5px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Temp</th>
-                    <th style="text-align:left;padding:5px 10px;font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">ISA Δ</th>
+                    <th style="text-align:left;padding:5px 10px;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Level</th>
+                    <th style="text-align:left;padding:5px 10px;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Wind</th>
+                    <th style="text-align:left;padding:5px 10px;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">Temp</th>
+                    <th style="text-align:left;padding:5px 10px;font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#666;font-weight:700;">ISA Δ</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
             </table>
-            <div style="font-size:9px;color:#aaa;margin-top:2px;">NWP model data · advisory only</div>`;
+            <div style="font-size:12px;color:#5c5c62;margin-top:2px;">NWP model data · advisory only</div>`;
         }
 
         // ================================================================
@@ -4379,8 +4382,8 @@
                 const label = dash && n === 'metar' ? 'DASHBOARD' : dash && n === 'taf' ? 'WEATHER' : TAB_LABELS[n];
                 const prot = TAB_PROTECTED.includes(n), byAdmin = !prot && _tabAdminHidden(n) && !admin;
                 let ctl;
-                if (prot) ctl = '<span class="tp-core" style="font-size:10px;font-weight:700;color:#888;letter-spacing:0.5px;text-transform:uppercase;min-width:84px;text-align:center;">🔒 Core</span>';
-                else if (byAdmin) ctl = '<span class="tp-admin" style="font-size:10px;font-weight:700;color:#ff9f0a;letter-spacing:0.3px;min-width:84px;text-align:center;">Hidden by admin</span>';
+                if (prot) ctl = '<span class="tp-core" style="font-size:12px;font-weight:700;color:var(--sub-text);letter-spacing:0.5px;text-transform:uppercase;min-width:84px;text-align:center;">🔒 Core</span>';
+                else if (byAdmin) ctl = '<span class="tp-admin" style="font-size:12px;font-weight:700;color:#ff9f0a;letter-spacing:0.3px;min-width:84px;text-align:center;">Hidden by admin</span>';
                 else ctl = '<label class="toggle-switch" style="flex-shrink:0;"><input type="checkbox" class="tp-sw" ' + (p.hidden.includes(n) ? '' : 'checked ') + 'aria-label="Show ' + label + '" onchange="toggleTabShown(\'' + n + '\', this.checked)"><span class="toggle-slider"></span></label>';
                 return '<div class="tabpref-row" data-tab="' + n + '" style="display:flex;align-items:center;gap:8px;padding:6px 0;' + (i ? 'border-top:1px solid #222;' : '') + '">' +
                     '<div style="flex:1;font-size:13px;font-weight:700;' + (p.hidden.includes(n) || byAdmin ? 'opacity:0.5;' : '') + '">' + label + '</div>' + ctl +
@@ -5679,7 +5682,7 @@
                         const p2 = n => String(n).padStart(2, '0');
                         const ageMin = Math.max(0, Math.round((Date.now() - it.getTime()) / 60000));
                         const ageStr = ageMin < 90 ? `${ageMin} min ago` : `${Math.round(ageMin / 60)} h ago`;
-                        issuedHtml = `<div class="dash-taf-issued" style="font-size:10px;color:var(--sub-text);margin-bottom:4px;">Issued ${fmtDMHM(it.getTime())} (${ageStr})</div>`;
+                        issuedHtml = `<div class="dash-taf-issued" style="font-size:12px;color:var(--sub-text);margin-bottom:4px;">Issued ${fmtDMHM(it.getTime())} (${ageStr})</div>`;
                     }
                     content.innerHTML = `${issuedHtml}<div class="dash-taf-raw">${formatRawTaf(taf.raw, forecast)}</div>`;
                     content.dataset.loaded = '1';
@@ -7896,7 +7899,7 @@
                     <div class="multi-header">
                         <div style="display:flex;align-items:center;gap:8px;">
                             <div class="multi-icao">${icao}</div>
-                            <div style="background:var(--danger);color:#fff;font-size:10px;font-weight:900;
+                            <div style="background:var(--danger);color:#fff;font-size:12px;font-weight:900;
                                         padding:2px 7px;border-radius:4px;letter-spacing:0.5px;">ERROR</div>
                         </div>
                         <div class="multi-remove"
@@ -7905,7 +7908,7 @@
                     <div style="color:var(--danger);font-size:12px;margin-top:8px;line-height:1.4;">
                         ⚠️ ${safe}
                     </div>
-                    <div style="color:var(--sub-text);font-size:11px;margin-top:6px;">
+                    <div style="color:var(--sub-text);font-size:12px;margin-top:6px;">
                         Tap card to retry · or remove with ×
                     </div>
                 </div>`;
@@ -8092,7 +8095,7 @@
                         Search for an airport above, or add one to your<br>favourites to get started.
                     </div>
                     <button onclick="document.getElementById('searchInput')?.focus()"
-                            style="margin-top:8px;background:var(--accent);color:#fff;
+                            style="margin-top:8px;background:var(--accent);color:var(--th-on-accent, #fff);
                                    border:none;border-radius:10px;padding:11px 28px;
                                    font-size:15px;font-weight:700;cursor:pointer;
                                    box-shadow:0 2px 12px rgba(10,132,255,0.35);">
@@ -8179,11 +8182,11 @@
                             <div style="display:flex;align-items:baseline;gap:5px;">
                                 <div class="multi-icao">${icao}</div>
                                 ${cached.stationIata
-                                    ? `<div style="font-size:11px;font-weight:600;color:var(--sub-text);
+                                    ? `<div style="font-size:12px;font-weight:600;color:var(--sub-text);
                                                    font-family:'SF Mono',monospace;">${cached.stationIata}</div>`
                                     : ''}
                             </div>
-                            <div style="background:${rulesBg};color:${rulesColor};font-size:11px;font-weight:900;padding:3px 9px;border-radius:5px;letter-spacing:0.5px;">${rules}</div>
+                            <div style="background:${rulesBg};color:${rulesColor};font-size:12px;font-weight:900;padding:3px 9px;border-radius:5px;letter-spacing:0.5px;">${rules}</div>
                             <div class="dash-age" style="color:${ageColor};">${ageMin > 60 ? '⚠️ ' : ''}${ageMin}m ago</div>
                         </div>
                         <div style="display:flex;align-items:center;gap:6px;">
@@ -8271,7 +8274,7 @@
                 return '#ccc';
             };
             const wxHtml = wxCodes.length > 0
-                ? wxCodes.map(wx => `<span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:${wxColor(wx.repr)};font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;">${wx.repr}</span>`).join(' ')
+                ? wxCodes.map(wx => `<span style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:${wxColor(wx.repr)};font-size:12px;font-weight:700;padding:1px 6px;border-radius:3px;">${wx.repr}</span>`).join(' ')
                 : '';
 
             // ── Temp / Dew / RH ──
@@ -8316,7 +8319,7 @@
         
             const badge = (label, bg, color) =>
                 `<div style="background:${bg};color:${color};
-                             font-size:11px;font-weight:900;
+                             font-size:12px;font-weight:900;
                              padding:3px 0;border-radius:5px;
                              letter-spacing:0.4px;text-align:center;
                              width:44px;">${label}</div>`;
@@ -8336,7 +8339,7 @@
                         <div style="flex:1;min-width:0;">
                             <div style="font-size:14px;font-weight:800;color:#fff;
                                         white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                ${name}${iata ? `<span style="font-size:11px;font-weight:600;
+                                ${name}${iata ? `<span style="font-size:12px;font-weight:600;
                                                                color:var(--sub-text);margin-left:6px;">${iata}</span>` : ''}
                             </div>
                         </div>
@@ -8366,7 +8369,7 @@
                                     <span style="font-size:17px;font-weight:800;color:#fff;">${windDirStr}</span>
                                     ${!isCalm ? `
                                     <span style="font-size:15px;font-weight:700;color:#fff;margin-left:4px;">${windSpd}</span>
-                                    <span style="font-size:11px;color:var(--sub-text);"> kt</span>
+                                    <span style="font-size:12px;color:var(--sub-text);"> kt</span>
                                     ${windGust
                                         ? `<span style="font-size:12px;font-weight:800;
                                                       color:var(--danger);margin-left:3px;">G${windGust}</span>`
@@ -8378,7 +8381,7 @@
                             <div style="font-size:12px;color:#bbb;margin-top:2px;">${vis}</div>
                             <div style="font-size:12px;color:#bbb;">${cloudStr}</div>
                             ${wxHtml ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;">${wxHtml}</div>` : ''}
-                            ${fogRisk ? `<div style="font-size:10px;font-weight:700;color:var(--warn);margin-top:2px;">🌫 Fog risk</div>` : ''}
+                            ${fogRisk ? `<div style="font-size:12px;font-weight:700;color:var(--warn);margin-top:2px;">🌫 Fog risk</div>` : ''}
 
                         </div>
         
@@ -8388,9 +8391,9 @@
                             <!-- RIGHT-LEFT sub-column: numbers stacked -->
                             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
                                 <div style="font-size:19px;font-weight:700;color:#fff;line-height:1;">${tempStr}</div>
-                                <div style="font-size:11px;color:var(--sub-text);">${dewStr} ${rh !== '--' ? rh+'%' : ''}</div>
-                                <div style="font-size:11px;color:var(--sub-text);font-family:'SF Mono',monospace;">${pressStr}</div>
-                                ${daStr ? `<div style="font-size:10px;font-weight:700;color:${daWarn ? 'var(--warn)' : 'var(--sub-text)'};font-family:'SF Mono',monospace;">${daStr}</div>` : ''}
+                                <div style="font-size:12px;color:var(--sub-text);">${dewStr} ${rh !== '--' ? rh+'%' : ''}</div>
+                                <div style="font-size:12px;color:var(--sub-text);font-family:'SF Mono',monospace;">${pressStr}</div>
+                                ${daStr ? `<div style="font-size:12px;font-weight:700;color:${daWarn ? 'var(--warn)' : 'var(--sub-text)'};font-family:'SF Mono',monospace;">${daStr}</div>` : ''}
                                 <div style="font-size:13px;font-weight:800;color:${ageColor};margin-top:2px;">${ageLabel}</div>
                             </div>
         
@@ -8411,7 +8414,7 @@
                                     if (initial === worst) {
                                         return `
                                             <div style="display:flex;border-radius:5px;overflow:hidden;width:44px;
-                                                        font-size:11px;font-weight:900;letter-spacing:0.4px;">
+                                                        font-size:12px;font-weight:900;letter-spacing:0.4px;">
                                                 <div style="flex:1;background:${initBg};color:${initColor};
                                                             text-align:center;padding:3px 0;">TAF</div>
                                             </div>`;
@@ -8424,7 +8427,7 @@
                                     return `
                                         <div title="TAF: ${initial} initially → ${worst} worst"
                                              style="display:flex;border-radius:5px;overflow:hidden;
-                                                    font-size:9px;font-weight:900;letter-spacing:0.2px;width:58px;">
+                                                    font-size:12px;font-weight:900;letter-spacing:0.2px;width:58px;">
                                             <div style="flex:1;background:${initBg};color:${initColor};
                                                         text-align:center;padding:3px 2px;line-height:1.2;">
                                                 ${initial}

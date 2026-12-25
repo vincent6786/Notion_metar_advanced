@@ -928,18 +928,18 @@ function searchWeatherTerms() {
     let html = `
         <div style="margin-bottom:16px; padding:10px; background:#111; border-radius:8px; border:1px solid #2a2a2a;">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                <div style="font-size:11px; color:var(--sub-text);">
+                <div style="font-size:12px; color:var(--sub-text);">
                     <strong style="color:#e8a020;">${matches.length}</strong> result${matches.length !== 1 ? 's' : ''} found
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <button onclick="window.open('https://www.weather.gov/media/wrh/mesowest/metar_decode_key.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR KEY ↗
                     </button>
                     <button onclick="window.open('/METAR_TAF%20Abbreviations.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR/TAF REF ↗
                     </button>
                 </div>
@@ -952,14 +952,14 @@ function searchWeatherTerms() {
             <div style="background:#111; padding:12px; border-radius:8px; border:1px solid #2a2a2a; margin-bottom:8px;">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
                     <div style="font-size:14px; font-weight:800; color:#e8a020; font-family:'SF Mono',monospace;">${item.code}</div>
-                    <div style="font-size:10px; font-weight:600; color:#666; text-transform:uppercase; letter-spacing:0.5px;">${item.category.replace(/_/g, ' ')}</div>
+                    <div style="font-size:12px; font-weight:600; color:var(--sub-text); text-transform:uppercase; letter-spacing:0.5px;">${item.category.replace(/_/g, ' ')}</div>
                 </div>
                 <div style="font-size:12px; color:#fff; line-height:1.5;">${item.meaning}</div>
             </div>
         `;
     });
     if (matches.length > WX_MAX) {
-        html += `<div style="text-align:center;padding:20px;color:#444;font-size:12px;">Showing ${WX_MAX} of ${matches.length} — refine your search</div>`;
+        html += `<div style="text-align:center;padding:20px;color:var(--sub-text);font-size:12px;">Showing ${WX_MAX} of ${matches.length} — refine your search</div>`;
     }
     
     resultsEl.innerHTML = html;
@@ -990,16 +990,16 @@ function displayAllWeatherTerms() {
     let html = `
         <div style="margin-bottom:16px; padding:10px; background:#111; border-radius:8px; border:1px solid #2a2a2a;">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                <div style="font-size:11px; color:var(--sub-text);">METAR weather code reference</div>
+                <div style="font-size:12px; color:var(--sub-text);">METAR weather code reference</div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <button onclick="window.open('https://www.weather.gov/media/wrh/mesowest/metar_decode_key.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR KEY ↗
                     </button>
                     <button onclick="window.open('/METAR_TAF%20Abbreviations.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR/TAF REF ↗
                     </button>
                 </div>
@@ -1061,16 +1061,16 @@ function displayAllCategories() {
     let html = `
         <div style="margin-bottom:16px; padding:10px; background:#111; border-radius:8px; border:1px solid #2a2a2a;">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                <div style="font-size:11px; color:var(--sub-text);">All weather term categories</div>
+                <div style="font-size:12px; color:var(--sub-text);">All weather term categories</div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <button onclick="window.open('https://www.weather.gov/media/wrh/mesowest/metar_decode_key.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#e8a020; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR KEY ↗
                     </button>
                     <button onclick="window.open('/METAR_TAF%20Abbreviations.pdf', '_blank')" 
                             class="tool-btn" 
-                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:10px; font-weight:700;">
+                            style="background:#34c759; border:none; color:#000; padding:4px 8px; font-size:12px; font-weight:700;">
                         METAR/TAF REF ↗
                     </button>
                 </div>
@@ -1198,7 +1198,7 @@ function _aeroInjectStyles() {
             to   { opacity:1; transform:translateY(0); }
         }
         .aero-pill {
-            font-size:11px; font-weight:800; letter-spacing:0.3px;
+            font-size:12px; font-weight:800; letter-spacing:0.3px;
             padding:5px 11px; border-radius:20px; cursor:pointer;
             transition:opacity 0.15s; opacity:0.5;
             text-transform:uppercase; white-space:nowrap;
@@ -1244,7 +1244,7 @@ function _aeroInjectUI(container) {
                               font-size:15px;font-weight:500;padding:9px 0;outline:none;"
                        oninput="_aeroOnInput()" />
                 <button id="aero-clear" onclick="_aeroClear()"
-                        style="display:none;border:none;background:none;color:#888;
+                        style="display:none;border:none;background:none;color:var(--sub-text);
                                font-size:18px;padding:4px 6px;cursor:pointer;line-height:1;">×</button>
             </div>
 
@@ -1286,11 +1286,11 @@ function _aeroInjectUI(container) {
             <!-- Count + sync -->
             <div style="display:flex;justify-content:space-between;align-items:center;
                         padding:0 2px;margin-top:2px;">
-                <div id="aero-count" style="font-size:12px;color:#555;font-weight:600;"></div>
+                <div id="aero-count" style="font-size:12px;color:var(--sub-text);font-weight:600;"></div>
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <div id="aero-sync-info" style="font-size:11px;color:#555;"></div>
+                    <div id="aero-sync-info" style="font-size:12px;color:var(--sub-text);"></div>
                     <button id="aero-sync-btn" onclick="_aeroLoadData(true)"
-                            style="font-size:11px;color:#e8a020;background:none;border:none;
+                            style="font-size:12px;color:#e8a020;background:none;border:none;
                                    cursor:pointer;padding:2px 0;font-weight:700;">↻ Sync</button>
                 </div>
             </div>
@@ -1301,7 +1301,7 @@ function _aeroInjectUI(container) {
             <div style="text-align:center;padding:40px 0;">
                 <div style="width:28px;height:28px;border:3px solid #333;border-top-color:#e8a020;
                             border-radius:50%;animation:spin 0.9s linear infinite;margin:0 auto 12px;"></div>
-                <div style="font-size:12px;color:#555;">Loading databases…</div>
+                <div style="font-size:12px;color:var(--sub-text);">Loading databases…</div>
             </div>
         </div>
 
@@ -1583,8 +1583,8 @@ function _aeroRender() {
         resultsEl.innerHTML = `
             <div style="text-align:center;padding:50px 20px;">
                 <div style="font-size:36px;opacity:0.3;margin-bottom:12px;">⌕</div>
-                <div style="color:#555;font-size:14px;font-weight:600;">No results</div>
-                <div style="color:#444;font-size:12px;margin-top:4px;">
+                <div style="color:var(--sub-text);font-size:14px;font-weight:600;">No results</div>
+                <div style="color:var(--sub-text);font-size:12px;margin-top:4px;">
                     ${term ? 'Try a different term or search mode' : 'Select a database to browse'}
                 </div>
             </div>`;
@@ -1614,7 +1614,7 @@ function _aeroRender() {
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
                 <div style="font-family:monospace;font-weight:800;font-size:15px;
                             color:#fff;line-height:1.3;word-break:break-all;">${acronymHTML}</div>
-                <span style="flex-shrink:0;font-size:10px;font-weight:800;letter-spacing:0.5px;
+                <span style="flex-shrink:0;font-size:12px;font-weight:800;letter-spacing:0.5px;
                              text-transform:uppercase;padding:3px 9px;border-radius:6px;
                              background:${c.bg};border:1px solid ${c.border};color:${c.text};">
                     ${item.source}
@@ -1624,8 +1624,8 @@ function _aeroRender() {
                 ${meaningHTML}
             </div>
             ${item.category && item.category !== 'General'
-                ? `<div style="display:inline-block;margin-top:8px;font-size:10px;font-weight:700;
-                               color:#555;text-transform:uppercase;letter-spacing:0.5px;
+                ? `<div style="display:inline-block;margin-top:8px;font-size:12px;font-weight:700;
+                               color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;
                                padding:2px 7px;border:1px solid #444;border-radius:5px;">
                        ${_aeroEsc(item.category)}
                    </div>`
@@ -1638,7 +1638,7 @@ function _aeroRender() {
 
     if (items.length > AERO_MAX_CARDS) {
         const hint = document.createElement('div');
-        hint.style.cssText = 'text-align:center;padding:20px;color:#444;font-size:12px;';
+        hint.style.cssText = 'text-align:center;padding:20px;color:var(--sub-text);font-size:12px;';
         hint.textContent = `Showing ${AERO_MAX_CARDS} of ${items.length} — refine your search`;
         resultsEl.appendChild(hint);
     }
@@ -1651,7 +1651,7 @@ function _aeroShowLoading() {
         <div style="text-align:center;padding:40px 0;">
             <div style="width:28px;height:28px;border:3px solid #333;border-top-color:#e8a020;
                         border-radius:50%;animation:spin 0.9s linear infinite;margin:0 auto 12px;"></div>
-            <div style="font-size:12px;color:#555;">Syncing databases…</div>
+            <div style="font-size:12px;color:var(--sub-text);">Syncing databases…</div>
         </div>`;
 }
 
@@ -1661,7 +1661,7 @@ function _aeroShowError(msg) {
         <div style="text-align:center;padding:40px 20px;">
             <div style="font-size:32px;margin-bottom:12px;">📡</div>
             <div style="color:#ff453a;font-size:13px;font-weight:700;margin-bottom:8px;">Couldn't load the lists</div>
-            <div style="color:#555;font-size:12px;line-height:1.6;">${msg}</div>
+            <div style="color:var(--sub-text);font-size:12px;line-height:1.6;">${msg}</div>
         </div>`;
     const c = document.getElementById('aero-count');
     if (c) c.textContent = '';
@@ -1677,7 +1677,7 @@ function _aeroUpdateSyncInfo(ts, isStale) {
                : `${Math.round(mins/1440)}d ago`;
     el.innerHTML = isStale
         ? `<span style="color:#ff9f0a;">⚠ Offline · cached ${age}</span>`
-        : `<span style="color:#444;">Synced ${age}</span>`;
+        : `<span style="color:var(--sub-text);">Synced ${age}</span>`;
 }
 
 function _aeroUpdateSyncBtn(label, disabled) {
@@ -1951,13 +1951,13 @@ async function wtFillMagVar() {
             const raw  = data?.result?.[0]?.declination;
             if (raw != null) mv = parseFloat(parseFloat(raw).toFixed(1));
         } catch(e) {
-            if (note) note.innerHTML = `⚠️ NOAA lookup failed. Enter manually, e.g. <b style="color:#888;">14W</b> or <b style="color:#888;">3E</b>.`;
+            if (note) note.innerHTML = `⚠️ NOAA lookup failed. Enter manually, e.g. <b style="color:var(--sub-text);">14W</b> or <b style="color:var(--sub-text);">3E</b>.`;
             return;
         }
     }
 
     if (mv == null) {
-        if (note) note.innerHTML = `⚠️ No mag var data for ${icao}. Enter manually, e.g. <b style="color:#888;">14W</b>.`;
+        if (note) note.innerHTML = `⚠️ No mag var data for ${icao}. Enter manually, e.g. <b style="color:var(--sub-text);">14W</b>.`;
         return;
     }
 
@@ -2358,7 +2358,7 @@ function cwSetMode(mode, skipSave) {
     const btnT = document.getElementById('cw-btn-type');
 
     const activeStyle  = 'background:#e8a020;color:#000;';
-    const inactiveStyle = 'background:transparent;color:#888;';
+    const inactiveStyle = 'background:transparent;color:var(--sub-text);';
 
     if (mode === 'visual') {
         if (vis)  vis.style.display  = 'block';
@@ -2674,7 +2674,7 @@ function cwUpdateStats() {
                 stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(48,209,88,0.12);border:1px solid rgba(48,209,88,0.4);color:#30d158;margin-bottom:8px;';
             } else {
                 stEl.textContent = `Crosswind ${xw1a.toFixed(1)} kt · ${hw1 >= 0 ? 'Headwind' : 'Tailwind'} ${Math.abs(hw1).toFixed(1)} kt`;
-                stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,255,255,0.04);border:1px solid #2a2a2a;color:#aaa;margin-bottom:8px;';
+                stEl.style.cssText = 'display:block;text-align:center;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:800;letter-spacing:0.5px;background:rgba(255,255,255,0.04);border:1px solid #2a2a2a;color:var(--sub-text);margin-bottom:8px;';
             }
         } else {
             stEl.style.display = 'none';
@@ -3007,7 +3007,7 @@ function initAirspaceMins() {
                        border:1px solid ${c === 'ALL' ? 'var(--accent)' : '#3a3a3c'};
                        background:${c === 'ALL' ? 'var(--accent)' : '#1c1c1e'};
                        color:${c === 'ALL' ? '#fff' : 'var(--sub-text)'};
-                       font-size:11px; font-weight:700; cursor:pointer; transition:all 0.15s; white-space:nowrap;">
+                       font-size:12px; font-weight:700; cursor:pointer; transition:all 0.15s; white-space:nowrap;">
                 ${c === 'ALL' ? 'ALL' : 'CLASS ' + c}
             </button>`).join('');
     }
@@ -3130,8 +3130,8 @@ function amRender() {
         // Qualifications bullets
         const qualHtml = d.qualifications.map(q =>
             `<div style="display:flex; gap:6px; align-items:flex-start; margin-bottom:5px;">
-                <span style="color:${c}; font-size:10px; margin-top:1px; flex-shrink:0;">▸</span>
-                <span style="font-size:11px; color:#aaa; line-height:1.45;">${q}</span>
+                <span style="color:${c}; font-size:12px; margin-top:1px; flex-shrink:0;">▸</span>
+                <span style="font-size:12px; color:var(--sub-text); line-height:1.45;">${q}</span>
             </div>`
         ).join('');
 
@@ -3142,7 +3142,7 @@ function amRender() {
                     <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; flex-shrink:0;">A</div>
                     <div>
                         <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class A</div>
-                        <div style="font-size:11px; color:var(--sub-text);">${d.altitude}</div>
+                        <div style="font-size:12px; color:var(--sub-text);">${d.altitude}</div>
                     </div>
                 </div>
                 <div style="padding:14px 16px; background:#0a0a0c; display:flex; flex-direction:column; gap:12px;">
@@ -3151,7 +3151,7 @@ function amRender() {
                         <span style="font-size:12px; color:${c}; font-weight:700; line-height:1.4;">${d.special}</span>
                     </div>
                     <div style="background:#111; border-radius:8px; padding:10px 12px; border:1px solid #1e1e1e;">
-                        <div style="font-size:9px; color:#555; font-weight:700; letter-spacing:0.6px; margin-bottom:8px;">PILOT QUALIFICATIONS</div>
+                        <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.6px; margin-bottom:8px;">PILOT QUALIFICATIONS</div>
                         ${qualHtml}
                     </div>
                 </div>
@@ -3163,15 +3163,15 @@ function amRender() {
 
         const rowsHtml = visRows.map((r, i) => `
             <div style="padding:12px 16px; ${i > 0 ? 'border-top:1px solid #1e1e1e;' : ''}">
-                <div style="font-size:10px; color:${c}; font-weight:700; margin-bottom:9px; letter-spacing:0.4px; text-transform:uppercase; opacity:0.9;">${r.label}</div>
+                <div style="font-size:12px; color:${c}; font-weight:700; margin-bottom:9px; letter-spacing:0.4px; text-transform:uppercase; opacity:0.9;">${r.label}</div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                     <div style="background:#161618; border-radius:8px; padding:10px 12px; border:1px solid #222;">
-                        <div style="font-size:9px; color:#555; font-weight:700; letter-spacing:0.6px; margin-bottom:5px;">VISIBILITY</div>
+                        <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.6px; margin-bottom:5px;">VISIBILITY</div>
                         <div style="font-size:20px; font-weight:900; color:#fff; font-family:'SF Mono',monospace; letter-spacing:-0.5px;">${r.vis}</div>
                     </div>
                     <div style="background:#161618; border-radius:8px; padding:10px 12px; border:1px solid #222;">
-                        <div style="font-size:9px; color:#555; font-weight:700; letter-spacing:0.6px; margin-bottom:5px;">CLOUD CLEARANCE</div>
-                        <div style="font-size:11px; font-weight:700; color:#ddd; line-height:1.55;">${r.cloud}</div>
+                        <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.6px; margin-bottom:5px;">CLOUD CLEARANCE</div>
+                        <div style="font-size:12px; font-weight:700; color:#ddd; line-height:1.55;">${r.cloud}</div>
                     </div>
                 </div>
                 ${amCloudSVG(r.cloud)}
@@ -3183,24 +3183,24 @@ function amRender() {
                 <div style="width:36px; height:36px; border-radius:8px; background:${c}; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:${textColor}; flex-shrink:0;">${d.cls}</div>
                 <div style="flex:1; min-width:0;">
                     <div style="font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px;">Class ${d.cls}</div>
-                    <div style="font-size:11px; color:var(--sub-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.altitude}</div>
+                    <div style="font-size:12px; color:var(--sub-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.altitude}</div>
                 </div>
-                ${allSame ? `<div style="font-size:10px; color:var(--sub-text); background:#2a2a2c; border-radius:4px; padding:3px 8px; font-weight:700; flex-shrink:0; white-space:nowrap;">DAY = NIGHT</div>` : ''}
+                ${allSame ? `<div style="font-size:12px; color:var(--sub-text); background:#2a2a2c; border-radius:4px; padding:3px 8px; font-weight:700; flex-shrink:0; white-space:nowrap;">DAY = NIGHT</div>` : ''}
             </div>
             <div style="background:#0a0a0c;">
                 <!-- Chart appearance -->
                 <div style="padding:10px 16px; border-bottom:1px solid #1a1a1a; display:flex; align-items:flex-start; gap:10px; flex-wrap:wrap;">
                     <div style="flex-shrink:0; margin-top:1px;">${chartBadge}</div>
                     <div style="flex:1; min-width:0;">
-                        <div style="font-size:9px; color:#555; font-weight:700; letter-spacing:0.5px; margin-bottom:2px;">SECTIONAL CHART</div>
-                        <div style="font-size:11px; color:#888; line-height:1.4;">${d.chart.color} — ${d.chart.shape}</div>
+                        <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.5px; margin-bottom:2px;">SECTIONAL CHART</div>
+                        <div style="font-size:12px; color:var(--sub-text); line-height:1.4;">${d.chart.color} — ${d.chart.shape}</div>
                     </div>
                 </div>
                 <!-- Weather rows -->
                 ${rowsHtml || `<div style="padding:14px 16px; font-size:12px; color:var(--sub-text); text-align:center;">No ${amState.mode}-specific rows.</div>`}
                 <!-- Qualifications -->
                 <div style="padding:10px 16px 14px; border-top:1px solid #1a1a1a;">
-                    <div style="font-size:9px; color:#555; font-weight:700; letter-spacing:0.5px; margin-bottom:8px;">PILOT QUALIFICATIONS</div>
+                    <div style="font-size:12px; color:var(--sub-text); font-weight:700; letter-spacing:0.5px; margin-bottom:8px;">PILOT QUALIFICATIONS</div>
                     ${qualHtml}
                 </div>
             </div>
@@ -3217,12 +3217,12 @@ function amCloudSVG(cloud) {
 
     if (isClear) {
         return `<div style="margin:8px 0 2px; padding:10px 12px; background:#0d1f0d; border-radius:8px; border:1px solid #1a3a1a; text-align:center;">
-            <span style="font-size:11px; color:#32d74b; font-weight:700; letter-spacing:0.4px;">CLEAR OF CLOUDS — no separation required</span>
+            <span style="font-size:12px; color:#32d74b; font-weight:700; letter-spacing:0.4px;">CLEAR OF CLOUDS — no separation required</span>
         </div>`;
     }
 
     return `<div style="margin:10px 0 2px;">
-        <div style="font-size:9px; color:#3a3a3a; font-weight:700; letter-spacing:0.5px; margin-bottom:4px;">CLEARANCE DIAGRAM</div>
+        <div style="font-size:12px; color:#3a3a3a; font-weight:700; letter-spacing:0.5px; margin-bottom:4px;">CLEARANCE DIAGRAM</div>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 132" width="100%" style="display:block; overflow:visible;">
           <defs>
             <!-- Cloud body gradient — top cloud -->
@@ -3378,7 +3378,7 @@ function setMorseMode(mode) {
         const panel = document.getElementById('morse' + m.charAt(0).toUpperCase() + m.slice(1) + 'Panel');
         if (btn) {
             btn.style.background = m === mode ? '#e8a020' : 'transparent';
-            btn.style.color      = m === mode ? '#000'    : '#888';
+            btn.style.color      = m === mode ? '#000'    : 'var(--sub-text)';
         }
         if (panel) panel.style.display = m === mode ? '' : 'none';
     });
@@ -3407,7 +3407,7 @@ function renderMorseTable(filter = '', cat = 'all') {
              onmouseout="this.style.borderColor='#333';this.style.background='#111'">
             <div style="font-size:22px;font-weight:900;color:#fff;font-family:'SF Mono',monospace;">${char}</div>
             <div style="font-size:14px;letter-spacing:3px;color:#e8a020;margin:4px 0;font-family:'SF Mono',monospace;">${code}</div>
-            <div style="font-size:9px;color:#666;letter-spacing:1px;">${code.replace(/\./g,'DI-').replace(/-/g,'DAH ').replace(/DI-/g,'DIT ').trim()}</div>
+            <div style="font-size:12px;color:var(--sub-text);letter-spacing:1px;">${code.replace(/\./g,'DI-').replace(/-/g,'DAH ').replace(/DI-/g,'DIT ').trim()}</div>
         </div>`).join('');
 }
 
@@ -3597,7 +3597,7 @@ function setWordsCat(cat) {
     document.querySelectorAll('[id^="mwCat-"]').forEach(btn => {
         const active = btn.id === 'mwCat-' + cat;
         btn.style.background    = active ? '#e8a020' : 'transparent';
-        btn.style.color         = active ? '#000'    : '#888';
+        btn.style.color         = active ? '#000'    : 'var(--sub-text)';
         btn.style.borderColor   = active ? '#e8a020' : '#444';
     });
     const customRow = document.getElementById('morseWordsCustomRow');
@@ -3655,7 +3655,7 @@ function playWordsCustom() {
     if (!val) return;
     _morseCurrentWord = val;
     const disp = document.getElementById('morseWordsDisplay');
-    if (disp) disp.innerHTML = '<span style="font-size:32px;letter-spacing:6px;font-family:\'SF Mono\',monospace;color:#666;font-weight:900;">▶ Playing...</span>';
+    if (disp) disp.innerHTML = '<span style="font-size:32px;letter-spacing:6px;font-family:\'SF Mono\',monospace;color:var(--sub-text);font-weight:900;">▶ Playing...</span>';
     playMorseWord();
 }
 
@@ -3707,7 +3707,7 @@ function set160Topic(t) {
     _160.quizQ = null;
     ['course','wind','tod','rod','tri','alt'].forEach(id => {
         const b = document.getElementById('r60t-' + id);
-        if (b) { b.style.background = id === t ? '#e8a020' : 'transparent'; b.style.color = id === t ? '#000' : '#888'; }
+        if (b) { b.style.background = id === t ? '#e8a020' : 'transparent'; b.style.color = id === t ? '#000' : 'var(--sub-text)'; }
     });
     set160Mode(_160.mode);
 }
@@ -3718,7 +3718,7 @@ function set160Mode(m) {
     if (m === 'quiz') _160.quizQ = null;
     ['ref','calc','example','quiz'].forEach(id => {
         const b = document.getElementById('r60m-' + id);
-        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : 'var(--sub-text)'; }
     });
     render160();
 }
@@ -3812,7 +3812,7 @@ function calcCourse160() {
             html += `<b>Direct-to heading change (TE + CA):</b> ${(te + ca).toFixed(1)}°`;
         }
     } else {
-        html = '<span style="color:#555;">Enter values above to calculate…</span>';
+        html = '<span style="color:var(--sub-text);">Enter values above to calculate…</span>';
     }
     el.innerHTML = html;
 }
@@ -3846,7 +3846,7 @@ function r60_windRef() {
     return _card('Crosswind Component (CWC)',
         _formula('CWC = Wind Speed × sin(Wind Angle)') +
         '<b>Quick sine table</b> (wind angle → factor):<br>' +
-        '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px;text-align:center;font-size:11px;">' +
+        '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px;text-align:center;font-size:12px;">' +
         ['10°→0.2','20°→0.3','30°→0.5','40°→0.6','50°→0.8','60°→0.9','70°→0.9','80°→1.0','90°→1.0',''].map(s =>
             s ? `<span style="background:#1a1a1a;border-radius:4px;padding:4px;">${s}</span>` : '<span></span>'
         ).join('') + '</div>'
@@ -3864,7 +3864,7 @@ function r60_windRef() {
     _card('Sine Shortcut',
         'For mental math: <b>sin(N°) ≈ (N÷10 + 2) / 10</b><br>' +
         'Close for <b>20°–40°</b>: sin 30 = (3+2)/10 = 0.5 ✓.<br>' +
-        '<span style="color:#888;font-size:11px;">⚠️ Above 40° it under-estimates the crosswind (sin 60 gives 0.8, actual 0.87; sin 50 gives 0.7, actual 0.77), and below 20° it over-estimates (sin 10 gives 0.3, actual 0.17). Use the quick table above.</span>'
+        '<span style="color:var(--sub-text);font-size:12px;">⚠️ Above 40° it under-estimates the crosswind (sin 60 gives 0.8, actual 0.87; sin 50 gives 0.7, actual 0.77), and below 20° it over-estimates (sin 10 gives 0.3, actual 0.17). Use the quick table above.</span>'
     );
 }
 
@@ -3888,7 +3888,7 @@ function calcWind160() {
     const tas = parseFloat(document.getElementById('r60_tas')?.value);
     const el = document.getElementById('r60_windResult');
     if (!el) return;
-    if (isNaN(rwy) || isNaN(wDir) || isNaN(wSpd)) { el.innerHTML = '<span style="color:#555;">Enter values above…</span>'; return; }
+    if (isNaN(rwy) || isNaN(wDir) || isNaN(wSpd)) { el.innerHTML = '<span style="color:var(--sub-text);">Enter values above…</span>'; return; }
     let ww = wDir - rwy;
     if (ww > 180) ww -= 360;
     if (ww < -180) ww += 360;
@@ -3915,7 +3915,7 @@ function r60_windExample() {
     return _card('Example — Downwind Leg RWY 19',
         '<b>Given:</b> Course 010°M (downwind RWY 19), TAS 100 kt, Wind 230°/10 kt.<br><br>' +
         '<b>Wind Angle:</b> 230° − 010° = 220° → normalise: 360° − 220° = <b>140°</b> (from left)<br>' +
-        '<span style="font-size:11px;color:#888;">Note: sin(140°) = sin(180°−140°) = sin(40°) ≈ 0.64 — use the acute equivalent for the quick table.</span><br><br>' +
+        '<span style="font-size:12px;color:var(--sub-text);">Note: sin(140°) = sin(180°−140°) = sin(40°) ≈ 0.64 — use the acute equivalent for the quick table.</span><br><br>' +
         '<b>CWC:</b> 10 × sin(140°) = 10 × 0.64 ≈ <b>6 kt</b> from left<br>' +
         '<b>WCA:</b> 6 × 60 / 100 = <b>4° left</b><br>' +
         '<b>Heading:</b> 010° − 4° = <b style="color:#30d158;">006°M</b><br><br>' +
@@ -3990,7 +3990,7 @@ function calcTOD160() {
             html += `<br><b>${diff > 0 ? '⚠️ TOO HIGH' : diff < 0 ? '⚠️ TOO LOW' : '✅ On path'}</b> by ${Math.abs(diff).toFixed(0)} ft`;
         }
     }
-    if (!html) html = '<span style="color:#555;">Enter altitude & elevation for TOD, or range for height check…</span>';
+    if (!html) html = '<span style="color:var(--sub-text);">Enter altitude & elevation for TOD, or range for height check…</span>';
     el.innerHTML = html;
 }
 
@@ -4046,7 +4046,7 @@ function r60_rodCalc() {
         _inp('r60_rodGS','Ground Speed (kt)','100%') +
         _inp('r60_rodAngle','Flight Path Angle (°)','100%') +
     '</div>' +
-    '<div style="font-size:10px;color:#555;text-transform:uppercase;letter-spacing:0.5px;margin:10px 0 6px;font-weight:700;">— or gradient mode —</div>' +
+    '<div style="font-size:12px;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.5px;margin:10px 0 6px;font-weight:700;">— or gradient mode —</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
         _inp('r60_rodDAlt','ΔAltitude (ft)','100%') +
         _inp('r60_rodDist','Distance (NM)','100%') +
@@ -4066,7 +4066,7 @@ function calcROD160() {
     if (!isNaN(gs) && gs > 0 && !isNaN(angle) && angle > 0) {
         const vs = (gs * angle * 100) / 60;
         html += `<b style="color:#e8a020;">V/S from ${angle}° at ${gs} kt:</b> ${Math.round(vs)} fpm<br>`;
-        if (angle === 3) html += `<span style="color:#888;">Shortcut check: ${gs} × 5 = ${gs * 5} fpm</span><br>`;
+        if (angle === 3) html += `<span style="color:var(--sub-text);">Shortcut check: ${gs} × 5 = ${gs * 5} fpm</span><br>`;
     }
     // Method 2: Gradient
     if (!isNaN(dAlt) && dAlt > 0 && !isNaN(dist) && dist > 0) {
@@ -4080,7 +4080,7 @@ function calcROD160() {
             html += `<b>Required V/S at ${gs} kt:</b> ${Math.round(vs2)} fpm`;
         }
     }
-    if (!html) html = '<span style="color:#555;">Enter GS + angle, or ΔAlt + distance…</span>';
+    if (!html) html = '<span style="color:var(--sub-text);">Enter GS + angle, or ΔAlt + distance…</span>';
     el.innerHTML = html;
 }
 
@@ -4163,7 +4163,7 @@ function calcAlt160() {
         return;
     }
 
-    const row = (label, val, color) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a1a1a;"><span style="color:#888;font-size:12px;">${label}</span><span style="color:${color||'#fff'};font-size:13px;font-weight:700;">${val}</span></div>`;
+    const row = (label, val, color) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a1a1a;"><span style="color:var(--sub-text);font-size:12px;">${label}</span><span style="color:${color||'#fff'};font-size:13px;font-weight:700;">${val}</span></div>`;
     let html = '';
 
     // Pressure Altitude — ALWAYS based on field elevation (not indicated altitude).
@@ -4176,14 +4176,14 @@ function calcAlt160() {
         pa = paRef + (1013.25 - qnh) * 30;
         const paLabel = !isNaN(elev) ? 'Field Elevation' : 'Ind Alt (no elev)';
         html += row('Pressure Altitude', `${Math.round(pa).toLocaleString()} ft`, '#e8a020');
-        html += `<div style="font-size:10px;color:#555;padding:2px 0 6px;">PA = ${paRef.toLocaleString()} (${paLabel}) + (1013.25 − ${qnh}) × 30 = ${Math.round(pa).toLocaleString()}</div>`;
+        html += `<div style="font-size:12px;color:var(--sub-text);padding:2px 0 6px;">PA = ${paRef.toLocaleString()} (${paLabel}) + (1013.25 − ${qnh}) × 30 = ${Math.round(pa).toLocaleString()}</div>`;
     }
 
     // ISA at indicated altitude (for True Altitude)
     if (!isNaN(indAlt) && !isNaN(oat)) {
         const isaAtInd = 15 - (indAlt * 2 / 1000);
         const isaDevInd = oat - isaAtInd;
-        html += row('ISA Temp at Ind Alt', `${isaAtInd.toFixed(1)}°C`, '#888');
+        html += row('ISA Temp at Ind Alt', `${isaAtInd.toFixed(1)}°C`, 'var(--sub-text)');
         html += row('ISA Deviation (at Ind)', `${isaDevInd >= 0 ? '+' : ''}${isaDevInd.toFixed(1)}°C ${isaDevInd >= 0 ? '(warm)' : '(cold)'}`, isaDevInd >= 0 ? '#ff9f0a' : '#00bfff');
 
         // True Altitude
@@ -4192,8 +4192,8 @@ function calcAlt160() {
             const correction = airColumn * isaDevInd * 0.004;
             const trueAlt = indAlt + correction;
             html += '<div style="height:8px;"></div>';
-            html += row('Air Column', `${airColumn.toLocaleString()} ft`, '#888');
-            html += row('Correction', `${correction >= 0 ? '+' : ''}${Math.round(correction)} ft (${Math.abs(isaDevInd * 0.4).toFixed(1)}%)`, '#888');
+            html += row('Air Column', `${airColumn.toLocaleString()} ft`, 'var(--sub-text)');
+            html += row('Correction', `${correction >= 0 ? '+' : ''}${Math.round(correction)} ft (${Math.abs(isaDevInd * 0.4).toFixed(1)}%)`, 'var(--sub-text)');
             html += row('True Altitude', `${Math.round(trueAlt).toLocaleString()} ft`, '#30d158');
         }
     }
@@ -4206,16 +4206,16 @@ function calcAlt160() {
         const daColor = (!isNaN(elev) && da > elev + 2000) ? '#ff453a' : '#e8a020';
 
         html += '<div style="height:8px;"></div>';
-        html += row('ISA Temp at PA', `${isaAtPA.toFixed(1)}°C`, '#888');
+        html += row('ISA Temp at PA', `${isaAtPA.toFixed(1)}°C`, 'var(--sub-text)');
         html += row('ISA Deviation (at PA)', `${isaDevPA >= 0 ? '+' : ''}${isaDevPA.toFixed(1)}°C`, isaDevPA >= 0 ? '#ff9f0a' : '#00bfff');
         html += row('Density Altitude', `${Math.round(da).toLocaleString()} ft`, daColor);
-        html += `<div style="font-size:10px;color:#555;padding:2px 0;">DA = ${Math.round(pa).toLocaleString()} + (${isaDevPA.toFixed(1)} × 120) = ${Math.round(da).toLocaleString()}</div>`;
+        html += `<div style="font-size:12px;color:var(--sub-text);padding:2px 0;">DA = ${Math.round(pa).toLocaleString()} + (${isaDevPA.toFixed(1)} × 120) = ${Math.round(da).toLocaleString()}</div>`;
         if (!isNaN(elev) && da > elev + 2000) {
             html += `<div style="color:#ff453a;font-weight:700;font-size:12px;padding:6px 0;">⚠️ DA exceeds field by ${Math.round(da - elev).toLocaleString()} ft — expect degraded performance</div>`;
         }
     }
 
-    if (!html) html = '<span style="color:#555;">Enter indicated altitude + QNH for PA, add OAT for ISA/True/DA, add elevation for True Alt…</span>';
+    if (!html) html = '<span style="color:var(--sub-text);">Enter indicated altitude + QNH for PA, add OAT for ISA/True/DA, add elevation for True Alt…</span>';
     el.innerHTML = html;
 }
 
@@ -4370,7 +4370,7 @@ function r60NewQ() {
             <input id="r60ans" type="number" placeholder="Your answer"
                    onkeypress="if(event.key==='Enter') r60CheckAns()"
                    style="flex:1;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:12px;color:#fff;font-size:15px;font-weight:700;">
-            <span style="color:#888;font-size:13px;font-weight:700;min-width:40px;">${unit}</span>
+            <span style="color:var(--sub-text);font-size:13px;font-weight:700;min-width:40px;">${unit}</span>
         </div>
         <button onclick="r60CheckAns()" style="width:100%;padding:12px;background:#30d158;color:#000;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;margin-top:10px;">Check Answer ↵</button>
         <div id="r60feedback" style="margin-top:10px;font-size:13px;font-weight:700;text-align:center;min-height:20px;"></div>`;
@@ -4460,9 +4460,9 @@ function r60_triRef() {
 
 function r60_triCalc() {
     return `<div style="display:flex;gap:4px;margin-bottom:12px;background:#111;border-radius:8px;padding:3px;border:1px solid #333;">
-        <button id="triSolve-find_heading" onclick="setTriMode('find_heading')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;">Find TH/GS</button>
-        <button id="triSolve-find_track" onclick="setTriMode('find_track')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;">Find TT/GS</button>
-        <button id="triSolve-find_wind" onclick="setTriMode('find_wind')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;color:#888;">Find Wind</button>
+        <button id="triSolve-find_heading" onclick="setTriMode('find_heading')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:#e8a020;color:#000;">Find TH/GS</button>
+        <button id="triSolve-find_track" onclick="setTriMode('find_track')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:var(--sub-text);">Find TT/GS</button>
+        <button id="triSolve-find_wind" onclick="setTriMode('find_wind')" style="flex:1;padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:var(--sub-text);">Find Wind</button>
     </div>
     <div class="tl-split">
     <div id="triInputs"></div>
@@ -4474,7 +4474,7 @@ function setTriMode(mode) {
     _triMode = mode;
     ['find_track','find_heading','find_wind'].forEach(m => {
         const b = document.getElementById('triSolve-' + m);
-        if (b) { b.style.background = m === mode ? '#e8a020' : 'transparent'; b.style.color = m === mode ? '#000' : '#888'; }
+        if (b) { b.style.background = m === mode ? '#e8a020' : 'transparent'; b.style.color = m === mode ? '#000' : 'var(--sub-text)'; }
     });
     renderTriInputs();
 }
@@ -4568,7 +4568,7 @@ function calcTri() {
     const variation = parseFloat(document.getElementById('tri_var')?.value);
     const hasVar = !isNaN(variation);
 
-    const row = (label, val, color) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #1a1a1a;"><span style="color:#888;font-size:12px;">${label}</span><span style="color:${color||'#fff'};font-size:13px;font-weight:700;">${val}</span></div>`;
+    const row = (label, val, color) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #1a1a1a;"><span style="color:var(--sub-text);font-size:12px;">${label}</span><span style="color:${color||'#fff'};font-size:13px;font-weight:700;">${val}</span></div>`;
 
     let html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px;">';
     // True values
@@ -4603,7 +4603,7 @@ function calcTri() {
     html += row('WCA', `${Math.abs(wca).toFixed(1)}° ${wcaDir}`, '#e8a020');
     html += row('Drift Angle', `${Math.abs(da).toFixed(1)}° ${daDir}`, '#e8a020');
     html += '</div>';
-    if (!hasVar) html += '<div style="font-size:10px;color:#555;margin-top:8px;">Enter Variation above to see MH / MC. Convention: + East, − West.</div>';
+    if (!hasVar) html += '<div style="font-size:12px;color:var(--sub-text);margin-top:8px;">Enter Variation above to see MH / MC. Convention: + East, − West.</div>';
 
     el.innerHTML = html;
     drawTri({ hdg: normDeg(hdg), tas, trk: normDeg(trk), gs, wdir: normDeg(wdir), wspd });
@@ -4842,7 +4842,7 @@ function applyToolVisibility() {
                 if (!existing) {
                     const badge = document.createElement('div');
                     badge.className = 'admin-hidden-badge';
-                    badge.style.cssText = 'font-size:9px;color:#ff9f0a;font-weight:800;letter-spacing:0.5px;margin-top:4px;';
+                    badge.style.cssText = 'font-size:12px;color:#ff9f0a;font-weight:800;letter-spacing:0.5px;margin-top:4px;';
                     badge.textContent = '👁 HIDDEN';
                     (card.querySelector('.lc-tx') || card).appendChild(badge);
                 }
@@ -4943,7 +4943,7 @@ function renderResources() {
 
         let body = '';
         if (isLink && r.url && _safeHttpUrl(r.url)) {
-            body = `<a href="${escHtml(_safeHttpUrl(r.url))}" target="_blank" rel="noopener" style="color:var(--accent);font-size:11px;text-decoration:none;word-break:break-all;display:block;margin-top:4px;">${truncateUrl(r.url)}</a>`;
+            body = `<a href="${escHtml(_safeHttpUrl(r.url))}" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px;text-decoration:none;word-break:break-all;display:block;margin-top:4px;">${truncateUrl(r.url)}</a>`;
         } else if (r.type === 'note' && r.note) {
             body = `<div style="font-size:12px;color:#ccc;margin-top:6px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${escHtml(r.note)}</div>`;
         }
@@ -4955,9 +4955,9 @@ function renderResources() {
                     <div style="font-weight:700;font-size:13px;color:#fff;">${escHtml(r.title || 'Untitled')}</div>
                     ${body}
                 </div>
-                <button onclick="deleteResource(${i})" style="background:none;border:none;color:#555;font-size:16px;cursor:pointer;padding:4px 8px;flex-shrink:0;" title="Delete">✕</button>
+                <button onclick="deleteResource(${i})" style="background:none;border:none;color:var(--sub-text);font-size:16px;cursor:pointer;padding:4px 8px;flex-shrink:0;" title="Delete">✕</button>
             </div>
-            ${isLink && r.url ? `<button onclick="openResourceInApp(${i})" style="width:100%;margin-top:10px;background:#1c1c1e;border:1px solid #333;color:var(--accent);padding:8px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;">Open in App ↗</button>` : ''}
+            ${isLink && r.url ? `<button onclick="openResourceInApp(${i})" style="width:100%;margin-top:10px;background:#1c1c1e;border:1px solid #333;color:var(--accent);padding:8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Open in App ↗</button>` : ''}
         </div>`;
     }).join('');
 }
@@ -4979,7 +4979,7 @@ function setResourceType(type) {
     _resourceType = type;
     ['link','pdf','note'].forEach(t => {
         const btn = document.getElementById('resType-' + t);
-        if (btn) { btn.style.background = t === type ? 'var(--accent)' : 'transparent'; btn.style.color = t === type ? '#fff' : '#888'; }
+        if (btn) { btn.style.background = t === type ? 'var(--accent)' : 'transparent'; btn.style.color = t === type ? '#fff' : 'var(--sub-text)'; }
     });
     const urlRow = document.getElementById('resourceUrlRow');
     const noteRow = document.getElementById('resourceNoteRow');
@@ -5132,13 +5132,13 @@ function renderBriefing() {
     const ctx = _briefingCtx();
     _briefingItems = [];
 
-    let html = `<div style="font-size:11px;color:var(--sub-text);line-height:1.6;margin-bottom:6px;">
+    let html = `<div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-bottom:6px;">
         Targeting <span style="color:var(--accent);font-weight:800;">${escHtml(ctx.icao)}</span> —
         links follow the airport you're viewing where the source supports it.
     </div>`;
 
     for (const group of BRIEFING_LINKS) {
-        html += `<div style="margin:18px 0 8px;font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:0.8px;">${escHtml(group.cat)}</div>`;
+        html += `<div style="margin:18px 0 8px;font-size:12px;font-weight:700;color:var(--sub-text);text-transform:uppercase;letter-spacing:0.8px;">${escHtml(group.cat)}</div>`;
         for (const it of group.items) {
             if (it.show && !it.show(ctx)) continue;
             const url = it.build(ctx);
@@ -5154,11 +5154,11 @@ function renderBriefing() {
                             <span style="font-weight:700;font-size:13px;color:#fff;">${escHtml(it.title)}</span>
                             ${badge}
                         </div>
-                        <div style="font-size:11px;color:var(--sub-text);margin-top:3px;">${escHtml(it.desc)}</div>
-                        <div style="font-size:10px;color:#555;margin-top:4px;font-family:'SF Mono',monospace;">${escHtml(host)}</div>
+                        <div style="font-size:12px;color:var(--sub-text);margin-top:3px;">${escHtml(it.desc)}</div>
+                        <div style="font-size:12px;color:var(--sub-text);margin-top:4px;font-family:'SF Mono',monospace;">${escHtml(host)}</div>
                     </div>
                 </div>
-                <button onclick="openBriefingLink(${idx})" style="width:100%;margin-top:10px;background:#1c1c1e;border:1px solid #333;color:var(--accent);padding:8px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;">Open in App ↗</button>
+                <button onclick="openBriefingLink(${idx})" style="width:100%;margin-top:10px;background:#1c1c1e;border:1px solid #333;color:var(--accent);padding:8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Open in App ↗</button>
             </div>`;
         }
     }
@@ -5236,7 +5236,7 @@ function holdSvg(inbound, heading, turns, reveal) {
 
 function _holdSeg(id, items, current, fn) {
     return `<div id="${id}" style="display:grid;grid-template-columns:repeat(${items.length},1fr);background:#0a0a0a;border-radius:8px;padding:3px;gap:2px;border:1px solid #2a2a2a;margin-bottom:12px;">`
-        + items.map(([v, label]) => `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:8px 4px;border:none;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:${v === current ? 'var(--accent)' : 'transparent'};color:${v === current ? '#fff' : '#888'};">${label}</button>`).join('')
+        + items.map(([v, label]) => `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:8px 4px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;background:${v === current ? 'var(--accent)' : 'transparent'};color:${v === current ? '#fff' : '#888'};">${label}</button>`).join('')
         + `</div>`;
 }
 
@@ -5248,7 +5248,7 @@ function setHoldMode(m) {
     _hold.mode = m;
     ['quiz', 'calc', 'wind', 'arc', 'rules'].forEach(id => {
         const b = document.getElementById('holdm-' + id);
-        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : 'var(--sub-text)'; }
     });
     if (m === 'quiz' && !_hold.q) holdNewQuestion(false);
     renderHold();
@@ -5283,14 +5283,14 @@ function holdCalc() {
     if (!out || !pic) return;
     if (!isFinite(c) || !isFinite(h) || c < 0 || c > 360 || h < 0 || h > 360) {
         pic.innerHTML = holdSvg(isFinite(c) ? c : 360, null, _hold.turns === 'L' ? 'L' : 'R', true);
-        out.innerHTML = '<span style="color:#888;">Enter the inbound course and your heading to the fix (0–360).</span>';
+        out.innerHTML = '<span style="color:var(--sub-text);">Enter the inbound course and your heading to the fix (0–360).</span>';
         return;
     }
     const t = _hold.turns === 'L' ? 'L' : 'R', res = holdEntry(c, h, t);
     pic.innerHTML = holdSvg(c, h, t, true);
     const alt = [...res.ok].filter(e => e !== res.entry);
     out.innerHTML = `<div style="font-size:18px;font-weight:800;color:#e8a020;margin-bottom:6px;">${HOLD_NAMES[res.entry]} entry</div>`
-        + (alt.length ? `<div style="font-size:11px;color:#888;margin-bottom:6px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} is also fine.</div>` : '')
+        + (alt.length ? `<div style="font-size:12px;color:var(--sub-text);margin-bottom:6px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} is also fine.</div>` : '')
         + `<div style="margin-bottom:6px;">${holdWhy(c, h, t)}</div><div>${holdSteps(c, t, res.entry)}</div>`;
 }
 
@@ -5307,7 +5307,7 @@ function renderHold() {
             + _card('Direct', 'Cross the fix, turn in the direction of the hold to the outbound heading, fly the outbound leg, turn to intercept the inbound course.')
             + _card('Parallel', 'Cross the fix, turn to the outbound heading on the non-holding side, fly about 1 minute, turn more than 180° toward the holding side to intercept the inbound course or return to the fix.')
             + _card('Teardrop (offset)', 'Cross the fix, turn to a heading 30° from the outbound heading into the holding side, fly about 1 minute, turn in the direction of the hold to intercept the inbound course.')
-            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div></div>`;
+            + `<div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:4px;">Practice aid only. Leg timing, speeds and entry details follow your authority's rules and your operator's procedures.</div></div>`;
         return;
     }
     if (_hold.mode === 'wind') { renderHoldWind(el); return; }
@@ -5318,8 +5318,8 @@ function renderHold() {
         if (_hold.turns === 'M') _hold.turns = 'R';
         el.innerHTML = turnsSeg + `<div class="tl-split">`
             + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">`
-            + `<label style="font-size:11px;color:#888;">Inbound course<input id="holdCalcIn" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 040" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
-            + `<label style="font-size:11px;color:#888;">Heading to the fix<input id="holdCalcHdg" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 255" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
+            + `<label style="font-size:12px;color:var(--sub-text);">Inbound course<input id="holdCalcIn" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 040" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
+            + `<label style="font-size:12px;color:var(--sub-text);">Heading to the fix<input id="holdCalcHdg" type="number" inputmode="numeric" min="0" max="360" placeholder="e.g. 255" oninput="holdCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`
             + `</div><div id="holdCalcPic" class="tl-fig" style="margin:12px 0;"></div>` + _result('holdCalcOut') + `</div>`;
         holdCalc();
         return;
@@ -5330,7 +5330,7 @@ function renderHold() {
         if (a) {
             if (res.ok.has(e)) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; }
             else if (a.choice === e) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; }
-            else col = '#666';
+            else col = 'var(--sub-text)';
         }
         return `<button type="button" class="hold-ans" data-entry="${e}" onclick="holdAnswer('${e}')" ${a ? 'disabled' : ''} style="padding:12px 4px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:13px;font-weight:800;cursor:${a ? 'default' : 'pointer'};">${HOLD_NAMES[e]}</button>`;
     };
@@ -5339,12 +5339,12 @@ function renderHold() {
         const alt = [...res.ok].filter(e => e !== res.entry);
         feedback = `<div id="holdFeedback" style="background:#0a0a0a;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:12px 14px;margin-top:12px;font-size:12px;color:#ccc;line-height:1.7;">`
             + `<div style="font-size:15px;font-weight:800;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'} — ${HOLD_NAMES[res.entry]} entry</div>`
-            + (alt.length ? `<div style="color:#888;margin-bottom:4px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} also counts.</div>` : '')
+            + (alt.length ? `<div style="color:var(--sub-text);margin-bottom:4px;">Within 5° of a sector edge, so ${alt.map(e => HOLD_NAMES[e].toLowerCase()).join(' or ')} also counts.</div>` : '')
             + `<div style="margin-bottom:4px;">${holdWhy(q.inbound, q.heading, q.turns)}</div><div>${holdSteps(q.inbound, q.turns, res.entry)}</div></div>`
             + `<button type="button" id="holdNext" onclick="holdNewQuestion()" style="width:100%;margin-top:12px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>`;
     }
     el.innerHTML = turnsSeg
-        + `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="holdScore">Score ${_hold.score}/${_hold.total}</span><span>Streak ${_hold.streak} · Best ${best}</span></div>`
+        + `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub-text);margin-bottom:8px;"><span id="holdScore">Score ${_hold.score}/${_hold.total}</span><span>Streak ${_hold.streak} · Best ${best}</span></div>`
         + `<div class="tl-split"><div id="holdQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">`
         + `Hold on inbound course <b style="color:#e8a020;">${holdDeg(q.inbound)}</b>, <b>${q.turns === 'R' ? 'right' : 'left'} turns</b>.<br>You are heading <b style="color:#e8a020;">${holdDeg(q.heading)}</b> to the fix. Which entry?</div>`
         + `<div class="tl-fig">${holdSvg(q.inbound, q.heading, q.turns, !!a)}</div>`
@@ -5366,7 +5366,7 @@ function holdWind(c, wd, ws, tas, legMin) {
 }
 
 function _holdNum(id, label, val, oninput) {
-    return `<label style="font-size:11px;color:#888;">${label}<input id="${id}" type="number" inputmode="decimal" value="${val}" oninput="${oninput}()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`;
+    return `<label style="font-size:12px;color:var(--sub-text);">${label}<input id="${id}" type="number" inputmode="decimal" value="${val}" oninput="${oninput}()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:10px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label>`;
 }
 function _holdVal(id) { return parseFloat(document.getElementById(id)?.value); }
 
@@ -5375,7 +5375,7 @@ function renderHoldWind(el) {
         + _holdNum('hwIn', 'Inbound course', 360, 'holdWindCalc') + _holdNum('hwTas', 'TAS (kt)', 120, 'holdWindCalc')
         + _holdNum('hwDir', 'Wind from (°)', 90, 'holdWindCalc') + _holdNum('hwSpd', 'Wind speed (kt)', 20, 'holdWindCalc')
         + `</div>` + _holdSeg('hwLeg', [['1', '1 MIN LEGS'], ['1.5', '1½ MIN LEGS']], String(_hold.leg || 1), 'setHoldLeg') + `</div>` + _result('hwOut')
-        + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:8px;">Rule of thumb: on the outbound leg apply three times the inbound wind correction, the other way. The outbound time is a first estimate; adjust it after the first circuit so the inbound leg takes the chosen time.</div></div>`;
+        + `<div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:8px;">Rule of thumb: on the outbound leg apply three times the inbound wind correction, the other way. The outbound time is a first estimate; adjust it after the first circuit so the inbound leg takes the chosen time.</div></div>`;
     holdWindCalc();
 }
 function setHoldLeg(v) { _hold.leg = Number(v) || 1; renderHold(); }
@@ -5384,16 +5384,16 @@ function holdWindCalc() {
     const out = document.getElementById('hwOut');
     if (!out) return;
     const c = _holdVal('hwIn'), tas = _holdVal('hwTas'), wd = _holdVal('hwDir'), ws = _holdVal('hwSpd');
-    if (![c, tas, wd, ws].every(isFinite)) { out.innerHTML = '<span style="color:#888;">Fill in all four boxes.</span>'; return; }
+    if (![c, tas, wd, ws].every(isFinite)) { out.innerHTML = '<span style="color:var(--sub-text);">Fill in all four boxes.</span>'; return; }
     const w = holdWind(c, wd, ws, tas, _hold.leg || 1);
     if (!w) { out.innerHTML = '<span style="color:#ff453a;">The wind is too strong for this TAS.</span>'; return; }
     const corr = Math.round(Math.abs(w.wca)), side = w.wca >= 0 ? 'right' : 'left', other = w.wca >= 0 ? 'left' : 'right';
     const hwTxt = Math.abs(w.hw) < 0.5 ? 'no head- or tailwind' : `${Math.round(Math.abs(w.hw))} kt ${w.hw > 0 ? 'headwind' : 'tailwind'} inbound`;
     const sec = w.outSec, mm = Math.floor(sec / 60), ss = String(sec % 60).padStart(2, '0');
     out.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:10px;">`
-        + `<div><div style="font-size:10px;color:#888;">INBOUND HDG</div><div id="hwInHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.inHdg)}</div></div>`
-        + `<div><div style="font-size:10px;color:#888;">OUTBOUND HDG</div><div id="hwOutHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.outHdg)}</div></div>`
-        + `<div><div style="font-size:10px;color:#888;">OUTBOUND TIME</div><div id="hwOutTime" style="font-size:18px;font-weight:800;color:#e8a020;">${mm}:${ss}</div></div></div>`
+        + `<div><div style="font-size:12px;color:var(--sub-text);">INBOUND HDG</div><div id="hwInHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.inHdg)}</div></div>`
+        + `<div><div style="font-size:12px;color:var(--sub-text);">OUTBOUND HDG</div><div id="hwOutHdg" style="font-size:18px;font-weight:800;color:#e8a020;">${holdDeg(w.outHdg)}</div></div>`
+        + `<div><div style="font-size:12px;color:var(--sub-text);">OUTBOUND TIME</div><div id="hwOutTime" style="font-size:18px;font-weight:800;color:#e8a020;">${mm}:${ss}</div></div></div>`
         + `<div>Crosswind ${Math.round(Math.abs(w.xw))} kt from the ${side} on the inbound leg → correct ${corr}° ${side} inbound; outbound ${Math.round(3 * Math.abs(w.wca))}° ${other} of ${holdDeg(c + 180)}. ${hwTxt[0].toUpperCase() + hwTxt.slice(1)} (groundspeed about ${Math.round(w.gsIn)} kt in, ${Math.round(w.gsOut)} kt out).</div>`;
 }
 
@@ -5441,7 +5441,7 @@ function holdArcCalc() {
     if (!out || !pic) return;
     const R = _holdVal('arcDme'), gs = _holdVal('arcGs'), join = _holdVal('arcJoin'), fin = _holdVal('arcFin');
     if (![R, gs, join, fin].every(isFinite) || R < 2 || R > 60 || gs < 40 || gs > 500) {
-        pic.innerHTML = ''; out.innerHTML = '<span style="color:#888;">Arc 2–60 DME, groundspeed 40–500 kt, radials 0–360.</span>'; return;
+        pic.innerHTML = ''; out.innerHTML = '<span style="color:var(--sub-text);">Arc 2–60 DME, groundspeed 40–500 kt, radials 0–360.</span>'; return;
     }
     const a = holdArc(R, gs, join, fin), dir = a.cw ? 'clockwise' : 'counter-clockwise', turnOut = a.cw ? 'right' : 'left', turnIn = a.cw ? 'left' : 'right';
     pic.innerHTML = holdArcSvg(join, fin, a);
@@ -5450,7 +5450,7 @@ function holdArcCalc() {
         + `<div>Fly the arc ${dir}, heading about <b>${holdDeg(a.arcHdg)}</b> where you join it. Turn radius at ${Math.round(gs)} kt ≈ ${nm(a.r)} NM.</div>`
         + `<div>Joining from ${_vorR(join)}: outbound, turn ${turnOut} at <b>${nm(R - a.r)} DME</b>; inbound, turn ${turnIn} at <b>${nm(R + a.r)} DME</b>.</div>`
         + `<div>At the lead radial turn ${a.cw ? 'right' : 'left'} onto the inbound course <b>${holdDeg(a.inCourse)}</b>.</div>`
-        + `<div style="color:#888;">Arc ${Math.round(a.span)}° ≈ ${nm(a.lenNm)} NM, about ${nm(a.min)} min.</div>`;
+        + `<div style="color:var(--sub-text);">Arc ${Math.round(a.span)}° ≈ ${nm(a.lenNm)} NM, about ${nm(a.min)} min.</div>`;
 }
 
 // ========================= VOR / CDI TRAINER (5.59.0) =========================
@@ -5524,7 +5524,7 @@ function setVorMode(m) {
     _vor.mode = m;
     ['read', 'predict', 'calc', 'rules'].forEach(id => {
         const b = document.getElementById('vorm-' + id);
-        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : '#888'; }
+        if (b) { b.style.background = id === m ? '#e8a020' : 'transparent'; b.style.color = id === m ? '#000' : 'var(--sub-text)'; }
     });
     if ((m === 'read' || m === 'predict') && (!_vor.q || _vor.q.kind !== m)) vorNewQuestion(false);
     renderVor();
@@ -5560,7 +5560,7 @@ function vorCalc() {
     const out = document.getElementById('vorCalcOut'), pic = document.getElementById('vorCalcPic');
     if (!out || !pic) return;
     const r = _holdVal('vorCalcRad'), o = _holdVal('vorCalcObs');
-    if (![r, o].every(isFinite) || r < 0 || r > 360 || o < 0 || o > 360) { pic.innerHTML = ''; out.innerHTML = '<span style="color:#888;">Enter your radial and the OBS course (0–360).</span>'; return; }
+    if (![r, o].every(isFinite) || r < 0 || r > 360 || o < 0 || o > 360) { pic.innerHTML = ''; out.innerHTML = '<span style="color:var(--sub-text);">Enter your radial and the OBS course (0–360).</span>'; return; }
     const rd = vorRead(r, o);
     pic.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">${vorMapSvg(r, o)}${vorCdiSvg(o, rd)}</div>`;
     out.innerHTML = `<div style="font-size:16px;font-weight:800;color:#e8a020;margin-bottom:6px;">${rd.flag} · ${rd.dev === 0 ? 'centred' : vorDots(rd.dev) + (rd.dev < 0 ? ' left' : ' right')}</div><div>${vorExplain(r, o)}</div>`;
@@ -5575,7 +5575,7 @@ function renderVor() {
             + _card('The needle', 'Fly the OBS course and the needle points to the selected course: needle left, course to your left — turn left. Full scale is 10° off course; each of the 5 dots is 2°.')
             + _card('Reverse sensing', 'Fly the reciprocal of the OBS course and the needle works backwards. Set the OBS to the course you are flying so TO or FROM agrees with where you are going.')
             + _card('Which radial am I on?', 'Turn the OBS until the needle centres with a FROM flag: the OBS then reads your radial. Centred with TO, the OBS reads the course to the station (your radial + 180°).')
-            + `<div style="font-size:11px;color:#666;line-height:1.6;margin-top:4px;">Practice aid only. Instruments differ (dot spacing, HSI presentation); follow your aircraft's manuals.</div></div>`;
+            + `<div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:4px;">Practice aid only. Instruments differ (dot spacing, HSI presentation); follow your aircraft's manuals.</div></div>`;
         return;
     }
     if (_vor.mode === 'calc') {
@@ -5588,7 +5588,7 @@ function renderVor() {
     const correct = q.kind === 'read' ? String(q.radial) : `${rd.dev < 0 ? 'L' : 'R'}-${rd.flag}`;
     const btn = (v, label) => {
         let bg = '#1a1a1a', bd = '#444', col = '#fff';
-        if (a) { if (v === correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.choice === v) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = '#666'; }
+        if (a) { if (v === correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.choice === v) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = 'var(--sub-text)'; }
         return `<button type="button" class="vor-ans" data-v="${v}" onclick="vorAnswer('${v}')" ${a ? 'disabled' : ''} style="padding:12px 4px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:13px;font-weight:800;cursor:${a ? 'default' : 'pointer'};">${label}</button>`;
     };
     let body, buttons;
@@ -5608,7 +5608,7 @@ function renderVor() {
             + `<div>${vorExplain(q.radial, q.obs)}</div></div><div style="margin-top:12px;">${picAfter}</div>`
             + `<button type="button" id="vorNext" onclick="vorNewQuestion()" style="width:100%;margin-top:12px;background:#e8a020;color:#000;border:none;padding:12px;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Next question →</button>`;
     }
-    el.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="vorScore">Score ${_vor.score}/${_vor.total}</span><span>Streak ${_vor.streak} · Best ${vorBest()}</span></div>`
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub-text);margin-bottom:8px;"><span id="vorScore">Score ${_vor.score}/${_vor.total}</span><span>Streak ${_vor.streak} · Best ${vorBest()}</span></div>`
         + `<div class="tl-split"><div id="vorQuestion" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#ddd;line-height:1.6;">${body}</div>`
         + `<div class="tl-fig">${picBefore}</div><div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">${buttons}</div>` + feedback + `</div></div>`;
 }
@@ -5707,10 +5707,10 @@ function asSectionSvg(sel) {
 function asDetailHtml(c) {
     const d = AS_CLASS[c], col = AS_COLORS[c];
     const list = a => a.map(t => `<div style="display:flex;gap:6px;margin-bottom:4px;"><span style="color:${col};">▸</span><span>${t}</span></div>`).join('');
-    const sec = (title, body) => `<div style="margin-top:10px;"><div style="font-size:9px;color:#777;font-weight:800;letter-spacing:.6px;margin-bottom:4px;">${title}</div><div style="font-size:12px;color:#ccc;line-height:1.55;">${body}</div></div>`;
+    const sec = (title, body) => `<div style="margin-top:10px;"><div style="font-size:12px;color:var(--sub-text);font-weight:800;letter-spacing:.6px;margin-bottom:4px;">${title}</div><div style="font-size:12px;color:#ccc;line-height:1.55;">${body}</div></div>`;
     return `<div class="as-in" id="asDetail" style="border:1px solid ${col}55;border-radius:12px;overflow:hidden;margin-top:12px;">`
         + `<div style="background:${col}22;padding:12px 14px;display:flex;gap:12px;align-items:center;"><div style="width:36px;height:36px;border-radius:8px;background:${col};color:${c === 'G' ? '#000' : '#fff'};font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${c}</div>`
-        + `<div><div style="font-size:14px;font-weight:800;color:#fff;">${d.name}</div><div style="font-size:11px;color:#aaa;">${d.alt}</div></div></div>`
+        + `<div><div style="font-size:14px;font-weight:800;color:#fff;">${d.name}</div><div style="font-size:12px;color:var(--sub-text);">${d.alt}</div></div></div>`
         + `<div style="padding:4px 14px 14px;background:#0a0a0c;">`
         + sec('WHERE', d.where) + sec('VFR WEATHER MINIMUMS', d.wx + (c !== 'A' ? ` <a href="#" onclick="asGoWx('${c}');return false;" style="color:${col};font-weight:700;">See it animated →</a>` : ''))
         + sec('TO ENTER', list(d.enter)) + sec('EQUIPMENT', list(d.equip)) + sec('SPEED', list(d.speed)) + sec('ON THE CHART', d.chart)
@@ -5721,7 +5721,7 @@ function asDetailHtml(c) {
 function _asChips(items, current, fn, color) {
     return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">` + items.map(([v, label, col]) => {
         const on = v === current, c = col || color || 'var(--accent)';
-        return `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:6px 12px;border-radius:20px;border:1px solid ${on ? c : '#3a3a3c'};background:${on ? c : '#1c1c1e'};color:${on ? (c === AS_COLORS.G ? '#000' : '#fff') : '#aaa'};font-size:11px;font-weight:800;cursor:pointer;">${label}</button>`;
+        return `<button type="button" data-v="${v}" onclick="${fn}('${v}')" style="padding:6px 12px;border-radius:20px;border:1px solid ${on ? c : '#3a3a3c'};background:${on ? c : '#1c1c1e'};color:${on ? (c === AS_COLORS.G ? '#000' : '#fff') : '#aaa'};font-size:12px;font-weight:800;cursor:pointer;">${label}</button>`;
     }).join('') + `</div>`;
 }
 
@@ -5798,10 +5798,10 @@ function asWxSvg(m, night, check) {
 
 function asVisBar(m, vis) {
     const pct = v => Math.min(100, v * 10);
-    return `<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;font-size:10px;color:#888;font-weight:700;margin-bottom:4px;"><span>FLIGHT VISIBILITY</span><span>need ${m.vis} SM${vis != null ? ` · you ${vis} SM` : ''}</span></div>`
+    return `<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub-text);font-weight:700;margin-bottom:4px;"><span>FLIGHT VISIBILITY</span><span>need ${m.vis} SM${vis != null ? ` · you ${vis} SM` : ''}</span></div>`
         + `<div style="position:relative;height:12px;background:#1c1c1e;border-radius:6px;overflow:hidden;"><div class="as-grow" style="position:absolute;left:0;top:0;bottom:0;width:${pct(m.vis)}%;background:linear-gradient(90deg,#ffd60a55,#ffd60a);border-radius:6px;"></div>`
         + (vis != null ? `<div style="position:absolute;top:-2px;bottom:-2px;left:calc(${pct(vis)}% - 2px);width:4px;border-radius:2px;background:${vis >= m.vis ? '#34c759' : '#ff453a'};transition:left .3s;"></div>` : '')
-        + `</div><div style="display:flex;justify-content:space-between;font-size:9px;color:#555;margin-top:2px;"><span>0</span><span>5 SM</span><span>10 SM</span></div></div>`;
+        + `</div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub-text);margin-top:2px;"><span>0</span><span>5 SM</span><span>10 SM</span></div></div>`;
 }
 
 function asCheck(m, vis, below, horiz) {
@@ -5830,17 +5830,17 @@ function asWxHtml() {
     h += _asChips([['learn', '📖 LEARN'], ['check', '🧪 CAN I FLY HERE?']], _as.checkOn ? 'check' : 'learn', 'asSetCheck', col);
     if (_as.checkOn) {
         const r = asCheck(m, _as.vis, _as.below, _as.horiz);
-        const sl = (id, label, val, min, max, step, unit) => `<label style="display:block;font-size:11px;color:#aaa;margin-top:8px;">${label}: <b id="${id}Val" style="color:#fff;">${val.toLocaleString('en-US')} ${unit}</b><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="asSlide()" style="width:100%;accent-color:${col};"></label>`;
+        const sl = (id, label, val, min, max, step, unit) => `<label style="display:block;font-size:12px;color:var(--sub-text);margin-top:8px;">${label}: <b id="${id}Val" style="color:#fff;">${val.toLocaleString('en-US')} ${unit}</b><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="asSlide()" style="width:100%;accent-color:${col};"></label>`;
         h += sl('asVis', 'Flight visibility', _as.vis, 0, 10, 0.5, 'SM') + sl('asBelow', 'Distance below the cloud base', _as.below, 0, 2000, 50, 'ft') + sl('asHoriz', 'Distance to the side of the cloud', _as.horiz, 0, 6000, 100, 'ft');
         h += `<div id="asCheckOut" style="margin-top:12px;border:2px solid ${r.ok ? '#34c759' : '#ff453a'};border-radius:10px;padding:12px 14px;background:#0a0a0a;font-size:12px;color:#ccc;line-height:1.6;">`
             + `<div style="font-size:16px;font-weight:900;color:${r.ok ? '#34c759' : '#ff453a'};margin-bottom:4px;">${r.ok ? '✓ Legal VFR' : '✗ Below VFR minimums'}</div>`
             + `<div>${r.visOk ? '✓' : '✗'} ${r.visWhy}</div><div>${r.cloudOk ? '✓' : '✗'} ${r.why}</div></div>`;
     } else {
-        h += `<div class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-top:4px;"><div style="font-size:11px;font-weight:800;color:${col};letter-spacing:.5px;margin-bottom:6px;">HOW TO FLY IT</div>`
-            + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:${cls === 'G' ? '#000' : '#fff'};font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
-            + `<div style="font-size:11px;color:#999;line-height:1.55;border-top:1px solid #222;padding-top:8px;"><b style="color:#bbb;">Why:</b> ${asWhy(m)}</div>`
-            + (m.pattern ? `<div style="font-size:11px;color:#ff9f0a;line-height:1.55;margin-top:8px;">⚠️ Exception: in the traffic pattern within ½ SM of the runway you may use 1 SM and clear of clouds.</div>` : '')
-            + (cls === 'G' && _as.band === 'high' ? `<div style="font-size:11px;color:#999;margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
+        h += `<div class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-top:4px;"><div style="font-size:12px;font-weight:800;color:${col};letter-spacing:.5px;margin-bottom:6px;">HOW TO FLY IT</div>`
+            + asSteps(m, cls, _as.band).map((s, i) => `<div class="as-in" style="animation-delay:${0.1 + i * 0.12}s;display:flex;gap:8px;margin-bottom:8px;font-size:12px;color:#ccc;line-height:1.55;"><span style="flex-shrink:0;width:20px;height:20px;border-radius:10px;background:${col};color:${cls === 'G' ? '#000' : '#fff'};font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</span><span>${s}</span></div>`).join('')
+            + `<div style="font-size:12px;color:var(--sub-text);line-height:1.55;border-top:1px solid #222;padding-top:8px;"><b style="color:#bbb;">Why:</b> ${asWhy(m)}</div>`
+            + (m.pattern ? `<div style="font-size:12px;color:#ff9f0a;line-height:1.55;margin-top:8px;">⚠️ Exception: in the traffic pattern within ½ SM of the runway you may use 1 SM and clear of clouds.</div>` : '')
+            + (cls === 'G' && _as.band === 'high' ? `<div style="font-size:12px;color:var(--sub-text);margin-top:8px;">Applies above 1,200 ft AGL; at or below 1,200 ft AGL the lower rule still applies.</div>` : '')
             + `</div>`;
     }
     return h + `</div></div>`;
@@ -5856,7 +5856,7 @@ function _asSym(kind) {
         adiz: `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M4 11H60" stroke="#3a7fd0" stroke-width="1.5"/>${[10, 22, 34, 46, 58].map(x => `<circle cx="${x}" cy="11" r="2.2" fill="#3a7fd0"/>`).join('')}</svg>`,
         para: `<div style="font-size:20px;line-height:22px;width:64px;text-align:center;">🪂</div>`,
         route: `<svg width="64" height="22" viewBox="0 0 64 22"><path d="M6 15C20 3 40 19 56 7" stroke="#bbb" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><path d="M52 4L58 6L54 11" stroke="#bbb" stroke-width="1.5" fill="none"/></svg>`,
-        none: `<div style="font-size:10px;color:#666;width:64px;text-align:center;font-weight:700;">not charted</div>` })[kind];
+        none: `<div style="font-size:12px;color:var(--sub-text);width:64px;text-align:center;font-weight:700;">not charted</div>` })[kind];
 }
 const AS_SPECIAL = [
     { name: 'Prohibited area (P-)', sym: 'blue', vfr: 'no', what: 'Flight is not allowed, e.g. P-56 over the White House and Capitol.', act: 'Never enter.' },
@@ -5879,10 +5879,10 @@ const AS_SPECIAL = [
 const AS_VFR_TAG = { no: ['NO ENTRY', '#ff453a'], perm: ['PERMISSION / RULES', '#ff9f0a'], caution: ['CAUTION', '#ffd60a'], yes: ['OK', '#34c759'] };
 
 function asSpecialHtml() {
-    return `<div style="font-size:12px;color:#aaa;line-height:1.55;margin-bottom:10px;">Areas drawn on top of the airspace classes. Tap one to read what to do.</div><div class="tl-cols">`
+    return `<div style="font-size:12px;color:var(--sub-text);line-height:1.55;margin-bottom:10px;">Areas drawn on top of the airspace classes. Tap one to read what to do.</div><div class="tl-cols">`
         + AS_SPECIAL.map((s, i) => {
             const [tag, tc] = AS_VFR_TAG[s.vfr];
-            return `<details class="as-in" style="animation-delay:${i * 0.03}s;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:10px 12px;margin-bottom:8px;"><summary style="display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;">${_asSym(s.sym)}<span style="flex:1;font-size:12px;font-weight:800;color:#fff;">${s.name}</span><span style="font-size:9px;font-weight:900;color:${tc};border:1px solid ${tc};border-radius:4px;padding:2px 5px;white-space:nowrap;">${tag}</span></summary>`
+            return `<details class="as-in" style="animation-delay:${i * 0.03}s;background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:10px 12px;margin-bottom:8px;"><summary style="display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;">${_asSym(s.sym)}<span style="flex:1;font-size:12px;font-weight:800;color:#fff;">${s.name}</span><span style="font-size:12px;font-weight:900;color:${tc};border:1px solid ${tc};border-radius:4px;padding:2px 5px;white-space:nowrap;">${tag}</span></summary>`
                 + `<div style="font-size:12px;color:#ccc;line-height:1.55;margin-top:8px;">${s.what}</div><div style="font-size:12px;color:#ddd;line-height:1.55;margin-top:4px;"><b>What to do:</b> ${s.act}</div></details>`;
         }).join('') + `</div>`;
 }
@@ -5897,7 +5897,7 @@ function asRulesHtml() {
     const card = (t, body) => `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;margin-bottom:10px;"><div style="font-size:12px;font-weight:900;color:#e8a020;margin-bottom:6px;">${t}</div><div style="font-size:12px;color:#ccc;line-height:1.6;">${body}</div></div>`;
     const li = a => a.map(t => `<div style="display:flex;gap:6px;"><span style="color:#e8a020;">▸</span><span>${t}</span></div>`).join('');
     return `<div class="tl-cols">` + card('VFR cruising altitude', `More than 3,000 ft above the ground, by magnetic course: 0–179° → odd thousands + 500; 180–359° → even thousands + 500 (up to 17,500).`
-            + `<label style="display:block;margin-top:8px;font-size:11px;color:#888;">Magnetic course<input id="asCourse" type="number" inputmode="numeric" min="0" max="360" value="90" oninput="asCruiseCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:9px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label><div id="asCruiseOut" style="margin-top:8px;"></div>`)
+            + `<label style="display:block;margin-top:8px;font-size:12px;color:var(--sub-text);">Magnetic course<input id="asCourse" type="number" inputmode="numeric" min="0" max="360" value="90" oninput="asCruiseCalc()" style="width:100%;background:#1a1a1a;border:1px solid #444;border-radius:8px;padding:9px 12px;color:#fff;font-size:14px;font-weight:600;margin-top:4px;"></label><div id="asCruiseOut" style="margin-top:8px;"></div>`)
         + card('Speed limits', li(['250 kt below 10,000 ft MSL', '200 kt at or below 2,500 ft AGL within 4 NM of the primary airport of Class C or D', '200 kt under a Class B shelf or in a VFR corridor through Class B', 'If the aircraft\'s minimum safe speed is higher, that speed may be used']))
         + card('Transponder (Mode C) and ADS-B Out', li(['Both: Class A, B and C', 'Both: within 30 NM of a Class B primary airport (Mode C veil), surface to 10,000 ft MSL', 'Both: above the ceiling of Class B or C, within its lateral limits, up to 10,000 ft MSL', 'Transponder: all airspace at and above 10,000 ft MSL over the 48 states, except at or below 2,500 ft AGL', 'ADS-B Out: Class E at and above 10,000 ft MSL, except at or below 2,500 ft AGL', 'ADS-B Out: Class E at and above 3,000 ft MSL over the Gulf of America, out to 12 NM from the coast']))
         + card('Minimum safe altitudes', li(['Anywhere: high enough to land without undue hazard if the engine fails', 'Over congested areas: 1,000 ft above the highest obstacle within 2,000 ft horizontally', 'Elsewhere: 500 ft above the surface', 'Over open water or sparsely populated areas: no closer than 500 ft to any person, vessel, vehicle or structure']))
@@ -5908,7 +5908,7 @@ function asRulesHtml() {
 function asCruiseCalc() {
     const out = document.getElementById('asCruiseOut'), v = parseFloat(document.getElementById('asCourse')?.value);
     if (!out) return;
-    if (!isFinite(v) || v < 0 || v > 360) { out.innerHTML = '<span style="color:#888;">Enter 0–360.</span>'; return; }
+    if (!isFinite(v) || v < 0 || v > 360) { out.innerHTML = '<span style="color:var(--sub-text);">Enter 0–360.</span>'; return; }
     const r = asCruise(v);
     out.innerHTML = `<div style="font-size:13px;font-weight:800;color:#fff;margin-bottom:6px;">${holdDeg(v)} → ${r.odd ? 'odd' : 'even'} thousands + 500</div><div style="display:flex;gap:6px;flex-wrap:wrap;">`
         + r.alts.map(a => `<span style="background:#1c1c1e;border:1px solid #333;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700;color:#e8a020;font-family:'SF Mono',monospace;">${a}</span>`).join('') + `</div>`;
@@ -5969,10 +5969,10 @@ function asQuizHtml() {
     let best = 0; try { best = Number(localStorage.getItem(AS_BEST_KEY)) || 0; } catch (e) { /* private mode */ }
     const btn = (o, i) => {
         let bg = '#1a1a1a', bd = '#444', col = '#fff';
-        if (a) { if (o === q.correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.i === i) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = '#666'; }
+        if (a) { if (o === q.correct) { bg = 'rgba(52,199,89,0.18)'; bd = '#34c759'; } else if (a.i === i) { bg = 'rgba(255,69,58,0.18)'; bd = '#ff453a'; } else col = 'var(--sub-text)'; }
         return `<button type="button" class="as-ans" onclick="asAnswer(${i})" ${a ? 'disabled' : ''} style="text-align:left;padding:11px 12px;border-radius:10px;border:2px solid ${bd};background:${bg};color:${col};font-size:12px;font-weight:700;line-height:1.4;cursor:${a ? 'default' : 'pointer'};">${o}</button>`;
     };
-    return `<div class="tl-narrow"><div style="display:flex;justify-content:space-between;font-size:11px;color:#888;margin-bottom:8px;"><span id="asScore">Score ${_as.score}/${_as.total}</span><span>Streak ${_as.streak} · Best ${best}</span></div>`
+    return `<div class="tl-narrow"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub-text);margin-bottom:8px;"><span id="asScore">Score ${_as.score}/${_as.total}</span><span>Streak ${_as.streak} · Best ${best}</span></div>`
         + `<div id="asQuestion" class="as-in" style="background:#111;border:1px solid #333;border-radius:10px;padding:12px 14px;margin-bottom:10px;font-size:13px;color:#fff;font-weight:700;line-height:1.5;">${q.text}</div>`
         + `<div style="display:grid;gap:8px;">${q.opts.map(btn).join('')}</div>`
         + (a ? `<div id="asFeedback" class="as-in" style="margin-top:10px;border:2px solid ${a.right ? '#34c759' : '#ff453a'};border-radius:10px;padding:10px 12px;background:#0a0a0a;font-size:12px;color:#ccc;line-height:1.55;"><div style="font-weight:900;color:${a.right ? '#34c759' : '#ff453a'};margin-bottom:4px;">${a.right ? '✓ Correct' : '✗ Not quite'}</div>${q.why}</div>`
@@ -5985,7 +5985,7 @@ function setAsTab(t) {
     _as.tab = t;
     ['classes', 'wx', 'special', 'rules', 'quiz', 'ref'].forEach(id => {
         const b = document.getElementById('asm-' + id);
-        if (b) { b.style.background = id === t ? '#e8a020' : 'transparent'; b.style.color = id === t ? '#000' : '#888'; }
+        if (b) { b.style.background = id === t ? '#e8a020' : 'transparent'; b.style.color = id === t ? '#000' : 'var(--sub-text)'; }
     });
     const live = document.getElementById('asLive'), ref = document.getElementById('asTab-ref');
     if (live) live.style.display = t === 'ref' ? 'none' : 'block';
@@ -6014,9 +6014,9 @@ function asSlide() {
 function renderAs() {
     const el = document.getElementById('asLive');
     if (!el || _as.tab === 'ref') return;
-    const foot = `<div style="font-size:10.5px;color:#666;line-height:1.6;margin-top:14px;">US (FAA) rules summarised for study. Always check the current FAR/AIM, charts and NOTAMs — and your instructor.</div>`;
+    const foot = `<div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:14px;">US (FAA) rules summarised for study. Always check the current FAR/AIM, charts and NOTAMs — and your instructor.</div>`;
     if (_as.tab === 'classes') {
-        el.innerHTML = `<div style="font-size:12px;color:#aaa;line-height:1.5;margin-bottom:8px;">Tap an airspace class on the cross-section, or pick one below.</div>`
+        el.innerHTML = `<div style="font-size:12px;color:var(--sub-text);line-height:1.5;margin-bottom:8px;">Tap an airspace class on the cross-section, or pick one below.</div>`
             + `<div class="tl-split"><div class="tl-fig"><div id="asSection">${asSectionSvg(_as.cls)}</div>`
             + _asChips(['A', 'B', 'C', 'D', 'E', 'G'].map(c => [c, 'CLASS ' + c, AS_COLORS[c]]), _as.cls, 'asPick') + `</div>`
             + (_as.cls ? asDetailHtml(_as.cls) : `<div class="as-in" style="background:#111;border:1px solid #2a2a2a;border-radius:10px;padding:12px 14px;font-size:12px;color:#ccc;line-height:1.6;"><b style="color:#fff;">Controlled</b> airspace (A, B, C, D, E): ATC provides IFR separation and some classes need contact or a clearance.<br><b style="color:#fff;">Uncontrolled</b> (G): no ATC separation.<br>Rule of thumb: the closer to a busy airport, the higher the letter's requirements — A and B the most, G the least.</div>`)
@@ -6114,7 +6114,7 @@ function setDa40Page(k) {
     _da40Fit();
     _da40Scroll(tapped);
     if (load) {
-        load.innerHTML = `<div style="font-size:26px;">${p.icon}</div><div style="font-weight:700;color:#ddd;">Loading ${_da40Esc(p.short)}…</div><div style="font-size:11px;">${_da40Esc(p.size)} the first time · saved for offline after that</div>`;
+        load.innerHTML = `<div style="font-size:26px;">${p.icon}</div><div style="font-weight:700;color:#ddd;">Loading ${_da40Esc(p.short)}…</div><div style="font-size:12px;">${_da40Esc(p.size)} the first time · saved for offline after that</div>`;
         load.style.display = 'flex';
     }
     frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };

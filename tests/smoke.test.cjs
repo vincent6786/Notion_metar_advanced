@@ -597,15 +597,16 @@ test('24H trend strips: model category, TAF category, wind vs minimums, renderin
             }
             const h = { time, visibility: vis, cloud_cover_low: low, cloud_cover_mid: mid, cloud_cover_high: mid, temperature_2m: t, dewpoint_2m: td };
             const bad = modelVsMetarCheck(h, { flight_rules: 'MVFR' });
-            const ok = modelVsMetarCheck(h, { flight_rules: 'LIFR' });
+            const ok = modelVsMetarCheck(h, { flight_rules: 'LIFR' }), vfr = modelVsMetarCheck(h, { flight_rules: 'VFR' }), none = modelVsMetarCheck(h, { flight_rules: null });
             meteoDataCache = h; lastMetarObj = { flight_rules: 'MVFR', raw: 'RCTP 021700Z 17003KT 7000 FEW015 19/18 Q1021' };
             renderTrendStrips();
             const txt = document.getElementById('trendStrips2')?.innerText || document.getElementById('trendStrips')?.innerText || '';
             stationOffsetSec = keep;
-            return { bad, ok, warned: /Model disagrees with the current METAR/.test(txt) };
+            return { bad, ok, vfr, none, warned: /Model disagrees with the current METAR/.test(txt) };
         });
         assert.deepEqual(mv.bad, { model: 'LIFR', metar: 'MVFR', offBy: 2 });
         assert.equal(mv.ok.offBy, 0);
+        assert.deepEqual([mv.vfr, mv.none], [{ model: 'LIFR', metar: 'VFR', offBy: 3 }, { model: null, metar: null, offBy: 0 }], 'a VFR METAR counts too (5.68.0)');
         assert.ok(mv.warned, 'warning shown when model is 2+ categories off the METAR');
         assert.equal(r.taf[1], null);
         assert.deepEqual(r.rows, [24, 24, 24, 24, 24, 24, 24], 'cat, TAF, wind, cloud, rain/storm, freezing, QNH rows (no OBS row without obs data)');
@@ -2298,6 +2299,13 @@ test('WINDS pane: winds-aloft grid loads only when opened, interpolates to stand
         assert.match(ec.foot, /ECMWF model via Open-Meteo/);
         assert.match(await page.evaluate(() => document.querySelector('#windsGrid .wa-model-name').textContent), /^ECMWF IFS/, 'name follows the selected model');
         assert.equal(byModel.ecmwf_ifs025, 1, 'no new request on switch');
+        // Light (5.68.0): winds below 25 kt were dark figures on a black cell
+        const pale = await page.evaluate(async () => { setAppearance('light'); await new Promise(r => setTimeout(r, 400));
+            const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+            const out = [...document.querySelectorAll('#windsGrid .wa-table .wa-w, #windsGrid .wa-table .wa-t')].map(e => { const td = getComputedStyle(e.closest('td')).backgroundColor, b = rgb(td), solid = b.length < 4 || b[3] > 0.99, a = lum(rgb(getComputedStyle(e).color)), z = lum(b);
+                return { solid, c: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05) }; });
+            setAppearance('dark'); return { n: out.length, solid: out.filter(x => x.solid).length, low: out.filter(x => x.solid && x.c < 3).length }; });
+        assert.ok(pale.n > 20 && pale.solid > 0, JSON.stringify(pale)); assert.equal(pale.low, 0, 'Light: winds readable on their cells');
         await page.evaluate(() => setWindsModel('best_match'));
         // 24H trend rows and the hour sheet use the same WINDS data: 3,000 / 6,000 / 12,000 ft only
         const tr = await page.evaluate(() => {
@@ -8928,7 +8936,7 @@ test('5.51.0 Daylight: no visible text under 3:1 contrast on the METAR, TAF, INF
             }
             return bad;
         };
-        for (const t of ['metar', 'taf', 'info', 'world', 'tools', 'help']) {
+        for (const t of ['metar', 'taf', 'info', 'world', 'tools', 'learn', 'help']) {   // learn: black cards before 5.68.0
             await page.evaluate(n => { closeSettingsHub(); setTab(n); window.scrollTo(0, 0); }, t);   // 5.61.0: 'help' is now the User guide page in the hub
             await page.waitForTimeout(400);
             const bad = await page.evaluate(SCAN);
@@ -9549,7 +9557,7 @@ for (const vp of [{ width: 390, height: 844, cols: 2 }, { width: 1024, height: 7
         assert.ok(r.minH >= 44, 'cards >= 44px: ' + r.minH);
         assert.ok(r.cols >= vp.cols, 'columns: ' + r.cols);
         assert.equal(r.sameRowTops, 1, 'first two cards share a row');
-        assert.deepEqual(r.fonts, ['13px', '700', '11px', '24px', '12px', '10px 12px']);
+        assert.deepEqual(r.fonts, ['13px', '700', '12px', '24px', '12px', '10px 12px']);   // subtitle 11 → 12 px in 5.68.0
         assert.ok(r.subTitleAttr);
         assert.equal(r.ellipsis, 'ellipsis');
         assert.ok(r.scrollW, 'no horizontal scroll');
@@ -10177,4 +10185,54 @@ test('METAR + TAF side by side (5.68.0): one page on wide screens with and witho
     const [a, b, up, side] = await Promise.all([...[false, true].map(dash => withApi(data, (page, load) => flow(dash, page, load), { width: 820, height: 1180 })), ...[[820, 1180], [1180, 820]].map(([width, height]) => withApi(data, asked, { width, height }))]);
     for (const { errors } of [a, b, up, side]) assert.deepEqual(errors, []);
     assert.ok(up.result.includes('/api/weather?taf')); assert.deepEqual(side.result, up.result, 'the shared page asks for the same data as one tab at a time');
+});
+
+// ── 5.68.0: small print you can read ─────────────────────────────────────────────────────────────────
+test('small print (5.68.0): no text under 12 px in the app files or on the main pages (phone and iPad, both page sets), greys at least 4.5 to 1 in every theme, ⚠ and spilling figures readable, NOW line in both charts', { timeout: 120000 }, async () => {
+    // In the files. Drawings (SVG font-size="9", canvas) have their own scale; the ⚠ of a narrow strip shrinks with the screen below 360 px.
+    const under = [];
+    for (const f of ['styles.css', 'index.html', 'app.js', 'core.js', 'tools-extension.js']) {
+        const s = fs.readFileSync(path.join(ROOT, f), 'utf8');
+        for (const m of s.matchAll(/(?:font-size:\s*|[;{"'\s]font:\s*(?:[a-z0-9 ]+ )?|fontSize\s*=\s*['"`])(\d+(?:\.\d+)?)px/g)) if (+m[1] < 12) under.push(`${f}:${s.slice(0, m.index).split('\n').length} ${m[0].trim()}`);
+    }
+    assert.deepEqual(under, []);
+    const H = 3600e3, B = Math.floor(Date.now() / H) * H - 2 * H, iso = h => new Date(B + h * H).toISOString(), U = { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' };
+    const per = (s, e, type, fr, over) => Object.assign({ start_time: { dt: iso(s) }, end_time: { dt: iso(e) }, type, raw: type, flight_rules: fr, wind_direction: { value: 150 }, wind_speed: { value: 14 }, visibility: { value: 9 }, clouds: [{ type: 'OVC', altitude: 60 }], wx_codes: [] }, over);
+    const data = { stations: { KMHR: _uStn }, metars: { KMHR: _uMetar('KMHR', '15016KT 9SM OVC060 10/02 A3005', { flight_rules: 'VFR', wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [{ type: 'OVC', altitude: 60, repr: 'OVC060' }], temperature: { value: 10 }, dewpoint: { value: 2 } }) },
+        tafs: { KMHR: { station: 'KMHR', raw: 'TAF KMHR 250536Z 2506/2612 15014KT P6SM OVC060 TEMPO 2510/2514 2SM RA BKN012 PROB30 2516/2520 1/2SM FG', time: { dt: iso(-1) }, units: U,
+            forecast: [per(0, 6, 'FROM', 'VFR'), per(6, 30, 'FROM', 'VFR'), per(10, 14, 'TEMPO', 'IFR'), per(16, 20, 'PROB', 'LIFR', { probability: { value: 30, repr: 'PROB30' } })] } } };
+    const flow = async (page, load) => {
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' }); await load('KMHR');
+        await page.evaluate(() => {   // model data: fog in the middle of the night (far off the METAR), a freezing level that changes colour between hours
+            const p = n => String(n).padStart(2, '0'), t0 = Math.floor(Date.now() / 36e5) * 36e5, n = 30, at = i => new Date(t0 + (i - 6) * 36e5 + stationOffsetSec * 1000), h = { time: [] }, set = (k, f) => { h[k] = Array.from({ length: n }, (_, i) => f(i)); };
+            for (let i = 0; i < n; i++) { const d = at(i); h.time.push(`${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:00`); }
+            const fog = i => i > 4 && i < 12; set('visibility', i => fog(i) ? 200 : 20000); set('cloud_cover_low', () => 20); set('cloud_cover_mid', () => 0); set('cloud_cover_high', () => 0); set('temperature_2m', i => fog(i) ? 5 : 10); set('dewpoint_2m', i => fog(i) ? 5 : 1);
+            set('wind_speed_10m', i => i > 7 && i < 12 ? 24 : 12); set('wind_gusts_10m', i => i === 9 ? 38 : 12); set('wind_direction_10m', () => 150); set('weather_code', () => 1); set('precipitation_probability', i => i * 3); set('cape', () => 0); set('lifted_index', () => 3);
+            set('freezing_level_height', i => i >= 6 && i <= 8 ? 2000 : 2700); set('pressure_msl', i => 1010 + i); meteoDataCache = h; });
+        const small = () => page.evaluate(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n = 0;
+            while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e || e.closest('svg, script, style, noscript, option') || !e.offsetWidth || !e.getClientRects().length) continue;
+                n++; const f = parseFloat(getComputedStyle(e).fontSize); if (f < 11.99) out.push(f + ' ' + (e.id || e.className || e.tagName) + ' "' + w.currentNode.data.trim().slice(0, 24) + '"'); } return { n, out }; });
+        const pages = [["applyDashboardMode(false); setMetarFirst('answer'); setTab('metar')", 'METAR'], ["setMetarFirst('raw'); toggleMetarDecoded()", 'METAR, raw first'], ["setTab('taf'); if (!document.getElementById('tafBar').offsetHeight) toggleTafDecoded(); renderTrendStrips(); trendStripTap(8)", 'TAF'], ["setTab('info')", 'INFO'], ["setTab('world')", 'CLOCK'], ["setTab('tools')", 'TOOLS'], ["setTab('learn')", 'LEARN'],
+            ["setTab('metar'); document.getElementById('toggleMultiDashboard').checked = true; applyDashboardMode(true); setTab('dashboard')", 'dashboard'], ["setDashView('cards')", 'dashboard cards'], ["setTab('weather'); switchWeatherPane('taf'); renderTrendStrips()", 'WEATHER, TAF'], ["switchWeatherPane('trend')", 'WEATHER, trend'], ["openSettingsHub()", 'Settings']];
+        const seen = {};
+        for (const [js, name] of pages) { await page.evaluate(c => { (0, eval)(c); }, js); await page.waitForTimeout(250); const r = await small(); assert.deepEqual(r.out, [], name); seen[name] = r.n; }
+        await page.evaluate(() => { closeSettingsHub(); setTab('weather'); switchWeatherPane('taf'); renderTrendStrips(); });
+        const look = await page.evaluate(() => { const box = document.getElementById('trendStrips2'), sign = [...box.querySelectorAll('div')].filter(e => !e.children.length && e.textContent === '⚠'), row = sign[0] && sign[0].parentElement, lbl = [...box.querySelectorAll('.tr-lbl')];
+            const nd = id => { const e = document.getElementById(id), c = getComputedStyle(e); return { bg: c.backgroundColor, h: parseFloat(c.height), w: parseFloat(c.width) }; };
+            return { signs: sign.length, sign: sign[0] && getComputedStyle(sign[0]).color, text: getComputedStyle(document.body).color, faded: row && getComputedStyle(row).opacity, halo: lbl.length > 0 && lbl.every(e => !e.style.color || e.style.getPropertyValue('--halo') || /1\d{3}|\d+/.test(e.textContent)) && lbl.some(e => e.style.getPropertyValue('--halo').startsWith('rgb(255')), shadow: getComputedStyle(lbl[0]).textShadow, n: [nd('tafNeedle'), nd('tafNeedle2')] }; });
+        // greys: the theme's small-print colour on the page and on a card
+        const greys = await page.evaluate(() => { const box = document.createElement('div'); box.style.cssText = 'position:fixed;color:var(--sub-text)'; document.body.appendChild(box); const keep = document.body.className, all = Object.values(THEME_CLASSES).filter(Boolean), out = {};
+            const rgb = c => c.match(/[\d.]+/g).map(Number), lum = c => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+            for (const c of ['', ...all]) { document.body.className = c; const v = ['--bg', '--card-bg'].map(k => { box.style.background = `var(${k})`; const s = getComputedStyle(box), a = lum(rgb(s.color)), b = lum(rgb(s.backgroundColor)); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); }); out[c || 'default'] = v; }
+            document.body.className = keep; box.remove(); return out; });
+        return { seen, look, greys };
+    };
+    const [phone, pad] = await Promise.all([[390, 844], [1180, 820]].map(([width, height]) => withApi(data, flow, { width, height })));
+    for (const { result: r, errors } of [phone, pad]) {
+        assert.deepEqual(errors, []); assert.ok(Object.values(r.seen).every(n => n > 10), 'every page had text: ' + JSON.stringify(r.seen));
+        assert.ok(r.look.signs >= 3, 'hours worse than the TAF are marked'); assert.equal(r.look.sign, r.look.text, 'the ⚠ in the text colour when the model is off'); assert.equal(r.look.faded, '1', 'not faded with its row');
+        assert.ok(r.look.halo && r.look.shadow !== 'none', 'figures wider than their hour keep their own colour around them');
+        for (const n of r.look.n) assert.ok(n.w >= 1 && n.h >= 30 && !/, 0\)$|transparent/.test(n.bg), 'NOW line drawn: ' + JSON.stringify(n));
+        assert.equal(Object.keys(r.greys).length, 12); for (const [k, v] of Object.entries(r.greys)) assert.ok(v[0] >= 4.5 && v[1] >= 4.5, `${k}: small print ${v}`);
+    }
 });
