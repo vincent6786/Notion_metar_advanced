@@ -11,7 +11,10 @@ Not for navigation. For reference only: always check official sources and briefi
 Weather
 
 - METAR with decoded cards, flight category and a compact phone view
+- METAR tab with wind, crosswind, visibility and ceiling as large figures and the raw report below them; Settings → Weather & units → METAR tab puts the raw report first. The GO / NO-GO banner above them is off until the user switches it on (Safety Alerts)
 - TAF, with a Go / No-Go timeline and pre-flight briefing
+- METAR and TAF side by side on an iPad on its side and on computers (from 1000 px, landscape)
+- Find an airport by code or by part of its name, with recent, favourite and dashboard airports listed first
 - MOS guidance for US airports: hourly flight-category strip for the next 25 hours, plus the next days
 - Compare Sources: METAR, TAF, MOS and model side by side for the next 12 hours, with disagreements marked
 - Winds aloft table (3,000 ft to FL390, next 24 hours) with a choice of forecast models, freezing level and icing marker
@@ -22,8 +25,8 @@ Weather
 
 Dashboard and map
 
-- Dashboard of airport cards with forecast on every card, opens on launch
-- Group the dashboard by country, continent or your own groups, and arrange airports and groups in your own order (drag or arrows)
+- Dashboard as a list (one line per airport, the default on phones), as cards with a forecast on every card, or as a map; opens on launch
+- Edit moves (drag or arrows), pins, groups and removes airports, with Undo; group the dashboard by country, continent or your own groups
 - Map with a forecast slider, route briefing and a full-screen window on iPhone
 - Map styles in ◫ Layers: Default, Satellite (Esri imagery, needs `ESRI_API_KEY`), FAA VFR sectional and FAA IFR low charts (FAA tile services, zoom 8 and closer, US only, not cached offline)
 - Map layers from aviationweather.gov: SIGMET areas worldwide and US G-AIRMETs (they follow the forecast slider; tap an area for valid time, levels, movement, size and the dashboard airports inside, with overlapping areas listed together), and every METAR station in view as a dot in its flight-category colour. The map scrolls round the world either way, with pins, areas and the route following
@@ -34,7 +37,7 @@ Dashboard and map
 - Official warnings on the airport page: Hong Kong Observatory (no key), Taiwan CWA county warnings with full text (CWA_API_KEY) and US National Weather Service alerts at the airport (no key); a one-time pop-up for each new warning (Settings → Warning pop-ups turns it off)
 - Settings → Times: every time on screen in UTC (Z), airport local (L, from the airport's time zone) or phone time; typed GO/NO-GO and route times follow it; shared briefings stay UTC
 - Airport Info → Publications, Charts & Weather: FAA Chart Supplement / d-TPP / 5010 for US airports, the official AIP portal elsewhere, and the national weather service (aviationweather.gov for the US, checked landing pages for 11 other EVA Air countries)
-- Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag
+- Likely runway on the METAR wind card (situational awareness): D-ATIS runways for US airports, else from the wind (an admin-set AIP preferred runway is kept up to 5 kt tailwind); calm wind → preferred runway, else the most used in the last 7 days; next-24 h strip from the TAF with a runway-change flag and a sentence that says how strongly the wind favours the other runway
 - CLOCK tab with UTC and local time
 
 Tools

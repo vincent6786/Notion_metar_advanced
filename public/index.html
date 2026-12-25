@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.67.0">
+    <link rel="stylesheet" href="/styles.css?v=5.68.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.67.0';</script>
+    <script>window.APP_VERSION = '5.68.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.67.0"></script>
+<script src="/init.js?v=5.68.0"></script>
 
     
 
@@ -178,7 +178,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.67.0"></script>
+            <script src="/aircraft/list.js?v=5.68.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -227,7 +227,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.67.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.68.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -2423,6 +2423,7 @@
                     <div class="setting-row-text">
                         <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Card View</div>
                         <div style="font-size:12px;color:var(--sub-text);line-height:1.5;">
+                            For the Cards view of the dashboard<br>
                             Raw — compact METAR string<br>
                             Detailed — decoded weather card
                         </div>
@@ -2456,7 +2457,7 @@
             <div class="info-card">
                 <div style="font-size:12px;color:var(--sub-text);line-height:1.5;margin-bottom:10px;">
                     Create custom groups like <i>My Bases</i>, <i>Diversions</i>, or <i>Network hubs</i>.
-                    Assign airports from any dashboard card with the 📁 icon. Groups sync via Cloud Backup.
+                    Assign airports with the 📁 icon: on a dashboard card, or in the list after tapping Edit. Groups sync via Cloud Backup.
                 </div>
                 <div style="display:flex; gap:6px; margin-bottom:10px;">
                     <input id="cgNewNameInput" type="text" maxlength="40"
@@ -2541,7 +2542,7 @@
             </div>
             <div class="section-title" style="margin-top:20px;">Tabs</div>
             <div id="tabPrefsBox" style="background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px;">
-                <div style="font-size:12px;color:var(--sub-text);line-height:1.5;margin-bottom:8px;">Hide or reorder the tabs in the bar. The weather tabs and INFO always stay. Settings &amp; Help is the ⚙ at the end of the bar.</div>
+                <div style="font-size:12px;color:var(--sub-text);line-height:1.5;margin-bottom:8px;">Hide or reorder the tabs in the bar. The weather tabs and INFO always stay. Settings &amp; Help is the ⚙ at the end of the bar. On wide screens METAR and TAF share one page.</div>
                 <div style="font-weight:700;margin-bottom:6px;">Learn lives</div>
                 <div id="learnPlaceSeg" class="appearance-seg" role="group" aria-label="Where Learn lives" style="margin-bottom:12px;">
                     <button type="button" data-l="box" onclick="setLearnPlace(false)" aria-pressed="false">In Tools page</button>
@@ -2716,11 +2717,11 @@
                     <div class="help-section-title">🌦 WEATHER Tab (Dashboard Mode)</div>
                     <div class="help-item">
                         <div class="help-q">What is the Weather Tab?</div>
-                        <div class="help-a">When Dashboard Mode is enabled in ⚙ Settings &amp; Help → Dashboard, the separate METAR and TAF tabs are replaced by a single <b>Weather</b> tab. It combines both into one view, switchable via a pill toggle at the top.</div>
+                        <div class="help-a">When Dashboard Mode is enabled in ⚙ Settings &amp; Help → Dashboard, the separate METAR and TAF tabs are replaced by a single <b>Weather</b> tab. It combines both into one view, switchable via a pill toggle at the top. On wide screens the two stand side by side.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">METAR / TAF Pill Toggle</div>
-                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b>, <b>24H TREND</b> or <b>WINDS</b> on the pill at the top of the Weather tab to switch panes. METAR shows the wind rose, sky cover and gauges; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and a short winds-aloft summary (3,000 / 6,000 / 12,000 ft, the same data as WINDS); WINDS a table of winds and temperatures aloft from 3,000 ft to FL390 for the next 24 hours.</div>
+                        <div class="help-a">Tap <b>METAR</b>, <b>TAF</b>, <b>24H TREND</b> or <b>WINDS</b> on the pill at the top of the Weather tab to switch panes (on wide screens the first two are one entry, <b>METAR + TAF</b>). METAR shows the large figures, the wind rose and the raw report, with sky cover and gauges under <b>Decoded view</b>; TAF the forecast timeline and a Go / No-Go summary label (tap it for the full timeline in Tools); 24H TREND the Open-Meteo meteogram and a short winds-aloft summary (3,000 / 6,000 / 12,000 ft, the same data as WINDS); WINDS a table of winds and temperatures aloft from 3,000 ft to FL390 for the next 24 hours.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Smart Default Tab</div>
@@ -2738,14 +2739,22 @@
                         <div class="help-q">Enabling / Disabling</div>
                         <div class="help-a">Go to <b>⚙ Settings &amp; Help → Dashboard</b> and toggle it on or off. When off, the original separate METAR and TAF tabs return.</div>
                     </div>
-                    <div class="help-item">
-                        <div class="help-q">⇅ Arrange the dashboard</div>
-                        <div class="help-a">Tap <b>⇅ Arrange</b> on the Dashboard, then drag an airport by its <b>⠿</b> handle or tap <b>◀ ▶</b> to move it. This works with any grouping: airports move inside their own group, and <b>▲ ▼</b> on a group header moves the whole group (Country, Continent and your own groups). Favourites stay on top. Tap <b>✓ Done</b> when finished; the order is saved and synced.</div>
-                    </div>
                 </div>
                 
                 <div class="help-section">
                     <div class="help-section-title">🌤 METAR Tab</div>
+                    <div class="help-item">
+                        <div class="help-q">Large Figures on Top</div>
+                        <div class="help-a">The tab opens with wind, crosswind, visibility and ceiling as large figures; below them altimeter, temperature and dew point, and the age of the report. The crosswind is for the runway selected under the wind rose. <b>Not reported</b> means the report leaves that part out, which is not the same as clear or calm. The raw report is right below. Prefer it on top? <b>⚙ Settings &amp; Help → Weather &amp; units → METAR tab → On top: Raw</b>.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">GO / NO-GO Banner (off until you switch it on)</div>
+                        <div class="help-a">For planning a flight with your own limits: <b>⚙ Settings &amp; Help → Weather &amp; units → Safety Alerts → GO / NO-GO banner</b> puts GO or NO-GO on top of this tab, with the reasons. A figure over your limit then turns red, and the other tabs show a red strip while a limit is exceeded. The TAF has its own GO / NO-GO line, with or without the banner.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">METAR and TAF Side by Side</div>
+                        <div class="help-a">On an iPad on its side and on a computer (1000 px and wider), METAR and TAF share one page: METAR on the left, TAF on the right. On phones and upright iPads they stay two tabs. Turning the iPad upright brings back the one you opened last.</div>
+                    </div>
                     <div class="help-item">
                         <div class="help-q">Wind Rose</div>
                         <div class="help-a">A compass card with the selected runway drawn on it. The arrow comes in from the direction the wind is blowing <b>from</b>; a dashed tail shows the gust, and a shaded band on the ring shows a variable wind (e.g. 240V300). The card is magnetic, like the runway numbers, so the arrow sits a few degrees off the METAR wind direction, which is true. Two legs split the wind for that runway: the one along the runway is <b style="color:var(--success);">green for headwind</b> or <b style="color:var(--danger);">red for tailwind</b>, and the orange one across it is the crosswind, with labels such as <b>6H</b> (6 kt headwind) and <b>17L</b> (17 kt from the left). The crosswind leg turns red when the crosswind in gusts is above your crosswind limit in Personal Minimums (Tools tab). <b>Tap the rose</b> for a large view listing wind, runway, headwind, crosswind, crosswind in gusts and your limit; tap outside it or Close to go back. The runway selector auto-picks the best headwind runway for current winds — it evaluates <b>both ends</b> of every runway pair and selects the one with the highest headwind component. CALM, VRB and missing wind are labelled directly on the rose. Optional: turn on <b>Crosswind limit arcs</b> in <b>⚙ Settings &amp; Help → Weather</b> to paint red, around the ring, every wind direction that would put the gust crosswind over your limit; if the arrow's marker sits in a red arc, you are over it.<br><b>Wind at a later time:</b> in the large view (tap the rose), tap <b>+1h</b>, <b>+2h</b>, <b>+3h</b> or <b>+6h</b>, or drag the slider (up to 24 hours, never past the end of the TAF), to draw the rose and the headwind and crosswind with the TAF's prevailing wind at that hour; the title changes from <b>Now (METAR)</b> to <b>Forecast hh:00Z (TAF)</b>. A TEMPO or PROB group in force then is drawn as a <b>dashed arrow</b> with an outlined marker on the ring (orange, or red when its crosswind in gusts on the selected runway is over your limit) and listed below with that crosswind, the line starting with the same dashed mark; if another runway would have clearly more headwind then, it is named. The large view always opens at Now, and the rose on the page always shows the METAR. Without a TAF the forecast hours are off. The forecast view is for planning; your minimums and the runway selector use the current METAR.</div>
@@ -2762,11 +2771,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Trend Indicators (↗ ↘ →)</div>
-                        <div class="help-a">Appear next to Wind, Visibility, and Ceiling values after loading the same airport at least twice. Compares the current reading against ~1 hour ago. <span style="color:var(--success);">↗ Better</span> · <span style="color:var(--danger);">↘ Worse</span> · <span style="color:var(--warn);">→ Steady</span></div>
+                        <div class="help-a">Appear next to Wind, Visibility, and Ceiling values after loading the same airport at least twice. Compares the current reading against ~1 hour ago; the large figures only mark a change. <span style="color:var(--success);">↗ Better</span> · <span style="color:var(--danger);">↘ Worse</span> · <span style="color:var(--warn);">→ Steady</span></div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Relative Humidity (RH)</div>
-                        <div class="help-a">Shown in the footer below the raw METAR. <span style="color:var(--warn);">Orange</span> = dry (&lt;30%), <span style="color:var(--accent);">Blue</span> = very humid (&gt;80%). Temp–Dewpoint spread and RH together indicate fog risk.</div>
+                        <div class="help-a">Shown with the spread and the report's age at the top of <b>Decoded view</b> (with the raw report on top: always, below it). <span style="color:var(--warn);">Orange</span> = dry (&lt;30%), <span style="color:var(--accent);">Blue</span> = very humid (&gt;80%). Temp–Dewpoint spread and RH together indicate fog risk.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Nearby Stations</div>
@@ -2777,8 +2786,8 @@
                         <div class="help-a"><span style="color:var(--danger);font-weight:800;">Red</span> = gusts / low ceiling &nbsp; <span style="color:var(--lifr);font-weight:800;">Purple</span> = low visibility &nbsp; <span style="color:var(--warn);font-weight:800;">Orange</span> = thunderstorm / heavy precip</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">📋 Copy Button</div>
-                        <div class="help-a">Copies the raw METAR string to your clipboard for pasting into flight planning tools or dispatch messages.</div>
+                        <div class="help-q">Decode, Share, AWOS and AWC</div>
+                        <div class="help-a">The buttons under the raw report. <b>Decode</b> explains the report in words. <b>Share</b> sends a briefing (station, METAR and TAF as text), prints it on one page or as a PDF, or copies the raw METAR. <b>AWOS</b> appears where a live sensor page is available. <b>AWC</b> lists the Aviation Weather Center pages. With the raw report on top they stand above it as Decode, Brief, Print, Copy and AWC.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🕐 Time Badge (top right)</div>
@@ -2786,7 +2795,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">☁️ Sky Cover Visualization</div>
-                        <div class="help-a">The animated cloud icons in the Sky Cover card scale with actual coverage — <b>FEW</b> shows 2 icons, <b>SCT</b> shows 4, <b>BKN</b> shows 7, and <b>OVC</b> fills the row with 8. Layers are sorted highest to lowest. Only <b>BKN, OVC, and VV</b> (vertical visibility) count as ceiling layers for flight rules calculation.</div>
+                        <div class="help-a">The animated cloud icons in the Sky Cover card (Decoded view) scale with actual coverage — <b>FEW</b> shows 2 icons, <b>SCT</b> shows 4, <b>BKN</b> shows 7, and <b>OVC</b> fills the row with 8. Layers are sorted highest to lowest. Only <b>BKN, OVC, and VV</b> (vertical visibility) count as ceiling layers for flight rules calculation.</div>
                     </div>
                 </div>
                 
@@ -2830,11 +2839,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🗺 Dashboard map window</div>
-                        <div class="help-a">On a phone, tap <b>🗺 Map</b> on the Dashboard and the map opens as a full-screen window, with <b>⏱ Forecast</b>, <b>🧭 Route</b>, <b>?</b>, <b>🗺️ AWC GFA</b> and <b>📷 Webcams</b> in the bar at the top. Tap <b>✕ Close</b> (or another tab) to go back to the Grid. On iPad the map shows inside the Dashboard instead.</div>
+                        <div class="help-a">On a phone, tap <b>🗺 Map</b> on the Dashboard and the map opens as a full-screen window, with <b>⏱ Forecast</b>, <b>🧭 Route</b>, <b>?</b>, <b>🗺️ AWC GFA</b> and <b>📷 Webcams</b> in the bar at the top. Tap <b>✕ Close</b> (or another tab) to go back to your airports. On iPad the map shows inside the Dashboard instead.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌐 AWC quick links</div>
-                        <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly, and <b>📷 Webcams ↗</b> opens the FAA Weather Cams map (US &amp; Alaska) centred on the area your dashboard map shows. The <b>🌐 AWC</b> button on the METAR tab (next to Copy) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
+                        <div class="help-a">On the Dashboard, <b>🗺️ AWC GFA ↗</b> opens the Aviation Weather Center Graphical Forecasts (US coverage) directly, and <b>📷 Webcams ↗</b> opens the FAA Weather Cams map (US &amp; Alaska) centred on the area your dashboard map shows. The <b>AWC</b> button on the METAR tab (under the raw report) and in the route briefing opens a short list: the loaded airport's METAR &amp; TAF, the SIGMET / AIRMET map, Graphical Forecasts and the aviationweather.gov home page. They open in your browser.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">🌩️ SIGMET / AIRMET</div>
@@ -2929,7 +2938,7 @@
                     <div class="help-section-title">🛠 TOOLS Tab</div>
                     <div class="help-item">
                         <div class="help-q">Personal Minimums</div>
-                        <div class="help-a">Enter your crosswind and ceiling limits. The app checks live METAR data and shows <span style="color:var(--success);font-weight:800;">GO ✅</span> or <span style="color:var(--danger);font-weight:800;">NO-GO ⛔</span>. A red banner also appears at the top of the screen. Limits are saved automatically.</div>
+                        <div class="help-a">Enter your crosswind and ceiling limits. The app checks live METAR data and shows <span style="color:var(--success);font-weight:800;">GO ✅</span> or <span style="color:var(--danger);font-weight:800;">NO-GO ⛔</span>. Want to see it on the METAR tab too? Switch on the GO / NO-GO banner in <b>⚙ Settings &amp; Help → Weather &amp; units → Safety Alerts</b>. Limits are saved automatically.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Go / No-Go Timeline</div>
@@ -3094,11 +3103,19 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Adding Airports (ICAO or IATA)</div>
-                        <div class="help-a">Type a code (KJFK or JFK) or part of a name (“sac”) into the add field and pick from the list, or tap <b>Add</b>. A 3-letter code is turned into the 4-letter one (e.g. JFK → KJFK).</div>
+                        <div class="help-a">Tap <b>+</b> at the top of the dashboard, type a code (KJFK or JFK) or part of a name (“sac”) and pick from the list, or tap <b>Add</b>. A 3-letter code is turned into the 4-letter one (e.g. JFK → KJFK).</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">Cards</div>
-                        <div class="help-a">Each card shows the raw METAR with colour-coded flight category and data age. Tap any card to load that airport's full data across all other tabs. The × button removes an airport from the dashboard.</div>
+                        <div class="help-q">List, Cards or Map</div>
+                        <div class="help-a"><b>List</b> gives each airport one line: flight category, wind, visibility, ceiling and weather, and the crosswind on the likely runway in the colour of your limit. A report without a cloud group says <b>No cloud data</b>, and an old report shows its age. <b>Cards</b> show the METAR as text or decoded, with the TAF category and a Forecast button. <b>Map</b> puts the airports on a map. Tap a line or a card to open that airport; on a computer, rest the pointer on a line to read the raw report. Phones start with the list, larger screens with cards; your choice is remembered on that device.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">Edit: Move, Pin, Group or Remove</div>
+                        <div class="help-a">Tap <b>Edit</b>, then drag an airport by its <b>⠿</b> handle or tap the arrows next to it. <b>☆</b> pins it on top, the folder puts it in one of your groups and <b>×</b> removes it. Removed the wrong one? Tap <b>Undo</b> in the note at the bottom. With grouping on, airports move inside their own group and <b>▲ ▼</b> on a heading moves the whole group. Tap <b>Done</b> when finished; the order is saved and synced.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">Report a Problem</div>
+                        <div class="help-a"><b>⚑ Report a problem</b> is below your airports, and in <b>⚙ Settings &amp; Help</b>.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Auto-Refresh</div>
@@ -3151,9 +3168,9 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Dashboard Card Style (Raw vs Detailed)</div>
-                        <div class="help-a">Visible in ⚙ Settings &amp; Help → Dashboard only when Dashboard Mode is enabled. Controls how each airport card is displayed in the Dashboard tab:<br><br>
+                        <div class="help-a">Visible in ⚙ Settings &amp; Help → Dashboard only when Dashboard Mode is enabled. Controls how the <b>Cards</b> view of the Dashboard looks (the List view has one look):<br><br>
                             <b>Raw</b> — shows the full METAR string with colour-highlighted gusts, low visibility, and weather phenomena. Best for experienced users who read raw METARs directly.<br><br>
-                            <b>Detailed</b> — decodes the METAR into a structured card showing wind direction arrow, speed, gust, visibility, cloud layer, temperature, dewpoint, RH, pressure, and data age. Also shows a TAF condition badge (initial → worst category) if a TAF is available. Best for quick at-a-glance status across multiple airports.<br><br>
+                            <b>Detailed</b> — decodes the METAR into a structured card showing wind direction arrow, speed, gust, visibility, cloud layer, temperature, dewpoint, RH, pressure, and data age. Also shows a TAF badge if a TAF is available: the category it starts with and, if it gets worse, the worst one below it. Best for quick at-a-glance status across multiple airports.<br><br>
                             <b>Runway line</b> — both styles show, beside the <b>📋 Forecast</b> button (above it on a narrow card), the runway and its wind: for example <b>RWY 22L/R · XW 0 · TW 5</b> (XW = crosswind, with gusts as 14G16; HW = headwind; TW = tailwind, in red). The runway is your own preferred runway for that airport if you set one (Settings, tagged MY PREF); otherwise the airport's preferred runway (tagged PREF) while its tailwind stays at 5 kt or less and its crosswind at 15 kt or less; otherwise the runway with the most headwind. The bar on the left is green when the crosswind in the gusts is within your crosswind limit (TOOLS → Personal Minimums), amber within 3 kt of it and red over it, where the crosswind also gets a ▲. It is an estimate from the METAR wind, not the runway in use: check the ATIS.
                         </div>
                     </div>
@@ -5279,14 +5296,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.67.0"></script>
-<script src="/core.js?v=5.67.0"></script>
-<script src="/app.js?v=5.67.0"></script>
+<script src="/releases.js?v=5.68.0"></script>
+<script src="/core.js?v=5.68.0"></script>
+<script src="/app.js?v=5.68.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.67.0"></script>
-<script src="/airportfrequencies.js?v=5.67.0"></script>
-<script src="/metar-db.js?v=5.67.0"></script>
-<script src="/tools-extension.js?v=5.67.0"></script>
+<script src="/airport-db.js?v=5.68.0"></script>
+<script src="/airportfrequencies.js?v=5.68.0"></script>
+<script src="/metar-db.js?v=5.68.0"></script>
+<script src="/tools-extension.js?v=5.68.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

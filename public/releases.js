@@ -6,10 +6,69 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.68.0",
+ "title": "Easier to read and use",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "ae1d2d1",
+ "summary": "v5.68.0: easier to read and use",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🌤",
+   "title": "Figures first",
+   "desc": "Wind, crosswind, visibility and ceiling in large figures; the raw report is right below."
+  },
+  {
+   "icon": "🚦",
+   "title": "GO / NO-GO is off",
+   "desc": "Switch it on in Settings → Weather & units."
+  },
+  {
+   "icon": "🔍",
+   "title": "Find by name",
+   "desc": "Type part of a name in the search field."
+  },
+  {
+   "icon": "📋",
+   "title": "Dashboard list",
+   "desc": "One line per airport, first on phones; cards are one tap away. Edit has Undo."
+  },
+  {
+   "icon": "↔️",
+   "title": "METAR and TAF side by side",
+   "desc": "On an iPad on its side and on computers."
+  },
+  {
+   "icon": "🔠",
+   "title": "Easier to read",
+   "desc": "Larger small print, lighter greys."
+  },
+  {
+   "icon": "🛠",
+   "title": "Fixes",
+   "desc": "Dashboard cards are no longer cut off; the likely-runway sentence matches its bar."
+  }
+ ],
+ "notes": [
+  "METAR tab: renderMetarAnswer() fills #mAns and #mAns2 (large figures). efb_metar_first = answer (default) | raw, synced, Settings → Weather & units → METAR tab. What a report leaves out says \"Not reported\"; the flight category and the GO / NO-GO rule are unchanged.",
+  "efb_no_go_banner_enabled now counts as off when the user never set it. When on, it is the GO / NO-GO bar on the METAR tab and the red strip on the other tabs. The TAF keeps its own GO / NO-GO line.",
+  "Share (openShareSheet) holds briefing, print and copy. Spread, humidity and age moved to the top of Decoded view.",
+  "Find an airport: #findPanel for the search field and the dashboard's add field. Own airports and the lists on board first, then /api/weather?type=search. The access-code check of a search is unchanged.",
+  "Dashboard: efb_dash_layout = list | cards, on this device only; without a choice phones (smaller side under 600 px) start with the list. Edit replaces Arrange; a removed airport can be put back for 8 s. Report and the API usage chip moved below the airports.",
+  "METAR and TAF share a page from 1000 px in landscape (class wx-pair on #wxPair and #tab-weather). An upright 12.9-inch iPad keeps its two columns. From 820 px the METAR tab no longer stays laid out behind other tabs.",
+  "No text under 12 px except in drawings with their own scale; greys at least 4.5 to 1 in all 12 themes. Fixed on the way: Light winds table and Learn cards in Light, NOW line on the TAF chart in dashboard mode, white text on gold buttons.",
+  "\"Model disagrees with the current METAR\" never appeared while the METAR said VFR (category 0 was read as missing).",
+  "Likely runway: the sentence under the 24 h strip names the change the strip shows (slight, short, light wind, preferred runway) instead of \"no change expected\". The flagged change and the choice of runway are unchanged.",
+  "Dashboard cards: runway line and Forecast button wrap instead of cutting the headwind off. Notes at the bottom are centred from the first frame."
+ ],
+ "stats": null
+},
+{
  "v": "5.67.0",
  "title": "Three more startup films",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "ae1d2d1",
  "prev": "b0ea379",
  "summary": "v5.67.0: three more startup films",
  "commits": 1,
@@ -4861,6 +4920,15 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.68": {
+  "title": "Easier to read and use",
+  "highlights": [
+   "🌤 Large figures on the METAR tab",
+   "📋 Dashboard as a list",
+   "🔍 Find an airport by name",
+   "↔️ METAR and TAF side by side"
+  ]
+ },
  "5.67": {
   "title": "Three more startup films",
   "highlights": [

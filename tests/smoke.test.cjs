@@ -9977,6 +9977,7 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
             };
             const v = (value, repr) => ({ value, repr: repr || String(value) }), C = (type, altitude) => ({ type, altitude });
             put('clear', '21005KT 10SM CLR 10/02 A3005', 210, 5, 0, v(10), []);
+            put('clearCA', '21005KT 10SM CLR 10/02 A3005', 210, 5, 0, v(10), [], { station: 'CYVR' });
             put('silent', '21005KT 10SM 10/02 A3005', 210, 5, 0, v(10), []);
             put('gusts', '14023G36KT 10SM BKN120 08/M20 A2991', 140, 23, 36, v(10), [C('BKN', 120)]);
             put('calm', '00000KT 1 1/2SM BR FEW004 BKN030 10/09 A3005', 0, 0, 0, v(1.5, '1 1/2'), [C('FEW', 4), C('BKN', 30)], { wx_codes: [{ repr: 'BR' }] });
@@ -9994,6 +9995,7 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
     });
     const c = r.cases;
     assert.deepEqual(c.clear, ['GO Within your SOLO limits', 'Wind 210° 5 kt no gusts', 'Crosswind 2 kt from left, runway 22R', 'Visibility 10 SM no weather reported', 'Ceiling None clear below 12,000 ft']);
+    assert.equal(c.clearCA[4], 'Ceiling None clear', 'the 12,000 ft of CLR are the US rule');
     assert.deepEqual([c.silent[0], c.silent[4]], ['GO Within your SOLO limits Ceiling not reported', 'Ceiling Not reported check ATIS or AWOS'], 'a report that says nothing about clouds is not called clear');
     assert.deepEqual(c.gusts.slice(0, 2), ['NO-GO Crosswind 36 kt, your limit 10 Wind 23 kt, your limit 15 and 2 more limits', 'Wind 140° 23G36 kt gust factor 13 kt']); assert.match(c.gusts[2], /^Crosswind 23G36 kt from left/);
     assert.deepEqual(c.calm.slice(1), ['Wind Calm no wind', 'Crosswind None runway 22R', 'Visibility 1½ SM mist', 'Ceiling 3,000 ft broken, few at 400 ft']);

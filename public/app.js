@@ -2204,7 +2204,7 @@
                 out.push(tile(bad(['ceil']) ? 'bad' : '', 'Ceiling' + trend(tr.ceil), formatAltDisplay(cft), [WORD[c.type], ...(low ? [at(low)] : []), ...cbT].join(', ')));
             } else if (r ? r.cur.ceilUnknown : sky.layers.some(l => ['BKN', 'OVC', 'VV'].includes(l.type))) out.push(tile('warn', 'Ceiling', 'Height unknown', [WORD[(sky.layers.find(l => ['BKN', 'OVC', 'VV'].includes(l.type)) || {}).type] || 'cloud', ...cbT].join(', ')));
             else if (sky.st === 'none') out.push(tile('warn', 'Ceiling', 'Not reported', 'check ATIS or AWOS'));
-            else out.push(tile('', 'Ceiling' + trend(tr.ceil), 'None', [sky.st === 'layers' ? (has(sky.layers[0]) ? at(sky.layers[0]) : WORD[sky.layers[0].type]) : { CLR: 'clear below 12,000 ft', SKC: 'sky clear', NSC: 'no significant cloud', NCD: 'no cloud detected', CAVOK: 'CAVOK' }[sky.code], ...cbT].join(', ')));
+            else out.push(tile('', 'Ceiling' + trend(tr.ceil), 'None', [sky.st === 'layers' ? (has(sky.layers[0]) ? at(sky.layers[0]) : WORD[sky.layers[0].type]) : { CLR: isUSAirspace(m.station || document.getElementById('icao')?.value) ? 'clear below 12,000 ft' : 'clear', SKC: 'sky clear', NSC: 'no significant cloud', NCD: 'no cloud detected', CAVOK: 'CAVOK' }[sky.code], ...cbT].join(', ')));
 
             // Altimeter as the report gives it, temperature / dew point, age
             const al = m.altimeter?.value, inHg = String(m.units?.altimeter || '').toLowerCase() === 'inhg' || al < 100, t = m.temperature?.value, d = m.dewpoint?.value, age = _ansAgeMin(), type = String(m.type || '').toUpperCase();
