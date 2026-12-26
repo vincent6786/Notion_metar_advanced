@@ -6207,11 +6207,12 @@ function da40Step(key) {
 }
 // The step beside the lab (above it on an upright screen): the steps of the phase with the open one in full
 function _da40RenderStep() {
-    const el = _da40El('da40Step'), stage = _da40El('da40Stage'), l = _da40Leg;
+    const el = _da40El('da40Step'), stage = _da40El('da40Stage'), said = _da40El('da40Said'), l = _da40Leg;
     if (!el || !stage) return;
+    const kept = el.contains(document.activeElement) && document.activeElement.id;   // the keyboard stays on Next
     stage.classList.toggle('is-flying', !!l);
     _da40Show('da40Step', !!l);
-    if (!l) { el.innerHTML = ''; return; }
+    if (!l) { el.innerHTML = ''; if (said) said.textContent = ''; return; }
     const legs = _da40Data.legs, i = legs.indexOf(l), own = legs.filter(x => x.p === l.p), back = legs[i - 1], on = legs[i + 1];
     const next = !on ? 'Finish' : on.p === l.p ? 'Next step' : 'Next: ' + on.p.name, brief = _da40Log.brief === null ? window.innerHeight < 740 : _da40Log.brief;
     el.classList.toggle('is-brief', brief);
@@ -6221,6 +6222,8 @@ function _da40RenderStep() {
         + `<div class="d4-move">${back ? `<button type="button" id="da40Prev" class="d4-btn" onclick="da40Step('${back.key}')" aria-label="Previous step">‹<span class="d4-long"> Back</span></button>` : ''}<button type="button" id="da40Next" class="d4-btn is-main" onclick="${on ? `da40Step('${on.key}')` : "da40Tab('flight')"}" aria-label="${_da40Esc(next)}"><span class="d4-long">${_da40Esc(next)}</span><span class="d4-short">${on ? 'Next' : 'Finish'}</span> ›</button></div>`;
     const list = el.querySelector('ol'), now = el.querySelector('.is-now');
     list.scrollTop = (now.previousElementSibling || now).offsetTop - list.offsetTop;   // the step before stays in sight
+    if (said) said.textContent = `${l.p.name}, step ${l.n} of ${own.length}: ${l.title}`;
+    if (kept !== false) (_da40El(kept) || _da40El('da40Next')).focus({ preventScroll: true });
 }
 function da40Why() {
     const el = _da40El('da40Step'), brief = !el.classList.contains('is-brief');
@@ -6343,7 +6346,7 @@ function _da40Open(p, view) {
         let open = '0'; try { open = localStorage.getItem('efb_da40_sheet') || '0'; } catch (e) { /* private mode */ }
         _da40SheetOn = open === '1' && _da40WideScreen();   // where it would cover the lab it starts closed
         if (sc) sc.scrollTop = 0;
-    }
+    } else if (!_da40WideScreen()) _da40SheetOn = false;   // another lab was asked for: the numbers no longer cover it
     _da40Page = p.key;
     ['da40Tabs', 'da40Grid', 'da40Flight', 'da40Numbers'].forEach(id => _da40Show(id, false));
     _da40Show('da40Viewer', true); _da40Show('da40Note', true);

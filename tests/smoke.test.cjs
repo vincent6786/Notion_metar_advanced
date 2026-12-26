@@ -9723,6 +9723,7 @@ test('DA40 files (5.70.0): every card has its page with the size it names, every
         const t = text[da40File(p)], mb = Buffer.byteLength(t) / 1e6;
         assert.ok(Math.abs(mb - parseFloat(p.size)) < 0.06, `${p.key}: the card says ${p.size}, the page has ${mb.toFixed(2)} MB`);
         assert.equal(t.split('METAR GO: open the view of a flight step').length, 2, p.key + ': the lines for the app are missing (README, "DA40 labs")');
+        assert.doesNotMatch(t, /classroom toolbar/, p.key + ' points at a button the app does not have');
     }
     assert.deepEqual(Object.keys(sheets).filter(id => !pages.some(p => (p.lab || p.key) === id)), [], 'numbers for a system without a card');
     assert.equal(phases.length, 9); assert.equal(legs.length, 61);
@@ -9767,7 +9768,8 @@ test('DA40 flight (5.70.0): each step opens its lab at the right view and stops 
     await page.click('#da40Fly'); assert.equal(await held(da40File(legs[0].page), legs[0].view), true);
     assert.equal(await page.evaluate(() => document.getElementById('da40Frame').getAttribute('sandbox')), 'allow-scripts allow-popups allow-popups-to-escape-sandbox', 'every lab runs without access to the app');
     assert.equal(await page.isVisible('#da40Prev'), false, 'nothing before the first step');
-    await page.click('#da40Next'); assert.equal(await held(da40File(legs[1].page), legs[1].view), true);
+    await page.focus('#da40Next'); await page.keyboard.press('Enter'); assert.equal(await held(da40File(legs[1].page), legs[1].view), true);
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.getElementById('da40Said').textContent]), ['da40Next', `${legs[1].phase}, step 2 of ${phases[0].steps.length}: ${legs[1].title}`], 'the keyboard stays on Next, a screen reader hears the step');
     const menu = await page.evaluate(() => [document.getElementById('da40Select').value, document.querySelectorAll('#da40Select optgroup').length, document.querySelectorAll('#da40Select option').length, document.getElementById('da40Back').textContent]);
     assert.deepEqual(menu, ['step:' + legs[1].key, phases.length, n, '‹ Flight']);
     const same = legs.findIndex((l, i) => i && l.page === legs[i - 1].page && l.view !== legs[i - 1].view), A = legs[same - 1], B = legs[same];   // two views of one lab, one after the other
@@ -9834,6 +9836,9 @@ for (const vp of [{ width: 390, height: 844, wide: false }, { width: 1180, heigh
         assert.equal(await page.isVisible('#da40Step'), false, 'no step when a system is opened by itself');
         if (vp.wide) { f = await B('da40FrameBox'); const m = await B('da40Sheet'); assert.ok(f.r <= m.l, 'numbers beside the lab'); }
         else { await page.evaluate(() => { document.getElementById('da40Facts').click(); }); assert.equal(await page.isVisible('#da40Sheet'), true); }
+        await page.selectOption('#da40Select', 'oil'); assert.equal(await page.isVisible('#da40Sheet'), vp.wide, 'over the lab on a phone, so another lab closes them');
+        if (!vp.wide) await page.click('#da40Facts');
+        assert.equal(await page.textContent('#da40Said'), '');
         await page.click('#da40Sheet .d4-x'); assert.equal(await page.isVisible('#da40Sheet'), false);
         const small = await page.evaluate(() => { da40Tab('numbers'); return [...document.querySelectorAll('#tool-da40 *')].filter(e => e.offsetParent && [...e.childNodes].some(c => c.nodeType === 3 && c.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map(e => e.outerHTML.slice(0, 80)); });
         assert.deepEqual(small, [], 'nothing smaller than 12 px');

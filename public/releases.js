@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "72c28dc",
  "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
- "commits": 1,
+ "commits": 2,
  "items": [
   {
    "icon": "🛫",
@@ -33,7 +33,7 @@ window.RELEASES = [
  "notes": [
   "public/da40: the 19 pages come from the current classroom version. governor.html is the former propeller.html (governor, hub, blade root); propeller.html is the new lab. New groups: Airframe, Powerplant, Electrical & avionics, In flight.",
   "numbers.js: limits, checks and failures by system, and the flight (9 phases, 61 steps). Loaded with import() the first time the DA40 tool opens, and saved with the app shell, so both pages work offline. Every source is marked [UNVERIFIED — check page].",
-  "DA40 has three pages now: Systems, Flight, Numbers. An open lab shows its numbers beside it (over it on a phone); a flight step stands left of the lab (above it on a phone).",
+  "DA40 has three pages now: Systems, Flight, Numbers. An open lab shows its numbers beside it (over it on a phone); a flight step stands left of the lab (above it on a phone). A screen reader hears the open step, and the keyboard stays on Next.",
   "Every page ends with a few lines for the app: open another view without a reload, and stop the guided tour at the view of a flight step. README, DA40 labs, says how to bring a new version over.",
   "No page needs allow-same-origin any more, so all labs run without access to the app (5.63.6 had an exception for the two G1000 pages).",
   "On a phone held upright a lab is at least 620 px high (Electrical 760 px); below that the labs squeeze their model. The row above a lab follows the look (light, night).",
