@@ -9787,6 +9787,31 @@ test('startup films: files, sizes and lights are complete; the weather line quot
     assert.ok(/FILM_PREFIX\s*=\s*'metar-go-film-'/.test(sw) && /!k\.startsWith\(FILM_PREFIX\)/.test(sw), 'an app update keeps the saved films');
 });
 
+test('start screen (5.69.2): no field takes the focus behind it, and a sync reload does not interrupt someone who has started to type', { timeout: 90000 }, async () => {
+    await filmApp({ ls: { efb_start_film: 'light' } }, async a => {
+        const p = a.page, tryFocus = id => p.evaluate(i => { document.getElementById(i).focus(); return [document.activeElement.id, document.getElementById('findPanel').hidden]; }, id);
+        await a.save(); await p.goto(new URL('/', p.url()).href, { waitUntil: 'load' });
+        await p.evaluate(() => { document.getElementById('launchScreen').style.display = ''; document.getElementById('launchScreen').classList.remove('fade-out'); });
+        assert.deepEqual(await tryFocus('icao'), ['', true], 'behind the start screen: no focus, no airport list');
+        await p.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); await p.waitForTimeout(400);
+        await p.evaluate(() => document.querySelectorAll('.modal-overlay.active, .whatsnew-overlay').forEach(m => m.classList.remove('active', 'show')));
+        assert.deepEqual(await tryFocus('icao'), ['icao', false], 'after the start the field works');
+        await p.evaluate(() => findClose(true));
+        // the reload was allowed, then the user taps the field: it waits
+        assert.equal(await p.evaluate(() => { window.__same = true; const can = syncCanReload(); syncDoReload(); return can; }), true);
+        await p.waitForTimeout(300); await tryFocus('icao'); await p.keyboard.type('KL'); await p.waitForTimeout(1500);
+        assert.deepEqual(await p.evaluate(() => [window.__same, document.activeElement.id, document.getElementById('icao').value, _syncNeedsReload]), [true, 'icao', 'KL', true], 'still here, nothing lost, the reload is kept for later');
+        // nobody types: it reloads as before
+        await p.evaluate(() => { findClose(true); syncDoReload(); }); await p.waitForFunction(() => !window.__same, null, { timeout: 10000 });
+    });
+    // without a saved access code: the code field is selected, but only when the start screen is gone (film and splash)
+    for (const film of ['light', 'classic']) await filmApp({ ls: { efb_start_film: film, efb_access_code: '' } }, async a => {
+        await a.page.addInitScript(() => { window.__up = []; document.addEventListener('focus', e => { if (e.target.id === 'accessCodeInput') __up.push(document.getElementById('launchScreen').style.display !== 'none'); }, true); });
+        await a.save(); const t = await a.start(); await a.page.waitForFunction(() => document.activeElement?.id === 'accessCodeInput', null, { timeout: 5000 });
+        assert.equal(t.film != null, film === 'light'); assert.deepEqual(await a.page.evaluate(() => __up), [false], film + ': no keyboard over the start screen');
+    });
+});
+
 test('startup films: without the feature nothing is downloaded, the splash is as before and saved files are freed', { timeout: 90000 }, async () => {
     await filmApp({ on: false }, async a => {
         await a.save(); const t = await a.start();
@@ -10140,6 +10165,9 @@ test('airport finder (5.68.0): recent and dashboard airports on a tap, names mat
             on: document.querySelector('.fd-row.on')?.dataset.id || null, note: document.querySelector('.fd-note')?.innerText || '', mark: [...document.querySelectorAll('.fd-row mark')].map(m => m.textContent) }));
         const type = async t => { await page.keyboard.type(t); await page.waitForTimeout(60); }, clear = async () => { await page.evaluate(() => clearSearch()); };
         // a tap: the old code is selected; recent (not the one on screen), favourites with a star, dashboard with wind
+        // the start is over first (5.69.2): no field takes the focus behind the start screen, then the access screen selects its own
+        await page.waitForFunction(() => document.getElementById('launchScreen').style.display === 'none' && document.activeElement?.id === 'accessCodeInput', null, { timeout: 20000 });
+        await page.evaluate(() => { document.activeElement.blur(); document.getElementById('accessGate').style.display = 'none'; });
         await page.focus('#icao'); await page.waitForTimeout(150);
         let r = await see();
         assert.deepEqual([r.open, r.chips, r.rows, r.on], [true, ['★ KSAC', 'KSMF'], ['KMHR Sacramento Mather 150/16', 'KSMF Sacramento Intl 140/14'], null]);
@@ -10238,6 +10266,12 @@ test('dashboard list (5.68.0): Edit moves, pins, groups and removes with Undo; t
         await page.evaluate(async () => { multiAirports = ['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE']; localStorage.setItem('efb_multi_airports', JSON.stringify(multiAirports)); renderMultiDashboard(); await Promise.all(multiAirports.map(fetchMultiAirportData)); });
         s = await see(); assert.deepEqual([s.form, s.bar, s.count, s.saved, s.view, s.rows, s.cards], [false, [true, true, true], '5 airports', null, ...(w < 600 ? ['list', 5, 0] : ['grid', 0, 5])], 'phones start with the list, larger screens with the cards');
         if (w >= 600) { await tap('#dashViewList'); s = await see(); assert.deepEqual([s.rows, s.cards, s.saved], [5, 0, 'list']); }
+        // the head is one row of controls and one line under it; every control answers over 44 px of height, and none takes it from another
+        const head = await page.evaluate(() => { document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} });   /* at rest: the tab slides in */ const ids = ['dashViewList', 'dashViewGrid', 'dashViewMap', 'multiRefreshBtn', 'dashAddBtn', 'btnReorderDashboard', 'dashAwcBtn', 'dashCamsBtn'], box = q => document.querySelector(q).getBoundingClientRect();
+            const tall = ids.map(id => { const r = box('#' + id), x = (r.left + r.right) / 2; let n = 0; for (let y = Math.floor(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y + 0.5)?.closest('#' + id)) n++; return n; });
+            const mid = q => { const r = box(q); return Math.round((r.top + r.bottom) / 2); };
+            return { tall, row: Math.abs(mid('#multiViewToggle') - mid('#dashAddBtn')) <= 1, line: Math.abs(mid('.dash-count') - mid('#dashCamsBtn')) <= 1, apart: box('#multiViewToggle').right <= box('#multiRefreshBtn').left, high: Math.round(box('#multiGrid').top - box('.dash-toolbar').top) }; });
+        assert.ok(head.tall.every(n => n >= 43), 'finger-sized, nothing covered: ' + head.tall); assert.deepEqual([head.row, head.line, head.apart], [true, true, true]); assert.ok(head.high <= 92, 'the head stays low: ' + head.high);
         // Edit: a tap on the line does nothing, the arrows move, the star pins, × removes
         await tap('#btnReorderDashboard'); s = await see(); assert.deepEqual([s.btn, s.edit], ['Done', 5]);
         assert.ok(await page.evaluate(() => [...document.querySelectorAll('.dl-row.is-edit button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 40)), 'finger-sized');

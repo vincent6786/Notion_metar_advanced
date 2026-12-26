@@ -6,10 +6,59 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.69.2",
+ "title": "No keyboard at startup",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "e22223d",
+ "summary": "v5.69.2: no keyboard over the start screen, no reload while typing",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛫",
+   "title": "No keyboard at startup",
+   "desc": "The keyboard no longer opens over the start screen."
+  },
+  {
+   "icon": "⌨️",
+   "title": "No interruption while you type",
+   "desc": "The app no longer restarts when you start typing just as settings arrive from another device."
+  }
+ ],
+ "notes": [
+  "core.js: syncDoReload() asked syncCanReload() before its 1.2 s wait only. A tap on the search field in that time was followed by the reload: the text was lost and the start screen played again. It now asks again when the time is up and otherwise keeps the reload for later (syncDeferReload, every 30 s).",
+  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone).",
+  "core.js: showAccessGate() selects the code field when the start screen is gone, not 0.3 s after the access screen is asked for; a startup film was still playing then. How codes are checked and saved is unchanged."
+ ],
+ "stats": null
+},
+{
+ "v": "5.69.1",
+ "title": "Tidier dashboard",
+ "date": "2026-12-25",
+ "sha": "e22223d",
+ "prev": "c4ac9f8",
+ "summary": "v5.69.1: tidier dashboard",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📐",
+   "title": "Tidier dashboard",
+   "desc": "The buttons above your airports share one row, so the list starts higher up."
+  }
+ ],
+ "notes": [
+  "Dashboard: List / Cards / Map moved from #mapCtlRow to .dash-toolbar, beside Refresh, + and Edit. The airport count and update time moved into #mapCtlRow, on one line with GFA and Cams. On a phone the first airport starts 32 px higher.",
+  "The boxes are drawn 36 px high (.dash-tb::before) and every control keeps a 44 px touch area. A test checks that no control covers part of another.",
+  "The bar of the map window is unchanged: it hides the count, as it hid the switch before."
+ ],
+ "stats": null
+},
+{
  "v": "5.69.0",
  "title": "Finishing touches on the startup films",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "c4ac9f8",
  "prev": "313c813",
  "summary": "v5.69.0: finishing touches on the startup films",
  "commits": 1,
