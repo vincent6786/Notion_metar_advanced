@@ -6702,11 +6702,22 @@ test('admin → Update pop-up (5.70.0): off to begin with; from the next update 
         await page.waitForSelector('.nw'); const nw = await page.textContent('.nw'); assert.ok(nw.includes(`What's new in v${LATEST}`)); assert.equal(await page.locator('.nw-item').count(), Math.max(1, items.length)); for (const i of items) assert.ok(nw.includes(i.title) && nw.includes(i.desc), i.title);
         assert.match(await page.textContent('.nw-bar'), /Update available — tap to refresh/); assert.ok((await page.textContent('#newsBox')).includes(`1 of 2 active people are on version ${LATEST} so far.`));
         await press('next'); assert.deepEqual([sent, asked], [[{ action: 'set_news', from: next }], []], 'nobody is told anything now, so no question'); assert.match(await now(), new RegExp(`^Waiting\\. Nobody is told about version ${LATEST.replace(/\./g, '\\.')}\\.`)); await says('News', 'Next update');
-        look.yes = false; await page.click('[data-news="on"]'); assert.deepEqual([asked, sent.length, await page.locator('[data-news="next"].active').count()], [[`Tell users about version ${LATEST} now?`], 1, 1], 'not without a yes');
+        look.yes = false; await page.click('[data-news="on"]'); await page.waitForSelector('#newsBox .busy', { state: 'detached' }); assert.deepEqual([asked, sent.length, await page.locator('[data-news="next"].active').count()], [[`Tell users about version ${LATEST} now?`], 1, 1], 'not without a yes');
         look.yes = true; await press('on'); assert.deepEqual(sent[1], { action: 'set_news', from: LATEST }); assert.match(await now(), new RegExp(`^On, for version ${LATEST.replace(/\./g, '\\.')} and every later one\\.`)); await says('News', 'On');
         await press('off'); assert.deepEqual([sent[2], st.news], [{ action: 'set_news', from: null }, null]); await says('News', 'Off');
         st.fail = ['set_news']; await page.click('[data-news="next"]'); await page.waitForFunction(() => /Failed to update/.test(document.getElementById('toast').textContent)); assert.equal(await page.locator('[data-news="off"].active').count(), 1, 'a failed save changes nothing');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    });
+    // a newer version goes live while the console stays open: nothing is saved for the version that was on the screen
+    await adminPage(390, {}, async ({ page, sent, asked }) => {
+        await page.route('**/index.html*', r => r.fulfill({ contentType: 'text/html', body: '<script>window.APP_VERSION = "1.0.0";</script>' }));   // the saved copy that the service worker gives on a slow connection
+        await page.click('#tabBtnNews'); await page.waitForSelector('[data-news="on"]:enabled'); assert.ok((await page.textContent('#newsBox')).includes(`version ${LATEST} so far`));
+        await page.route('**/sw.js*', r => r.fulfill({ contentType: 'application/javascript', body: "const APP_VER       = '99.1.0';" }));
+        await page.click('[data-news="next"]'); await page.waitForFunction(() => /version 99\.1\.0/.test(document.getElementById('newsBox').textContent));
+        assert.deepEqual([sent, asked, await page.locator('[data-news="off"].active').count()], [[], [], 1], 'the first tap only shows the new version');
+        await page.evaluate(() => { setNews('on'); setNews('on'); }); await page.waitForSelector('[data-news="on"].active');
+        assert.deepEqual([sent, asked], [[{ action: 'set_news', from: '99.1.0' }], ['Tell users about version 99.1.0 now?']], 'a double tap asks and saves once');
+        await page.click('[data-news="next"]'); await page.waitForSelector('[data-news="next"].active'); assert.deepEqual(sent[1], { action: 'set_news', from: '99.1.1' });
     });
     // switched on for a version that is out by now: "On", on the menu too, without opening the page
     await adminPage(1000, { news: { from: '5.0.0' } }, async ({ page, says }) => { await says('News', 'On'); await page.click('#tabBtnNews'); await page.waitForSelector('[data-news="on"].active'); assert.match(await page.textContent('#newsNow'), /^On, for version 5\.0\.0 and every later one\./); });

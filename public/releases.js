@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "72c28dc",
  "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
- "commits": 8,
+ "commits": 9,
  "items": [
   {
    "icon": "🛫",
@@ -45,7 +45,7 @@ window.RELEASES = [
   "No page needs allow-same-origin any more, so all labs run without access to the app (5.63.6 had an exception for the two G1000 pages).",
   "On a phone held upright a lab is at least 620 px high (Electrical 760 px); below that the labs squeeze their model. The row above a lab follows the look (light, night).",
   "Steps seen are kept in localStorage efb_da40_flight, on this device only; efb_da40_sheet remembers whether the numbers were open on a wide screen.",
-  "Admin → Update pop-up: users hear about a new version only if the admin wants them to. Off until it is changed, then no What's New window and no blue bar; or from the next update on, or for the live version at once. Stored as news { from } beside the feature modes, set with set_news. A version that came quietly can still be announced later. Apps up to 5.69.2 cannot ask, so sw.js keeps this update quiet for them.",
+  "Admin → Update pop-up: users hear about a new version only if the admin wants them to. Off until it is changed, then no What's New window and no blue bar; or from the next update on, or for the live version at once. Stored as news { from } beside the feature modes, set with set_news. A version that came quietly can still be announced later. The console asks /sw.js for the live version, before every change again: the service worker may answer /index.html with an older copy. Apps up to 5.69.2 cannot ask, so sw.js keeps this update quiet for them.",
   "Admin console: one menu in four groups instead of nine tabs. Every entry shows how things stand, a search finds settings, single switches and people, and the browser's back closes what is on top before it leaves the page. A person's page fits on one screen; usage, tools, themes and features in testing open when they are needed.",
   "Fix: when the admin console could not read the settings, hidden tools, themes, aircraft and preferred runways looked as if none were set, and the next change saved over the real list. It says now that it could not load, and saves nothing."
  ],

@@ -359,6 +359,7 @@
   /* ── Update pop-up: the switch, and the window and bar as the app shows them (.whatsnew-* in styles.css, #update-banner in index.html) ── */
   .u-seg.big button { padding: 11px 6px; font-size: 14px; border-radius: 10px; }
   .u-seg.big { margin-bottom: 12px; }
+  .u-seg.busy { opacity: 0.55; }
   .nw-box { background: #000; border: 1px solid var(--border2); border-radius: 14px; padding: 18px 14px; }
   .nw { max-width: 380px; margin: 0 auto; background: #1c1c1e; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 24px 22px 18px; }
   .nw-badge { display: inline-block; background: rgba(10,132,255,0.15); border: 1px solid rgba(10,132,255,0.4); color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; margin-bottom: 12px; }
@@ -2840,10 +2841,14 @@ async function loadControl() {
 // Who is told about a new version: news = { from: '5.71.0' } means that version and every later one, null means nobody (api/access set_news).
 // The app shows nothing until it has this answer (newsAllowed in /core.js, _announceUpdate in /index.html).
 let _ver = null, _relAsked = null;   // the version on the server, and the list of versions for the preview
-async function loadVersion() {
-  if (_ver) return;
-  try { _ver = (/window\.APP_VERSION\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(await (await fetch('/index.html', { cache: 'no-store' })).text()) || [])[1] || null; } catch (e) { /* the page says so */ }
-}
+// It comes from /sw.js under a new address each minute: on a slow connection the app's service worker answers /index.html with the copy it
+// saved, and that may be an older version. again = ask even if it is known, because a release may go live while the console stays open.
+const loadVersion = again => _ver && !again ? Promise.resolve() : once('ver', async () => {
+  try {
+    const v = (/APP_VER\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(await (await fetch('/sw.js?at=' + Math.floor(Date.now() / 60000), { cache: 'no-store' })).text()) || [])[1];
+    if (v && v !== _ver) { if (_ver) { window.RELEASES = null; _relAsked = null; } _ver = v; }
+  } catch (e) { /* the page says so */ }
+});
 function loadReleases() {
   if (window.RELEASES || !_ver) return Promise.resolve();
   return _relAsked || (_relAsked = new Promise(done => {
@@ -2852,7 +2857,7 @@ function loadReleases() {
   }));
 }
 async function loadNews() {
-  await Promise.all([loadControl(), loadVersion()]); renderNews();
+  await Promise.all([loadControl(), loadVersion(true)]); renderNews();
   await loadReleases(); renderNews(); paintMenu();
 }
 const nextVersion = v => v.replace(/\d+$/, n => +n + 1);
@@ -2887,15 +2892,21 @@ function renderNews() {
     <div class="nw-box">${newsPreview()}<div class="nw-bar">🔄 Update available — <b>tap to refresh</b></div></div>
     <div class="u-note">The blue bar only comes up while someone has the app open during an update. The list of all versions stays in the app, whatever you choose here: Settings &amp; Help → Version History.</div>`;
 }
+let _newsBusy = false;
 async function setNews(mode) {
-  if (mode === newsMode()) return;
-  if (mode === 'on' && !confirm(`Tell users about version ${_ver} now?\n\nEveryone who has not seen it yet gets the What’s New window once, the next time they open the app.`)) return;
+  if (_newsBusy) return;
+  _newsBusy = true; document.querySelector('#newsBox .u-seg').classList.add('busy');
   try {
+    const shown = _ver; await Promise.allSettled([_asked.ctl, mode !== 'off' && loadVersion(true)]);   // so that no older answer comes in after the change
+    // "Next update" and "On now" are about the version that is live, so it has to be the one on the screen
+    if (mode !== 'off' && _ver !== shown) { toast(`🔄 Version ${_ver} has gone live. Please choose again`); return await loadReleases(); }
+    if (mode === newsMode()) return;
+    if (mode === 'on' && !confirm(`Tell users about version ${_ver} now?\n\nEveryone who has not seen it yet gets the What’s New window once, the next time they open the app.`)) return;
     const d = await adminCall({ action: 'set_news', from: mode === 'off' ? null : mode === 'next' ? nextVersion(_ver) : _ver });
     _ctl = { ...(_ctl || {}), news: d.news || null };
     toast(mode === 'off' ? '🔕 Updates come quietly' : mode === 'next' ? '🔔 On from the next update' : '🔔 Update pop-up on');
   } catch (e) { toast('⚠️ Failed to update'); }
-  renderNews(); paintMenu();
+  finally { _newsBusy = false; renderNews(); paintMenu(); }
 }
 
 // ── Wishing pond (5.56.0): a one-time survey round for every user ─────────
