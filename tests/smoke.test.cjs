@@ -9804,6 +9804,12 @@ test('start screen (5.69.2): no field takes the focus behind it, and a sync relo
         // nobody types: it reloads as before
         await p.evaluate(() => { findClose(true); syncDoReload(); }); await p.waitForFunction(() => !window.__same, null, { timeout: 10000 });
     });
+    // without a saved access code: the code field is selected, but only when the start screen is gone (film and splash)
+    for (const film of ['light', 'classic']) await filmApp({ ls: { efb_start_film: film, efb_access_code: '' } }, async a => {
+        await a.page.addInitScript(() => { window.__up = []; document.addEventListener('focus', e => { if (e.target.id === 'accessCodeInput') __up.push(document.getElementById('launchScreen').style.display !== 'none'); }, true); });
+        await a.save(); const t = await a.start(); await a.page.waitForFunction(() => document.activeElement?.id === 'accessCodeInput', null, { timeout: 5000 });
+        assert.equal(t.film != null, film === 'light'); assert.deepEqual(await a.page.evaluate(() => __up), [false], film + ': no keyboard over the start screen');
+    });
 });
 
 test('startup films: without the feature nothing is downloaded, the splash is as before and saved files are freed', { timeout: 90000 }, async () => {
@@ -10159,6 +10165,9 @@ test('airport finder (5.68.0): recent and dashboard airports on a tap, names mat
             on: document.querySelector('.fd-row.on')?.dataset.id || null, note: document.querySelector('.fd-note')?.innerText || '', mark: [...document.querySelectorAll('.fd-row mark')].map(m => m.textContent) }));
         const type = async t => { await page.keyboard.type(t); await page.waitForTimeout(60); }, clear = async () => { await page.evaluate(() => clearSearch()); };
         // a tap: the old code is selected; recent (not the one on screen), favourites with a star, dashboard with wind
+        // the start is over first (5.69.2): no field takes the focus behind the start screen, then the access screen selects its own
+        await page.waitForFunction(() => document.getElementById('launchScreen').style.display === 'none' && document.activeElement?.id === 'accessCodeInput', null, { timeout: 20000 });
+        await page.evaluate(() => { document.activeElement.blur(); document.getElementById('accessGate').style.display = 'none'; });
         await page.focus('#icao'); await page.waitForTimeout(150);
         let r = await see();
         assert.deepEqual([r.open, r.chips, r.rows, r.on], [true, ['★ KSAC', 'KSMF'], ['KMHR Sacramento Mather 150/16', 'KSMF Sacramento Intl 140/14'], null]);

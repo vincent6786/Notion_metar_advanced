@@ -7,13 +7,18 @@
 window.RELEASES = [
 {
  "v": "5.69.2",
- "title": "No interruption while you type",
+ "title": "No keyboard at startup",
  "date": "2026-12-25",
  "sha": null,
  "prev": "e22223d",
- "summary": "v5.69.2: no reload while typing, no keyboard over the start screen",
+ "summary": "v5.69.2: no keyboard over the start screen, no reload while typing",
  "commits": 1,
  "items": [
+  {
+   "icon": "🛫",
+   "title": "No keyboard at startup",
+   "desc": "The keyboard no longer opens over the start screen."
+  },
   {
    "icon": "⌨️",
    "title": "No interruption while you type",
@@ -22,7 +27,8 @@ window.RELEASES = [
  ],
  "notes": [
   "core.js: syncDoReload() asked syncCanReload() before its 1.2 s wait only. A tap on the search field in that time was followed by the reload: the text was lost and the start screen played again. It now asks again when the time is up and otherwise keeps the reload for later (syncDeferReload, every 30 s).",
-  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone)."
+  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone).",
+  "core.js: showAccessGate() selects the code field when the start screen is gone, not 0.3 s after the access screen is asked for; a startup film was still playing then. How codes are checked and saved is unchanged."
  ],
  "stats": null
 },

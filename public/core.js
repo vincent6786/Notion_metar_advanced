@@ -3268,7 +3268,12 @@
             if (!gate) return;
             gate.style.display = 'flex';
             if (errorMsg && msg) { msg.innerText = errorMsg; msg.style.color = 'var(--danger)'; }
-            if (input) { input.value = ''; setTimeout(() => input.focus(), 300); }
+            if (input) {   // the keyboard waits until the start screen is gone (5.69.2)
+                input.value = '';
+                const t0 = Date.now(), up = () => { const l = document.getElementById('launchScreen'); return !!l && l.style.display !== 'none'; };
+                const go = () => { if (up() && Date.now() - t0 < 20000) setTimeout(go, 100); else input.focus(); };
+                setTimeout(go, 300);
+            }
         }
 
         function hideAccessGate() {
