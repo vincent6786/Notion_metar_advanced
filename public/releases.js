@@ -6,10 +6,31 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.69.2",
+ "title": "No interruption while you type",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "e22223d",
+ "summary": "v5.69.2: no reload while typing, no keyboard over the start screen",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "⌨️",
+   "title": "No interruption while you type",
+   "desc": "The app no longer restarts when you start typing just as settings arrive from another device."
+  }
+ ],
+ "notes": [
+  "core.js: syncDoReload() asked syncCanReload() before its 1.2 s wait only. A tap on the search field in that time was followed by the reload: the text was lost and the start screen played with the keyboard still open. It now asks again when the time is up and otherwise keeps the reload for later (syncDeferReload, every 30 s).",
+  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone). On pagehide the focused field is let go, so a reload does not carry the keyboard along."
+ ],
+ "stats": null
+},
+{
  "v": "5.69.1",
  "title": "Tidier dashboard",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "e22223d",
  "prev": "c4ac9f8",
  "summary": "v5.69.1: tidier dashboard",
  "commits": 1,

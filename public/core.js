@@ -87,8 +87,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.69.1',  // ← set once in index.html
-            title: 'METAR GO — v5.69.1'
+            version: window.APP_VERSION || '5.69.2',  // ← set once in index.html
+            title: 'METAR GO — v5.69.2'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -976,7 +976,8 @@
             if (document.querySelector('.modal-overlay.active, .whatsnew-overlay.active, .whatsnew-overlay.show, #storageSetup[style*="flex"]')) return false;
             return true;
         }
-        function syncDoReload() { _syncNeedsReload = false; setTimeout(() => location.reload(), 1200); }
+        // The toast is read first (1.2 s). Someone who starts to type in that time is not reloaded away: the reload waits (5.69.2).
+        function syncDoReload() { _syncNeedsReload = false; setTimeout(() => { if (syncCanReload()) location.reload(); else syncDeferReload(); }, 1200); }
         // A reload deferred by an open form or pop-up is retried every 30 s, not only on the next app switch.
         let _syncRetryTimer = null;
         function syncDeferReload() {

@@ -9787,6 +9787,26 @@ test('startup films: files, sizes and lights are complete; the weather line quot
     assert.ok(/FILM_PREFIX\s*=\s*'metar-go-film-'/.test(sw) && /!k\.startsWith\(FILM_PREFIX\)/.test(sw), 'an app update keeps the saved films');
 });
 
+test('start screen (5.69.2): no field takes the focus behind it, and a sync reload does not interrupt someone who has started to type', { timeout: 90000 }, async () => {
+    await filmApp({ ls: { efb_start_film: 'light' } }, async a => {
+        const p = a.page, tryFocus = id => p.evaluate(i => { document.getElementById(i).focus(); return [document.activeElement.id, document.getElementById('findPanel').hidden]; }, id);
+        await a.save(); await p.goto(new URL('/', p.url()).href, { waitUntil: 'load' });
+        await p.evaluate(() => { document.getElementById('launchScreen').style.display = ''; document.getElementById('launchScreen').classList.remove('fade-out'); });
+        assert.deepEqual(await tryFocus('icao'), ['', true], 'behind the start screen: no focus, no airport list');
+        await p.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); await p.waitForTimeout(400);
+        await p.evaluate(() => document.querySelectorAll('.modal-overlay.active, .whatsnew-overlay').forEach(m => m.classList.remove('active', 'show')));
+        assert.deepEqual(await tryFocus('icao'), ['icao', false], 'after the start the field works');
+        // leaving the page lets go of the field
+        assert.equal(await p.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return document.activeElement.id; }), ''); await p.evaluate(() => findClose(true));
+        // the reload was allowed, then the user taps the field: it waits
+        assert.equal(await p.evaluate(() => { window.__same = true; const can = syncCanReload(); syncDoReload(); return can; }), true);
+        await p.waitForTimeout(300); await tryFocus('icao'); await p.keyboard.type('KL'); await p.waitForTimeout(1500);
+        assert.deepEqual(await p.evaluate(() => [window.__same, document.activeElement.id, document.getElementById('icao').value, _syncNeedsReload]), [true, 'icao', 'KL', true], 'still here, nothing lost, the reload is kept for later');
+        // nobody types: it reloads as before
+        await p.evaluate(() => { findClose(true); syncDoReload(); }); await p.waitForFunction(() => !window.__same, null, { timeout: 10000 });
+    });
+});
+
 test('startup films: without the feature nothing is downloaded, the splash is as before and saved files are freed', { timeout: 90000 }, async () => {
     await filmApp({ on: false }, async a => {
         await a.save(); const t = await a.start();
