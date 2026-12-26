@@ -6339,7 +6339,7 @@ function setDa40Page(k) {
     _da40Open(p, '');
 }
 function _da40Open(p, view) {
-    const box = _da40El('da40FrameBox'), load = _da40El('da40Loading'), sc = _da40Scroller();
+    const box = _da40El('da40FrameBox'), sc = _da40Scroller();
     if (!box) return;
     if (!da40InViewer()) {
         _da40From = sc ? sc.scrollTop : 0;
@@ -6357,32 +6357,68 @@ function _da40Open(p, view) {
     _da40Hold = view;
     let frame = _da40El('da40Frame');
     const tapped = !!frame;   // switched while a lab is open
-    if (frame && frame.dataset.file === p.file && frame.dataset.ready) {   // the same lab: another view needs no reload
-        if (view) _da40Turn(frame, view);
-        _da40Fit(); _da40Scroll(tapped); return;
+    if (!frame || frame.dataset.file !== p.file || frame.dataset.failed) { _da40Drop(); frame = _da40Frame(box, p); _da40Link(view); _da40Fill(frame, p); }
+    else if (!frame.dataset.ready) _da40Link(view);   // still loading: it opens at this view
+    else if (view) _da40Turn(frame, view);            // the same lab: another view needs no reload
+    _da40Fit(); _da40Scroll(tapped);
+}
+function _da40Frame(box, p) {
+    const frame = document.createElement('iframe');   // a new one for every lab, so the Back button of the browser never leads into an old lab
+    frame.id = 'da40Frame';
+    frame.name = 'da40-' + p.key;   // cooling.html opens on the cabin lesson when it is called da40-cabin
+    frame.title = 'DA40 3D study model';
+    // Scripts-only sandbox (own opaque origin): the page cannot reach the app's storage. No page needs more since 5.70.0.
+    frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.style.cssText = 'display:block;width:100%;height:460px;min-height:420px;border:0;background:#0b0f14;';
+    frame.dataset.file = p.file;
+    box.insertBefore(frame, box.firstChild);
+    if (!_da40Wired) { _da40Wired = true; window.addEventListener('resize', _da40Fit); window.addEventListener('orientationchange', _da40Fit); window.addEventListener('message', _da40Said); }
+    return frame;
+}
+// Browsers keep the service worker, and with it every saved copy, away from a locked frame. So the app fetches the lab itself (sw.js saves it
+// the first time) and hands it to the frame from memory. Before 5.70.0 the frame loaded the page by its address, and no lab worked offline.
+let _da40Stop = null;
+async function _da40Fill(frame, p) {
+    const open = () => _da40El('da40Frame') === frame, at = () => { frame.dataset.at = _da40Hold; return _da40Hold ? '#' + _da40Hold : ''; };
+    _da40Note(p.icon, 'Loading ' + p.short + '…', p.size + ' the first time · saved for offline after that');
+    _da40Stop = new AbortController();
+    try {
+        const r = await fetch(p.file.split('?')[0], { signal: _da40Stop.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const page = await r.blob();
+        if (!open()) return;
+        frame.dataset.blob = URL.createObjectURL(page);
+    } catch (e) {
+        if (!open()) return;
+        frame.dataset.failed = '1';
+        _da40Note('📡', p.short + ' could not be loaded', 'Check the connection. A lab works offline after you have opened it once.', true);
+        return;
     }
-    if (!frame) {
-        frame = document.createElement('iframe');
-        frame.id = 'da40Frame';
-        frame.title = 'DA40 3D study model';
-        // Scripts-only sandbox (own opaque origin): the page cannot reach the app's storage. No page needs more since 5.70.0.
-        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
-        frame.setAttribute('referrerpolicy', 'no-referrer');
-        frame.style.cssText = 'display:block;width:100%;height:460px;min-height:420px;border:0;background:#0b0f14;';
-        box.insertBefore(frame, box.firstChild);
-        if (!_da40Wired) { _da40Wired = true; window.addEventListener('resize', _da40Fit); window.addEventListener('orientationchange', _da40Fit); window.addEventListener('message', _da40Said); }
-    }
-    _da40Fit();
-    _da40Scroll(tapped);
-    if (load) {
-        load.innerHTML = `<div style="font-size:26px;">${p.icon}</div><div style="font-weight:700;color:#ddd;">Loading ${_da40Esc(p.short)}…</div><div style="font-size:12px;">${_da40Esc(p.size)} the first time · saved for offline after that</div>`;
-        load.style.display = 'flex';
-    }
-    const src = p.file + (view ? '#' + view : '');
-    _da40Link(view);
-    frame.dataset.file = p.file; frame.dataset.ready = '';
-    frame.onload = () => { if (frame.dataset.file !== p.file) return; frame.dataset.ready = '1'; if (load) load.style.display = 'none'; };
-    frame.setAttribute('src', src);
+    // a browser that shows no page from memory here gets the address instead
+    frame.onload = () => setTimeout(() => { if (!open() || frame.dataset.ready) return; console.warn('[da40] from memory: no answer, using the address'); frame.onload = () => _da40Ready(frame); frame.src = p.file + at(); }, 3000);
+    frame.src = frame.dataset.blob + at();
+}
+function _da40Note(icon, title, text, again) {
+    const load = _da40El('da40Loading');
+    if (!load) return;
+    load.innerHTML = `<div style="font-size:26px;">${icon}</div><div style="font-weight:700;color:#ddd;">${_da40Esc(title)}</div><div style="font-size:12px;">${_da40Esc(text)}</div>${again ? '<button type="button" class="d4-btn is-main d4-again" onclick="da40Again()">Try again</button>' : ''}`;
+    load.style.display = 'flex';
+}
+function da40Again() { const p = DA40_PAGES.find(x => x.key === _da40Page); if (p) _da40Open(p, _da40Leg ? _da40Leg.view : ''); }
+// The lab has started and listens
+function _da40Ready(frame) {
+    if (frame.dataset.ready) return;
+    frame.dataset.ready = '1';
+    const load = _da40El('da40Loading'); if (load) load.style.display = 'none';
+    if (_da40Hold && _da40Hold !== frame.dataset.at) { _da40View = frame.dataset.view || ''; _da40Turn(frame, _da40Hold); }   // another step of this lab was tapped while it was loading
+    else if (_da40Hold && _da40Hold === frame.dataset.view) _da40Still(frame);
+}
+function _da40Drop() {
+    if (_da40Stop) { _da40Stop.abort(); _da40Stop = null; }
+    const frame = _da40El('da40Frame'), load = _da40El('da40Loading');
+    if (frame) { frame.onload = null; frame.remove(); if (frame.dataset.blob) URL.revokeObjectURL(frame.dataset.blob); }
+    if (load) load.style.display = 'none';
 }
 // Another view of the open lab, without a reload. The frame is locked, so the app sends messages; the lines at the end of every page in public/da40/ act on them.
 function _da40Turn(frame, view) {
@@ -6401,9 +6437,11 @@ function _da40Link(view) {
 function _da40Said(e) {
     const frame = _da40El('da40Frame'), d = e.data;
     if (!frame || !d || typeof d !== 'object' || e.source !== frame.contentWindow) return;
+    if (d.da40 === 'ready') { _da40Ready(frame); return; }
     const v = [d.view, d.navigation, d.lesson].find(x => typeof x === 'string');
     if (!v || !/^[a-z]+(\/[1-9])?$/.test(v)) return;
-    if (_da40Hold === v) _da40Still(frame);
+    frame.dataset.view = v;
+    if (_da40Hold === v && frame.dataset.ready) _da40Still(frame);
     if (!_da40Hold || v !== d.view) _da40Link(v);
 }
 function _da40Still(frame) { _da40Hold = ''; frame.contentWindow.postMessage({ da40: 'hold' }, '*'); }
@@ -6436,7 +6474,5 @@ function da40Unload() {
     window.removeEventListener('orientationchange', _da40Fit);
     window.removeEventListener('message', _da40Said);
     _da40Wired = false;
-    const frame = _da40El('da40Frame');
-    if (frame) { frame.onload = null; frame.remove(); }
-    const load = _da40El('da40Loading'); if (load) load.style.display = 'none';
+    _da40Drop();
 }

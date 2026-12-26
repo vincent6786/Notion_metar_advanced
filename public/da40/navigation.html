@@ -2227,7 +2227,7 @@ function init(){
 }
 init()
 
-</script><script>/* METAR GO: open the view of a flight step, and hold the guided tour there */addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d?.da40)return;if(d.da40==='open'){if(location.hash==='#'+d.view)dispatchEvent(new Event('hashchange'));else location.replace('#'+d.view);return}const p=document.getElementById('play'),t=document.getElementById('time');if(!document.querySelector('nav [data-view]')||!/^pause/i.test(p?.getAttribute('aria-label')??''))return;p.click();if(/Mechanical explorer/.test(document.title)&&t){t.value=0;t.dispatchEvent(new Event('input',{bubbles:true}))}})</script></body></html>
+</script><script>/* METAR GO: tell the app that the lab is there, open the view of a flight step, and hold the guided tour there */if(parent!==self){const f=document.getElementById('full');if(f)f.hidden=true;addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d?.da40)return;if(d.da40==='open'){history.replaceState(null,'','#'+d.view);dispatchEvent(new Event('hashchange'));return}const p=document.getElementById('play'),t=document.getElementById('time');if(!document.querySelector('nav [data-view]')||!/^pause/i.test(p?.getAttribute('aria-label')??''))return;p.click();if(/Mechanical explorer/.test(document.title)&&t){t.value=0;t.dispatchEvent(new Event('input',{bubbles:true}))}});parent.postMessage({da40:'ready'},'*')}</script></body></html>
 
 <!--
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)

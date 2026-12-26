@@ -9035,13 +9035,14 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
         out.title = document.getElementById('extension-header-title')?.innerText;
         setDa40Page('aircraft');
         let f = document.getElementById('da40Frame');
-        out.src1 = f.getAttribute('src');
+        const file = () => document.getElementById('da40Frame').dataset.file;   // 5.70.0: the page itself comes from memory
+        out.src1 = file();
         out.sandbox = f.getAttribute('sandbox');
         out.loading = getComputedStyle(document.getElementById('da40Loading')).display;
         out.full = document.getElementById('da40Full').getAttribute('href');
-        setDa40Page('engine'); out.src2 = f.getAttribute('src');
-        setDa40Page('fuel'); out.src4 = f.getAttribute('src');
-        setDa40Page('propeller'); out.src3 = f.getAttribute('src');
+        setDa40Page('engine'); out.src2 = file();
+        setDa40Page('fuel'); out.src4 = file();
+        setDa40Page('propeller'); out.src3 = file(); out.frames = document.querySelectorAll('#tool-da40 iframe').length;
         out.sel = document.getElementById('da40Select').value;
         showToolsMenu(); out.afterBack = [document.getElementById('da40Frame'), getComputedStyle(document.getElementById('da40Grid')).display !== 'none', toolsExtensionState.currentTool];   // header back from the viewer = the grid
         showToolsMenu(); out.afterLeave = document.getElementById('da40Frame');
@@ -9065,6 +9066,7 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
     assert.equal(r.src2, '/da40/engine.html');
     assert.equal(r.src4, '/da40/fuel.html');
     assert.equal(r.src3, '/da40/propeller.html');
+    assert.equal(r.frames, 1, 'one frame at a time');
     assert.equal(r.sel, 'propeller', 'the select follows the open system');
     assert.deepEqual(r.afterBack, [null, true, 'da40'], 'the tool header back arrow from the viewer returns to the systems grid first');
     assert.equal(r.afterLeave, null, 'leaving the tool removes the frame');
@@ -9548,7 +9550,7 @@ test('DA40 on a phone (5.61.0, sticky row 5.62.0): the sticky row stays on scree
         // switching system from the select brings the row to the top
         const sel = document.getElementById('da40Select'); sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
         out.barAfterTap = bar.getBoundingClientRect().top;
-        out.src = document.getElementById('da40Frame').getAttribute('src');
+        out.src = document.getElementById('da40Frame').dataset.file;
         // rotate: the frame refits
         window.dispatchEvent(new Event('orientationchange')); await wait(50);
         showToolsMenu(); showToolsMenu();   // viewer -> grid -> out of the tool
@@ -9631,14 +9633,14 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
         out.cardText = [fc.querySelector('.lc-ic').textContent, fc.querySelector('.lc-t').textContent, fc.querySelector('.lc-s').textContent, getComputedStyle(fc.querySelector('.lc-s')).textOverflow, fc.offsetHeight];
         fc.click(); await wait(300);
         const f = document.getElementById('da40Frame');
-        out.fuel = { src: f.getAttribute('src'), sandbox: f.getAttribute('sandbox'), ref: f.getAttribute('referrerpolicy'), grid: getComputedStyle(document.getElementById('da40Grid')).display, viewer: getComputedStyle(document.getElementById('da40Viewer')).display, sel: document.getElementById('da40Select').value };
+        out.fuel = { src: f.dataset.file, sandbox: f.getAttribute('sandbox'), ref: f.getAttribute('referrerpolicy'), grid: getComputedStyle(document.getElementById('da40Grid')).display, viewer: getComputedStyle(document.getElementById('da40Viewer')).display, sel: document.getElementById('da40Select').value };
         out.opts = opts();
         const sel = document.getElementById('da40Select'); sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
-        out.engine = [document.getElementById('da40Frame').getAttribute('src'), document.querySelectorAll('#tool-da40 iframe').length];
+        out.engine = [document.getElementById('da40Frame').dataset.file, document.querySelectorAll('#tool-da40 iframe').length];
         // 5.70.0: no page needs allow-same-origin any more (the two G1000 pages did, 5.63.6 to 5.69.2)
         const sbOf = () => document.getElementById('da40Frame').getAttribute('sandbox');
-        sel.value = 'g1000-paths'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbG = [document.getElementById('da40Frame').getAttribute('src'), sbOf()];
-        sel.value = 'cabin'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbC = [document.getElementById('da40Frame').getAttribute('src'), sbOf()];
+        sel.value = 'g1000-paths'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbG = [document.getElementById('da40Frame').dataset.file, sbOf()];
+        sel.value = 'cabin'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbC = [document.getElementById('da40Frame').dataset.file, sbOf()];
         sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
         document.getElementById('da40Back').click(); await wait(200);
         out.back = [document.getElementById('da40Frame'), getComputedStyle(document.getElementById('da40Grid')).display, getComputedStyle(document.getElementById('da40Viewer')).display, toolsExtensionState.currentTool];
@@ -9669,7 +9671,7 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
     assert.equal(r.fuel.ref, 'no-referrer');
     assert.deepEqual([r.fuel.grid, r.fuel.viewer, r.fuel.sel], ['none', 'block', 'fuel']);
     assert.deepEqual(r.opts, [['Airframe', ['aircraft', 'flight-controls', 'brakes', 'cabin']], ['Powerplant', ['engine', 'starting', 'induction', 'fuel', 'ignition', 'oil', 'cooling', 'engine-lab', 'propeller', 'governor']], ['Electrical & avionics', ['electrical', 'g1000-sim', 'g1000-paths', 'pitot-static']], ['In flight', ['aerodynamics', 'navigation']]]);
-    assert.deepEqual(r.engine, ['/da40/engine.html', 1], 'the select swaps the src of the one frame');
+    assert.deepEqual(r.engine, ['/da40/engine.html', 1], 'the select swaps the lab in the one frame');
     assert.deepEqual(r.sbG, ['/da40/g1000-paths.html', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'], 'the G1000 pages are scripts-only too');
     assert.deepEqual(r.sbC, ['/da40/cooling.html?cabin', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'], 'cabin shares cooling.html');
     assert.deepEqual(r.back, [null, 'block', 'none', 'da40'], '‹ Systems removes the iframe and shows the grid');
@@ -9722,9 +9724,11 @@ test('DA40 files (5.70.0): every card has its page with the size it names, every
     for (const p of pages) {
         const t = text[da40File(p)], mb = Buffer.byteLength(t) / 1e6;
         assert.ok(Math.abs(mb - parseFloat(p.size)) < 0.06, `${p.key}: the card says ${p.size}, the page has ${mb.toFixed(2)} MB`);
-        assert.equal(t.split('METAR GO: open the view of a flight step').length, 2, p.key + ': the lines for the app are missing (README, "DA40 labs")');
+        assert.equal(t.split("parent.postMessage({da40:'ready'},'*')").length, 2, p.key + ': the lines for the app are missing (README, "DA40 labs")');
         assert.doesNotMatch(t, /classroom toolbar/, p.key + ' points at a button the app does not have');
     }
+    const rev = require('node:crypto').createHash('sha256'); Object.keys(text).sort().forEach(f => rev.update(text[f])); const now = rev.digest('hex').slice(0, 8);
+    assert.equal(/LAB_REV\s*= '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1], now, `a lab has changed: set LAB_REV in sw.js to '${now}', or phones keep the saved old one`);
     assert.deepEqual(Object.keys(sheets).filter(id => !pages.some(p => (p.lab || p.key) === id)), [], 'numbers for a system without a card');
     assert.equal(phases.length, 9); assert.equal(legs.length, 61);
     for (const l of legs) { assert.ok(l.page, l.key + ' names a system without a card'); assert.match(text[da40File(l.page)], new RegExp('["\'`]' + l.view + '["\'`]|[{,]' + l.view + ':'), `${l.key}: ${l.page.key} has no view "${l.view}"`); }
@@ -9733,7 +9737,7 @@ test('DA40 files (5.70.0): every card has its page with the size it names, every
 // The app with every lab replaced by a small page that behaves like one: it reports its view, a "tour" runs until Pause is pressed, and it has the real lines for the app.
 async function da40App(viewport, run) {
     const real = fs.readFileSync(path.join(ROOT, 'da40', 'brakes.html'), 'utf8'), a = real.lastIndexOf('<script>/* METAR GO'), lines = real.slice(a, real.indexOf('</script>', a) + 9);
-    const stub = `<!DOCTYPE html><title>Stub</title><nav><button data-view="first">First</button></nav><button id="play"></button><script>
+    const stub = `<!DOCTYPE html><title>Stub</title><nav><button data-view="first">First</button></nav><button id="play"></button><button id="full">Full screen</button><script>
         const play = document.getElementById('play'), label = t => play.setAttribute('aria-label', t); let view = '';
         const show = v => { view = v; label('Pause tour'); parent.postMessage({ view: v }, '*'); }, open = () => { const v = location.hash.slice(1) || 'first'; if (v !== view) show(v); };
         play.onclick = () => label(/^Pause/.test(play.getAttribute('aria-label')) ? 'Play tour' : 'Pause tour');
@@ -9749,17 +9753,17 @@ async function da40App(viewport, run) {
         const start = async () => { await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { try { return typeof openTool === 'function' && typeof da40Step === 'function' && typeof showToast === 'function'; } catch (e) { return false; } }, null, { timeout: 30000 });
             await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); };   // a test address counts as a preview: the news come up at every start
         await start();
-        const lab = () => page.frames().find(f => /\/da40\//.test(f.url())), labState = async () => { try { return await lab().evaluate(() => [document.getElementById('play').getAttribute('aria-label'), location.hash.slice(1)]); } catch (e) { return []; } };
+        const lab = () => page.frames().find(f => /^blob:/.test(f.url())), labState = async () => { try { return await lab().evaluate(() => [document.getElementById('play').getAttribute('aria-label'), location.hash.slice(1)]); } catch (e) { return []; } };
         // the lab shows this view and its tour stands still
-        const held = async (file, view) => { for (let i = 0; i < 100; i++) { const s = await labState(); if (lab() && lab().url().includes('/da40/' + file) && s[0] === 'Play tour' && s[1] === view) return true; await page.waitForTimeout(50); } return [lab() && lab().url(), ...await labState()].join(' '); };
-        await run({ page, ctx, lab, held, start });
+        const held = async (file, view) => { for (let i = 0; i < 100; i++) { const s = await labState(); if (lab() && da40File({ file: await page.getAttribute('#da40Frame', 'data-file') }) === file && s[0] === 'Play tour' && s[1] === view) return true; await page.waitForTimeout(50); } return [lab() && lab().url(), await page.getAttribute('#da40Frame', 'data-file'), ...await labState()].join(' '); };
+        await run({ page, ctx, lab, held, start, stub });
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 }
 
 test('DA40 flight (5.70.0): each step opens its lab at the right view and stops the tour there, another view of the same lab needs no reload, the steps seen stay on the device', { timeout: 90000 }, () => da40App({ width: 390, height: 844 }, async ({ page, lab, held, start }) => {
     const { legs, phases } = da40Data(), at = key => legs.find(l => l.key === key), n = legs.length;
-    await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly');
+    await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly'); const before = await page.evaluate(() => history.length);
     const p1 = await page.evaluate(() => ({ on: [...document.querySelectorAll('#da40Tabs button')].map(b => b.getAttribute('aria-pressed')).join(), grid: getComputedStyle(document.getElementById('da40Grid')).display, dots: document.querySelectorAll('.d4-profile button').length,
         phases: document.querySelectorAll('#da40Flight details').length, open: [...document.querySelectorAll('#da40Flight details[open]')].map(d => d.id), steps: document.querySelectorAll('#da40Flight [data-step]').length, fly: document.getElementById('da40Fly').textContent, over: !!document.getElementById('da40Over'), frame: !!document.getElementById('da40Frame') }));
     assert.deepEqual(p1, { on: 'false,true,false', grid: 'none', dots: phases.length, phases: phases.length, open: ['da40Phase-' + phases[0].id], steps: n, fly: 'Start the flight ›', over: false, frame: false });
@@ -9782,6 +9786,10 @@ test('DA40 flight (5.70.0): each step opens its lab at the right view and stops 
     await lab().click('nav button'); await page.waitForFunction(h => document.getElementById('da40Full').getAttribute('href') === h, B.page.file + '#first');
     await page.evaluate(k => da40Step(k), B.key); assert.equal(await held(da40File(B.page), B.view), true); assert.equal(await lab().evaluate(() => window.mark), 1);
     assert.equal(await page.textContent('#da40Step .is-now b'), B.title);
+    // a step tapped while its lab is still loading opens at the last one asked for
+    await page.evaluate(([a, b]) => { da40Tab('flight'); da40Step(a); da40Step(b); }, [A.key, B.key]); assert.equal(await held(da40File(B.page), B.view), true);
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('#tool-da40 iframe').length, getComputedStyle(document.getElementById('da40Loading')).display, history.length]), [1, 'none', before], 'one frame, and no lab in the history of the browser');
+    assert.equal(await lab().isVisible('#full'), false, 'a full screen button inside the frame would do nothing');
     // back: the flight page remembers, also after a new start
     await page.click('#da40Back');
     const cont = `Continue: ${B.phase}, step ${B.key.split('/')[1]} ›`, state = () => page.evaluate(() => ({ fly: document.getElementById('da40Fly').textContent, line: document.querySelector('.d4-go span').textContent, done: [...document.querySelectorAll('#da40Flight .d4-steps .is-done')].map(b => b.dataset.step), frame: !!document.getElementById('da40Frame') }));
@@ -9817,7 +9825,7 @@ test('DA40 numbers (5.70.0): one fold for each system, filters, search, memory i
     assert.deepEqual(q, ['hidden', true, 'd4-cover'], 'a tap shows the answer, the next one is ready'); assert.equal(await count('.d4-cover'), c0 - 1);
     await page.click('.d4-quiz'); assert.equal(await count('.d4-cover'), 0);
     // to the lab and back
-    await page.click(first + ' > .d4-link'); assert.equal(await page.getAttribute('#da40Frame', 'src'), with_[1].file); assert.equal(await page.textContent('#da40Back'), '‹ Numbers');
+    await page.click(first + ' > .d4-link'); assert.equal(await page.getAttribute('#da40Frame', 'data-file'), with_[1].file); assert.equal(await page.textContent('#da40Back'), '‹ Numbers');
     await page.click('#da40Back'); assert.equal(await count('details[open]'), 1, 'the section is still open'); assert.equal(await page.$('#da40Frame'), null);
 }));
 
@@ -9845,13 +9853,41 @@ for (const vp of [{ width: 390, height: 844, wide: false }, { width: 1180, heigh
     }));
 }
 
-test('DA40 without a connection (5.70.0): the numbers file fails, the systems still open, Try again loads it', { timeout: 60000 }, () => da40App({ width: 390, height: 844 }, async ({ page, ctx, start }) => {
-    let down = true; await ctx.route(/\/da40\/numbers\.js/, route => down ? route.abort() : route.continue());
+test('DA40 without a connection (5.70.0): a numbers file or a lab that cannot be loaded says so and Try again loads it, the systems still open; a browser that shows no page from memory gets the address', { timeout: 60000 }, () => da40App({ width: 390, height: 844 }, async ({ page, ctx, start, stub }) => {
+    let down = true; const ready = file => page.waitForFunction(f => { const x = document.getElementById('da40Frame'); return x && x.dataset.ready === '1' && x.dataset.file === f; }, file), note = () => page.evaluate(() => { const n = document.getElementById('da40Loading'); return n.style.display === 'none' ? '' : n.textContent; });
+    await ctx.route(/\/da40\/numbers\.js/, route => down ? route.abort() : route.continue());
+    await ctx.route(/\/da40\/oil\.html/, route => down ? route.abort() : route.fulfill({ contentType: 'text/html', body: stub }));
+    await ctx.route(/\/da40\/brakes\.html/, route => route.fulfill({ contentType: 'text/html', body: '<p>A page that never answers' }));
     await start(); await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Flight .d4-btn');
     assert.match(await page.textContent('#da40Flight'), /could not be loaded/);
-    await page.evaluate(() => { da40Tab('systems'); setDa40Page('fuel'); }); assert.equal(await page.isVisible('#da40Facts'), false, 'no numbers, no button'); assert.equal(await page.getAttribute('#da40Frame', 'src'), '/da40/fuel.html');
-    down = false; await page.click('#da40Back'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details', { timeout: 10000 });
+    await page.evaluate(() => { da40Tab('systems'); setDa40Page('fuel'); }); await ready('/da40/fuel.html'); assert.equal(await page.isVisible('#da40Facts'), false, 'no numbers, no button');
+    await page.selectOption('#da40Select', 'oil'); await page.waitForSelector('#da40Loading button'); assert.match(await note(), /Oil could not be loaded.*works offline after you have opened it once/);
+    down = false; await page.click('#da40Loading button'); await ready('/da40/oil.html'); assert.equal(await note(), ''); assert.match(await page.getAttribute('#da40Frame', 'src'), /^blob:/);
+    await page.selectOption('#da40Select', 'brakes'); await ready('/da40/brakes.html'); assert.equal(await page.getAttribute('#da40Frame', 'src'), '/da40/brakes.html', 'no answer in three seconds: the address'); assert.equal(await note(), '');
+    await page.click('#da40Back'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details', { timeout: 10000 });
 }));
+
+// The real service worker (it is off on every address but the live one). In WebKit a test context keeps no saved files (see filmApp); the worker is the same code.
+test('DA40 labs offline (5.70.0): a lab opened once is saved with its own version, and opens without a connection; so do the flight and the numbers', { timeout: 60000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [];
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), page = await ctx.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message));
+        await ctx.addInitScript(() => { Object.defineProperty(window, '__EFB_SKIP_SW', { get: () => false, set: () => {} }); try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
+        const start = async () => { await page.waitForFunction(() => { try { return typeof setDa40Page === 'function' && !!navigator.serviceWorker.controller; } catch (e) { return false; } }, null, { timeout: 30000 });
+            await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); }, ready = () => page.waitForFunction(() => { const f = document.getElementById('da40Frame'); return f && f.dataset.ready === '1'; });
+        const saved = () => page.evaluate(async () => { for (let i = 0; i < 100; i++) { for (const k of await caches.keys()) if (/^metar-go-da40-/.test(k)) { const n = (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname); if (n.length) return [k, ...n]; } await new Promise(r => setTimeout(r, 50)); } return []; });
+        await page.goto(base + '/', { waitUntil: 'load' }); await start();
+        await page.evaluate(() => setDa40Page('g1000-paths')); await ready();
+        assert.deepEqual(await saved(), ['metar-go-da40-' + /LAB_REV\s*= '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1], '/da40/g1000-paths.html']);
+        server.close(); server.closeAllConnections(); await ctx.setOffline(true);
+        await page.reload({ waitUntil: 'load' }); await start();
+        await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details');
+        await page.evaluate(() => { da40Tab('systems'); setDa40Page('g1000-paths'); }); await ready();
+        assert.match(await page.frames().find(f => /^blob:/.test(f.url())).title(), /DA40/);
+        await page.selectOption('#da40Select', 'oil'); await page.waitForSelector('#da40Loading button'); assert.match(await page.textContent('#da40Loading'), /Oil could not be loaded/);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
 
 /* ── Startup films (5.66.0, Features in Testing "startfilms") ──
    Drawn very small here (maxPixels), without the 1.8 s limit and without the limits for a slow phone (SLOW), so a machine without a graphics

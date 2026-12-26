@@ -12,6 +12,10 @@ const API_CACHE     = `${CACHE_VERSION}-api`;
 const TILE_CACHE    = 'metar-go-tiles-v1';
 // Startup films (5.66.0): startfilm.js saves its own files, only for users who have the feature. Kept across versions.
 const FILM_PREFIX   = 'metar-go-film-';
+// DA40 labs (0.2 to 9 MB each): saved when they are first opened, kept across versions until the labs themselves change.
+// LAB_REV = the first 8 characters of a SHA-256 over all pages in public/da40/. The test "DA40 files" names the new value.
+const LAB_REV       = 'b44f84e0';
+const LAB_CACHE     = 'metar-go-da40-' + LAB_REV;
 // Versioned third-party libraries that are safe to cache (Leaflet etc.)
 const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const TILE_HOSTS    = ['basemaps.cartocdn.com'];   // 5.63.3: Esri tiles (keyed, static-map-tiles-api.arcgis.com) are never cached here: Esri's terms allow offline use only through its own packages
@@ -90,7 +94,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys =>
             Promise.all(
                 keys
-                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE && !k.startsWith(FILM_PREFIX))
+                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE && k !== LAB_CACHE && !k.startsWith(FILM_PREFIX))
                     .map(k => caches.delete(k))
             )
         ).then(() => purgeEsriTiles()).then(() => self.clients.claim())
@@ -148,8 +152,8 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // ── DA40 3D study pages (Tools → DA40, several MB each): served from the cache
-    // when saved and refreshed in the background; never replaced by the app shell.
+    // ── DA40 3D study pages (Learn → DA40, several MB each): the saved copy, else the network.
+    // Never replaced by the app shell.
     if (url.pathname.startsWith('/da40/')) {
         event.respondWith(da40Page(request, event));
         return;
@@ -255,17 +259,17 @@ async function networkFirstApi(request) {
     }
 }
 
-// ── Strategy: DA40 pages — cached copy first, refreshed in the background ──
+// ── Strategy: DA40 pages: the saved copy, else the network, which is then saved ──
+// Browsers keep a service worker away from the locked frame the labs run in, so the app fetches a lab itself and hands it over (5.70.0).
 async function da40Page(request, event) {
-    const cache = await caches.open(STATIC_CACHE);
-    const path = new URL(request.url).pathname;
+    const path = new URL(request.url).pathname, cache = await caches.open(path.endsWith('.html') ? LAB_CACHE : STATIC_CACHE);
     const hit = await cache.match(path);
-    const net = fetch(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin' })).then(async res => {
-        if (res.ok && res.type === 'basic') { try { await cache.put(path, res.clone()); } catch (e) { /* quota: non-fatal */ } }
+    if (hit) return hit;
+    try {
+        const res = await fetch(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin', signal: request.signal }));   // left before it is loaded: the download stops too
+        if (res.ok && res.type === 'basic') { const copy = res.clone(); event.waitUntil(cache.put(path, copy).catch(() => {})); }   // no space: non-fatal
         return res;
-    });
-    if (hit) { event.waitUntil(net.catch(() => {})); return hit; }
-    try { return await net; } catch (err) {
+    } catch (err) {
         return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:48px 20px;background:#0b0f14;color:#9aa4b2;font:15px -apple-system,system-ui,sans-serif;text-align:center;">Offline. Open this DA40 page once while online and it will be saved for offline use.</body>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
