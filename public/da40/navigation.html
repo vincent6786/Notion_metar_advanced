@@ -14,7 +14,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,25vw,393px);he
 #glass{min-height:0;flex:1;display:grid;place-items:center;position:relative;background:linear-gradient(112deg,#24303c,#141e2a 35%,#26303c 87%,#121b25)}
 #monitor{position:absolute;background:black;box-shadow:0 0 0 3px #090e14,0 0 0 4px #3a495a,0 4px 10px #050a11;display:block;border-radius:3px}
 .soft{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:7px 8px 10px;background:linear-gradient(#212d39,#17222e)}.soft button,.keys button{font:bold 12px var(--mono);letter-spacing:.02em;min-height:32px;flex:1;white-space:nowrap;padding:4px 3px;color:white;background:linear-gradient(#344454,#1a2531);border:1px solid #526271;border-bottom:2px solid #0c141e;box-shadow:0 2px 2px #060e1999;border-radius:5px}.soft button{font-size:10px;line-height:1.15;white-space:normal;padding:3px 1px}.soft button:disabled:empty{opacity:.3}.push{width:100%;min-height:24px;padding:2px;margin-top:2px;font:10px var(--mono)}.keys button[aria-pressed=true],.soft button[aria-pressed=true]{border-color:#589b8e;color:var(--mint);background:#203c43}.keys button:hover,.soft button:hover{box-shadow:0 0 0 1px var(--cyan)}
-canvas{display:block}#mapArea{flex:1;min-height:0;position:relative}#map,#instrument{position:absolute;width:100%;height:100%}#map{touch-action:none;cursor:crosshair}#map:active{cursor:grabbing}#aux{position:relative;height:clamp(130px,18vh,183px)}#legend{display:flex;justify-content:space-around;gap:4px;padding:5px 8px;font:10px var(--mono);color:#aec6d9;background:#0e2031}#legend b{font-size:12px}#legend b:first-child{color:var(--cyan)}
+#tip{position:absolute;z-index:2;transform:translate(-50%,-100%);padding:5px 10px;border-radius:6px;background:#07131eee;border:1px solid #4d7690;color:#e9f7ff;font:500 .79rem var(--mono);white-space:nowrap;pointer-events:none}canvas{display:block}#mapArea{flex:1;min-height:0;position:relative}#map,#instrument{position:absolute;width:100%;height:100%}#map{touch-action:none;cursor:crosshair}#map:active{cursor:grabbing}#aux{position:relative;height:clamp(130px,18vh,183px)}#legend{display:flex;justify-content:space-around;gap:4px;padding:5px 8px;font:10px var(--mono);color:#aec6d9;background:#0e2031}#legend b{font-size:12px}#legend b:first-child{color:var(--cyan)}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 5px;background:#0f1b29}.stats>div{padding:0 13px;border-left:1px solid var(--line);min-width:0}.stats>div:first-child{border:0}.stats span{color:var(--muted);font-size:11.5px;display:block;margin-bottom:4px}.stats b{display:block;font-size:clamp(15px,1.4vw,23px);font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 #desk{padding:11px 15px 12px;background:#122130}#primary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:15px}.knob .label{font-size:11px;letter-spacing:.04em;text-align:center;display:block}.adjust{justify-content:space-between;gap:1px;margin:4px 0;background:#0b1926;border-radius:6px;border:1px solid #344a5e}
 .adjust button{background:transparent;border:none;padding:0 3px;min-width:22px;min-height:28px;font-size:16px;color:#b4cce0}.adjust button:hover{background:#26425a}.adjust input{background:transparent;border:none;text-align:center;width:100%;padding:0;color:var(--cyan);font:15px var(--mono);appearance:textfield}.adjust input::-webkit-inner-spin-button,.adjust input::-webkit-outer-spin-button{-webkit-appearance:none}
@@ -40,12 +40,12 @@ dialog{background:#102032;color:#f2f8ff;max-height:87dvh;width:min(620px,94vw);p
 <div id="panes">
 <section class="panel" id="flight"><div class="bar"><span class="tag">G1000 · PFD · SIM · MAG</span><div class="tools"><button id="tune">NAV radios</button><button id="directTo" title="Direct-To FIX A" aria-label="Direct-To FIX A">D→</button><button id="afcs" hidden>AFCS</button></div>
 <div class="fms" id="fms" role="group" aria-label="FMS knobs and keys"><span class="tag">FMS</span><button data-fms="left" aria-label="FMS outer knob left" title="FMS outer knob: move the cursor">◀</button><button data-fms="right" aria-label="FMS outer knob right" title="FMS outer knob: move the cursor">▶</button><button data-fms="dec" aria-label="FMS inner knob decrease" title="FMS inner knob: change or scroll">−</button><button data-fms="inc" aria-label="FMS inner knob increase" title="FMS inner knob: change or scroll">+</button><button data-fms="crsr" title="Push the FMS knob: cursor on or off">PUSH CRSR</button><button data-fms="ent">ENT</button><button data-fms="clr">CLR</button><button data-fms="menu">MENU</button><span class="tag range">RANGE</span><button data-fms="zoomIn" aria-label="Map range decrease (zoom in)" title="Joystick: zoom the inset map in">−</button><button data-fms="zoomOut" aria-label="Map range increase (zoom out)" title="Joystick: zoom the inset map out">+</button></div></div>
-<div id="glass"><canvas id="monitor" role="img" aria-label="Primary flight display"></canvas></div>
+<div id="glass"><canvas id="monitor" role="img" aria-label="Primary flight display. Drag the rose, heading bug, course arrow, tapes or horizon. The fields below set the same values."></canvas><output id="tip" hidden></output></div>
 <div class="soft" role="group" aria-label="PFD softkeys"><button id="sk0"></button><button id="sk1"></button><button id="sk2"></button><button id="sk3"></button><button id="sk4"></button><button id="sk5"></button><button id="sk6"></button><button id="sk7"></button><button id="sk8"></button><button id="sk9"></button><button id="sk10"></button><button id="sk11"></button></div>
 </section>
 <section class="panel" id="plotPanel"><div class="bar"><span class="tag">Plan · N up</span><div class="tools"><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="plus" aria-label="Zoom in">+</button><button id="lock">Follow</button><button id="trail">Clear trail</button></div></div>
 <div id="mapArea"><canvas role="img" id="map" aria-label="North-up plot. Drag to reposition the aircraft."></canvas></div>
-<div id="legend"><span><b>━</b> Heading</span><span style="color:var(--mint)">┄ Track</span><span>Drag aircraft</span></div>
+<div id="legend"><span><b>━</b> Heading</span><span style="color:var(--mint)">┄ Track</span><span>Drag aircraft · Scroll to zoom</span></div>
 <div id="aux"><canvas id="instrument" role="img" aria-label="Supporting instrument"></canvas></div></section>
 </div>
 <div id="stats" class="stats"></div>
@@ -151,11 +151,12 @@ const airports=[
 function nearest(s){
  return airports.map(a=>({...a,dist:Math.hypot(a.p[0]-s.x,a.p[1]-s.y),brg:atan(a.p[0]-s.x,a.p[1]-s.y)})).filter(a=>a.dist<=200).sort((a,b)=>a.dist-b.dist).slice(0,25)
 }
-// The school's reference speeds, KIAS. Restore Defaults returns to these.
+// Start values of the reference speeds, KIAS. Restore Defaults returns to these. School procedures Rev. 5: glide 73 at 2,535 lb and
+// 76 at 2,646 lb (p.30), Vy 67 at 2,646 lb with flaps T/O (p.69), Vr 59 (p.88). Vx 64 is from an older school checklist (p.8–10).
 const vDefaults={glide:73,vr:59,vx:64,vy:67}
 const topics=['vor','hsi','ils','gps','hold','arc','track','wind','compass']
 const base=()=>({
- x:1.1,y:-9,hdg:0,bug:0,crs:0,crs2:135,leg:0,alt:3000,sel:4000,vs:0,tas:100,wind:0,from:270,bank:0,
+ x:1.1,y:-9,hdg:0,bug:0,crs:0,crs2:135,leg:0,alt:3000,sel:4000,vs:0,tas:100,trend:0,wind:0,from:270,bank:0,
  source:1,nav1:0,nav2:1,stby1:2,stby2:0,brg1:'nav1',brg2:'off',adf:0,adfStby:1,direct:false,obs:false,obsCourse:0,fail:'none',
  phase:'TERM',sats:7,baro:false,geometry:'good',fault:'ok',forecast:'good',prediction:false,
  inbound:0,arrival:25,turn:1,legSec:60,timer:0,timing:false,radius:10,intercept:30,outbound:false,
@@ -532,7 +533,7 @@ function step(s,dt){
  }
  if(s.alertLife>0)s.alertLife-=dt
  s.failureTime=Math.max(0,s.failureTime-dt);s.apFlash=Math.max(0,s.apFlash-dt);s.armedFlash=Math.max(0,s.armedFlash-dt)
- const q=nav(s)
+ const q=nav(s),tas=s.tas
  monitor(s,q)
  if(s.ap){
   const cmd=command(s,q)
@@ -544,6 +545,8 @@ function step(s,dt){
   s.tas=clamp(s.tas+dt*s.accel*2,65,170)
   if(s.tas===65||s.tas===170)s.accel=0
  }
+ // The change of airspeed in 6 seconds at the present rate, for the trend line.
+ s.trend=dt>0?6*(s.tas-tas)/dt:0
  s.hdg=wrap(s.hdg+Math.tan(s.bank*rad)*9.80665/(s.tas*.514444)/rad*dt)
  const motion=windSolution(s,0)
  s.x+=motion.w[0]*dt/3600;s.y+=motion.w[1]*dt/3600;s.alt+=s.vs*dt/60
@@ -753,6 +756,8 @@ function pfd(g,s,q,now=clockNow()){
   }else if(alt||s.fd&&s.vert==='FLC'){rect(x,60,w,26,dark);label(x+w/2,73,alt?s.sel:s.speedRef+' KT',cyan,20)}
  }
  tape(0);tape(1)
+ // The magenta trend lines end at the speed and at the altitude in 6 seconds. Without a change there is no line.
+ for(const [x,px] of [[145,s.trend*5.2],[553,s.vs*.052]])if(Math.abs(px)>=4)line([[x,185],[x,clamp(185-px,88,290)]],pink,4)
  // Reference speed flags, right of the airspeed tape.
  for(const [key,letter] of [['glide','G'],['vr','R'],['vx','X'],['vy','Y']]){
   const r=s.refs[key],y=185+(s.tas-r.v)*5.2
@@ -822,7 +827,14 @@ function pfd(g,s,q,now=clockNow()){
   if(!q.valid){rect(-59,29,118,25,dark);label(0,42,q.why,red,16)}
   else if(q.gps&&Math.abs(q.dev)>1)label(0,68,'XTK '+fix(Math.abs(q.right),2)+' NM',pink,15)
  })
- rect(318,284,84,34,'#030812',ink);label(360,302,hd(s.hdg),ink,25)
+ // Turn rate above the compass: marks at 9° and 18° for half and full standard rate. The line ends at the heading in 6 seconds.
+ // Above 4° per second it stops at 24° with an arrowhead.
+ const [mid,out]=s.hsiArc?[555,243]:[475,167],turn=6*q.rate,end=clamp(turn,-24,24)
+ for(const a of [-18,-9,9,18])local(360,mid,a,()=>line([[0,a%18?-out-4:-out-7],[0,4-out]],ink,2))
+ if(!s.hsiArc)poly([[360,318],[352,303],[368,303]],ink)
+ if(Math.abs(turn)>.6)line(Array.from({length:25},(_,j)=>{const [x,y]=vecScreen(end*j/24,out);return [360+x,mid+y]}),pink,5)
+ if(Math.abs(turn)>24)local(360,mid,end,()=>poly([[0,-out-7],[0,7-out],[Math.sign(end)*13,-out]],pink))
+ rect(318,268,84,34,'#030812',ink);label(360,286,hd(s.hdg),ink,25)
  // Arc: the selected heading and course show for 3 s after a change, and while the bug or pointer is off the arc (p. 54).
  for(let j of [0,1]){
   if(s.hsiArc&&!(now<(j?s.crsAt:s.bugAt)+3000||Math.abs(delta((j?q.c:s.bug)-s.hdg))>70))continue
@@ -1395,7 +1407,7 @@ function chart(g,s,q,w,h,view){
  return {world,px,py,center,sc}
 }
 
-const guideText="<h3>Learn one change at a time</h3>\n<p>Pick a scenario. Practice asks about the starting setup, even if you later change the controls. Select Controls to test the prediction and Debrief for the explanation. Reset restores the starting conditions. Use the chain in the classroom toolbar to share the initial scenario. Reviewed cases are remembered until this viewer closes.</p>\n<p>Click or drag on the north-up plan to move the airplane. Set heading, bank and vertical speed, then run time or advance ten seconds while paused. Level zeros bank and vertical speed in manual flight. On small screens switch between PFD and Plan. All numerical inputs can be typed directly. The heading and course scales wrap through north. Speeds assume no density correction so IAS and TAS coincide.</p>\n<h3>Reading the displays</h3>\n<p>The plan is an instructor view of the underlying geometry. It can show the true simulated position when a receiver has failed. Solid cyan points along the nose, dashed mint is projected travel, and thin cyan dotted lines connect the bearing pointers to their stations (single for BRG1, double for BRG2). Green is radio guidance and magenta is GPS. The conventional CDI has five dots per side, versus two for this G1000 HSI. A plus sign after two dots means off scale. The lateral diagram shows actual deviation even beyond the instrument stop.</p>\n<p>The panel is an original G1000-style teaching display of this DA40: two NAV/COM radios, ADF fitted, no DME. The softkeys follow the G1000 levels. At the top level PFD opens the PFD level, OBS appears only on GPS, CDI cycles GPS → NAV1 → NAV2 and ADF opens ADF tuning. At the PFD level BRG1 cycles NAV1 → GPS → ADF → Off, BRG2 cycles NAV2 → GPS → ADF → Off and BACK returns. After 45 seconds without a softkey press the keys go back one level; the transponder and INSET levels go to the top. SYN VIS is optional synthetic vision, not fitted to this aircraft.</p>\n<p>PUSH HDG sets the heading bug to the heading. PUSH CRS centers a VOR course with a TO indication, selects the localizer front course, or in GPS OBS sets the course to the active waypoint. D→ is Direct-To FIX A, or to the airport under the cursor in the Nearest Airports window. The active waypoint drives the GPS course, the status box, the GPS bearing pointer and the GPS distance until another Direct-To or a new case. The magenta leg is fixed until changed using the desired track control.</p>\n<p><b>FMS knobs and keys.</b> ◀ ▶ is the outer knob (moves the cursor), − + the inner knob (changes a value or scrolls; hold to repeat), with PUSH CRSR, ENT, CLR and MENU. They work in the TMR/REF, NRST and Alerts windows. Clicking a field also places the cursor there, a lab convenience.</p>\n<p><b>Transponder.</b> XPDR opens STBY, ON, ALT, GND, VFR and CODE. The lab starts airborne in ALT. In CODE, each digit must follow within 10 seconds, BKSP steps back, and the code becomes active 5 seconds after the fourth digit. VFR sets 1200; press it again to restore the previous code. IDENT shows IDNT for 18 seconds and is inoperative in standby. Code entry with the FMS knob is not simulated.</p>\n<p><b>TMR/REF.</b> A count-up or countdown timer (a countdown that passes zero counts up), the reference speeds Glide 73, Vr 59, Vx 64 and Vy 67 KIAS (the school’s values) with flags beside the airspeed tape, and barometric minimums. MENU turns all flags on or off or restores the speeds. The minimums box and bug are light blue within 2,500 ft, white within 100 ft and yellow at the setting, with “Minimums, minimums” where the browser can speak. There is no alert on the ground or until you have been 150 ft above the setting. After reaching it, climbing to 50 ft above disables alerting; in this lab it is armed again only by climbing back to 150 ft above. The timer runs on simulation time.</p>\n<p><b>NRST.</b> The 25 nearest public-use airports from a list of 52 within 70 NM of SAC (FAA NASR 2026-11-26 and d-TPP cycle 2612), with grid bearing, distance, best approach, one COM frequency and longest runway. Press PUSH CRSR, then ENT on an identifier for Airport Information or on a frequency to load COM1 standby.</p>\n<p><b>Alerts.</b> A new GPS message flashes ADVISORY. Press it to read the message; ALERTS stays in inverse video while a message remains. Messages clear with their condition, and the HSI shows INTEG OK for 5 seconds when integrity returns.</p>\n<p><b>Inset map.</b> INSET shows the map at the lower left and opens its softkeys; OFF removes it and BACK leaves it on. RANGE − and + on the FMS row stand for the Joystick: 28 ranges from 500 ft to 2000 NM, measured top to bottom, starting at 15 NM. The guide gives the number and limits of the ranges; the steps between are the lab’s list. It shows the active leg in magenta (with OBS, the course beyond the waypoint in white), the active waypoint, airports to 25 NM (towered 50 NM), VORs to 75 NM, and the training NDB and FIX A to 7.5 NM. Those item ranges are the lab’s simplification. The lab has no other flight plan legs. DCLTR-1 removes land data, which the lab does not have, so nothing visible changes; DCLTR-2 also removes NAVAIDs (and airspace, not in the lab), counting FIX A with them; DCLTR-3 leaves the active flight plan. TOPO, TERRAIN, weather and METAR keys are dimmed. Without a GPS position the map shows NO GPS POSITION; dead reckoning is not simulated. The map is removed at 65° of bank or more, or beyond +30° or −20° of pitch, and BRG1 narrows to make room for it.</p>\n<p><b>Training traffic (TIS).</b> Turn on Training traffic in the side panel, or press New target. It is a practice target generated by the lab, not real traffic, and is labelled on the plan view. It starts 5 NM away, 60° right of your track and 700 ft above, descending 600 ft/min at 120 kt, and passes about 0.3 NM ahead about two and a half minutes later if you hold speed and track. TRAFFIC cycles off, TRFC-1 (on the inset map) and TRFC-2 (traffic only, HDG UP). As in TIS, targets are shown within 7.5 NM, 3,000 ft below to 3,500 ft above. A white diamond is non-threat traffic and a yellow circle a traffic advisory, with relative altitude in hundreds of feet, an arrow for climb or descent over 500 ft/min and a line for direction of motion. The guide does not give the advisory criteria: the lab raises one within 2.0 NM and 800 ft. An advisory turns the inset map on, shows TRAFFIC (flashing for 5 seconds) and says “Traffic” where the browser can speak. Beyond the map range it becomes a half symbol at the edge with TA OFF SCALE. The lab moves the target continuously (TIS updates every 5 seconds) and does not model TIS coverage, standby or loss of service.</p>\n<p><b>HSI format.</b> PFD, then HSI FMT, selects 360 HSI or ARC HSI; each case starts at 360. The arc shows 140° with the CDI in a box below the course pointer: an arrowhead for GPS, VOR and OBS that turns over from TO to FROM, a diamond for a localizer. More than 105° from the course it changes sides and senses in reverse. The selected heading and course appear for 3 seconds after a change, and stay while the bug or pointer is off the arc. The bearing windows are not available. Drawing the bearing pointers on the arc is the lab’s choice.</p>\n<p><b>PFD settings and displays.</b> WIND shows components or direction and speed (OPTN1 to OPTN3). ALT UNIT adds meters and switches the barometric setting between IN and HPA; STD BARO sets 29.92. DFLTS removes meters, wind data and the inset map and returns to IN. BARO − and + under the altitude control set the altimeter in steps of 0.01 inHg or 1 hPa, within 27.00–31.00 inHg (914–1050 hPa), the lab’s limits. The lab does not model pressure altitude, so the altitude shown does not change with the setting. OAT assumes a standard (ISA) day, 15 °C less 2 °C per 1,000 ft. System time is your computer’s local time. Ground speed is not shown on the PFD; see the lab readout below the displays.</p>\n<p><b>Vertical deviation.</b> The green glideslope appears when the CDI source is a NAV radio whose active frequency is an ILS. The magenta glidepath appears with GPS selected in the LPV phase, using the lab’s 3° path to the active waypoint; it is removed when integrity, position or WAAS is lost.</p>\n<p><b>Bearing pointers.</b> Two light blue pointers, BRG1 single line and BRG2 double line, never change the CDI. Each window shows GPS distance to the source, its identifier (ADF: the frequency) and the source. It shows NO DATA without a signal or waypoint. A NAV source tuned to a localizer removes that pointer and window. This DA40 has no DME; the bearing window shows GPS distance to the station. TRN 365 is a training NDB, not a real station. The wet compass error magnitude is illustrative.</p>\n<h3>School techniques</h3>\n<p><b>DA40 FCTM Rev. 10, 1 Dec 2025, §§6.1.4 and 6.2.5, pp. 147–150.</b> The school approximates standard-rate bank with 15% of TAS in knots. The standard-rate button uses turn kinematics. For the hold, reduce to 100 kt within the final three minutes before reaching the fix, not earlier. The five Ts are time, turn, throttle, twist and talk as applicable. Review EFC, fuel and diversion needs.</p>\n<p>Start outbound timing at the later of abeam or rollout. Adjust outbound time for the target inbound time. The trainer starts at one minute below 14,000 ft. The FAA convention is one minute at or below 14,000 ft MSL and 90 seconds above. For a timed hold the school uses three times the opposite inbound correction outbound as a starting technique. Reassess drift and timing. A published distance leg is a different clearance.</p>\n<p><b>FCTM §6.2.7, pp. 154–155.</b> The arc example uses 100 kt, flaps up and a 0.5 NM entry lead. To practice the westbound example, begin on the 360 radial with 270° heading and 350° selected. At centering use Turn + twist. The station bearing near a wingtip helps detect drift. Exit lead varies with groundspeed and radius.</p>\n<p><b>FCTM §6.2.6, pp. 150–151 and FOM Rev. 09 §7.12, pp. 101–102.</b> Brief a current plate with your instructor, including restrictions, frequencies, final course, minimums, missed procedure, aircraft configuration, wind, runway, threats and alternatives. In the supplied school example, the IAF is flown at 100 KIAS. At two NM before the FAF or GS intercept, select T/O flaps and slow to 80 KIAS. Just before it, select landing flaps and finish the landing checklist, no later than 1,000 ft AGL. Maintain 80 KIAS from the FAF or intercept until the landing decision. The model has no flap, minimums or clearance logic.</p>\n<h3>Equipment and document applicability</h3>\n<p><b>G1000 flight manual supplement for this aircraft (WAAS units).</b> “If there is not sufficient GPS/WAAS integrity at any time after crossing the Final Approach Fix, a Loss Of Integrity (LOI) will be annunciated on the HSI and the approach mode will be aborted.” “If the ‘ABORT APR’ or ‘GPS NAV LOST’ annunciation is displayed while on an approach segment, the pilot shall initiate the missed approach.” “If the ‘APR DWNGRADE’ annunciation is displayed, the pilot shall use LNAV minima.” “The ADF aural identifier must be monitored any time the ADF is used as the primary source of navigation.” GPS cannot substitute for required ILS guidance.</p>\n<p><b>G1000 Pilot’s Guide 190-00592-07 Rev. D.</b> The softkeys, windows and annunciations above follow this guide. This broader guide also covers other optional equipment. See pp. 53–64 for HSI and scaling, p. 74 for LOI, 105–107 for NAV and 244–245 for integrity prediction. Confirm the installed equipment, software and applicable AFM supplement for your aircraft. This airplane has no autopilot, so no flight director, autopilot or mode annunciations are shown.</p>\n<p><b>G1000 Diamond AFMS 190-00303-02 Rev. 9, pp. 10–11.</b> An older supplement for specific system software, cited by the ILS lesson.</p>\n<p><b>GPS model.</b> Two WAAS GPS receivers (GIA 63W), LPV capable. The HSI shows DPRT, TERM, ENR, LPV or MAPR, and LNAV after a downgrade. Full scale is 0.3, 1.0 and 2.0 NM for departure, terminal and enroute and 0.3 NM for the missed approach. The real LPV scale is angular, tapering from 1.0 NM to a course width, and LNAV also narrows from 1.0 NM; the lab holds both at 0.3 NM. Integrity is simplified: four satellites give a position, and integrity needs five with good geometry, or four with barometric aiding. These thresholds are the lab’s model, not published numbers. There is no automatic sequencing, loaded approach procedure or real prediction, and the forecast is a manually selected result.</p>\n<h3>FAA cross-checks · 21 December 2026</h3>\n<p><a href=\"https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap1_section_1.html\" target=\"_blank\" rel=\"noopener\">AIM 1-1 · Radio navigation aids, ILS, GPS and WAAS</a></p>\n<p><a href=\"https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap5_section_3.html\" target=\"_blank\" rel=\"noopener\">AIM 5-3-8 · Holding and entry diagrams</a></p>\n<p><a href=\"https://www.faa.gov/sites/faa.gov/files/pilots/FAA-H-8083-15B.pdf\" target=\"_blank\" rel=\"noopener\">FAA Instrument Flying Handbook · Chs. 5 and 9</a></p>\n<p><a href=\"https://www.faa.gov/sites/faa.gov/files/18_phak_ch16.pdf\" target=\"_blank\" rel=\"noopener\">FAA Pilot’s Handbook · Ch. 16, Navigation</a></p>\n<p>Independent ground study only. No actual signal coverage, aircraft performance, real procedures, approach approval or flight credit. Use current approved sources and instructor guidance.</p>\n"
+const guideText="<h3>Learn one change at a time</h3>\n<p>Pick a scenario. Practice asks about the starting setup, even if you later change the controls. Select Controls to test the prediction and Debrief for the explanation. Reset restores the starting conditions. Use the chain in the classroom toolbar to share the initial scenario. Reviewed cases are remembered until this viewer closes.</p>\n<p>The PFD works by hand: drag the compass rose, the heading bug, the course arrow, either tape or the vertical speed pointer. Drag the horizon like the stick: sideways banks, down climbs. The wheel steps the value under the pointer. On the plan, two fingers or the wheel zoom.</p><p>Click or drag on the north-up plan to move the airplane. Set heading, bank and vertical speed, then run time or advance ten seconds while paused. Level zeros bank and vertical speed in manual flight. On small screens switch between PFD and Plan. All numerical inputs can be typed directly. The heading and course scales wrap through north. Speeds assume no density correction so IAS and TAS coincide.</p>\n<h3>Reading the displays</h3>\n<p>The plan is an instructor view of the underlying geometry. It can show the true simulated position when a receiver has failed. Solid cyan points along the nose, dashed mint is projected travel, and thin cyan dotted lines connect the bearing pointers to their stations (single for BRG1, double for BRG2). Green is radio guidance and magenta is GPS. The conventional CDI has five dots per side, versus two for this G1000 HSI. A plus sign after two dots means off scale. The lateral diagram shows actual deviation even beyond the instrument stop.</p>\n<p>The panel is an original G1000-style teaching display of this DA40: two NAV/COM radios, ADF fitted, no DME. The softkeys follow the G1000 levels. At the top level PFD opens the PFD level, OBS appears only on GPS, CDI cycles GPS → NAV1 → NAV2 and ADF opens ADF tuning. At the PFD level BRG1 cycles NAV1 → GPS → ADF → Off, BRG2 cycles NAV2 → GPS → ADF → Off and BACK returns. After 45 seconds without a softkey press the keys go back one level; the transponder and INSET levels go to the top. SYN VIS is optional synthetic vision, not fitted to this aircraft.</p>\n<p>PUSH HDG sets the heading bug to the heading. PUSH CRS centers a VOR course with a TO indication, selects the localizer front course, or in GPS OBS sets the course to the active waypoint. D→ is Direct-To FIX A, or to the airport under the cursor in the Nearest Airports window. The active waypoint drives the GPS course, the status box, the GPS bearing pointer and the GPS distance until another Direct-To or a new case. The magenta leg is fixed until changed using the desired track control.</p>\n<p><b>Trend lines.</b> The magenta lines show the airspeed, altitude and heading in 6 seconds. The marks above the compass are half and full standard rate, 9° and 18°. Above 4° per second the line stops at 24° with an arrowhead. The bank scale turns with the horizon and its pointer stays at the top [UNVERIFIED — check Pilot’s Guide section 2].</p>\n<p><b>FMS knobs and keys.</b> ◀ ▶ is the outer knob (moves the cursor), − + the inner knob (changes a value or scrolls; hold to repeat), with PUSH CRSR, ENT, CLR and MENU. They work in the TMR/REF, NRST and Alerts windows. Clicking a field also places the cursor there, a lab convenience.</p>\n<p><b>Transponder.</b> XPDR opens STBY, ON, ALT, GND, VFR and CODE. The lab starts airborne in ALT. In CODE, each digit must follow within 10 seconds, BKSP steps back, and the code becomes active 5 seconds after the fourth digit. VFR sets 1200; press it again to restore the previous code. IDENT shows IDNT for 18 seconds and is inoperative in standby. Code entry with the FMS knob is not simulated.</p>\n<p><b>TMR/REF.</b> A count-up or countdown timer (a countdown that passes zero counts up), the reference speeds Glide 73, Vr 59, Vx 64 and Vy 67 KIAS with flags beside the airspeed tape, and barometric minimums. These are start values: set the speeds for your mass. School procedures Rev. 5 give glide 73 at 2,535 lb and 76 at 2,646 lb [UNVERIFIED — check p.30], Vy 67 at 2,646 lb with flaps T/O [UNVERIFIED — check p.69] and Vr 59 [UNVERIFIED — check p.88]. They give no Vx. The 64 is from an older school checklist [UNVERIFIED — check p.8–10]. MENU turns all flags on or off or restores the speeds. The minimums box and bug are light blue within 2,500 ft, white within 100 ft and yellow at the setting, with “Minimums, minimums” where the browser can speak. There is no alert on the ground or until you have been 150 ft above the setting. After reaching it, climbing to 50 ft above disables alerting; in this lab it is armed again only by climbing back to 150 ft above. The timer runs on simulation time.</p>\n<p><b>NRST.</b> The 25 nearest public-use airports from a list of 52 within 70 NM of SAC (FAA NASR 2026-11-26 and d-TPP cycle 2612), with grid bearing, distance, best approach, one COM frequency and longest runway. Press PUSH CRSR, then ENT on an identifier for Airport Information or on a frequency to load COM1 standby.</p>\n<p><b>Alerts.</b> A new GPS message flashes ADVISORY. Press it to read the message; ALERTS stays in inverse video while a message remains. Messages clear with their condition, and the HSI shows INTEG OK for 5 seconds when integrity returns.</p>\n<p><b>Inset map.</b> INSET shows the map at the lower left and opens its softkeys; OFF removes it and BACK leaves it on. RANGE − and + on the FMS row stand for the Joystick: 28 ranges from 500 ft to 2000 NM, measured top to bottom, starting at 15 NM. The guide gives the number and limits of the ranges; the steps between are the lab’s list. It shows the active leg in magenta (with OBS, the course beyond the waypoint in white), the active waypoint, airports to 25 NM (towered 50 NM), VORs to 75 NM, and the training NDB and FIX A to 7.5 NM. Those item ranges are the lab’s simplification. The lab has no other flight plan legs. DCLTR-1 removes land data, which the lab does not have, so nothing visible changes; DCLTR-2 also removes NAVAIDs (and airspace, not in the lab), counting FIX A with them; DCLTR-3 leaves the active flight plan. TOPO, TERRAIN, weather and METAR keys are dimmed. Without a GPS position the map shows NO GPS POSITION; dead reckoning is not simulated. The map is removed at 65° of bank or more, or beyond +30° or −20° of pitch, and BRG1 narrows to make room for it.</p>\n<p><b>Training traffic (TIS).</b> Turn on Training traffic in the side panel, or press New target. It is a practice target generated by the lab, not real traffic, and is labelled on the plan view. It starts 5 NM away, 60° right of your track and 700 ft above, descending 600 ft/min at 120 kt, and passes about 0.3 NM ahead about two and a half minutes later if you hold speed and track. TRAFFIC cycles off, TRFC-1 (on the inset map) and TRFC-2 (traffic only, HDG UP). As in TIS, targets are shown within 7.5 NM, 3,000 ft below to 3,500 ft above. A white diamond is non-threat traffic and a yellow circle a traffic advisory, with relative altitude in hundreds of feet, an arrow for climb or descent over 500 ft/min and a line for direction of motion. The guide does not give the advisory criteria: the lab raises one within 2.0 NM and 800 ft. An advisory turns the inset map on, shows TRAFFIC (flashing for 5 seconds) and says “Traffic” where the browser can speak. Beyond the map range it becomes a half symbol at the edge with TA OFF SCALE. The lab moves the target continuously (TIS updates every 5 seconds) and does not model TIS coverage, standby or loss of service.</p>\n<p><b>HSI format.</b> PFD, then HSI FMT, selects 360 HSI or ARC HSI; each case starts at 360. The arc shows 140° with the CDI in a box below the course pointer: an arrowhead for GPS, VOR and OBS that turns over from TO to FROM, a diamond for a localizer. More than 105° from the course it changes sides and senses in reverse. The selected heading and course appear for 3 seconds after a change, and stay while the bug or pointer is off the arc. The bearing windows are not available. Drawing the bearing pointers on the arc is the lab’s choice.</p>\n<p><b>PFD settings and displays.</b> WIND shows components or direction and speed (OPTN1 to OPTN3). ALT UNIT adds meters and switches the barometric setting between IN and HPA; STD BARO sets 29.92. DFLTS removes meters, wind data and the inset map and returns to IN. BARO − and + under the altitude control set the altimeter in steps of 0.01 inHg or 1 hPa, within 27.00–31.00 inHg (914–1050 hPa), the lab’s limits. The lab does not model pressure altitude, so the altitude shown does not change with the setting. OAT assumes a standard (ISA) day, 15 °C less 2 °C per 1,000 ft. System time is your computer’s local time. Ground speed is not shown on the PFD; see the lab readout below the displays.</p>\n<p><b>Vertical deviation.</b> The green glideslope appears when the CDI source is a NAV radio whose active frequency is an ILS. The magenta glidepath appears with GPS selected in the LPV phase, using the lab’s 3° path to the active waypoint; it is removed when integrity, position or WAAS is lost.</p>\n<p><b>Bearing pointers.</b> Two light blue pointers, BRG1 single line and BRG2 double line, never change the CDI. Each window shows GPS distance to the source, its identifier (ADF: the frequency) and the source. It shows NO DATA without a signal or waypoint. A NAV source tuned to a localizer removes that pointer and window. This DA40 has no DME; the bearing window shows GPS distance to the station. TRN 365 is a training NDB, not a real station. The wet compass error magnitude is illustrative.</p>\n<h3>School techniques</h3>\n<p>Manual references in this guide: [UNVERIFIED — check these pages in the current revision].</p>\n<p><b>DA40 FCTM Rev. 10, 1 Dec 2025, §§6.1.4 and 6.2.5, pp. 147–150.</b> The school approximates standard-rate bank with 15% of TAS in knots. The standard-rate button uses turn kinematics. For the hold, reduce to 100 kt within the final three minutes before reaching the fix, not earlier. The five Ts are time, turn, throttle, twist and talk as applicable. Review EFC, fuel and diversion needs.</p>\n<p>Start outbound timing at the later of abeam or rollout. Adjust outbound time for the target inbound time. The trainer starts at one minute below 14,000 ft. The FAA convention is one minute at or below 14,000 ft MSL and 90 seconds above. For a timed hold the school uses three times the opposite inbound correction outbound as a starting technique. Reassess drift and timing. A published distance leg is a different clearance.</p>\n<p><b>FCTM §6.2.7, pp. 154–155.</b> The arc example uses 100 kt, flaps up and a 0.5 NM entry lead. To practice the westbound example, begin on the 360 radial with 270° heading and 350° selected. At centering use Turn + twist. The station bearing near a wingtip helps detect drift. Exit lead varies with groundspeed and radius.</p>\n<p><b>FCTM §6.2.6, pp. 150–151 and FOM Rev. 09 §7.12, pp. 101–102.</b> Brief a current plate with your instructor, including restrictions, frequencies, final course, minimums, missed procedure, aircraft configuration, wind, runway, threats and alternatives. In the supplied school example, the IAF is flown at 100 KIAS. At two NM before the FAF or GS intercept, select T/O flaps and slow to 80 KIAS. Just before it, select landing flaps and finish the landing checklist, no later than 1,000 ft AGL. Maintain 80 KIAS from the FAF or intercept until the landing decision. The model has no flap, minimums or clearance logic.</p>\n<h3>Equipment and document applicability</h3>\n<p><b>G1000 flight manual supplement for this aircraft (WAAS units).</b> “If there is not sufficient GPS/WAAS integrity at any time after crossing the Final Approach Fix, a Loss Of Integrity (LOI) will be annunciated on the HSI and the approach mode will be aborted.” “If the ‘ABORT APR’ or ‘GPS NAV LOST’ annunciation is displayed while on an approach segment, the pilot shall initiate the missed approach.” “If the ‘APR DWNGRADE’ annunciation is displayed, the pilot shall use LNAV minima.” “The ADF aural identifier must be monitored any time the ADF is used as the primary source of navigation.” GPS cannot substitute for required ILS guidance.</p>\n<p><b>G1000 Pilot’s Guide 190-00592-07 Rev. D.</b> The softkeys, windows and annunciations above follow this guide. This broader guide also covers other optional equipment. See pp. 53–64 for HSI and scaling, p. 74 for LOI, 105–107 for NAV and 244–245 for integrity prediction. Confirm the installed equipment, software and applicable AFM supplement for your aircraft. This airplane has no autopilot, so no flight director, autopilot or mode annunciations are shown.</p>\n<p><b>G1000 Diamond AFMS 190-00303-02 Rev. 9, pp. 10–11.</b> An older supplement for specific system software, cited by the ILS lesson.</p>\n<p><b>GPS model.</b> Two WAAS GPS receivers (GIA 63W), LPV capable. The HSI shows DPRT, TERM, ENR, LPV or MAPR, and LNAV after a downgrade. Full scale is 0.3, 1.0 and 2.0 NM for departure, terminal and enroute and 0.3 NM for the missed approach. The real LPV scale is angular, tapering from 1.0 NM to a course width, and LNAV also narrows from 1.0 NM; the lab holds both at 0.3 NM. Integrity is simplified: four satellites give a position, and integrity needs five with good geometry, or four with barometric aiding. These thresholds are the lab’s model, not published numbers. There is no automatic sequencing, loaded approach procedure or real prediction, and the forecast is a manually selected result.</p>\n<h3>FAA cross-checks · 21 December 2026</h3>\n<p><a href=\"https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap1_section_1.html\" target=\"_blank\" rel=\"noopener\">AIM 1-1 · Radio navigation aids, ILS, GPS and WAAS</a></p>\n<p><a href=\"https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap5_section_3.html\" target=\"_blank\" rel=\"noopener\">AIM 5-3-8 · Holding and entry diagrams</a></p>\n<p><a href=\"https://www.faa.gov/sites/faa.gov/files/pilots/FAA-H-8083-15B.pdf\" target=\"_blank\" rel=\"noopener\">FAA Instrument Flying Handbook · Chs. 5 and 9</a></p>\n<p><a href=\"https://www.faa.gov/sites/faa.gov/files/18_phak_ch16.pdf\" target=\"_blank\" rel=\"noopener\">FAA Pilot’s Handbook · Ch. 16, Navigation</a></p>\n<p>Independent ground study only. No actual signal coverage, aircraft performance, real procedures, approach approval or flight credit. Use current approved sources and instructor guidance.</p>\n"
 const $=id=>document.getElementById(id),pressed=(id,v)=>$(id).setAttribute('aria-pressed',String(!!v))
 const keys=['FD','AP','HDG','NAV','APR','ALT','VS','FLC','UP','DN','GA','DISC']
 const total=lessons.reduce((a,b)=>a+b[5].length,0),reviewed=new Set()
@@ -1904,7 +1916,7 @@ function start(k,n=0,nextMode='set',notify=true){
  $('intro').textContent=l[2];$('chapter').textContent=l[3]
  $('cases').innerHTML=l[5].map(([name],j)=>'<option value="'+j+'">'+(j+1)+' / '+l[5].length+'   ·   '+name+'</option>').join('')
  $('cases').value=which
- $('read').innerHTML='<h2>How it works</h2><p>'+l[4]+'</p><h3 id="caseTitleRead">'+l[5][which][0]+'</h3><p>'+l[5][which][5]+'</p><p class="small">'+l[3]+'</p>'
+ $('read').innerHTML='<h2>How it works</h2><p>'+l[4]+'</p><h3 id="caseTitleRead">'+l[5][which][0]+'</h3><p>'+l[5][which][5]+'</p><p class="small">'+l[3]+' [UNVERIFIED — check these pages]</p>'
  Array.from($('tabs').children).forEach((el,j)=>el.setAttribute('aria-pressed',String(j===idx)))
  const tab=$('tabs').children[idx]
  $('tabs').scrollLeft=tab.offsetLeft-$('tabs').offsetLeft-($('tabs').clientWidth-tab.clientWidth)/2
@@ -1931,7 +1943,7 @@ function index(){
 }
 function guide(){
  const l=lessons[idx]
- dialog('How to use the lab','<h3>'+l[1]+'</h3><p>'+l[4]+'</p><p class="small">'+l[3]+'</p>'+guideText)
+ dialog('How to use the lab','<h3>'+l[1]+'</h3><p>'+l[4]+'</p><p class="small">'+l[3]+' [UNVERIFIED — check these pages]</p>'+guideText)
 }
 const noDME='This DA40 has no DME; the bearing window shows GPS distance to the station.'
 function tune(section){
@@ -2015,6 +2027,68 @@ function move(e){
  if(s.topic==='hold'){s.arrival=atan(-s.x,-s.y);s.hdg=s.arrival}
  monitor(s,nav(s));refresh()
 }
+// Parts of the PFD that work by hand. Coordinates are those of the drawing, 720 by 660.
+const grips={
+ hdg:['Heading',1],bug:['Heading bug',1],course:['Course',1],sel:['Selected altitude',100,0,18000],
+ alt:['Altitude',10,0,18000],tas:['Airspeed',1,65,170],vs:['Vertical speed',50,-3000,1500],bank:['Bank',1,-30,30]
+}
+let held=null,wheelTurn=0
+const roseAt=()=>s.hsiArc?{x:360,y:555,r:235}:{x:360,y:475,r:158}
+const turnAt=(x,y)=>{const c=roseAt();return atan(x-c.x,c.y-y)}
+function gripAt(x,y){
+ if(pfdHits.some(([a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h))return
+ const c=roseAt(),r=Math.hypot(x-c.x,y-c.y),near=(a,tol)=>Math.abs(delta(turnAt(x,y)+s.hdg-a))<tol
+ if(r<c.r+14&&r>26&&y>318){
+  if(r>c.r-36&&near(s.bug,11))return 'bug'
+  // GPS sets its own course unless OBS is on.
+  if((s.source||s.obs)&&r<c.r-34&&near(course(s),13))return 'course'
+  return s.ap?null:'hdg'
+ }
+ if(x>=551&&x<650&&y>=60&&y<292)return y<87||x<590&&Math.abs(y-185-(s.alt-s.sel)*.52)<15?'sel':'alt'
+ if(x>=62&&x<146&&y>=87&&y<292)return 'tas'
+ if(s.ap)return
+ if(x>=654&&y>=87&&y<292)return 'vs'
+ if(x>165&&x<520&&y>86&&y<282)return 'bank'
+}
+function gripText(k){
+ const v=valueOfKey(k),units={sel:' FT',alt:' FT',tas:' KT',vs:' FPM'}
+ return k==='bank'?'Bank '+Math.round(Math.abs(s.bank))+'°'+(s.bank?s.bank<0?' left':' right':'')+' · '+Math.round(s.vs)+' FPM':grips[k][0]+' '+(units[k]?Math.round(v)+units[k]:hd(v))
+}
+function setGrip(k,v){
+ const [,step,min,max]=grips[k]
+ v=Math.round(v/step)*step
+ write(k,max===undefined?wrap(v):clamp(v,min,max))
+}
+function pfdPoint(e){
+ const box=$('monitor').getBoundingClientRect()
+ return [(e.clientX-box.left)*720/box.width,(e.clientY-box.top)*660/box.height]
+}
+function tip(k,e){
+ $('tip').hidden=!k
+ $('monitor').style.cursor=!k?'':held?'grabbing':['sel','alt','tas','vs'].includes(k)?'ns-resize':'grab'
+ if(!k)return
+ const box=$('glass').getBoundingClientRect()
+ $('tip').textContent=gripText(k)
+ $('tip').style.left=clamp(e.clientX-box.left,86,box.width-86)+'px'
+ $('tip').style.top=Math.max(34,e.clientY-box.top-24)+'px'
+}
+function dragGrip(e){
+ const [x,y]=pfdPoint(e),h=held,k=h.k
+ if(['hdg','bug','course'].includes(k)){
+  const a=turnAt(x,y),d=delta(a-h.a)
+  h.a=a
+  // The rose follows the finger, so the heading under the lubber line moves the other way.
+  h.v+=k==='hdg'?-d:d
+  setGrip(k,h.v)
+ }
+ if(k==='alt')setGrip(k,h.v+(y-h.y)/.52)
+ if(k==='sel')setGrip(k,h.v-(y-h.y)*(h.y<87?100/14:1/.52))
+ if(k==='tas')setGrip(k,h.v+(y-h.y)/5.2)
+ if(k==='vs')setGrip(k,h.v-(y-h.y)/.045)
+ // Like the stick: sideways banks, pulling down climbs.
+ if(k==='bank'){setGrip('bank',h.v+(x-h.x)*.2);setGrip('vs',h.vs+(y-h.y)*12)}
+ tip(k,e)
+}
 function advance(seconds){
  while(seconds>1e-6&&!s.stop){const dt=Math.min(.1,seconds);step(s,dt);seconds-=dt}
  if(s.stop)run=false
@@ -2064,24 +2138,60 @@ function init(){
  $('toInputs').onclick=()=>$('side').scrollIntoView({block:'start'})
  $('backPanel').onclick=()=>window.scrollTo(0,0)
  const map=$('map')
+ // One finger moves the aircraft, two fingers or the wheel zoom.
+ const touches=new Map(),spread=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+ const zoomTo=z=>{view.zoom=clamp(z,.32,9);draw=true}
+ let pinch=null
  map.onpointerdown=e=>{
   if(!mapInfo||!area.map)return
-  map.setPointerCapture(e.pointerId);stopMove();drag=mapInfo
+  map.setPointerCapture(e.pointerId);touches.set(e.pointerId,e)
+  if(touches.size===2){drag=view.freeze=view.freezeScale=null;pinch={d:spread(),z:view.zoom};return}
+  if(touches.size>2)return
+  stopMove();drag=mapInfo
   view.freeze=drag.center;view.freezeScale=drag.sc;move(e)
  }
- map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))move(e)}
- map.onlostpointercapture=()=>{drag=null;view.freeze=view.freezeScale=null;draw=true}
+ map.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return
+  touches.set(e.pointerId,e)
+  if(pinch&&touches.size>1)zoomTo(pinch.z*spread()/pinch.d)
+  else if(!pinch)move(e)
+ }
+ map.onlostpointercapture=e=>{touches.delete(e.pointerId);if(!touches.size)pinch=null;drag=null;view.freeze=view.freezeScale=null;draw=true}
+ map.onwheel=e=>{e.preventDefault();zoomTo(view.zoom*Math.exp(-e.deltaY*.0016))}
+ // Drag the PFD itself: rose, heading bug, course arrow, tapes, vertical speed, horizon.
+ const pane=$('monitor')
+ pane.onpointerdown=e=>{
+  const [x,y]=pfdPoint(e),k=gripAt(x,y)
+  // On a phone the horizon stays free for scrolling the page.
+  if(!k||k==='bank'&&e.pointerType==='touch'||e.button)return
+  held={k,x,y,a:turnAt(x,y),v:valueOfKey(k),vs:s.vs}
+  pane.setPointerCapture(e.pointerId);tip(k,e)
+ }
+ pane.onpointermove=e=>{if(held)dragGrip(e);else if(e.pointerType==='mouse')tip(gripAt(...pfdPoint(e)),e)}
+ pane.onlostpointercapture=()=>{held=null;tip()}
+ pane.onpointerleave=()=>{if(!held)tip()}
+ pane.ontouchstart=e=>{const k=gripAt(...pfdPoint(e.touches[0]));if(k&&k!=='bank'&&e.cancelable)e.preventDefault()}
+ pane.onwheel=e=>{
+  const k=gripAt(...pfdPoint(e))
+  if(!k||k==='bank')return
+  e.preventDefault()
+  wheelTurn+=Math.abs(e.deltaY)<50?e.deltaY/30:Math.sign(e.deltaY)
+  const n=Math.trunc(wheelTurn)
+  if(!n)return
+  wheelTurn-=n
+  setGrip(k,valueOfKey(k)-n*grips[k][1]);tip(k,e)
+ }
  for(let k of ['tune','directTo'])$(k).onclick=()=>actionClick(k)
  softIds.forEach((id,i)=>$(id).onclick=()=>softPress(i))
  // FMS knobs and keys. Holding − or + repeats, then steps ten times faster.
- let held=0,repeats=0
- const release=()=>{clearTimeout(held);held=0}
+ let timer=0,repeats=0
+ const release=()=>{clearTimeout(timer);timer=0}
  $('fms').onpointerdown=e=>{
   const k=e.target.closest('[data-fms]')?.dataset.fms
   release();repeats=0
   if(k!=='dec'&&k!=='inc')return
-  const again=()=>{fmsKey(k,++repeats>12?10:1);held=setTimeout(again,90)}
-  held=setTimeout(again,450)
+  const again=()=>{fmsKey(k,++repeats>12?10:1);timer=setTimeout(again,90)}
+  timer=setTimeout(again,450)
  }
  $('fms').onpointerup=$('fms').onpointercancel=$('fms').onpointerleave=release
  $('fms').onclick=e=>{
@@ -2117,7 +2227,7 @@ function init(){
 }
 init()
 
-</script></body></html>
+</script><script>/* METAR GO: open the view of a flight step, and hold the guided tour there */addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d?.da40)return;if(d.da40==='open'){if(location.hash==='#'+d.view)dispatchEvent(new Event('hashchange'));else location.replace('#'+d.view);return}const p=document.getElementById('play'),t=document.getElementById('time');if(!document.querySelector('nav [data-view]')||!/^pause/i.test(p?.getAttribute('aria-label')??''))return;p.click();if(/Mechanical explorer/.test(document.title)&&t){t.value=0;t.dispatchEvent(new Event('input',{bubbles:true}))}})</script></body></html>
 
 <!--
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)

@@ -4,8 +4,8 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.69.2';
-const CACHE_VERSION = 'metar-go-v5.69.2';
+const APP_VER       = '5.70.0';
+const CACHE_VERSION = 'metar-go-v5.70.0';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
@@ -37,6 +37,7 @@ const STATIC_ASSETS = [
     '/airportfrequencies.js' + V,
     '/metar-db.js' + V,
     '/tools-extension.js' + V,
+    '/da40/numbers.js',   // the DA40 flight and numbers pages (47 kB); the labs themselves are saved when they are first opened
     '/manifest.json',
     '/airspace-chart.jpg',
     '/METAR_TAF%20Abbreviations.pdf',

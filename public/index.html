@@ -12,10 +12,10 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.69.2">
+    <link rel="stylesheet" href="/styles.css?v=5.70.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.69.2';</script>
+    <script>window.APP_VERSION = '5.70.0';</script>
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -105,7 +105,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.69.2"></script>
+<script src="/init.js?v=5.70.0"></script>
 
     
 
@@ -189,7 +189,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.69.2"></script>
+            <script src="/aircraft/list.js?v=5.70.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -238,7 +238,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.69.2</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.70.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -3071,6 +3071,26 @@
                 </div>
 
                 <div class="help-section">
+                    <div class="help-section-title">🛩️ Learn — DA40</div>
+                    <div class="help-item">
+                        <div class="help-q">What is in it?</div>
+                        <div class="help-a">Three pages:<br><br>
+                            <b>Systems</b> — 20 labs in 3D, from the wheel brakes to the G1000. Drag to turn a model, tap its buttons to operate it.<br><br>
+                            <b>Flight</b> — one flight in 61 steps, from the walk-around to the shutdown. Each step opens the lab that shows what happens inside the aircraft. The app remembers the steps you have seen on this device.<br><br>
+                            <b>Numbers</b> — speeds, limits, normal steps, failures and memory items by system. Search them, or tap <b>Test yourself</b> to cover the answers. The <b>📋</b> button above an open lab shows the numbers of that system.
+                        </div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">Can I use the numbers in flight?</div>
+                        <div class="help-a">No. They are a study aid, and each source is marked for checking. The current flight manual and the checklists of your school decide.</div>
+                    </div>
+                    <div class="help-item">
+                        <div class="help-q">Does it work offline?</div>
+                        <div class="help-a">Flight and Numbers do. A lab (0.2 to 9 MB) is saved when you open it for the first time, and again after an app update.</div>
+                    </div>
+                </div>
+
+                <div class="help-section">
                     <div class="help-section-title">📐 Aviation Tools — Training Area</div>
                     <div class="help-item">
                         <div class="help-q">What is the Training Area?</div>
@@ -4058,7 +4078,7 @@
             <div id="learnAircraftHead" class="menu-head">Aircraft</div>
             <div class="learn-grid">
 
-                <div onclick="openTool('da40')" class="tool-card learn-card" data-tool-id="da40" title="3D aircraft and engine systems"><span class="lc-ic">🛩️</span><span class="lc-tx"><span class="lc-t">DA40</span><span class="lc-s">3D aircraft and engine systems</span></span></div>
+                <div onclick="openTool('da40')" class="tool-card learn-card" data-tool-id="da40" title="3D systems, one flight step by step, numbers"><span class="lc-ic">🛩️</span><span class="lc-tx"><span class="lc-t">DA40</span><span class="lc-s">3D systems, a flight, numbers</span></span></div>
 
             </div>
         </div>
@@ -5038,22 +5058,35 @@
              DA40 3D STUDY PAGES (public/da40/*.html in a sandboxed frame)
         ================================================================ -->
         <div id="tool-da40" class="tool-view" style="display:none;">
+            <div id="da40Tabs" class="d4-tabs">
+                <button type="button" data-da40-tab="systems" onclick="da40Tab('systems')">SYSTEMS</button>
+                <button type="button" data-da40-tab="flight" onclick="da40Tab('flight')">FLIGHT</button>
+                <button type="button" data-da40-tab="numbers" onclick="da40Tab('numbers')">NUMBERS</button>
+            </div>
             <!-- Systems grid: built from DA40_PAGES (tools-extension.js) when the tool opens; no frame exists here -->
             <div id="da40Grid"></div>
-            <!-- Viewer: one sticky row (back, system select, full screen), then the frame -->
+            <!-- One flight, step by step, and the numbers of every system: built from da40/numbers.js (5.70.0) -->
+            <div id="da40Flight" style="display:none;"></div>
+            <div id="da40Numbers" style="display:none;"></div>
+            <!-- Viewer: one sticky row (back, system or step, numbers, full screen), then the lab with the flight step and the numbers beside it -->
             <div id="da40Viewer" style="display:none;">
                 <div id="da40Bar" style="position:sticky;top:var(--da40-top,56px);z-index:9;">
                     <button id="da40Back" type="button" onclick="da40ShowGrid()">‹ Systems</button>
-                    <select id="da40Select" aria-label="DA40 system" onchange="setDa40Page(this.value)"></select>
+                    <select id="da40Select" aria-label="DA40 system" onchange="da40Pick(this.value)"></select>
+                    <button id="da40Facts" type="button" onclick="da40Sheet()" aria-label="Numbers and checks" title="Numbers and checks" aria-expanded="false" style="display:none;"><span aria-hidden="true">📋</span><span class="d4-long">Numbers</span></button>
                     <a id="da40Full" href="#" target="_blank" rel="noopener" aria-label="Full screen" title="Full screen">⤢</a>
                 </div>
                 <div id="da40Name"></div>
-                <!-- The sandboxed frame is created by setDa40Page() when a system opens and removed when it is left -->
-                <div id="da40FrameBox" style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;min-height:420px;">
-                    <div id="da40Loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0b0f14;color:#9aa4b2;font-size:13px;text-align:center;padding:20px;pointer-events:none;"></div>
+                <div id="da40Stage">
+                    <div id="da40Step" style="display:none;"></div>
+                    <!-- The sandboxed frame is created when a system opens and removed when it is left -->
+                    <div id="da40FrameBox" style="position:relative;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;background:#0b0f14;min-height:420px;">
+                        <div id="da40Loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0b0f14;color:#9aa4b2;font-size:13px;text-align:center;padding:20px;pointer-events:none;"></div>
+                    </div>
+                    <div id="da40Sheet" style="display:none;"></div>
                 </div>
             </div>
-            <div style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:10px;">Study models — simplified and illustrative. Use the approved aircraft and engine documents for flight and maintenance.</div>
+            <div id="da40Note" style="font-size:12px;color:var(--sub-text);line-height:1.6;margin-top:10px;">Study models — simplified and illustrative. Use the approved aircraft and engine documents for flight and maintenance.</div>
         </div>
 
         <div id="tool-vor-trainer" class="tool-view" style="display:none;">
@@ -5307,14 +5340,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.69.2"></script>
-<script src="/core.js?v=5.69.2"></script>
-<script src="/app.js?v=5.69.2"></script>
+<script src="/releases.js?v=5.70.0"></script>
+<script src="/core.js?v=5.70.0"></script>
+<script src="/app.js?v=5.70.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.69.2"></script>
-<script src="/airportfrequencies.js?v=5.69.2"></script>
-<script src="/metar-db.js?v=5.69.2"></script>
-<script src="/tools-extension.js?v=5.69.2"></script>
+<script src="/airport-db.js?v=5.70.0"></script>
+<script src="/airportfrequencies.js?v=5.70.0"></script>
+<script src="/metar-db.js?v=5.70.0"></script>
+<script src="/tools-extension.js?v=5.70.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

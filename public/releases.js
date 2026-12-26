@@ -6,10 +6,46 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.70.0",
+ "title": "One DA40 flight, step by step",
+ "date": "2026-12-26",
+ "sha": null,
+ "prev": "72c28dc",
+ "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛫",
+   "title": "One DA40 flight, step by step",
+   "desc": "Learn → DA40 → Flight: 61 steps from the walk-around to the shutdown. Each one shows what happens inside the aircraft."
+  },
+  {
+   "icon": "📋",
+   "title": "DA40 numbers and checks",
+   "desc": "Speeds, limits, normal steps, failures and memory items, with search and Test yourself."
+  },
+  {
+   "icon": "🛩️",
+   "title": "All DA40 labs updated",
+   "desc": "Corrected and extended, with a new lab for the constant-speed propeller."
+  }
+ ],
+ "notes": [
+  "public/da40: the 19 pages come from the current classroom version. governor.html is the former propeller.html (governor, hub, blade root); propeller.html is the new lab. New groups: Airframe, Powerplant, Electrical & avionics, In flight.",
+  "numbers.js: limits, checks and failures by system, and the flight (9 phases, 61 steps). Loaded with import() the first time the DA40 tool opens, and saved with the app shell, so both pages work offline. Every source is marked [UNVERIFIED — check page].",
+  "DA40 has three pages now: Systems, Flight, Numbers. An open lab shows its numbers beside it (over it on a phone); a flight step stands left of the lab (above it on a phone).",
+  "Every page ends with a few lines for the app: open another view without a reload, and stop the guided tour at the view of a flight step. README, DA40 labs, says how to bring a new version over.",
+  "No page needs allow-same-origin any more, so all labs run without access to the app (5.63.6 had an exception for the two G1000 pages).",
+  "On a phone held upright a lab is at least 620 px high (Electrical 760 px); below that the labs squeeze their model. The row above a lab follows the look (light, night).",
+  "Steps seen are kept in localStorage efb_da40_flight, on this device only; efb_da40_sheet remembers whether the numbers were open on a wide screen."
+ ],
+ "stats": null
+},
+{
  "v": "5.69.2",
  "title": "No keyboard at startup",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "72c28dc",
  "prev": "e22223d",
  "summary": "v5.69.2: no keyboard over the start screen, no reload while typing",
  "commits": 1,
@@ -5003,6 +5039,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.70": {
+  "title": "One DA40 flight, step by step",
+  "highlights": [
+   "🛫 A DA40 flight in 61 steps",
+   "📋 DA40 numbers and checks",
+   "🛩️ All DA40 labs updated"
+  ]
+ },
  "5.69": {
   "title": "Finishing touches on the startup films",
   "highlights": [

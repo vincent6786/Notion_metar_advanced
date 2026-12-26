@@ -6166,7 +6166,7 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 :is(#learn-menu, #da40Grid) .lc-s { font-size: 12px; color: var(--sub-text); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :is(#learn-menu, #da40Grid) .learn-best { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(191,90,242,0.16); color: #bf5af2; font-size: 12px; font-weight: 800; letter-spacing: 0.2px; vertical-align: 1px; }
 :is(#learn-menu, #da40Grid) .admin-hidden-badge { font-size: 12px; color: #ff9f0a; font-weight: 800; letter-spacing: 0.5px; line-height: 1.3; }
-/* 5.64.0: phones keep the 19 DA40 cards on one screen (390x844) — slightly shorter cards and group gaps */
+/* 5.64.0: phones keep all DA40 cards on one screen (390x844) — slightly shorter cards and group gaps */
 @media (max-width: 699px) {
     #da40Grid .learn-card { min-height: 52px; padding: 8px 12px; }
     #da40Grid .menu-head { margin-top: 8px; }
@@ -6283,14 +6283,181 @@ body.has-staging-banner .hub-backdrop { top: 28px; }   /* preview builds: stay b
 body.theme-daylight .hub-backdrop { background: rgba(17,24,39,0.35); }
 body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; }
 
-/* DA40 systems (5.62.0): a grid of systems, then one sticky row (back, select, full screen) above the frame */
+/* ===== DA40 (systems 5.62.0; flight, numbers and steps 5.70.0) ===== */
+#tool-da40 { --d4-bg: #111; --d4-line: #333; --d4-gold: #e8a020; --d4-gold-text: #e8a020; --d4-on: #000; --d4-red: #ff6961; }
+:is(body.cockpit-dark, body.theme-sectional, body.theme-ifr, body.theme-phosphor, body.theme-contrast, body.theme-aurora, body.theme-sunset, body.theme-graphite, body.theme-daylight, body.theme-christmas, body.theme-newyear) #tool-da40 { --d4-bg: var(--card-bg); --d4-key: var(--bg); --d4-line: var(--th-card-border, var(--border)); --d4-red: var(--danger); }
+body.cockpit-dark #tool-da40 { --d4-gold: var(--accent); --d4-gold-text: var(--accent); }
+body.theme-daylight #tool-da40 { --d4-gold-text: #855300; }
+#tool-da40 :is(.d4-tabs, .d4-btn, .d4-link, .d4-parts button, .d4-profile button, .d4-steps button, .d4-cover, .d4-x, #da40Step button) { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#tool-da40 :is(button, summary, select, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #da40Grid .da40-empty { color: var(--sub-text); font-size: 12px; padding: 12px 0; }
-#da40Bar { display: flex; align-items: center; gap: 6px; background: #111; border: 1px solid #2a2a2a; border-radius: 10px; padding: 4px; margin-bottom: 8px; }
-#da40Back, #da40Full { flex: 0 0 auto; min-height: 40px; min-width: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #333; border-radius: 8px; background: #1c1c1e; color: #e8a020; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; padding: 0 12px; }
+/* tabs: 36 px high, 44 px to touch */
+.d4-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 12px; padding: 3px; border: 1px solid var(--d4-line); border-radius: 10px; background: var(--d4-bg); }
+.d4-tabs button { position: relative; min-height: 36px; padding: 0 2px; border: 0; border-radius: 8px; background: transparent; color: var(--sub-text); font-size: 12px; font-weight: 700; cursor: pointer; }
+.d4-tabs button::after { content: ''; position: absolute; inset: -5px 0; }
+.d4-tabs button[aria-pressed="true"] { background: var(--d4-gold); color: var(--d4-on); }
+/* shared pieces */
+.d4-lead { max-width: 720px; margin: 0 0 12px; color: var(--sub-text); font-size: 13px; line-height: 1.5; }
+.d4-head { margin: 18px 0 8px; color: var(--sub-text); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+.d4-src { margin: 8px 0 0; color: var(--sub-text); font-size: 12px; line-height: 1.4; }
+.d4-btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--d4-line); border-radius: 10px; background: var(--d4-bg); color: var(--text); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.d4-btn.is-main, .d4-btn[aria-pressed="true"] { border-color: transparent; background: var(--d4-gold); color: var(--d4-on); }
+.d4-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--d4-gold-text); font-size: 13px; font-weight: 700; }
+.d4-short { display: none; }
+#tool-da40 i { font-style: normal; }
+/* flight */
+.d4-go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--sub-text); font-size: 13px; }
+.d4-profile { position: relative; height: 104px; margin: 16px 0; }
+.d4-profile svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.d4-profile path { fill: none; stroke: var(--sub-text); stroke-opacity: 0.45; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.d4-profile .d4-ground { stroke-width: 1; stroke-dasharray: 2 5; }
+.d4-profile .d4-flown { stroke: var(--d4-gold); stroke-opacity: 1; }
+.d4-profile button { position: absolute; left: var(--x); top: calc(var(--y) * 100%); width: 11.1%; height: 44px; margin: -22px 0 0 -5.55%; padding: 0; border: 0; background: none; color: var(--sub-text); font-size: 12px; font-weight: 600; line-height: 1.25; }
+.d4-profile i, .d4-fold > summary > i, .d4-steps i, #da40Step i { display: grid; flex: 0 0 auto; place-items: center; width: 26px; height: 26px; box-sizing: border-box; border: 1.5px solid var(--d4-line); border-radius: 50%; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 700; }
+.d4-profile i { width: 28px; height: 28px; margin: auto; }
+.d4-profile .is-here i { border-color: var(--d4-gold); background: var(--d4-gold); color: var(--d4-on); }
+:is(.d4-profile .is-done:not(.is-here) i, #tool-da40 i.is-done, .d4-steps .is-done i) { border-color: var(--d4-gold); color: var(--d4-gold-text); }
+.d4-profile span { display: none; }
+.d4-fold { margin-bottom: 8px; border: 1px solid var(--d4-line); border-radius: 12px; background: var(--d4-bg); }
+.d4-fold > summary { display: flex; align-items: center; gap: 11px; min-height: 48px; box-sizing: border-box; padding: 6px 14px; color: var(--text); font-size: 14px; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+.d4-fold > summary::-webkit-details-marker { display: none; }
+.d4-fold > summary > b { flex: 1 1 auto; min-width: 0; }
+.d4-fold > summary > small { color: var(--sub-text); font-size: 12px; }
+.d4-fold > summary::after { content: ''; flex: 0 0 auto; width: 7px; height: 7px; border: solid var(--sub-text); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform 0.2s; }
+.d4-fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.d4-fold > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.d4-fold > .d4-src { margin-bottom: 12px; }
+.d4-fold[data-sys] > summary > i { border: 0; background: none; font-size: 18px; }
+.d4-fold > .d4-link { margin-top: -6px; margin-bottom: 4px; }
+.d4-steps { margin: 0; padding: 0; list-style: none; }
+.d4-steps button { display: flex; gap: 11px; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid var(--d4-line); background: none; color: var(--text); text-align: left; }
+.d4-steps button > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 3px; font-size: 14px; line-height: 1.35; }
+.d4-steps span span { color: var(--sub-text); font-size: 13px; line-height: 1.45; }
+.d4-steps small { color: var(--d4-gold-text); font-size: 12px; font-weight: 700; }
+/* numbers */
+.d4-find { display: flex; gap: 8px; }
+.d4-find .d4-btn { flex: 0 0 auto; padding: 0 12px; }
+#da40Find { flex: 1 1 auto; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--d4-line); border-radius: 10px; background: #0b0f14; color: #fff; font: inherit; font-size: 16px; }
+.d4-parts { display: flex; gap: 6px; margin: 8px -16px 12px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+.d4-parts::-webkit-scrollbar { display: none; }
+.d4-parts button { position: relative; flex: 0 0 auto; min-height: 34px; padding: 0 13px; border: 1px solid var(--d4-line); border-radius: 18px; background: var(--d4-bg); color: var(--sub-text); font-size: 13px; font-weight: 700; }
+.d4-parts button::after { content: ''; position: absolute; inset: -6px 0; }
+.d4-parts button[aria-pressed="true"] { border-color: transparent; background: var(--d4-gold); color: var(--d4-on); }
+.d4-sys h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 4px 0; color: var(--text); font-size: 15px; }
+.d4-blocks { columns: 300px; column-gap: 10px; }
+.d4-block { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--d4-line); border-radius: 12px; background: var(--d4-bg); break-inside: avoid; color: var(--text); font-size: 13px; line-height: 1.45; }
+.d4-fold .d4-block { padding: 10px 0 12px; border-width: 1px 0 0; border-radius: 0; background: none; }
+.d4-block h4 { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
+.d4-block h4 small { display: inline-block; margin-left: 4px; padding: 1px 7px; border: 1px solid var(--d4-red); border-radius: 8px; color: var(--d4-red); font-size: 12px; font-weight: 700; }
+.d4-block dl { margin: 0; }
+.d4-block dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding: 5px 0; border-top: 1px solid var(--d4-line); }
+.d4-block dl > div:first-child { border-top: 0; }
+.d4-block dt { color: var(--sub-text); }
+.d4-block dd { margin: 0 0 0 auto; font-weight: 700; text-align: right; }
+.d4-block ol { margin: 0; padding: 0; list-style: none; counter-reset: s var(--from); }
+.d4-block li { position: relative; padding: 3px 0 3px 30px; counter-increment: s; }
+.d4-block li::before { content: counter(s); position: absolute; left: 0; top: 2px; display: grid; place-items: center; width: 21px; height: 21px; box-sizing: border-box; border: 1px solid var(--d4-line); border-radius: 50%; color: var(--sub-text); font-size: 12px; font-weight: 700; }
+.d4-block.is-fails li::before { border-color: var(--d4-red); color: var(--d4-red); }
+.d4-block hr { height: 0; margin: 7px 0; border: 0; border-top: 2px dashed var(--d4-red); }
+.d4-block table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.d4-block :is(th, td) { padding: 5px 0 5px 8px; border-top: 1px solid var(--d4-line); font-weight: 700; text-align: right; }
+.d4-block :is(th, td):first-child { padding-left: 0; text-align: left; }
+.d4-block thead :is(th, td), .d4-block tbody th { border-top-color: transparent; color: var(--sub-text); font-weight: 500; }
+.d4-block tbody th { border-top-color: var(--d4-line); }
+.d4-scale { position: relative; flex: 0 0 100%; height: 25px; margin-top: 4px; }
+.d4-scale p { display: flex; height: 6px; margin: 0; overflow: hidden; border-radius: 3px; background: var(--d4-line); }
+.d4-scale i { display: block; height: 100%; }
+.d4-scale .is-red { background: #ff453a; } .d4-scale .is-yellow { background: #ffd60a; } .d4-scale .is-green { background: #32d74b; } .d4-scale .is-white { background: #fff; }
+.d4-scale .is-both { background: linear-gradient(#fff 50%, #32d74b 50%); }
+body.theme-daylight .d4-scale :is(.is-white, .is-both) { box-shadow: inset 0 0 0 1px #9aa4b2; }
+.d4-scale b { position: absolute; top: 8px; transform: translateX(-50%); color: var(--sub-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.d4-cover { min-height: 28px; margin: 0; padding: 0 10px; border: 1px dashed var(--d4-gold); border-radius: 6px; background: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; text-align: inherit; }
+.d4-cover span { visibility: hidden; }
+/* the open lab: one sticky row, then the step, the lab and its numbers */
+#da40Bar { display: flex; align-items: center; gap: 6px; background: var(--d4-bg); border: 1px solid var(--d4-line); border-radius: 10px; padding: 4px; margin-bottom: 8px; }
+#da40Back, #da40Facts, #da40Full { flex: 0 0 auto; min-height: 40px; min-width: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--d4-line); border-radius: 8px; background: var(--d4-key, #1c1c1e); color: var(--d4-gold-text); font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; padding: 0 12px; }
+#da40Facts { font-size: 13px; }
+#da40Facts > span:first-child { font-size: 17px; }
+#da40Facts[aria-expanded="true"] { border-color: var(--d4-gold); background: color-mix(in srgb, var(--d4-gold) 20%, transparent); }
 #da40Full { font-size: 18px; padding: 0; width: 40px; }
 #da40Select { flex: 1 1 auto; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1px solid #333; border-radius: 8px; background: #0b0f14; color: #fff; font-size: 14px; font-weight: 700; padding: 0 8px; }
 #da40Name { display: none; font-size: 12px; color: var(--sub-text); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 700px) { #da40Name { display: block; } }
+#da40Stage { display: grid; grid-template-columns: minmax(0, 1fr); }
+#da40FrameBox { grid-area: 2 / 1; min-width: 0; }
+#da40Sheet { grid-area: 2 / 1; z-index: 2; box-sizing: border-box; max-height: var(--da40-h, 420px); padding: 0 14px 14px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--d4-gold); border-radius: 12px; background: var(--bg); }
+.d4-sheet-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--d4-line); background: var(--bg); color: var(--text); font-size: 15px; }
+.d4-sheet-top b { flex: 1 1 auto; }
+.d4-sheet-top .d4-btn { min-height: 40px; font-size: 13px; }
+.d4-x { width: 40px; height: 40px; border: 0; background: none; color: var(--sub-text); font-size: 17px; }
+/* the flight step above the lab */
+#da40Step { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 8px; padding: 4px 10px 11px 14px; border: 1px solid var(--d4-gold); border-radius: 12px; background: var(--d4-bg); color: var(--text); }
+#da40Step .d4-where { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--sub-text); font-size: 12px; white-space: nowrap; }
+#da40Step .d4-where b { overflow: hidden; color: var(--d4-gold-text); font-size: 13px; text-overflow: ellipsis; }
+#da40Why::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(1px) rotate(-135deg); }
+.is-brief #da40Why::after { transform: translateY(-2px) rotate(45deg); }
+#da40Step .d4-move { display: flex; align-items: center; gap: 6px; }
+#da40Step .d4-move .d4-btn { min-height: 40px; }
+#da40Step .d4-move .d4-long { display: none; }
+#da40Step .d4-move .d4-short { display: inline; }
+#da40Step ol { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0 4px 0 0; list-style: none; }
+#da40Step li:not(.is-now), #da40Step .is-now i, #da40Step.is-brief :is(.d4-why, .d4-src) { display: none; }
+#da40Step li > button { padding: 0; border: 0; background: none; color: inherit; font-size: 15px; line-height: 1.3; text-align: left; }
+#da40Step .d4-text { font-size: 13px; line-height: 1.45; }
+#da40Step p { margin: 5px 0 0; }
+#da40Step .d4-try { padding: 6px 10px 7px; border-left: 3px solid var(--d4-gold); border-radius: 3px 8px 8px 3px; background: var(--bg); }
+#da40Step .d4-try b { margin-right: 5px; color: var(--d4-gold-text); font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+@media (max-width: 559px) { #da40Facts { padding: 0; } #da40Facts .d4-long { display: none; } }
+@media (min-width: 700px) {
+    #da40Name { display: block; }
+    .d4-profile { height: 150px; margin: 22px 0 34px; }
+    .d4-profile span { display: block; margin-top: 4px; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 5px var(--bg), 0 0 5px var(--bg); }
+    .d4-parts { margin-left: 0; margin-right: 0; padding-left: 0; }
+    #da40Flight, #da40Numbers { max-width: 1080px; margin: 0 auto; }
+}
+/* a phone lying down: the step beside its buttons, the lab as high as possible */
+@media (min-width: 560px) and (max-height: 500px) {
+    #da40Name { display: none; }
+    #da40Step { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; }
+    #da40Step .d4-where { align-self: start; }
+    #da40Step ol { grid-column: 2; grid-row: 1; padding-top: 4px; }
+    #da40Step .d4-move { align-self: start; padding-top: 3px; }
+}
+/* side by side, as elsewhere in the app: at least 1000 px wide and lying down */
+@media (min-width: 1000px) and (orientation: landscape) {
+    #da40Stage { grid-template-columns: 0 minmax(0, 1fr) 0; }
+    #da40Stage.is-flying { grid-template-columns: 300px minmax(0, 1fr) 0; }
+    #da40Stage.is-sheet { grid-template-columns: 0 minmax(0, 1fr) 350px; }
+    #da40FrameBox { grid-area: 1 / 2; }
+    #da40Sheet { grid-area: 1 / 3; margin-left: 10px; max-height: none; height: var(--da40-h, 420px); }
+    #da40Stage.is-flying.is-sheet { grid-template-columns: 300px minmax(0, 1fr) 0; }
+    #da40Stage.is-flying #da40Sheet { grid-area: 1 / 2; justify-self: end; width: 350px; }
+    #da40Step { grid-area: 1 / 1; display: flex; flex-direction: column; box-sizing: border-box; height: var(--da40-h, 420px); margin: 0 10px 0 0; padding: 10px; }
+    #da40Step .d4-where { padding: 2px 6px 8px; }
+    #da40Step .d4-where b { flex: 1 1 auto; font-size: 15px; }
+    #da40Why { display: none; }
+    #da40Step ol { flex: 1 1 auto; min-height: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+    #da40Step li:not(.is-now) { display: block; }
+    #da40Step .is-now i { display: grid; }
+    #da40Step.is-brief :is(.d4-why, .d4-src) { display: block; }
+    #da40Step li > button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 6px; color: var(--sub-text); font-size: 13px; }
+    #da40Step li > button b { padding-top: 4px; font-weight: 600; }
+    #da40Step .is-now { margin: 4px 0; padding-bottom: 10px; border: 1px solid var(--d4-line); border-radius: 10px; background: var(--bg); }
+    #da40Step .is-now > button { color: var(--text); font-size: 14px; }
+    #da40Step .is-now > button b { font-weight: 700; }
+    #da40Step .is-now i { border-color: transparent; background: var(--d4-gold); color: var(--d4-on); }
+    #da40Step .d4-text { padding: 0 10px; }
+    #da40Step .d4-try { background: var(--d4-bg); }
+    #da40Step .d4-move { padding-top: 10px; }
+    #da40Step .d4-move .d4-btn { min-height: 44px; }
+    #da40Step .d4-move .is-main { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; }
+    #da40Step .d4-move .d4-long { display: inline; }
+    #da40Step .d4-move .d4-short { display: none; }
+}
+@media (min-width: 1360px) and (orientation: landscape) {
+    #da40Stage.is-flying.is-sheet { grid-template-columns: 290px minmax(0, 1fr) 340px; }
+    #da40Stage.is-flying #da40Sheet { grid-area: 1 / 3; width: auto; justify-self: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .d4-fold > summary::after { transition: none; } }
 
 /* TFR and PIREP layers, route briefing lists (5.65.0) */
 .pirep-pin { background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; cursor: pointer; }

@@ -9047,7 +9047,7 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
         showToolsMenu(); out.afterLeave = document.getElementById('da40Frame');
         openTool('da40'); out.reopenFrame = document.getElementById('da40Frame'); out.last = _da40Page;
         showToolsMenu();
-        out.files = await Promise.all(['aircraft', 'aerodynamics', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'cooling', 'propeller', 'electrical', 'pitot-static', 'navigation', 'g1000-sim', 'g1000-paths'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
+        out.files = await Promise.all(['aircraft', 'aerodynamics', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'cooling', 'propeller', 'governor', 'electrical', 'pitot-static', 'navigation', 'g1000-sim', 'g1000-paths'].map(n => fetch('/da40/' + n + '.html', { method: 'HEAD' }).then(x => x.status)));
         window._hiddenTools = ['da40']; window._isAdminSession = false; applyToolVisibility();
         out.headHidden = document.getElementById('learnAircraftHead').style.display;
         window._hiddenTools = []; applyToolVisibility();
@@ -9070,7 +9070,7 @@ test('DA40 3D tool: no frame until a system is tapped; cards load the matching p
     assert.equal(r.afterLeave, null, 'leaving the tool removes the frame');
     assert.equal(r.reopenFrame, null, 'reopening shows the grid first, no frame');
     assert.equal(r.last, 'propeller', 'the last system is remembered for the session');
-    assert.deepEqual(r.files, Array(18).fill(200));
+    assert.deepEqual(r.files, Array(19).fill(200));   // 20 systems: cabin shares cooling.html
     assert.equal(r.headHidden, 'none');
     assert.equal(r.headShown, '');
     assert.deepEqual(errors, []);
@@ -9532,7 +9532,7 @@ test('DA40 on a phone (5.61.0, sticky row 5.62.0): the sticky row stays on scree
         await wait(300);
         const bar = document.getElementById('da40Bar');
         out.rowKids = [...bar.children].map(c => c.id);
-        out.btn = ['da40Back', 'da40Select', 'da40Full'].map(id => { const b = document.getElementById(id); return [b.offsetHeight >= 40, b.offsetWidth >= 40]; });   // layout size: an opening animation's scale must not count
+        out.btn = ['da40Back', 'da40Select', 'da40Facts', 'da40Full'].map(id => { const b = document.getElementById(id); return [b.offsetHeight >= 40, b.offsetWidth >= 40]; });   // layout size: an opening animation's scale must not count
         out.backText = document.getElementById('da40Back').textContent.trim();
         out.fullLabel = document.getElementById('da40Full').getAttribute('aria-label');
         out.sticky = getComputedStyle(bar).position;
@@ -9557,7 +9557,7 @@ test('DA40 on a phone (5.61.0, sticky row 5.62.0): the sticky row stays on scree
         out.wired = typeof _da40Wired !== 'undefined' ? _da40Wired : null;
         return out;
     }, undefined, ['openTool', 'setDa40Page']);
-    assert.deepEqual(r.rowKids, ['da40Back', 'da40Select', 'da40Full'], 'one row: back, select, full screen');
+    assert.deepEqual(r.rowKids, ['da40Back', 'da40Select', 'da40Facts', 'da40Full'], 'one row: back, select, numbers (5.70.0), full screen');
     assert.ok(r.btn.every(b => b[0] && b[1]), JSON.stringify(r.btn));
     assert.equal(r.backText, '‹ Systems');
     assert.equal(r.fullLabel, 'Full screen');
@@ -9623,8 +9623,8 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
         out.open = { frame: document.getElementById('da40Frame'), iframes: document.querySelectorAll('#tool-da40 iframe').length, grid: getComputedStyle(document.getElementById('da40Grid')).display, viewer: getComputedStyle(document.getElementById('da40Viewer')).display };
         out.pages = DA40_PAGES.map(p => p.key);
         out.cards = cards(); out.heads = heads();
-        // an empty group stays hidden: take the Systems entries out for a moment
-        const sysSaved = DA40_PAGES.filter(p => p.group === 'Systems'); sysSaved.forEach(p => DA40_PAGES.splice(DA40_PAGES.indexOf(p), 1));
+        // an empty group stays hidden: take the entries of the last group out for a moment
+        const sysSaved = DA40_PAGES.filter(p => p.group === 'In flight'); sysSaved.forEach(p => DA40_PAGES.splice(DA40_PAGES.indexOf(p), 1));
         showToolsMenu(); openTool('da40'); await wait(200); out.headsNoSys = heads();
         DA40_PAGES.push(...sysSaved); showToolsMenu(); openTool('da40'); await wait(200); out.cardsBack = cards();
         const fc = document.querySelector('#da40Grid .learn-card[data-da40="fuel"]');
@@ -9635,7 +9635,7 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
         out.opts = opts();
         const sel = document.getElementById('da40Select'); sel.value = 'engine'; sel.dispatchEvent(new Event('change')); await wait(200);
         out.engine = [document.getElementById('da40Frame').getAttribute('src'), document.querySelectorAll('#tool-da40 iframe').length];
-        // 5.63.6: the G1000 pages get allow-same-origin (their inner frames must reach the page); switching away drops it again
+        // 5.70.0: no page needs allow-same-origin any more (the two G1000 pages did, 5.63.6 to 5.69.2)
         const sbOf = () => document.getElementById('da40Frame').getAttribute('sandbox');
         sel.value = 'g1000-paths'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbG = [document.getElementById('da40Frame').getAttribute('src'), sbOf()];
         sel.value = 'cabin'; sel.dispatchEvent(new Event('change')); await wait(200); out.sbC = [document.getElementById('da40Frame').getAttribute('src'), sbOf()];
@@ -9643,13 +9643,13 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
         document.getElementById('da40Back').click(); await wait(200);
         out.back = [document.getElementById('da40Frame'), getComputedStyle(document.getElementById('da40Grid')).display, getComputedStyle(document.getElementById('da40Viewer')).display, toolsExtensionState.currentTool];
         // one-line extensibility
-        DA40_PAGES.push({ key: 'test-sys', group: 'Systems', icon: '🧪', short: 'Test sys', name: 'Test system', file: '/da40/fuel.html', size: '1 MB', desc: 'A test.' });
+        DA40_PAGES.push({ key: 'test-sys', group: 'Electrical & avionics', icon: '🧪', short: 'Test sys', name: 'Test system', file: '/da40/fuel.html', size: '1 MB', desc: 'A test.' });
         showToolsMenu(); openTool('da40'); await wait(300);
         out.cards2 = cards(); out.heads2 = heads();
         const tc = document.querySelector('#da40Grid .learn-card[data-da40="test-sys"]');
         out.extra = [tc.querySelector('.lc-t').textContent, tc.closest('.learn-grid').previousElementSibling.textContent.trim()];
         tc.click(); await wait(300);
-        out.opts2 = opts(); out.sel2 = document.getElementById('da40Select').value;
+        out.opts2 = opts(); out.sel2 = document.getElementById('da40Select').value; out.facts2 = getComputedStyle(document.getElementById('da40Facts')).display;
         showToolsMenu(); showToolsMenu();
         out.left = [document.getElementById('da40Frame'), document.querySelectorAll('#tool-da40 iframe').length, toolsExtensionState.currentTool];
         DA40_PAGES.pop();
@@ -9658,26 +9658,27 @@ test('DA40 systems (5.62.0): grid from DA40_PAGES, viewer with select, back to g
     assert.equal(r.open.frame, null); assert.equal(r.open.iframes, 0, 'no iframe on the grid screen');
     assert.deepEqual([r.open.grid, r.open.viewer], ['block', 'none']);
     assert.deepEqual(r.cards, r.pages, 'cards come from DA40_PAGES in order');
-    assert.deepEqual(r.cards, ['aircraft', 'aerodynamics', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'cooling', 'propeller', 'electrical', 'pitot-static', 'cabin', 'navigation', 'g1000-sim', 'g1000-paths']);
+    assert.deepEqual(r.cards, ['aircraft', 'flight-controls', 'brakes', 'cabin', 'engine', 'starting', 'induction', 'fuel', 'ignition', 'oil', 'cooling', 'engine-lab', 'propeller', 'governor', 'electrical', 'g1000-sim', 'g1000-paths', 'pitot-static', 'aerodynamics', 'navigation']);
     assert.deepEqual(r.cardsBack, r.cards, 'restored after the empty-group check');
-    assert.deepEqual(r.headsNoSys, ['Airframe', 'Powerplant', 'Avionics'], 'an empty group is hidden');
-    assert.deepEqual(r.heads, ['Airframe', 'Powerplant', 'Systems', 'Avionics']);
-    assert.deepEqual(r.cardText.slice(0, 4), ['⛽', 'Fuel', '6.4 MB · Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.', 'ellipsis']);
+    assert.deepEqual(r.headsNoSys, ['Airframe', 'Powerplant', 'Electrical & avionics'], 'an empty group is hidden');
+    assert.deepEqual(r.heads, ['Airframe', 'Powerplant', 'Electrical & avionics', 'In flight']);
+    assert.deepEqual(r.cardText.slice(0, 4), ['⛽', 'Fuel', '7.8 MB · Tanks, selector, drains, pumps, servo, flow divider and nozzles; throttle and mixture.', 'ellipsis']);
     assert.ok(r.cardText[4] >= 44);
     assert.equal(r.fuel.src, '/da40/fuel.html');
     assert.ok(!/allow-same-origin/.test(r.fuel.sandbox) && /allow-scripts/.test(r.fuel.sandbox));
     assert.equal(r.fuel.ref, 'no-referrer');
     assert.deepEqual([r.fuel.grid, r.fuel.viewer, r.fuel.sel], ['none', 'block', 'fuel']);
-    assert.deepEqual(r.opts, [['Airframe', ['aircraft', 'aerodynamics', 'flight-controls', 'brakes']], ['Powerplant', ['engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'cooling', 'propeller']], ['Systems', ['electrical', 'pitot-static', 'cabin']], ['Avionics', ['navigation', 'g1000-sim', 'g1000-paths']]]);
+    assert.deepEqual(r.opts, [['Airframe', ['aircraft', 'flight-controls', 'brakes', 'cabin']], ['Powerplant', ['engine', 'starting', 'induction', 'fuel', 'ignition', 'oil', 'cooling', 'engine-lab', 'propeller', 'governor']], ['Electrical & avionics', ['electrical', 'g1000-sim', 'g1000-paths', 'pitot-static']], ['In flight', ['aerodynamics', 'navigation']]]);
     assert.deepEqual(r.engine, ['/da40/engine.html', 1], 'the select swaps the src of the one frame');
-    assert.deepEqual(r.sbG, ['/da40/g1000-paths.html', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin'], 'G1000 pages: same origin for their inner frames');
-    assert.deepEqual(r.sbC, ['/da40/cooling.html?cabin', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'], 'other pages stay scripts-only; cabin shares cooling.html');
+    assert.deepEqual(r.sbG, ['/da40/g1000-paths.html', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'], 'the G1000 pages are scripts-only too');
+    assert.deepEqual(r.sbC, ['/da40/cooling.html?cabin', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'], 'cabin shares cooling.html');
     assert.deepEqual(r.back, [null, 'block', 'none', 'da40'], '‹ Systems removes the iframe and shows the grid');
-    assert.deepEqual(r.cards2, ['aircraft', 'aerodynamics', 'flight-controls', 'brakes', 'engine', 'engine-lab', 'induction', 'fuel', 'ignition', 'starting', 'oil', 'cooling', 'propeller', 'electrical', 'pitot-static', 'cabin', 'test-sys', 'navigation', 'g1000-sim', 'g1000-paths']);
-    assert.deepEqual(r.heads2, ['Airframe', 'Powerplant', 'Systems', 'Avionics']);
-    assert.deepEqual(r.extra, ['Test sys', 'Systems']);
-    assert.deepEqual(r.opts2[2], ['Systems', ['electrical', 'pitot-static', 'cabin', 'test-sys']]);
+    assert.deepEqual(r.cards2, ['aircraft', 'flight-controls', 'brakes', 'cabin', 'engine', 'starting', 'induction', 'fuel', 'ignition', 'oil', 'cooling', 'engine-lab', 'propeller', 'governor', 'electrical', 'g1000-sim', 'g1000-paths', 'pitot-static', 'test-sys', 'aerodynamics', 'navigation']);
+    assert.deepEqual(r.heads2, ['Airframe', 'Powerplant', 'Electrical & avionics', 'In flight']);
+    assert.deepEqual(r.extra, ['Test sys', 'Electrical & avionics']);
+    assert.deepEqual(r.opts2[2], ['Electrical & avionics', ['electrical', 'g1000-sim', 'g1000-paths', 'pitot-static', 'test-sys']]);
     assert.equal(r.sel2, 'test-sys');
+    assert.equal(r.facts2, 'none', 'a system without numbers has no Numbers button');
     assert.deepEqual(r.left, [null, 0, null], 'leaving the tool removes everything');
     assert.deepEqual(errors, []);
 });
@@ -9703,6 +9704,149 @@ test('DA40 systems on a phone (5.62.0): two-column compact grid, sticky row stay
     assert.deepEqual(r.sticky, ['sticky', true, true]);
     assert.deepEqual(errors, []);
 });
+
+// ── 5.70.0: DA40 flight, numbers and the lines the app talks to ──────────────────────────
+// The list of systems and the data as the app has them, so a new version of the classroom needs no edits here.
+const da40Data = () => { const src = fs.readFileSync(path.join(ROOT, 'tools-extension.js'), 'utf8'), a = src.indexOf('const DA40_GROUPS'), w = {};
+    const pages = new Function(src.slice(a, src.indexOf('let _da40Page = ', a)) + '; return DA40_PAGES;')();
+    new Function('window', fs.readFileSync(path.join(ROOT, 'da40', 'numbers.js'), 'utf8'))(w);
+    const legs = w.trip.phases.flatMap(p => p.steps.map((s, i) => ({ key: p.id + '/' + (i + 1), phase: p.name, title: s[0], page: pages.find(x => (x.lab || x.key) === s[2].split('/')[0]), view: s[2].split('/')[1] })));
+    return { pages, sheets: w.sheets, phases: w.trip.phases, legs }; };
+const da40File = p => p.file.split('/').pop().split('?')[0];
+
+test('DA40 files (5.70.0): every card has its page with the size it names, every page the lines for the app, every flight step and every sheet a system', () => {
+    const { pages, sheets, phases, legs } = da40Data(), dir = path.join(ROOT, 'da40'), text = Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith('.html')).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+    assert.equal(pages.length, 20);
+    assert.equal(new Set(pages.map(p => p.key)).size, 20, 'keys are unique');
+    assert.deepEqual([...new Set(pages.map(da40File))].sort(), Object.keys(text).sort(), 'a card for every page and a page for every card');
+    for (const p of pages) {
+        const t = text[da40File(p)], mb = Buffer.byteLength(t) / 1e6;
+        assert.ok(Math.abs(mb - parseFloat(p.size)) < 0.06, `${p.key}: the card says ${p.size}, the page has ${mb.toFixed(2)} MB`);
+        assert.equal(t.split('METAR GO: open the view of a flight step').length, 2, p.key + ': the lines for the app are missing (README, "DA40 labs")');
+    }
+    assert.deepEqual(Object.keys(sheets).filter(id => !pages.some(p => (p.lab || p.key) === id)), [], 'numbers for a system without a card');
+    assert.equal(phases.length, 9); assert.equal(legs.length, 61);
+    for (const l of legs) { assert.ok(l.page, l.key + ' names a system without a card'); assert.match(text[da40File(l.page)], new RegExp('["\'`]' + l.view + '["\'`]|[{,]' + l.view + ':'), `${l.key}: ${l.page.key} has no view "${l.view}"`); }
+});
+
+// The app with every lab replaced by a small page that behaves like one: it reports its view, a "tour" runs until Pause is pressed, and it has the real lines for the app.
+async function da40App(viewport, run) {
+    const real = fs.readFileSync(path.join(ROOT, 'da40', 'brakes.html'), 'utf8'), a = real.lastIndexOf('<script>/* METAR GO'), lines = real.slice(a, real.indexOf('</script>', a) + 9);
+    const stub = `<!DOCTYPE html><title>Stub</title><nav><button data-view="first">First</button></nav><button id="play"></button><script>
+        const play = document.getElementById('play'), label = t => play.setAttribute('aria-label', t); let view = '';
+        const show = v => { view = v; label('Pause tour'); parent.postMessage({ view: v }, '*'); }, open = () => { const v = location.hash.slice(1) || 'first'; if (v !== view) show(v); };
+        play.onclick = () => label(/^Pause/.test(play.getAttribute('aria-label')) ? 'Play tour' : 'Pause tour');
+        document.querySelector('nav button').onclick = () => show('first'); addEventListener('hashchange', open); open();</script>${lines}`;
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [];
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport });
+        await ctx.route(`${base}/api/**`, route => route.fulfill({ status: 503, json: { error: 'test' } }));
+        await ctx.route(/\/da40\/[\w-]+\.html/, route => route.fulfill({ contentType: 'text/html', body: stub }));
+        await ctx.addInitScript(() => { try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });   // the locked lab has no storage
+        const page = await ctx.newPage(); page.setDefaultTimeout(15000);
+        page.on('pageerror', e => errors.push(e.message));
+        const start = async () => { await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { try { return typeof openTool === 'function' && typeof da40Step === 'function' && typeof showToast === 'function'; } catch (e) { return false; } }, null, { timeout: 30000 });
+            await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); };   // a test address counts as a preview: the news come up at every start
+        await start();
+        const lab = () => page.frames().find(f => /\/da40\//.test(f.url())), labState = async () => { try { return await lab().evaluate(() => [document.getElementById('play').getAttribute('aria-label'), location.hash.slice(1)]); } catch (e) { return []; } };
+        // the lab shows this view and its tour stands still
+        const held = async (file, view) => { for (let i = 0; i < 100; i++) { const s = await labState(); if (lab() && lab().url().includes('/da40/' + file) && s[0] === 'Play tour' && s[1] === view) return true; await page.waitForTimeout(50); } return [lab() && lab().url(), ...await labState()].join(' '); };
+        await run({ page, ctx, lab, held, start });
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+}
+
+test('DA40 flight (5.70.0): each step opens its lab at the right view and stops the tour there, another view of the same lab needs no reload, the steps seen stay on the device', { timeout: 90000 }, () => da40App({ width: 390, height: 844 }, async ({ page, lab, held, start }) => {
+    const { legs, phases } = da40Data(), at = key => legs.find(l => l.key === key), n = legs.length;
+    await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly');
+    const p1 = await page.evaluate(() => ({ on: [...document.querySelectorAll('#da40Tabs button')].map(b => b.getAttribute('aria-pressed')).join(), grid: getComputedStyle(document.getElementById('da40Grid')).display, dots: document.querySelectorAll('.d4-profile button').length,
+        phases: document.querySelectorAll('#da40Flight details').length, open: [...document.querySelectorAll('#da40Flight details[open]')].map(d => d.id), steps: document.querySelectorAll('#da40Flight [data-step]').length, fly: document.getElementById('da40Fly').textContent, over: !!document.getElementById('da40Over'), frame: !!document.getElementById('da40Frame') }));
+    assert.deepEqual(p1, { on: 'false,true,false', grid: 'none', dots: phases.length, phases: phases.length, open: ['da40Phase-' + phases[0].id], steps: n, fly: 'Start the flight ›', over: false, frame: false });
+    await page.click('.d4-profile button:nth-of-type(7)'); assert.ok(await page.evaluate(id => document.getElementById('da40Phase-' + id).open, phases[6].id), 'a dot of the profile opens its phase');
+    // start, next, and any step from the menu
+    await page.click('#da40Fly'); assert.equal(await held(da40File(legs[0].page), legs[0].view), true);
+    assert.equal(await page.evaluate(() => document.getElementById('da40Frame').getAttribute('sandbox')), 'allow-scripts allow-popups allow-popups-to-escape-sandbox', 'every lab runs without access to the app');
+    assert.equal(await page.isVisible('#da40Prev'), false, 'nothing before the first step');
+    await page.click('#da40Next'); assert.equal(await held(da40File(legs[1].page), legs[1].view), true);
+    const menu = await page.evaluate(() => [document.getElementById('da40Select').value, document.querySelectorAll('#da40Select optgroup').length, document.querySelectorAll('#da40Select option').length, document.getElementById('da40Back').textContent]);
+    assert.deepEqual(menu, ['step:' + legs[1].key, phases.length, n, '‹ Flight']);
+    const same = legs.findIndex((l, i) => i && l.page === legs[i - 1].page && l.view !== legs[i - 1].view), A = legs[same - 1], B = legs[same];   // two views of one lab, one after the other
+    await page.selectOption('#da40Select', 'step:' + A.key); assert.equal(await held(da40File(A.page), A.view), true);
+    await lab().evaluate(() => { window.mark = 1; });
+    await page.click('#da40Next'); assert.equal(await held(da40File(B.page), B.view), true);
+    assert.equal(await lab().evaluate(() => window.mark), 1, 'same lab, no reload');
+    assert.equal(await page.getAttribute('#da40Full', 'href'), B.page.file + '#' + B.view, 'full screen opens the view of the step');
+    // the user moves on inside the lab; the same step brings the view back
+    await lab().click('nav button'); await page.waitForFunction(h => document.getElementById('da40Full').getAttribute('href') === h, B.page.file + '#first');
+    await page.evaluate(k => da40Step(k), B.key); assert.equal(await held(da40File(B.page), B.view), true); assert.equal(await lab().evaluate(() => window.mark), 1);
+    assert.equal(await page.textContent('#da40Step .is-now b'), B.title);
+    // back: the flight page remembers, also after a new start
+    await page.click('#da40Back');
+    const cont = `Continue: ${B.phase}, step ${B.key.split('/')[1]} ›`, state = () => page.evaluate(() => ({ fly: document.getElementById('da40Fly').textContent, line: document.querySelector('.d4-go span').textContent, done: [...document.querySelectorAll('#da40Flight .d4-steps .is-done')].map(b => b.dataset.step), frame: !!document.getElementById('da40Frame') }));
+    const seen = [legs[0], legs[1], A, B].map(l => l.key), now = { fly: cont, line: `4 of ${n} steps seen`, done: seen, frame: false };
+    assert.deepEqual(await state(), now);
+    await start(); await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly'); assert.deepEqual(await state(), now, 'kept after a new start');
+    await page.click('#da40Over'); assert.deepEqual((await state()).done, []); await page.click('.toast-msg .toast-btn', { timeout: 5000 }); assert.deepEqual(await state(), now, 'Start over can be undone');
+    // the last step ends the flight; a second one starts without check marks
+    await page.evaluate(k => { _da40Data.legs.forEach(l => _da40Log.seen.add(l.key)); da40Step(k); }, legs[n - 1].key); assert.equal((await page.textContent('#da40Next .d4-long')).trim(), 'Finish');
+    await page.click('#da40Next'); assert.deepEqual(await page.evaluate(() => [document.getElementById('da40Fly').textContent, !!document.getElementById('da40Over')]), ['Fly again ›', false]);
+    await page.click('#da40Fly'); assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('efb_da40_flight'))), { last: legs[0].key, seen: [legs[0].key], brief: null });
+    assert.equal(await page.evaluate(() => JSON.stringify(SYNC_KEYS).includes('efb_da40')), false, 'not synced to the account');
+}));
+
+test('DA40 numbers (5.70.0): one fold for each system, filters, search, memory items in the order of the book, Test yourself, and back from a lab to the same place', { timeout: 60000 }, () => da40App({ width: 390, height: 844 }, async ({ page }) => {
+    const { pages, sheets } = da40Data(), of = p => sheets[p.lab || p.key], KINDS = ['limits', 'checks', 'fails'], all = (kinds, ok = () => true) => new Set(pages.flatMap(p => of(p) ? kinds.flatMap(k => of(p)[k] || []) : []).filter(ok)).size;
+    const count = s => page.evaluate(x => document.querySelectorAll('#da40List ' + x).length, s), with_ = pages.filter(p => of(p) && KINDS.some(k => (of(p)[k] || []).length));
+    await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details');
+    assert.equal(await count('details'), with_.length); assert.equal(await count('details[open]'), 0);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#da40List .d4-src')].every(s => /\[UNVERIFIED — check .+\]$/.test(s.textContent))), 'every source is marked for checking');
+    for (const k of KINDS) { await page.click(`.d4-parts [data-part="${k}"]`); assert.equal(await count('.d4-block'), all([k]), k + ': every list once'); }
+    await page.click('.d4-parts [data-part="memory"]');
+    const mem = await page.evaluate(() => [...document.querySelectorAll('#da40List .d4-block')].map(b => [!!b.querySelector('hr'), +(b.querySelector('.d4-src').textContent.match(/check \D*(\d+)/) || [0, 0])[1]]));
+    assert.equal(mem.length, all(KINDS, b => b[3])); assert.ok(mem.every(m => m[0]), 'a dashed line ends the memory steps'); assert.deepEqual(mem.map(m => m[1]), mem.map(m => m[1]).sort((a, b) => a - b));
+    // search: all words, in any filter
+    await page.click('.d4-parts [data-part="all"]'); await page.fill('#da40Find', 'oil pressure');
+    assert.ok(await count('.d4-block') > 0 && await count('.d4-block') < all(KINDS) / 2);
+    await page.fill('#da40Find', 'zzzz'); assert.match(await page.textContent('#da40List'), /No matching/); await page.fill('#da40Find', '');
+    // Test yourself: the answers are covered until they are tapped
+    const key = with_[1].key, first = `#da40List [data-sys="${key}"]`;
+    await page.click(first + ' summary'); await page.click('.d4-quiz'); await page.waitForSelector(first + '[open] .d4-cover');
+    const c0 = await count('.d4-cover'), q = await page.evaluate(s => { const c = document.querySelector(s + ' .d4-cover'), t = c.textContent, hidden = getComputedStyle(c.firstChild).visibility, box = c.parentElement; c.click(); return [hidden, box.textContent.includes(t), document.activeElement.className]; }, first);
+    assert.deepEqual(q, ['hidden', true, 'd4-cover'], 'a tap shows the answer, the next one is ready'); assert.equal(await count('.d4-cover'), c0 - 1);
+    await page.click('.d4-quiz'); assert.equal(await count('.d4-cover'), 0);
+    // to the lab and back
+    await page.click(first + ' > .d4-link'); assert.equal(await page.getAttribute('#da40Frame', 'src'), with_[1].file); assert.equal(await page.textContent('#da40Back'), '‹ Numbers');
+    await page.click('#da40Back'); assert.equal(await count('details[open]'), 1, 'the section is still open'); assert.equal(await page.$('#da40Frame'), null);
+}));
+
+for (const vp of [{ width: 390, height: 844, wide: false }, { width: 1180, height: 820, wide: true }]) {
+    test(`DA40 step and numbers beside the lab (5.70.0): at ${vp.width}x${vp.height} ${vp.wide ? 'they stand left and right of it' : 'the step is above it, the numbers cover it'}`, { timeout: 60000 }, () => da40App({ width: vp.width, height: vp.height }, async ({ page, held }) => {
+        const { legs } = da40Data(), B = id => page.evaluate(i => { const r = document.getElementById(i).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, id), wide = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+        await page.evaluate(k => _da40Load().then(() => da40Step(k)), 'runup/2'); assert.equal(await held(da40File(legs.find(l => l.key === 'runup/2').page), legs.find(l => l.key === 'runup/2').view), true); await page.waitForTimeout(700);   // the opening animation of the panel
+        let f = await B('da40FrameBox'), s = await B('da40Step');
+        if (vp.wide) assert.ok(s.r <= f.l && Math.abs(s.h - f.h) < 4 && f.w > 700, JSON.stringify({ f, s })); else assert.ok(s.b <= f.t && f.h >= 620, JSON.stringify({ f, s }));
+        assert.equal(await page.isVisible('#da40Sheet'), false); await page.click('#da40Facts'); await page.waitForSelector('#da40Sheet .d4-block');
+        const n = await B('da40Sheet'); f = await B('da40FrameBox');
+        if (vp.wide) assert.ok(n.w >= 330 && n.r <= vp.width && n.b <= f.b + 2 && n.t >= f.t - 2, JSON.stringify({ f, n })); else assert.ok(Math.abs(n.t - f.t) < 3 && Math.abs(n.w - f.w) < 4, JSON.stringify({ f, n }));
+        assert.ok(await wide(), 'no sideways scrolling');
+        assert.equal(await page.getAttribute('#da40Facts', 'aria-expanded'), 'true');
+        await page.evaluate(() => { da40Tab('systems'); setDa40Page('fuel'); }); assert.equal(await page.isVisible('#da40Sheet'), vp.wide, 'stays open on a wide screen only');
+        assert.equal(await page.isVisible('#da40Step'), false, 'no step when a system is opened by itself');
+        if (vp.wide) { f = await B('da40FrameBox'); const m = await B('da40Sheet'); assert.ok(f.r <= m.l, 'numbers beside the lab'); }
+        else { await page.evaluate(() => { document.getElementById('da40Facts').click(); }); assert.equal(await page.isVisible('#da40Sheet'), true); }
+        await page.click('#da40Sheet .d4-x'); assert.equal(await page.isVisible('#da40Sheet'), false);
+        const small = await page.evaluate(() => { da40Tab('numbers'); return [...document.querySelectorAll('#tool-da40 *')].filter(e => e.offsetParent && [...e.childNodes].some(c => c.nodeType === 3 && c.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map(e => e.outerHTML.slice(0, 80)); });
+        assert.deepEqual(small, [], 'nothing smaller than 12 px');
+    }));
+}
+
+test('DA40 without a connection (5.70.0): the numbers file fails, the systems still open, Try again loads it', { timeout: 60000 }, () => da40App({ width: 390, height: 844 }, async ({ page, ctx, start }) => {
+    let down = true; await ctx.route(/\/da40\/numbers\.js/, route => down ? route.abort() : route.continue());
+    await start(); await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Flight .d4-btn');
+    assert.match(await page.textContent('#da40Flight'), /could not be loaded/);
+    await page.evaluate(() => { da40Tab('systems'); setDa40Page('fuel'); }); assert.equal(await page.isVisible('#da40Facts'), false, 'no numbers, no button'); assert.equal(await page.getAttribute('#da40Frame', 'src'), '/da40/fuel.html');
+    down = false; await page.click('#da40Back'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details', { timeout: 10000 });
+}));
 
 /* ── Startup films (5.66.0, Features in Testing "startfilms") ──
    Drawn very small here (maxPixels), without the 1.8 s limit and without the limits for a slow phone (SLOW), so a machine without a graphics

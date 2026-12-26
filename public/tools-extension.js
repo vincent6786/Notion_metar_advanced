@@ -6028,88 +6028,346 @@ function renderAs() {
 }
 
 
-// ========================= DA40 3D STUDY PAGES (5.59.0, systems list 5.62.0) =========================
+// ========================= DA40 (3D labs 5.59.0, systems list 5.62.0, flight and numbers 5.70.0) =========================
 // Self-contained three.js pages in public/da40/. They run in a sandboxed frame (scripts only,
 // no same-origin), so they cannot read the app's storage. Opening the tool shows a grid of systems
 // with no frame; a page loads only when its card is tapped and is unloaded when the grid or the tool is left.
-// HOW TO ADD A SYSTEM: put the file in public/da40/ and add ONE line to DA40_PAGES (group: one of DA40_GROUPS).
-const DA40_GROUPS = ['Airframe', 'Powerplant', 'Systems', 'Avionics'];   // in this order; a group with no entries is hidden
+// The pages come from the DA40 classroom project; README ("DA40 labs") says how to bring a new version over.
+// HOW TO ADD A SYSTEM: put the file in public/da40/ and add ONE entry to DA40_PAGES (group: one of DA40_GROUPS).
+const DA40_GROUPS = ['Airframe', 'Powerplant', 'Electrical & avionics', 'In flight'];   // in this order; a group with no entries is hidden
+// lab: the name of this lab in numbers.js, only where it differs from key. tall: the least height it needs upright on a phone, where 620 px is not enough.
+// cabin shares cooling.html (one page with a switch inside; ?cabin opens it on the cabin lesson; the service worker caches by path, so one copy).
 const DA40_PAGES = [
-    { key: 'aircraft',  group: 'Airframe',   icon: '✈️', short: 'Aircraft',  name: 'DA40-180 explorer',            file: '/da40/aircraft.html',  size: '6.7 MB', desc: 'Controls, cutaway linkages, cockpit, engine bay and gear.' },
-    { key: 'aerodynamics', group: 'Airframe', icon: '🪽', short: 'Aerodynamics', name: 'Aerodynamics',               file: '/da40/aerodynamics.html', size: '3.2 MB', desc: 'Nine lessons: airflow, left turn, stall and spin, ground effect, adverse yaw, slips, stability, load factor, power and drag.' },
-    { key: 'flight-controls', group: 'Airframe', icon: '🕹️', short: 'Flight controls', name: 'Flight controls',       file: '/da40/flight-controls.html', size: '3.4 MB', desc: 'Stick and pedals through the control path to the surfaces; flaps.' },
-    { key: 'brakes',    group: 'Airframe',   icon: '🛑', short: 'Brakes',    name: 'Wheel brakes',                 file: '/da40/brakes.html',    size: '2.0 MB', desc: 'Pedals, master cylinders, calipers, taxi braking and the parking brake.' },
-    { key: 'engine',    group: 'Powerplant', icon: '⚙️', short: 'Engine',    name: 'Lycoming IO-360-M1A',          file: '/da40/engine.html',    size: '4.0 MB', desc: 'Four-stroke cycle, firing order, valves and parts.' },
-    { key: 'engine-lab', group: 'Powerplant', icon: '🔬', short: 'Engine lab', name: 'Engine lab',                 file: '/da40/engine-lab.html', size: '5.0 MB', desc: 'Starter and pinion, valve train, combustion, detonation and preignition.' },
-    { key: 'induction', group: 'Powerplant', icon: '💨', short: 'Induction', name: 'Induction',                    file: '/da40/induction.html', size: '4.2 MB', desc: 'Air intake, alternate air, throttle and the path into the cylinder.' },
-    { key: 'fuel',      group: 'Powerplant', icon: '⛽', short: 'Fuel',      name: 'Fuel & injection (RSA)',       file: '/da40/fuel.html',      size: '6.4 MB', desc: 'Tanks, pumps, servo, flow divider and nozzles; throttle and mixture.' },
-    { key: 'ignition',  group: 'Powerplant', icon: '⚡', short: 'Ignition',  name: 'Dual ignition',                file: '/da40/ignition.html',  size: '3.7 MB', desc: 'Magnetos, P-leads, spark and combustion; BOTH, L and R compared.' },
-    { key: 'starting',  group: 'Powerplant', icon: '🔑', short: 'Starting',  name: 'Engine starting',              file: '/da40/starting.html',  size: '5.0 MB', desc: 'Cold, warm and flooded starts; no-spark and no-power faults.' },
-    { key: 'oil',       group: 'Powerplant', icon: '🛢️', short: 'Oil',       name: 'Oil system',                   file: '/da40/oil.html',       size: '3.6 MB', desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
-    { key: 'cooling',   group: 'Powerplant', icon: '🌡️', short: 'Cooling',   name: 'Engine cooling & exhaust',     file: '/da40/cooling.html',   size: '8.9 MB', desc: 'Inlets, baffles and cooling airflow, cylinder heads and the exhaust.' },
-    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'MTV-12-B constant-speed prop', file: '/da40/propeller.html', size: '2.4 MB', desc: 'Governor, pump and hub; under-, on- and overspeed; airflow and an oral quiz.' },
-    { key: 'electrical', group: 'Systems',   icon: '🔋', short: 'Electrical', name: 'Electrical',                  file: '/da40/electrical.html', size: '2.2 MB', desc: 'Battery, alternator, buses, G1000 power, failures and the standby battery.' },
-    { key: 'pitot-static', group: 'Systems', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab',            file: '/da40/pitot-static.html', size: '1.0 MB', desc: 'Pitot and static lines, blockages, ADC failure and alternate static.' },
-    // cabin shares cooling.html (one 8.9 MB page with a switch inside; ?cabin opens it on the cabin lesson; the service worker caches by path, so one copy)
-    { key: 'cabin',     group: 'Systems',    icon: '🌬️', short: 'Cabin heat', name: 'Cabin heat, ventilation & CO', file: '/da40/cooling.html?cabin', size: '8.9 MB', desc: 'Cabin heat from the exhaust, fresh air vents and carbon monoxide.' },
-    { key: 'navigation', group: 'Avionics',  icon: '🧭', short: 'Navigation', name: 'Instrument & navigation',   file: '/da40/navigation.html', size: '0.3 MB', desc: 'G1000 PFD with the real VORs near Mather: VOR, HSI, ILS, WAAS GPS, holds, arcs and wind.' },
-    { key: 'g1000-sim', group: 'Avionics',   icon: '🖥️', short: 'G1000 scenarios', name: 'G1000 scenario trainer',   file: '/da40/g1000-sim.html', size: '5.5 MB', sameOrigin: true, desc: 'Scenario practice, not a full G1000: PFD or MFD failure, menu study and a blind challenge.' },
-    { key: 'g1000-paths', group: 'Avionics', icon: '🔀', short: 'G1000 paths', name: 'G1000 signal paths',          file: '/da40/g1000-paths.html', size: '0.1 MB', sameOrigin: true, desc: 'Which unit feeds which display; GPS, ADC, heading and engine-data failure scenarios.' }
+    { key: 'aircraft', group: 'Airframe', icon: '✈️', short: 'Aircraft', name: 'DA40-180 explorer', file: '/da40/aircraft.html', size: '7.1 MB',
+      desc: 'Exterior, cutaway, cockpit, engine bay and gear. Move the controls, the doors and the canopy by hand.' },
+    { key: 'flight-controls', group: 'Airframe', icon: '🕹️', short: 'Flight controls', name: 'Flight controls', file: '/da40/flight-controls.html', size: '3.6 MB', lab: 'controls',
+      desc: 'Stick and pedals through rods and cables to the surfaces; flaps and trim.' },
+    { key: 'brakes', group: 'Airframe', icon: '🛑', short: 'Brakes', name: 'Wheel brakes', file: '/da40/brakes.html', size: '2.0 MB',
+      desc: 'Toe pedals, master cylinders, calipers, taxi braking and the parking brake.' },
+    { key: 'cabin', group: 'Airframe', icon: '🌬️', short: 'Cabin heat', name: 'Cabin heat, ventilation & CO', file: '/da40/cooling.html?cabin', size: '9.3 MB',
+      desc: 'Cabin heat from the exhaust, fresh air vents and carbon monoxide.' },
+    { key: 'engine', group: 'Powerplant', icon: '⚙️', short: 'Engine', name: 'Lycoming IO-360-M1A', file: '/da40/engine.html', size: '4.3 MB',
+      desc: 'Four-stroke cycle, firing order, valve train and parts.' },
+    { key: 'starting', group: 'Powerplant', icon: '🔑', short: 'Starting', name: 'Engine starting', file: '/da40/starting.html', size: '4.9 MB',
+      desc: 'Cold, warm and flooded starts; no-spark and no-power faults.' },
+    { key: 'induction', group: 'Powerplant', icon: '💨', short: 'Induction', name: 'Induction', file: '/da40/induction.html', size: '4.8 MB',
+      desc: 'Air filter, alternate air, throttle and the path into the cylinder.' },
+    { key: 'fuel', group: 'Powerplant', icon: '⛽', short: 'Fuel', name: 'Fuel & injection (RSA)', file: '/da40/fuel.html', size: '7.8 MB',
+      desc: 'Tanks, selector, drains, pumps, servo, flow divider and nozzles; throttle and mixture.' },
+    { key: 'ignition', group: 'Powerplant', icon: '⚡', short: 'Ignition', name: 'Dual ignition', file: '/da40/ignition.html', size: '3.7 MB',
+      desc: 'Magnetos, P-leads, spark and the mag check; BOTH, L and R compared.' },
+    { key: 'oil', group: 'Powerplant', icon: '🛢️', short: 'Oil', name: 'Oil system', file: '/da40/oil.html', size: '3.8 MB',
+      desc: 'Sump, pump, bypass, cooler and return, from cold to hot oil.' },
+    { key: 'cooling', group: 'Powerplant', icon: '🌡️', short: 'Cooling', name: 'Engine cooling & exhaust', file: '/da40/cooling.html', size: '9.3 MB',
+      desc: 'Inlets, baffles and cooling airflow, cylinder heads and the exhaust.' },
+    { key: 'engine-lab', group: 'Powerplant', icon: '🔬', short: 'Engine lab', name: 'Engine lab', file: '/da40/engine-lab.html', size: '5.0 MB', lab: 'drive',
+      desc: 'Starter and pinion, valve train, combustion, detonation and preignition.' },
+    { key: 'propeller', group: 'Powerplant', icon: '🌀', short: 'Propeller', name: 'Constant-speed propeller', file: '/da40/propeller.html', size: '2.1 MB',
+      desc: 'Hub, blade pitch and governor action: under-, on- and overspeed.' },
+    { key: 'governor', group: 'Powerplant', icon: '🎛️', short: 'Governor', name: 'Propeller governor (MTV-12-B)', file: '/da40/governor.html', size: '2.5 MB',
+      desc: 'Governor, pump, hub and blade root; airflow, trends, a run-up check and an oral quiz.' },
+    { key: 'electrical', group: 'Electrical & avionics', icon: '🔋', short: 'Electrical', name: 'Electrical', file: '/da40/electrical.html', size: '2.7 MB', tall: 760,
+      desc: 'Battery, alternator, buses, breakers, G1000 power, failures and the standby battery.' },
+    { key: 'g1000-sim', group: 'Electrical & avionics', icon: '🖥️', short: 'G1000 scenarios', name: 'G1000 scenario trainer', file: '/da40/g1000-sim.html', size: '5.8 MB', lab: 'g1000',
+      desc: 'Scenario practice, not a full G1000: 21 failures and what the pilot does, standby instruments, flight presets and a blind challenge.' },
+    { key: 'g1000-paths', group: 'Electrical & avionics', icon: '🔀', short: 'G1000 paths', name: 'G1000 signal paths', file: '/da40/g1000-paths.html', size: '0.2 MB', lab: 'architecture',
+      desc: 'Which unit feeds which display; failures with cause and effect, and the exercise "What failed?".' },
+    { key: 'pitot-static', group: 'Electrical & avionics', icon: '📟', short: 'Pitot-static', name: 'Pitot-static lab', file: '/da40/pitot-static.html', size: '1.2 MB', lab: 'pitot',
+      desc: 'Probe, lines, water traps and instruments; blockages, pitot heat and alternate static.' },
+    { key: 'aerodynamics', group: 'In flight', icon: '🪽', short: 'Aerodynamics', name: 'Aerodynamics', file: '/da40/aerodynamics.html', size: '3.3 MB', lab: 'aero',
+      desc: 'Ten lessons: airflow, left turn, stall and spin, ground effect, adverse yaw, slips, side stability, stability, load factor, power and drag.' },
+    { key: 'navigation', group: 'In flight', icon: '🧭', short: 'Navigation', name: 'Instrument & navigation', file: '/da40/navigation.html', size: '0.3 MB', lab: 'nav',
+      desc: 'G1000 PFD with the real VORs near Mather: VOR, HSI, ILS, WAAS GPS, holds, arcs and wind.' }
 ];
 let _da40Page = 'aircraft';   // last system opened (this session only); opening the tool always shows the grid first
+let _da40TabOn = 'systems';   // systems | flight | numbers: the page on screen, or the one the open lab returns to
+let _da40Leg = null;          // the open flight step; null when a lab was opened by itself
+let _da40View = '', _da40Hold = '';   // the view on screen (for the full screen link), the view a flight step still waits for
+let _da40Part = 'all', _da40Term = '', _da40Quiz = false, _da40From = 0;
+const _da40Folds = new Set();   // open sections of the numbers page
 const _da40Esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const _da40El = id => document.getElementById(id);
+const _da40Show = (id, on) => { const e = _da40El(id); if (e) e.style.display = on ? '' : 'none'; };
+const _da40WideScreen = () => window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches;   // step and numbers stand beside the lab, as in the layout rules of styles.css
+
+// ── The flight and the numbers: da40/numbers.js, unchanged from the classroom ──
+// It sets window.sheets { lab: { limits, checks, fails } } and window.trip { doc, phases }. Loaded as a module, so its many top-level names stay
+// out of the app. Its own comments explain every field.
+let _da40Data = null, _da40Wait = null, _da40Tries = 0;
+function _da40Load() {
+    if (_da40Data) return Promise.resolve(_da40Data);
+    if (_da40Wait) return _da40Wait;
+    _da40Wait = import('/da40/numbers.js' + (_da40Tries++ ? '?again=' + _da40Tries : '')).then(() => {   // a browser may remember a failed address
+        const sheets = window.sheets || {}, trip = window.trip || { doc: '', phases: [] };
+        delete window.sheets; delete window.trip;
+        // a step that names a lab the app does not have is left out
+        const legs = trip.phases.flatMap(p => p.steps.map(([title, why, at, task, where], i) => ({ p, n: i + 1, key: p.id + '/' + (i + 1), title, why, page: DA40_PAGES.find(x => (x.lab || x.key) === at.split('/')[0]), view: at.split('/')[1] || '', task, where }))).filter(l => l.page);
+        return (_da40Data = { sheets, doc: trip.doc, phases: trip.phases.filter(p => legs.some(l => l.p === p)), legs });
+    }).catch(e => { console.warn('[da40] numbers.js', e && e.message); return null; }).finally(() => { _da40Wait = null; });
+    return _da40Wait;
+}
+const _da40Sheets = p => { const s = p && _da40Data && _da40Data.sheets[p.lab || p.key]; return s && DA40_KINDS.some(([k]) => (s[k] || []).length) ? s : null; };
+const _da40Src = (doc, where) => `<p class="d4-src">${_da40Esc(doc)} [UNVERIFIED — check ${_da40Esc(where)}]</p>`;
+
+// Steps seen, kept on this device only
+const DA40_LOG_KEY = 'efb_da40_flight';
+const _da40Log = { seen: new Set(), last: '', brief: null };
+function _da40ReadLog() {
+    let v = {}; try { v = JSON.parse(localStorage.getItem(DA40_LOG_KEY)) || {}; } catch (e) { v = {}; }
+    const known = k => !_da40Data || _da40Data.legs.some(l => l.key === k);
+    _da40Log.seen = new Set((Array.isArray(v.seen) ? v.seen : []).filter(known));
+    _da40Log.last = typeof v.last === 'string' && known(v.last) ? v.last : '';
+    _da40Log.brief = typeof v.brief === 'boolean' ? v.brief : null;
+}
+function _da40SaveLog() { try { localStorage.setItem(DA40_LOG_KEY, JSON.stringify({ last: _da40Log.last, seen: [..._da40Log.seen], brief: _da40Log.brief })); } catch (e) { /* private mode */ } }
+
+// ── Pages: systems, flight, numbers ──
 function _da40Groups() {
     const known = DA40_GROUPS.slice();
     DA40_PAGES.forEach(p => { if (!known.includes(p.group)) known.push(p.group); });   // an unknown group still shows, last
     return known.map(g => ({ group: g, items: DA40_PAGES.filter(p => p.group === g) })).filter(g => g.items.length);
 }
 function _da40RenderGrid() {
-    const grid = document.getElementById('da40Grid');
+    const grid = _da40El('da40Grid');
     if (!grid) return;
     grid.innerHTML = _da40Groups().map(g => `<div class="menu-head" data-da40-group="${_da40Esc(g.group)}">${_da40Esc(g.group)}</div><div class="learn-grid">`
         + g.items.map(p => `<div class="learn-card" role="button" tabindex="0" data-da40="${_da40Esc(p.key)}" title="${_da40Esc(p.name + ' · ' + p.size + ' · ' + p.desc)}" onclick="setDa40Page('${_da40Esc(p.key)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setDa40Page('${_da40Esc(p.key)}')}"><span class="lc-ic">${p.icon}</span><span class="lc-tx"><span class="lc-t">${_da40Esc(p.short)}</span><span class="lc-s">${_da40Esc(p.size + ' · ' + p.desc)}</span></span></div>`).join('')
         + '</div>').join('');
 }
-function _da40RenderSelect() {
-    const sel = document.getElementById('da40Select');
-    if (!sel) return;
-    sel.innerHTML = _da40Groups().map(g => `<optgroup label="${_da40Esc(g.group)}">` + g.items.map(p => `<option value="${_da40Esc(p.key)}">${p.icon} ${_da40Esc(p.name)}</option>`).join('') + '</optgroup>').join('');
-}
-function initDa40() { da40ShowGrid(); }   // always the grid first
-function da40ShowGrid() {
+function initDa40() { _da40Quiz = false; _da40Part = 'all'; _da40Term = ''; _da40Folds.clear(); da40Tab('systems'); _da40Load().then(_da40ReadLog); }   // always the grid first
+function da40InViewer() { const v = _da40El('da40Viewer'); return !!v && v.style.display !== 'none'; }
+function da40Tab(tab) {
     da40Unload();
-    _da40RenderGrid();
-    const g = document.getElementById('da40Grid'), v = document.getElementById('da40Viewer');
-    if (g) g.style.display = '';
-    if (v) v.style.display = 'none';
+    _da40Leg = null;
+    _da40TabOn = tab === 'flight' || tab === 'numbers' ? tab : 'systems';
+    document.querySelectorAll('#da40Tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.da40Tab === _da40TabOn)));
+    _da40Show('da40Tabs', true); _da40Show('da40Viewer', false); _da40Show('da40Note', _da40TabOn === 'systems');
+    _da40Show('da40Grid', _da40TabOn === 'systems'); _da40Show('da40Flight', _da40TabOn === 'flight'); _da40Show('da40Numbers', _da40TabOn === 'numbers');
+    _da40RenderTab();
     const sc = _da40Scroller(); if (sc) sc.scrollTop = 0;
 }
-function da40InViewer() { const v = document.getElementById('da40Viewer'); return !!v && v.style.display !== 'none'; }
+function _da40RenderTab() {
+    if (_da40TabOn === 'systems') { _da40RenderGrid(); return; }
+    const el = _da40El(_da40TabOn === 'flight' ? 'da40Flight' : 'da40Numbers'), tab = _da40TabOn;
+    if (!el) return;
+    if (_da40Data) { if (tab === 'flight') _da40RenderFlight(); else _da40RenderNumbers(); return; }
+    el.innerHTML = '<div class="d4-lead">Loading…</div>';
+    _da40Load().then(d => {
+        if (_da40TabOn !== tab || da40InViewer()) return;
+        if (d) { _da40ReadLog(); _da40RenderTab(); }
+        else el.innerHTML = '<div class="d4-lead">This page could not be loaded. Check the connection.</div><button type="button" class="d4-btn" onclick="_da40RenderTab()">Try again</button>';
+    });
+}
+// Back from an open lab: the page it was opened from, where it was left
+function da40ShowGrid() {
+    const at = _da40From, leg = _da40Leg;
+    da40Tab(_da40TabOn);
+    const sc = _da40Scroller();
+    if (leg) { const s = document.querySelector(`#da40Flight [data-step="${leg.key}"]`); if (s) s.scrollIntoView({ block: 'center' }); }
+    else if (sc) sc.scrollTop = at;
+}
+
+// ── One flight, step by step ──
+const _da40StepName = l => l.p.name + ', step ' + l.n;
+function _da40RenderFlight() {
+    const el = _da40El('da40Flight'), { legs, phases, doc } = _da40Data, seen = _da40Log.seen, n = seen.size, all = legs.length;
+    const last = legs.find(l => l.key === _da40Log.last), go = last && n < all ? last : legs[0];
+    const x = i => (i + 0.5) / phases.length * 100, y = p => 90 - p.level * 76, here = last ? phases.indexOf(last.p) : -1;
+    const line = phases.map((p, i) => i ? 'C' + [(x(i - 1) + x(i)) / 2, y(phases[i - 1]), (x(i - 1) + x(i)) / 2, y(p), x(i), y(p)].join(' ') : 'M0 ' + y(p) + 'H' + x(0)).join('') + 'H100';
+    const own = p => legs.filter(l => l.p === p), done = p => own(p).every(l => seen.has(l.key));
+    el.innerHTML = `<div class="d4-lead">From the walk-around to the shutdown. Every step opens the lab view that shows what happens inside the aircraft. This is a selection for study: in the aircraft, use the checklists of your school.</div>`
+        + `<div class="d4-go"><button type="button" id="da40Fly" class="d4-btn is-main" onclick="da40Fly('${go.key}')">${n >= all ? 'Fly again' : go === legs[0] ? 'Start the flight' : 'Continue: ' + _da40Esc(_da40StepName(go))} ›</button><span>${n ? n + ' of ' + all + ' steps seen' : all + ' steps in ' + phases.length + ' phases'}</span></div>`
+        + `<div class="d4-profile"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="d4-ground" d="M0 90H100"/><path d="${line}"/>${here >= 0 ? `<path class="d4-flown" style="clip-path:inset(-9px ${100 - x(here)}% -9px 0)" d="${line}"/>` : ''}</svg>`
+        + phases.map((p, i) => `<button type="button" class="${done(p) ? 'is-done' : ''}${i === here ? ' is-here' : ''}" style="--x:${x(i)}%;--y:${y(p) / 100}" onclick="da40Phase('${p.id}')" aria-label="${_da40Esc(p.name)}"><i>${done(p) ? '✓' : i + 1}</i><span>${_da40Esc(p.name)}</span></button>`).join('') + '</div>'
+        + phases.map((p, i) => { const steps = own(p), k = steps.filter(l => seen.has(l.key)).length;
+            return `<details class="d4-fold" id="da40Phase-${p.id}"${p === go.p ? ' open' : ''}><summary><i class="${k === steps.length ? 'is-done' : ''}">${k === steps.length ? '✓' : i + 1}</i><b>${_da40Esc(p.name)}</b><small>${k ? k + ' of ' : ''}${steps.length} steps</small></summary><ol class="d4-steps">`
+                + steps.map(l => `<li><button type="button" data-step="${l.key}" class="${seen.has(l.key) ? 'is-done' : ''}" onclick="da40Step('${l.key}')"><i>${seen.has(l.key) ? '✓' : l.n}</i><span><b>${_da40Esc(l.title)}</b><span>${_da40Esc(l.why)}</span><small>${l.page.icon} ${_da40Esc(l.page.short)} ›</small></span></button></li>`).join('')
+                + `</ol>${_da40Src(doc, p.pages)}</details>`; }).join('')
+        + (n && n < all ? '<button type="button" id="da40Over" class="d4-link" onclick="da40FlightReset()">Start over</button>' : '');
+}
+function da40Fly(key) { if (_da40Log.seen.size >= _da40Data.legs.length) _da40Log.seen = new Set(); da40Step(key); }   // a second flight starts without check marks
+function da40Phase(id) {
+    const d = _da40El('da40Phase-' + id), hd = _da40El('tools-extension-header'), sc = _da40Scroller();
+    if (!d) return;
+    d.open = true;
+    if (sc) sc.scrollTop += d.getBoundingClientRect().top - ((hd ? hd.offsetHeight : 0) + 8);
+}
+function da40FlightReset() {
+    const old = { seen: _da40Log.seen, last: _da40Log.last };
+    _da40Log.seen = new Set(); _da40Log.last = ''; _da40SaveLog(); _da40RenderFlight();
+    const sc = _da40Scroller(); if (sc) sc.scrollTop = 0;
+    if (typeof showToast === 'function') showToast('Flight set back to the first step', 6000, { label: 'Undo', run: () => { Object.assign(_da40Log, old); _da40SaveLog(); if (_da40TabOn === 'flight' && !da40InViewer()) _da40RenderFlight(); } });
+}
+function da40Step(key) {
+    const l = _da40Data && _da40Data.legs.find(x => x.key === key);
+    if (!l) return;
+    if (!da40InViewer()) _da40TabOn = 'flight';
+    _da40Leg = l; _da40Log.last = key; _da40Log.seen.add(key); _da40SaveLog();
+    _da40Open(l.page, l.view);
+}
+// The step beside the lab (above it on an upright screen): the steps of the phase with the open one in full
+function _da40RenderStep() {
+    const el = _da40El('da40Step'), stage = _da40El('da40Stage'), l = _da40Leg;
+    if (!el || !stage) return;
+    stage.classList.toggle('is-flying', !!l);
+    _da40Show('da40Step', !!l);
+    if (!l) { el.innerHTML = ''; return; }
+    const legs = _da40Data.legs, i = legs.indexOf(l), own = legs.filter(x => x.p === l.p), back = legs[i - 1], on = legs[i + 1];
+    const next = !on ? 'Finish' : on.p === l.p ? 'Next step' : 'Next: ' + on.p.name, brief = _da40Log.brief === null ? window.innerHeight < 740 : _da40Log.brief;
+    el.classList.toggle('is-brief', brief);
+    el.innerHTML = `<div class="d4-where"><b>${_da40Esc(l.p.name)}</b><span>${l.n} of ${own.length}</span><button type="button" id="da40Why" class="d4-link" aria-expanded="${!brief}" onclick="da40Why()">Why?</button></div>`
+        + '<ol>' + own.map(x => `<li${x === l ? ' class="is-now"' : ''}><button type="button"${x === l ? ' aria-current="step"' : ''} onclick="da40Step('${x.key}')"><i class="${x !== l && _da40Log.seen.has(x.key) ? 'is-done' : ''}">${x !== l && _da40Log.seen.has(x.key) ? '✓' : x.n}</i><b>${_da40Esc(x.title)}</b></button>`
+            + (x === l ? `<div class="d4-text"><p class="d4-why">${_da40Esc(l.why)}</p><p class="d4-try"><b>Try it</b> ${_da40Esc(l.task)}</p>${_da40Src(_da40Data.doc, l.where)}</div>` : '') + '</li>').join('') + '</ol>'
+        + `<div class="d4-move">${back ? `<button type="button" id="da40Prev" class="d4-btn" onclick="da40Step('${back.key}')" aria-label="Previous step">‹<span class="d4-long"> Back</span></button>` : ''}<button type="button" id="da40Next" class="d4-btn is-main" onclick="${on ? `da40Step('${on.key}')` : "da40Tab('flight')"}" aria-label="${_da40Esc(next)}"><span class="d4-long">${_da40Esc(next)}</span><span class="d4-short">${on ? 'Next' : 'Finish'}</span> ›</button></div>`;
+    const list = el.querySelector('ol'), now = el.querySelector('.is-now');
+    list.scrollTop = (now.previousElementSibling || now).offsetTop - list.offsetTop;   // the step before stays in sight
+}
+function da40Why() {
+    const el = _da40El('da40Step'), brief = !el.classList.contains('is-brief');
+    _da40Log.brief = brief; _da40SaveLog();
+    el.classList.toggle('is-brief', brief); _da40El('da40Why').setAttribute('aria-expanded', String(!brief)); _da40Fit();
+}
+
+// ── Numbers and checks ──
+const DA40_KINDS = [['limits', 'Numbers'], ['checks', 'Normal steps'], ['fails', 'When it fails']];
+const DA40_PARTS = [['all', 'All systems'], ...DA40_KINDS, ['memory', 'Memory items']];
+const DA40_SPOKEN = { red: 'red', yellow: 'yellow', green: 'green', white: 'white', both: 'white and green' };
+// "Test yourself": the answer keeps its place under a cover until it is tapped
+const _da40Cover = (text, what) => _da40Quiz ? `<button type="button" class="d4-cover" aria-label="Show ${_da40Esc(what)}"><span>${_da40Esc(text)}</span></button>` : _da40Esc(text);
+// numbers and colours in turn: [0, 'red', 25, 'green', 95]
+function _da40Scale(s) {
+    const lo = s[0], hi = s[s.length - 1], x = v => (v - lo) / (hi - lo) * 100, f = v => v.toLocaleString('en-US'), said = [];
+    let cells = '', marks = '', free = 0;
+    for (let i = 1; i < s.length; i += 2) {
+        cells += `<i class="is-${s[i] || 'none'}" style="width:${x(s[i + 1]) - x(s[i - 1])}%"></i>`;
+        if (s[i]) said.push((i === 1 ? 'up to ' + f(s[i + 1]) : i + 2 > s.length - 1 ? 'above ' + f(s[i - 1]) : f(s[i - 1]) + ' to ' + f(s[i + 1])) + ' ' + DA40_SPOKEN[s[i]]);
+        if (i + 2 < s.length) { const t = f(s[i + 1]), at = Math.min(95, Math.max(x(s[i + 1]), free)); marks += `<b style="left:${at}%">${t}</b>`; free = at + (t.length > 3 ? 17 : 12); }   // two close limits stay readable
+    }
+    return `<div class="d4-scale" role="img" aria-label="${said.join(', ')}"><p>${cells}</p>${marks}</div>`;
+}
+// One list: [title, [document, page], rows | steps | { head, rows }, how many of the first steps are memory items]
+function _da40Block(kind, [title, [doc, where], items, memory]) {
+    const steps = (list, from) => `<ol style="--from:${from}">` + list.map((s, i) => `<li>${_da40Cover(s, 'step ' + (from + i + 1))}</li>`).join('') + '</ol>';
+    let body;
+    if (items.rows) { const [corner, ...cols] = items.head; body = `<table><thead><tr><td>${_da40Esc(corner)}</td>${cols.map(c => `<th scope="col">${_da40Esc(c)}</th>`).join('')}</tr></thead><tbody>` + items.rows.map(([name, ...v]) => `<tr><th scope="row">${_da40Esc(name)}</th>${v.map((c, i) => `<td>${_da40Cover(c, name + ', ' + cols[i])}</td>`).join('')}</tr>`).join('') + '</tbody></table>'; }
+    else if (Array.isArray(items[0])) body = '<dl>' + items.map(([name, value, s]) => `<div><dt>${_da40Esc(name)}</dt><dd>${_da40Cover(value, name)}</dd>${s ? _da40Scale(s) : ''}</div>`).join('') + '</dl>';
+    else body = memory ? steps(items.slice(0, memory), 0) + '<hr>' + (items.length > memory ? steps(items.slice(memory), memory) : '') : steps(items, 0);   // the dashed line ends the memory items
+    return `<section class="d4-block is-${kind}"><h4>${_da40Esc(title)}${memory ? ' <small>Memory items</small>' : ''}</h4>${body}${_da40Src(doc, where)}</section>`;
+}
+function _da40RenderNumbers() {
+    const el = _da40El('da40Numbers');
+    el.innerHTML = '<div class="d4-lead">Limits, normal steps and the steps for a failure, by system. A study aid: the current manuals and checklists decide.</div>'
+        + `<div class="d4-find"><input id="da40Find" type="search" placeholder="Search numbers" aria-label="Search numbers" autocomplete="off" spellcheck="false" value="${_da40Esc(_da40Term)}" oninput="_da40Term=this.value;_da40RenderList()"><button type="button" class="d4-btn d4-quiz" aria-pressed="${_da40Quiz}" onclick="da40Test()">Test yourself</button></div>`
+        + `<div class="d4-parts">${DA40_PARTS.map(([id, name]) => `<button type="button" data-part="${id}" onclick="da40SetPart('${id}')">${name}</button>`).join('')}</div><div id="da40List" onclick="_da40Uncover(event)"></div>`;
+    _da40RenderList();
+}
+function da40SetPart(id) { _da40Part = DA40_PARTS.some(([k]) => k === id) ? id : 'all'; _da40RenderList(); }
+function _da40RenderList() {
+    const el = _da40El('da40List');
+    if (!el) return;
+    const parts = document.querySelectorAll('#da40Numbers .d4-parts button');
+    parts.forEach(b => { const on = b.dataset.part === _da40Part; b.setAttribute('aria-pressed', String(on)); if (on) { const r = b.parentElement; r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2; } });
+    const words = _da40Term.trim().toLowerCase().split(/\s+/).filter(Boolean), memory = _da40Part === 'memory', shown = new Set();
+    const kinds = DA40_KINDS.filter(([k]) => ['all', 'memory', k].includes(_da40Part)), flat = _da40Part !== 'all' || words.length;
+    const pick = p => { const s = _da40Sheets(p); return s ? kinds.flatMap(([k]) => (s[k] || []).filter(b => (!memory || b[3]) && !(flat && shown.has(b)) && words.every(w => (p.name + ' ' + p.short + ' ' + JSON.stringify(b)).toLowerCase().includes(w))).map(b => { shown.add(b); return [k, b]; })) : []; };
+    let h = '';
+    if (memory) {   // in the order of the pages in the book
+        const page = ([, b]) => +(b[1][1].match(/\d+/) || [0])[0];
+        h = '<div class="d4-lead">The steps above the dashed line are done from memory, before you read the checklist.</div><div class="d4-blocks">' + DA40_PAGES.flatMap(pick).sort((a, b) => page(a) - page(b)).map(b => _da40Block(...b)).join('') + '</div>';
+    } else {
+        // All systems: one fold for each, with everything that belongs to it. A filter or a search: open, and a list that several systems share appears once.
+        for (const g of _da40Groups()) {
+            const rows = g.items.map(p => { const all = pick(p); if (!all.length) return '';
+                const go = `<button type="button" class="d4-link" onclick="setDa40Page('${p.key}')">Open the 3D lab ›</button>`, body = `<div class="d4-blocks">${all.map(b => _da40Block(...b)).join('')}</div>`;
+                return flat ? `<div class="d4-sys"><h3>${p.icon} ${_da40Esc(p.short)}${go}</h3>${body}</div>` : `<details class="d4-fold" data-sys="${p.key}"${_da40Folds.has(p.key) ? ' open' : ''} ontoggle="_da40Folds[this.open?'add':'delete']('${p.key}')"><summary><i>${p.icon}</i><b>${_da40Esc(p.short)}</b><small>${all.length}</small></summary>${go}${body}</details>`; }).join('');
+            if (rows) h += `<div class="d4-head">${_da40Esc(g.group)}</div>` + rows;
+        }
+    }
+    el.innerHTML = shown.size ? h : '<div class="d4-lead">No matching number or step. Try a different word.</div>';
+}
+function da40Test() {
+    _da40Quiz = !_da40Quiz;
+    document.querySelectorAll('#tool-da40 .d4-quiz').forEach(b => b.setAttribute('aria-pressed', String(_da40Quiz)));
+    if (da40InViewer()) _da40RenderSheet(); else _da40RenderList();
+}
+function _da40Uncover(e) {
+    const c = e.target.closest('.d4-cover'); if (!c) return;
+    const all = [...e.currentTarget.querySelectorAll('.d4-cover')], next = all[all.indexOf(c) + 1];
+    c.replaceWith(c.textContent);
+    if (next) next.focus({ preventScroll: true });
+}
+// The numbers of the open lab: beside it on a wide screen, over it on others
+let _da40SheetOn = false;
+function da40Sheet(open = !_da40SheetOn) {
+    _da40SheetOn = !!open;
+    try { localStorage.setItem('efb_da40_sheet', _da40SheetOn ? '1' : '0'); } catch (e) { /* private mode */ }
+    _da40RenderSheet();
+    const s = _da40El('da40Sheet'); if (_da40SheetOn && s) { s.scrollTop = 0; }
+}
+function _da40RenderSheet() {
+    const el = _da40El('da40Sheet'), btn = _da40El('da40Facts'), stage = _da40El('da40Stage'), p = DA40_PAGES.find(x => x.key === _da40Page), s = _da40Sheets(p);
+    if (!el || !btn) return;
+    const on = !!(s && _da40SheetOn);
+    btn.style.display = s ? '' : 'none'; btn.setAttribute('aria-expanded', String(on));
+    _da40Show('da40Sheet', on); stage.classList.toggle('is-sheet', on);
+    el.innerHTML = on ? `<div class="d4-sheet-top"><b>Numbers</b><button type="button" class="d4-btn d4-quiz" aria-pressed="${_da40Quiz}" onclick="da40Test()">Test yourself</button><button type="button" class="d4-x" onclick="da40Sheet(false)" aria-label="Close numbers">✕</button></div><div onclick="_da40Uncover(event)">`
+        + DA40_KINDS.map(([k, name]) => (s[k] || []).length ? `<h3 class="d4-head">${name}</h3>` + s[k].map(b => _da40Block(k, b)).join('') : '').join('') + '</div>' : '';
+}
+
+// ── The open lab ──
+function _da40RenderSelect() {
+    const sel = _da40El('da40Select');
+    if (!sel) return;
+    if (_da40Leg) {   // during a flight the menu holds the steps
+        sel.setAttribute('aria-label', 'Flight step');
+        sel.innerHTML = _da40Data.phases.map(p => `<optgroup label="${_da40Esc(p.name)}">` + _da40Data.legs.filter(l => l.p === p).map(l => `<option value="step:${l.key}">${l.n}. ${_da40Esc(l.title)}</option>`).join('') + '</optgroup>').join('');
+        sel.value = 'step:' + _da40Leg.key;
+        return;
+    }
+    sel.setAttribute('aria-label', 'DA40 system');
+    sel.innerHTML = _da40Groups().map(g => `<optgroup label="${_da40Esc(g.group)}">` + g.items.map(p => `<option value="${_da40Esc(p.key)}">${p.icon} ${_da40Esc(p.name)}</option>`).join('') + '</optgroup>').join('');
+    sel.value = _da40Page;
+}
+function da40Pick(v) { if (String(v).startsWith('step:')) da40Step(v.slice(5)); else setDa40Page(v); }
 function setDa40Page(k) {
     const p = DA40_PAGES.find(x => x.key === k) || DA40_PAGES.find(x => x.key === _da40Page) || DA40_PAGES[0];
     if (!p) return;
-    _da40Page = p.key;
-    const box = document.getElementById('da40FrameBox'), load = document.getElementById('da40Loading');
+    _da40Leg = null;
+    _da40Open(p, '');
+}
+function _da40Open(p, view) {
+    const box = _da40El('da40FrameBox'), load = _da40El('da40Loading'), sc = _da40Scroller();
     if (!box) return;
-    const wasViewer = da40InViewer();
-    const g = document.getElementById('da40Grid'), v = document.getElementById('da40Viewer');
-    if (g) g.style.display = 'none';
-    if (v) v.style.display = '';
-    if (!wasViewer) { _da40RenderSelect(); const sc0 = _da40Scroller(); if (sc0) sc0.scrollTop = 0; }
-    const sel = document.getElementById('da40Select'); if (sel) sel.value = p.key;
-    const full = document.getElementById('da40Full'); if (full) full.setAttribute('href', p.file);
-    const nm = document.getElementById('da40Name'); if (nm) { nm.textContent = p.name + ' · ' + p.desc; nm.title = p.name + ' · ' + p.size + ' · ' + p.desc; }
-    let frame = document.getElementById('da40Frame');
-    const tapped = !!frame;   // switched from the select while a model is open
-    if (frame && frame.getAttribute('src') === p.file) { _da40Scroll(tapped); return; }
+    if (!da40InViewer()) {
+        _da40From = sc ? sc.scrollTop : 0;
+        let open = '0'; try { open = localStorage.getItem('efb_da40_sheet') || '0'; } catch (e) { /* private mode */ }
+        _da40SheetOn = open === '1' && _da40WideScreen();   // where it would cover the lab it starts closed
+        if (sc) sc.scrollTop = 0;
+    }
+    _da40Page = p.key;
+    ['da40Tabs', 'da40Grid', 'da40Flight', 'da40Numbers'].forEach(id => _da40Show(id, false));
+    _da40Show('da40Viewer', true); _da40Show('da40Note', true);
+    const back = _da40El('da40Back'); if (back) back.textContent = '‹ ' + { systems: 'Systems', flight: 'Flight', numbers: 'Numbers' }[_da40TabOn];
+    const nm = _da40El('da40Name'); if (nm) { nm.textContent = p.name + ' · ' + p.desc; nm.title = p.name + ' · ' + p.size + ' · ' + p.desc; }
+    _da40RenderSelect(); _da40RenderStep(); _da40RenderSheet();
+    if (!_da40Data) _da40Load().then(d => { if (d && da40InViewer()) _da40RenderSheet(); });
+    _da40Hold = view;
+    let frame = _da40El('da40Frame');
+    const tapped = !!frame;   // switched while a lab is open
+    if (frame && frame.dataset.file === p.file && frame.dataset.ready) {   // the same lab: another view needs no reload
+        if (view) _da40Turn(frame, view);
+        _da40Fit(); _da40Scroll(tapped); return;
+    }
     if (!frame) {
         frame = document.createElement('iframe');
         frame.id = 'da40Frame';
         frame.title = 'DA40 3D study model';
+        // Scripts-only sandbox (own opaque origin): the page cannot reach the app's storage. No page needs more since 5.70.0.
+        frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.style.cssText = 'display:block;width:100%;height:460px;min-height:420px;border:0;background:#0b0f14;';
         box.insertBefore(frame, box.firstChild);
-        if (!_da40Wired) { _da40Wired = true; window.addEventListener('resize', _da40Fit); window.addEventListener('orientationchange', _da40Fit); }
+        if (!_da40Wired) { _da40Wired = true; window.addEventListener('resize', _da40Fit); window.addEventListener('orientationchange', _da40Fit); window.addEventListener('message', _da40Said); }
     }
     _da40Fit();
     _da40Scroll(tapped);
@@ -6117,37 +6375,65 @@ function setDa40Page(k) {
         load.innerHTML = `<div style="font-size:26px;">${p.icon}</div><div style="font-weight:700;color:#ddd;">Loading ${_da40Esc(p.short)}…</div><div style="font-size:12px;">${_da40Esc(p.size)} the first time · saved for offline after that</div>`;
         load.style.display = 'flex';
     }
-    frame.onload = () => { if (frame.getAttribute('src') === p.file && load) load.style.display = 'none'; };
-    // Scripts-only sandbox (own opaque origin). sameOrigin pages (5.63.6, the two G1000 pages) build inner frames (srcdoc)
-    // that must reach the page, which only works with allow-same-origin; they were checked for storage and network use (none).
-    // Set before every src change: sandbox flags apply at the frame's next navigation.
-    frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox' + (p.sameOrigin ? ' allow-same-origin' : ''));
-    frame.setAttribute('src', p.file);
+    const src = p.file + (view ? '#' + view : '');
+    _da40Link(view);
+    frame.dataset.file = p.file; frame.dataset.ready = '';
+    frame.onload = () => { if (frame.dataset.file !== p.file) return; frame.dataset.ready = '1'; if (load) load.style.display = 'none'; };
+    frame.setAttribute('src', src);
 }
-// 5.61.0: the frame takes the screen space left under the sticky row; the row sticks under the tool header.
+// Another view of the open lab, without a reload. The frame is locked, so the app sends messages; the lines at the end of every page in public/da40/ act on them.
+function _da40Turn(frame, view) {
+    const there = _da40View === view;
+    frame.contentWindow.postMessage({ da40: 'open', view }, '*');
+    _da40Link(view);
+    if (there) _da40Still(frame);   // nothing changes, so the lab will not report it
+}
+function _da40Link(view) {
+    const full = _da40El('da40Full'), p = DA40_PAGES.find(x => x.key === _da40Page);
+    _da40View = view;
+    if (full && p) full.setAttribute('href', p.file + (view ? '#' + view : ''));
+}
+// A lab reports its view. A flight step names one view, and the lab's guided tour would leave it after some seconds, so the app stops the tour there.
+// Aerodynamics (lesson) and Navigation report only what the user taps; Engine starting names the part of its timeline instead of the step, so the link keeps the step.
+function _da40Said(e) {
+    const frame = _da40El('da40Frame'), d = e.data;
+    if (!frame || !d || typeof d !== 'object' || e.source !== frame.contentWindow) return;
+    const v = [d.view, d.navigation, d.lesson].find(x => typeof x === 'string');
+    if (!v || !/^[a-z]+(\/[1-9])?$/.test(v)) return;
+    if (_da40Hold === v) _da40Still(frame);
+    if (!_da40Hold || v !== d.view) _da40Link(v);
+}
+function _da40Still(frame) { _da40Hold = ''; frame.contentWindow.postMessage({ da40: 'hold' }, '*'); }
+// 5.61.0: the lab takes the screen space left under the sticky row; the row sticks under the tool header.
 let _da40Wired = false;
 function _da40Scroller() { return document.getElementById('tools-extension-panel') || document.scrollingElement; }   // the fixed Tools panel is what scrolls
 function _da40Fit() {
-    const frame = document.getElementById('da40Frame'), box = document.getElementById('da40FrameBox');
+    const frame = _da40El('da40Frame'), box = _da40El('da40FrameBox'), stage = _da40El('da40Stage');
     if (!frame || !box || !box.offsetParent) return;
-    const sc = _da40Scroller(), hd = document.getElementById('tools-extension-header'), bar = document.getElementById('da40Bar');
+    const sc = _da40Scroller(), hd = _da40El('tools-extension-header'), bar = _da40El('da40Bar'), p = DA40_PAGES.find(x => x.key === _da40Page) || {};
     if (bar && hd) bar.style.setProperty('--da40-top', (hd.offsetHeight + 4) + 'px');
     // top of the frame box with the panel scrolled to the top = its viewport top now + how far the panel has scrolled
     const top = box.getBoundingClientRect().top + (sc ? sc.scrollTop : 0);
-    frame.style.height = Math.max(420, Math.round(window.innerHeight - top - 12)) + 'px';
+    // Upright on a phone a lab needs this much, or it squeezes its model (5.70.0); the page scrolls a little instead
+    const least = window.innerWidth < 700 && window.innerHeight > window.innerWidth ? p.tall || 620 : 420;
+    const h = Math.max(least, Math.round(window.innerHeight - top - 12));
+    frame.style.height = h + 'px';
+    if (stage) stage.style.setProperty('--da40-h', h + 'px');
 }
-// After the select switches system, scroll so the sticky row sits right under the tool header.
+// After the select or a step switches the lab, scroll so the sticky row sits right under the tool header.
 function _da40Scroll(tapped) {
     if (!tapped) return;
-    const bar = document.getElementById('da40Bar'), sc = _da40Scroller(), hd = document.getElementById('tools-extension-header');
+    const bar = _da40El('da40Bar'), sc = _da40Scroller(), hd = _da40El('tools-extension-header');
     if (!bar || !sc) return;
+    if (_da40Leg) { sc.scrollTop = 0; return; }   // the step above the lab is what to read next
     sc.scrollTop += bar.getBoundingClientRect().top - ((hd ? hd.offsetHeight : 0) + 4);
 }
 function da40Unload() {
     window.removeEventListener('resize', _da40Fit);
     window.removeEventListener('orientationchange', _da40Fit);
+    window.removeEventListener('message', _da40Said);
     _da40Wired = false;
-    const frame = document.getElementById('da40Frame');
+    const frame = _da40El('da40Frame');
     if (frame) { frame.onload = null; frame.remove(); }
-    const load = document.getElementById('da40Loading'); if (load) load.style.display = 'none';
+    const load = _da40El('da40Loading'); if (load) load.style.display = 'none';
 }
