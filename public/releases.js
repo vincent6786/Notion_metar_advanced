@@ -6,10 +6,32 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.69.1",
+ "title": "Tidier dashboard",
+ "date": "2026-12-25",
+ "sha": null,
+ "prev": "c4ac9f8",
+ "summary": "v5.69.1: tidier dashboard",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📐",
+   "title": "Tidier dashboard",
+   "desc": "The buttons above your airports share one row, so the list starts higher up."
+  }
+ ],
+ "notes": [
+  "Dashboard: List / Cards / Map moved from #mapCtlRow to .dash-toolbar, beside Refresh, + and Edit. The airport count and update time moved into #mapCtlRow, on one line with GFA and Cams. On a phone the first airport starts 32 px higher.",
+  "The boxes are drawn 36 px high (.dash-tb::before) and every control keeps a 44 px touch area. A test checks that no control covers part of another.",
+  "The bar of the map window is unchanged: it hides the count, as it hid the switch before."
+ ],
+ "stats": null
+},
+{
  "v": "5.69.0",
  "title": "Finishing touches on the startup films",
  "date": "2026-12-25",
- "sha": null,
+ "sha": "c4ac9f8",
  "prev": "313c813",
  "summary": "v5.69.0: finishing touches on the startup films",
  "commits": 1,
