@@ -841,6 +841,7 @@ test('update popup and Version History', { timeout: 120000 }, async () => {
         await page.evaluate(v => {
             document.getElementById('whatsNewModal').classList.remove('active');
             if (v) localStorage.setItem('efb_seen_version', v); else localStorage.removeItem('efb_seen_version');
+            window._news = { from: '0.0.0' };   // the admin has the update pop-up switched on (5.70.0), for every version
             checkWhatsNew();
         }, seen || null);
         return { ctx, page, errors };
@@ -1072,9 +1073,60 @@ test('settings sync: format-aware local writes, one batched push, offline queue,
     } finally { await browser.close(); server.close(); }
 });
 
+test('What’s New follows the admin’s switch (5.70.0): quiet unless switched on, only versions from the chosen one, not while the user is typing, before the wishing pond', { timeout: 120000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [];
+    const nextPatch = LATEST.replace(/\d+$/, n => +n + 1), told = NEWS(RELEASES[0]).length > 0 || !(RELEASES[0].items || []).length;   // has the newest release anything for normal users?
+    const app = async (o, run) => {
+        const ctx = await browser.newContext({ ...DEVICE });
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url()); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false } });
+            if (u.pathname === '/api/access' && b.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/access' && b.action === 'get_config') {
+                if (o.wait) await o.wait; if (o.down) return route.fulfill({ status: 503, json: { error: 'test' } });
+                return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: {}, feature_modes: {}, wish: o.wish || null, ...(o.news === undefined ? {} : { news: o.news }) } });
+            }
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.addInitScript(seen => {   // as on the live address, where the version a user has seen is kept
+            Object.defineProperty(window, '__EFB_STAGING', { get: () => false, set: () => {} });
+            const ls = { efb_storage_mode: 'local', efb_access_code: 'TEST-01', efb_onboarded: '1', efb_seen_version: seen, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1' };
+            for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
+        }, o.seen || '5.50.0');
+        const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.setDefaultTimeout(30000);
+        const a = { page, seen: () => page.evaluate(() => localStorage.getItem('efb_seen_version')), open: () => page.evaluate(() => document.getElementById('whatsNewModal').classList.contains('active')),
+            start: async () => { await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => window._newsDue && document.getElementById('launchScreen').style.display === 'none'); if (!o.wait && !o.down) await page.waitForFunction(() => window._news !== undefined); await page.waitForTimeout(300); } };
+        await run(a, o); await ctx.close();
+    };
+    try {
+        await Promise.all([
+            app({}, async (a, o) => {   // never set, then switched on for the newest version, then switched off again
+                await a.start(); assert.deepEqual([await a.open(), await a.seen()], [false, '5.50.0'], 'not a word, and it does not count as seen');
+                o.news = { from: LATEST }; await a.start();
+                if (!told) return assert.equal(await a.open(), false);
+                assert.deepEqual([await a.open(), await a.page.textContent('#whatsNewVersion'), await a.page.locator('#whatsNewList .whatsnew-ver, #whatsNewList .whatsnew-compact').count()], [true, `What's new in v${LATEST}`, 0], 'only this version, although the user missed others before it');
+                await a.page.click('#whatsNewModal .whatsnew-btn'); assert.equal(await a.seen(), LATEST); await a.start(); assert.equal(await a.open(), false, 'once');
+                await a.page.evaluate(() => localStorage.setItem('efb_seen_version', '5.50.0')); o.news = null; await a.start(); assert.equal(await a.open(), false, 'off');
+            }),
+            app({ news: { from: nextPatch } }, async a => { await a.start(); assert.deepEqual([await a.open(), await a.seen()], [false, '5.50.0'], 'from the next update: this version stays quiet'); }),
+            app({ news: { from: 'soon' } }, async a => { await a.start(); assert.equal(await a.open(), false, 'a damaged value counts as off'); }),
+            app({ down: true }, async a => { await a.start(); await a.page.waitForTimeout(700); assert.deepEqual([await a.open(), await a.seen()], [false, '5.50.0'], 'no answer, no window'); }),
+            app({ news: { from: '0.0.0' }, wish: { id: 'w1', note: 'Tell us' } }, async (a, o) => {   // a slow answer: the user is typing already, and a wishing pond is due as well
+                if (!told) return;
+                let answer; o.wait = new Promise(r => { answer = r; }); await a.start(); assert.equal(await a.open(), false);
+                await a.page.evaluate(() => { const i = document.createElement('input'); i.id = 'typing'; document.body.appendChild(i); i.focus(); }); answer(); await a.page.waitForFunction(() => window._news);
+                await a.page.waitForTimeout(3000); assert.deepEqual([await a.open(), await a.page.locator('#wishPond').count()], [false, 0], 'neither window while the user is typing');
+                await a.page.evaluate(() => document.getElementById('typing').blur()); await a.page.waitForSelector('#whatsNewModal.active'); assert.equal(await a.page.locator('#wishPond').count(), 0, 'What’s New comes first');
+                await a.page.click('#whatsNewModal .whatsnew-btn'); await a.page.waitForSelector('#wishPond');
+            }),
+        ]);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('index.html versions its code files with ?v= and exposes Force update', { timeout: 90000 }, async () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    const ver = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(html)[1];
+    const ver = /window\.APP_VERSION\s*=\s*"([^"]+)"/.exec(html)[1];
     const files = ['init.js', 'core.js', 'app.js', 'tools-extension.js', 'releases.js', 'airport-db.js',
                    'airportfrequencies.js', 'metar-db.js', 'styles.css'];
     for (const f of files) {
@@ -1111,17 +1163,21 @@ function copyDir(src, dst) {
         if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
     }
 }
-function makeVariant(dir, { version, dropSkipWaiting }) {
+// older: the page talks to the worker as versions up to 5.69.2 did (it does not say which version it is, and shows the bar without asking the admin's setting)
+function makeVariant(dir, { version, dropSkipWaiting, older }) {
     copyDir(ROOT, dir);
     const idx = path.join(dir, 'index.html'), sw = path.join(dir, 'sw.js');
     let h = fs.readFileSync(idx, 'utf8');
-    const cur = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(h)[1];
+    const cur = /window\.APP_VERSION\s*=\s*"([^"]+)"/.exec(h)[1];
     if (version) h = h.split(cur).join(version);
     h = h.replace("'metar-advanced.vercel.app'", "'127.0.0.1'");
+    if (older) for (const [now, before, n] of [[', page: window.APP_VERSION }', ' }', 3], ['_announceUpdate(v);', '_showUpdateBanner();', 1], ['_announceUpdate(m[1]);', '_showUpdateBanner();', 1], [`["']([^"']+)["']/.exec(t)`, "'([^']+)'/.exec(t)", 1]]) {
+        assert.equal(h.split(now).length - 1, n, now); h = h.split(now).join(before);
+    }
     fs.writeFileSync(idx, h);
     let w = fs.readFileSync(sw, 'utf8');
     if (version) w = w.split(cur).join(version);
-    if (dropSkipWaiting) w = w.replace('self.skipWaiting();', '');
+    if (dropSkipWaiting) w = w.replace('self.skipWaiting();', 'void 0;');
     fs.writeFileSync(sw, w);
 }
 function serveDir(dir) {
@@ -1139,17 +1195,17 @@ function serveDir(dir) {
     return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
-test('service worker update: banner flow and broken-lifecycle fallback', { timeout: 180000, skip: ENGINE !== 'chromium' }, async () => {
+test('service worker update: banner flow and broken-lifecycle fallback; no bar unless the admin wants it, and none in apps up to 5.69.2 (5.70.0)', { timeout: 240000, skip: ENGINE !== 'chromium' }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'metar-sw-'));
-    const dirA = path.join(tmp, 'A'), dirB = path.join(tmp, 'B'), dirB2 = path.join(tmp, 'B2');
-    makeVariant(dirA, {});
+    const dirA = path.join(tmp, 'A'), dirOld = path.join(tmp, 'Old'), dirB = path.join(tmp, 'B'), dirB2 = path.join(tmp, 'B2');
+    makeVariant(dirA, {}); makeVariant(dirOld, { older: true });
     makeVariant(dirB, { version: '9.9.9' });
     makeVariant(dirB2, { version: '9.9.9', dropSkipWaiting: true });
     const browser = await playwright.chromium.launch();
     const servers = [];
-    const scenario = async (deployDir, run) => {
-        const live = path.join(tmp, 'live' + servers.length);
-        copyDir(dirA, live);
+    const scenario = async (deployDir, run, { from = dirA, news = null } = {}) => {
+        const live = path.join(tmp, 'live' + servers.length), admin = { news };
+        copyDir(from, live);
         const server = await serveDir(live); servers.push(server);
         const base = `http://127.0.0.1:${server.address().port}`;
         const ctx = await browser.newContext();
@@ -1157,7 +1213,7 @@ test('service worker update: banner flow and broken-lifecycle fallback', { timeo
             const u = new URL(route.request().url());
             if (whoamiMock(route, u, typeof SECRET !== 'undefined' ? SECRET : null)) return;
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
-            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, name: 'Test', news: admin.news } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
         const page = await ctx.newPage();
@@ -1168,9 +1224,18 @@ test('service worker update: banner flow and broken-lifecycle fallback', { timeo
         const v0 = await page.evaluate(() => window.APP_VERSION);
         assert.notEqual(v0, '9.9.9');
         copyDir(deployDir, live);   // "deploy" in place
-        await run(page);
+        await run(page, admin, v0);
         await ctx.close();
     };
+    const waiting = page => page.waitForFunction(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting), null, { timeout: 20000 });
+    const bar = page => page.evaluate(() => document.getElementById('update-banner').classList.contains('visible')), version = page => page.evaluate(() => window.APP_VERSION);
+    const kept = page => page.evaluate(async () => (await caches.keys()).map(k => (/^metar-go-v(.+)-static$/.exec(k) || [])[1]).filter(Boolean));
+    // The new version waits without a word and does not take over a running app; it comes with the next start
+    const quietly = async (page, v0) => {
+        await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await waiting(page); await page.waitForTimeout(2600);   // the page asks the worker and gives it 2 s
+        assert.deepEqual([await bar(page), await version(page), await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting)), (await kept(page)).includes(v0)], [false, v0, true, true]);
+    };
+    const nextStart = async page => { await page.reload({ waitUntil: 'load' }); assert.equal(await version(page), '9.9.9'); await page.waitForFunction(async () => (await caches.keys()).filter(k => /^metar-go-v.+-static$/.test(k)).join() === 'metar-go-v9.9.9-static', null, { timeout: 20000 }); assert.equal(await bar(page), false); };
     try {
         // Scenario 1: normal update through the banner
         await scenario(dirB, async page => {
@@ -1178,7 +1243,18 @@ test('service worker update: banner flow and broken-lifecycle fallback', { timeo
             await page.waitForSelector('#update-banner.visible', { timeout: 20000 });
             await page.click('#update-banner');
             await page.waitForFunction(() => window.APP_VERSION === '9.9.9', null, { timeout: 8000 });
+        }, { news: { from: '9.0.0' } });
+        // 5.70.0: switched off (or only for later versions), nothing shows. Switched on afterwards, an app that is still open hears of it when it comes back to the front
+        await scenario(dirB, async (page, admin, v0) => {
+            await quietly(page, v0); const back = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+            admin.news = { from: '9.10.0' }; await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11 * 60e3; }); await back(); await page.waitForTimeout(700); assert.equal(await bar(page), false, 'only from a later version on');
+            admin.news = { from: '9.9.9' }; await back(); await page.waitForTimeout(700); assert.equal(await bar(page), false, 'it does not ask again within ten minutes');
+            await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 11 * 60e3; }); await back(); await page.waitForSelector('#update-banner.visible', { timeout: 10000 });
         });
+        await scenario(dirB, async (page, admin, v0) => { await quietly(page, v0); await nextStart(page); });
+        // Apps up to 5.69.2 cannot ask the admin's setting. The new worker answers so that they stay quiet, whatever is switched on
+        await scenario(dirB, async (page, admin, v0) => { await quietly(page, v0); await nextStart(page); }, { from: dirOld, news: { from: '0.0.0' } });
+        assert.equal(/window\.APP_VERSION\s*=\s*'([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), null, 'those apps look for this pattern in the page on the server, and would show their bar');
         // Scenario 2: new worker never activates (SKIP_WAITING ignored) — reload still gets the new version
         await scenario(dirB2, async page => {
             await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
@@ -9752,7 +9828,7 @@ async function da40App(viewport, run) {
         const page = await ctx.newPage(); page.setDefaultTimeout(15000);
         page.on('pageerror', e => errors.push(e.message));
         const start = async () => { await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { try { return typeof openTool === 'function' && typeof da40Step === 'function' && typeof showToast === 'function'; } catch (e) { return false; } }, null, { timeout: 30000 });
-            await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); };   // a test address counts as a preview: the news come up at every start
+            await page.waitForFunction(() => window._newsDue); await page.evaluate(() => { openToolsExtension(); openTool('da40'); }); };
         await start();
         const lab = () => page.frames().find(f => /^blob:/.test(f.url())), labState = async () => { try { return await lab().evaluate(() => [document.getElementById('play').getAttribute('aria-label'), location.hash.slice(1)]); } catch (e) { return []; } };
         // the lab shows this view and its tour stands still
@@ -9881,7 +9957,7 @@ test('DA40 labs offline (5.70.0): a lab opened once is saved with its own versio
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), page = await ctx.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message));
         await ctx.addInitScript(() => { Object.defineProperty(window, '__EFB_SKIP_SW', { get: () => false, set: () => {} }); try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
         const start = async () => { await page.waitForFunction(() => { try { return typeof setDa40Page === 'function' && !!navigator.serviceWorker.controller; } catch (e) { return false; } }, null, { timeout: 30000 });
-            await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); }, ready = () => page.waitForFunction(() => { const f = document.getElementById('da40Frame'); return f && f.dataset.ready === '1'; });
+            await page.waitForFunction(() => window._newsDue); await page.evaluate(() => { openToolsExtension(); openTool('da40'); }); }, ready = () => page.waitForFunction(() => { const f = document.getElementById('da40Frame'); return f && f.dataset.ready === '1'; });
         const saved = n => page.evaluate(async n => { for (let i = 0; i < 100; i++) { for (const k of await caches.keys()) if (/^metar-go-da40-/.test(k)) { const u = (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname); if (u.length >= n) return [k, ...u]; } await new Promise(r => setTimeout(r, 50)); } return []; }, n);
         await page.goto(base + '/', { waitUntil: 'load' }); await start();
         await page.evaluate(() => setDa40Page('g1000-paths')); await ready();
@@ -9930,7 +10006,7 @@ async function filmApp(o, run) {
             const u = new URL(route.request().url()); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
             if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false } });
             if (u.pathname === '/api/access' && b.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Test' } });
-            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: o.mode || 'testers' }, film_window: on && o.window || null } });
+            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { startfilms: on }, feature_modes: { startfilms: o.mode || 'testers' }, film_window: on && o.window || null, news: { from: '0.0.0' } } });
             return route.fulfill({ status: 503, json: { error: 'test' } });
         });
         await ctx.route('**/startfilm.js*', r => o.noScript ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'application/javascript', body: FILM_JS(o) }));

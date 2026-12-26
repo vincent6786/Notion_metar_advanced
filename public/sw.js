@@ -113,14 +113,23 @@ async function purgeEsriTiles() {
 // ── Message: let the page trigger an immediate activation ─────
 // The app shows a "tap to refresh" banner when a new worker is ready; tapping
 // posts SKIP_WAITING so a waiting worker takes over right away, then the page
-// reloads on controllerchange.
+// reloads on controllerchange. Pages say which version they are (page) since 5.70.0.
 self.addEventListener('message', event => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
-        self.skipWaiting();
-    } else if (event.data && event.data.type === 'GET_VERSION') {
-        if (event.ports && event.ports[0]) event.ports[0].postMessage({ version: APP_VER });
+    const d = event.data || {}, port = event.ports && event.ports[0];
+    if (d.type === 'SKIP_WAITING') {
+        if (d.page) self.skipWaiting();
+    } else if (d.type === 'GET_VERSION' && port) {
+        if (d.page) port.postMessage({ version: APP_VER });
+        else event.waitUntil(olderPage().then(version => port.postMessage({ version })));
     }
 });
+// Pages up to 5.69.2 show their blue bar whenever this worker is of another version, whatever the admin chose. So they are told the
+// version they run themselves (it is in the name of their cache), and the new one comes with their next start. They would then activate
+// this worker at once, which is why SKIP_WAITING above needs a page. Can go when nobody runs those versions any more.
+async function olderPage() {
+    const m = (await caches.keys()).map(k => /^metar-go-v([\d.]+)-static$/.exec(k)).find(m => m && m[1] !== APP_VER);
+    return m ? m[1] : APP_VER;
+}
 
 // ── Fetch: route requests ─────────────────────────────────────
 self.addEventListener('fetch', event => {

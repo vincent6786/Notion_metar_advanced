@@ -448,7 +448,22 @@
             return (r.items || []).filter(c => !c.feature || window._isAdminSession || (typeof featureOn === 'function' && featureOn(c.feature)));
         }
 
+        // Are users told about this version at all? The admin decides (Admin → Update pop-up, 5.70.0): get_config brings
+        // news = { from: '5.71.0' }, which means that version and every later one, or null. Until an answer is here nothing shows.
+        function newsAllowed(v) {
+            const n = window._news;
+            return !!n && _isValidVersion(n.from) && cmpVersion(v, n.from) >= 0;
+        }
+        // The answer takes a moment, so on a slow connection the user may already be typing or have another window open
+        function _newsBusy() {
+            const at = document.activeElement, hub = document.getElementById('settingsHub');
+            return !!(at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) || !!(hub && !hub.hidden) ||
+                !!document.querySelector('.modal-overlay.active, .whatsnew-overlay.show, .whatsnew-overlay.active:not(#whatsNewModal), .rp-ov, #wishPond');
+        }
+        let _newsTimer = 0, _newsWaits = 0;   // due, but the user is busy: it looks again for up to two minutes, and the windows that come after it wait (_wishReady)
+
         function checkWhatsNew() {
+            clearTimeout(_newsTimer); _newsTimer = 0;
             let seenVersion = null;
             try { seenVersion = localStorage.getItem('efb_seen_version'); } catch (e) {}
             if (seenVersion === WHATS_NEW.version) return;   // already seen this version
@@ -460,11 +475,13 @@
                     return;
                 }
             } catch (e) {}
-            const rels = selectWhatsNewReleases(seenVersion).filter(r => !(r.items || []).length || _newsItems(r).length);
+            if (!newsAllowed(WHATS_NEW.version)) return;   // it came quietly. Not marked as seen: the admin may still decide to tell everyone
+            const rels = selectWhatsNewReleases(seenVersion).filter(r => newsAllowed(r.v) && (!(r.items || []).length || _newsItems(r).length));
             if (!rels.length) {   // nothing in it for this user: counts as seen, or it would come up the day a feature in testing is switched on for everyone (5.69.0)
                 try { localStorage.setItem('efb_seen_version', WHATS_NEW.version); } catch (e) {}
                 return;
             }
+            if (_newsBusy()) { if (++_newsWaits < 200) _newsTimer = setTimeout(checkWhatsNew, 600); return; }
 
             const sub = document.getElementById('whatsNewVersion');
             sub.innerText = (seenVersion && _isValidVersion(seenVersion) && rels.length > 1)
@@ -2565,7 +2582,7 @@
                 
 
             setInterval(updateClock, 1000);
-            setTimeout(() => { checkWhatsNew(); renderHelpWhatsNew(); }, 500);
+            setTimeout(() => { window._newsDue = true; checkWhatsNew(); renderHelpWhatsNew(); }, 500);
 
             // No background polling: the single reopen handler lives in app.js.
             initHelpAccordion();
@@ -2720,7 +2737,7 @@
         function _wishReady() {
             const vis = id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none'; };
             const setup = [...document.querySelectorAll('.setup-overlay')].some(e => getComputedStyle(e).display !== 'none');
-            return !vis('launchScreen') && !vis('accessGate') && !setup &&   // the welcome hint (no airports yet) is not a pop-up: the pond sits above it
+            return !_newsTimer && !vis('launchScreen') && !vis('accessGate') && !setup &&   // the welcome hint (no airports yet) is not a pop-up: the pond sits above it
                 !document.querySelector('.modal-overlay.active, .whatsnew-overlay.active, .whatsnew-overlay.show, .rp-ov, #wishPond');
         }
         function showWishPond(w) {

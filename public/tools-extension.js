@@ -4807,6 +4807,8 @@ async function fetchToolVisibility() {
             try { (data.feature_modes || {}).startfilms === 'all' ? localStorage.setItem('efb_film_all', '1') : localStorage.removeItem('efb_film_all'); } catch (e) {}
             if (typeof _mapLayersUpdate === 'function') { try { _mapLayersUpdate(); } catch (e) {} }
         }
+        window._news = data.news && typeof data.news === 'object' ? data.news : null;   // may the app tell users about this version? (5.70.0)
+        if (window._newsDue && typeof checkWhatsNew === 'function') checkWhatsNew();   // before the windows below, which wait for it
         applyToolVisibility();
         if (typeof applyThemeVisibility === 'function') applyThemeVisibility();   // admin → Themes (5.42.0)
         if (Array.isArray(data.hidden_aircraft) && typeof applyAdminHiddenAircraft === 'function') applyAdminHiddenAircraft(data.hidden_aircraft);

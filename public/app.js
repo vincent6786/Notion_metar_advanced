@@ -4243,7 +4243,7 @@
                     document.body.classList.add('has-staging-banner');
                 }
                 localStorage.removeItem('efb_seen_version');
-                console.log('[Staging] Preview build — SW bypassed, What\'s New always shown');
+                console.log('[Staging] Preview build — SW bypassed, What\'s New comes at every start while the admin has it on');
             }
 
             // ── Access gate check ──────────────────────────────────────────

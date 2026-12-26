@@ -635,6 +635,31 @@ test('admin: the release window of the startup films (5.69.0) goes to users who 
     } finally { await admin({ action: 'admin_delete', name: 'Film Rep' }); delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
 });
 
+test('admin: the update pop-up (5.70.0) is off until it is switched on, and the switches kept in the same record do not lose each other', async () => {
+    process.env.API_ADMIN_PASSWORD = 'pw';
+    let n = 0; const admin = (body, pw = 'pw') => call('access', { method: 'POST', headers: ip(730 + n++), body: { ...body, password: pw } });
+    const app = async () => (await call('access', { method: 'POST', headers: ip(760), body: { action: 'get_config' } })).body.news, state = async () => (await admin({ action: 'control_state' })).body.news;
+    try {
+        assert.deepEqual([await app(), await state()], [null, null], 'never set: users are told nothing');
+        const bad = []; for (const [body, pw] of [[{ from: '5.70.0' }, 'wrong'], [{}], [{ from: '' }], [{ from: true }], [{ from: '5.70' }], [{ from: '5.70.0<b>' }], [{ from: ['5.70.0'] }]]) bad.push((await admin({ action: 'set_news', ...body }, pw || 'pw')).code);
+        assert.deepEqual(bad, [401, 400, 400, 400, 400, 400, 400]); assert.equal(redis.store.has('efb:config:features'), false, 'refused requests store nothing');
+        assert.deepEqual((await admin({ action: 'set_news', from: '5.71.0' })).body, { success: true, news: { from: '5.71.0' } }); assert.deepEqual([await app(), await state()], [{ from: '5.71.0' }, { from: '5.71.0' }]);
+        assert.equal((await call('access', { method: 'POST', headers: ip(761), body: { action: 'get_config' } })).body.feature_modes.startfilms, 'testers', 'the features keep their defaults');
+        // three settings in one record: each one is saved without touching the others
+        await admin({ action: 'set_features', features: { webcams: 'all' } }); await admin({ action: 'set_film_window', on: true, title: 'Films', text: '' });
+        assert.deepEqual(await app(), { from: '5.71.0' }, 'kept by the feature switches and by the release window');
+        await admin({ action: 'set_news', from: null });
+        const cfg = (await call('access', { method: 'POST', headers: ip(762), body: { action: 'get_config' } })).body; assert.deepEqual([cfg.news, cfg.feature_modes.webcams, await state()], [null, 'all', null]);
+        assert.equal((await admin({ action: 'film_window' })).body.film_window.title, 'Films', 'and the other way round');
+        // a damaged value counts as off
+        redis.store.set('efb:config:features', { ...redis.store.get('efb:config:features'), news: { from: 'soon' } }); assert.equal(await app(), null);
+        // only for admins with "Announcements & maintenance"; the owner finds the change in the log
+        assert.equal((await admin({ action: 'admin_create', name: 'News Rep', new_password: 'news-rep-pw-123', perms: ['visibility'] })).code, 200);
+        assert.equal((await call('access', { method: 'POST', headers: ip(763), body: { action: 'set_news', from: null, admin_name: 'News Rep', password: 'news-rep-pw-123' } })).code, 403);
+        assert.ok((await admin({ action: 'admin_list' })).body.log.some(e => e.action === 'set_news' && e.who === 'owner'));
+    } finally { await admin({ action: 'admin_delete', name: 'News Rep' }); delete process.env.API_ADMIN_PASSWORD; redis.store.delete('efb:config:features'); }
+});
+
 // ── weather: dashboard map layers from AWC (5.25.0) ───────────────────────
 test('weather: map layers — hazards and station tiles from AWC, cached and shared, tiles validated', async () => {
     process.env.AVWX_KEY_1 = 'test-key';

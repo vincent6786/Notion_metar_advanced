@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/styles.css?v=5.70.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = '5.70.0';</script>
+    <script>window.APP_VERSION = "5.70.0";</script><!-- keep the double quotes: apps up to 5.69.2 look for single ones and would show their blue update bar without asking -->
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
@@ -3207,7 +3207,7 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">🆕 What's New Popup</div>
-                        <div class="help-a">On each app update, a popup shows once to highlight new features. Once dismissed it won't appear again for that version. You can always revisit the changelog here at the top of this Help tab.</div>
+                        <div class="help-a">After an app update, a popup may show once what is new. Once dismissed it won't appear again for that version. You can always revisit the changelog here at the top of this Help tab.</div>
                     </div>
                 </div>
                 
@@ -5220,10 +5220,22 @@
                 try {
                     const ch = new MessageChannel();
                     ch.port1.onmessage = e => finish((e.data && e.data.version) || null);
-                    worker.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+                    worker.postMessage({ type: 'GET_VERSION', page: window.APP_VERSION }, [ch.port2]);
                 } catch (e) { finish(null); }
                 setTimeout(() => finish(null), 2000);
             });
+        }
+
+        // Users hear about an update only if the admin wants them to (Admin → Update pop-up). The app may have been open for
+        // days, so the setting is asked for afresh. Without a yes, the new version simply comes with the next start.
+        let _found = null;   // the new version that is waiting: { v, at }
+        function _announceUpdate(v) {
+            if (_found && _found.v === v && Date.now() - _found.at < 10 * 60 * 1000) return;
+            _found = { v, at: Date.now() };
+            fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) })
+                .then(r => r.ok ? r.json() : {})
+                .then(d => { if (d.news && (!v || cmpVersion(v, d.news.from) >= 0)) _showUpdateBanner(); })
+                .catch(() => {});
         }
 
         // A worker is waiting/installed: if it carries the version this page already
@@ -5232,9 +5244,9 @@
             if (!worker) return;
             const v = await askWorkerVersion(worker);
             if (v && v === window.APP_VERSION) {
-                try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+                try { worker.postMessage({ type: 'SKIP_WAITING', page: window.APP_VERSION }); } catch (e) {}
             } else {
-                _showUpdateBanner();
+                _announceUpdate(v);
             }
         }
 
@@ -5256,7 +5268,7 @@
             // Check for a fresh deploy now, whenever the app regains focus, and hourly.
             const check = () => { reg.update().catch(() => {}); };
             check();
-            document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); if (_found) _announceUpdate(_found.v); } });
             setInterval(check, 60 * 60 * 1000);
         }
 
@@ -5265,8 +5277,8 @@
             fetch('/index.html', { cache: 'no-store' })
                 .then(r => r.ok ? r.text() : '')
                 .then(t => {
-                    const m = /window\.APP_VERSION\s*=\s*'([^']+)'/.exec(t);
-                    if (m && m[1] !== window.APP_VERSION) _showUpdateBanner();
+                    const m = /window\.APP_VERSION\s*=\s*["']([^"']+)["']/.exec(t);
+                    if (m && m[1] !== window.APP_VERSION) _announceUpdate(m[1]);
                 })
                 .catch(() => {});
         }
@@ -5279,7 +5291,7 @@
             _reloadingForUpdate = true;
             const b = document.getElementById('update-banner');
             if (b) b.innerHTML = '<span>⏳</span> Updating…';
-            const activate = w => { try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {} };
+            const activate = w => { try { w.postMessage({ type: 'SKIP_WAITING', page: window.APP_VERSION }); } catch (e) {} };
             if (_swReg && _swReg.waiting) {
                 activate(_swReg.waiting);
             } else if (_swReg && _swReg.installing) {

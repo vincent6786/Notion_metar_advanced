@@ -88,7 +88,7 @@ const ACTION_PERM = {
     film_window: 'visibility', set_film_window: 'visibility',
     aircraft_add: 'aircraft', aircraft_delete: 'aircraft', set_token_expiry: 'aircraft',
     set_pref_runways: 'runways',
-    control_state: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
+    control_state: 'control', set_news: 'control', set_announcement: 'control', clear_announcement: 'control', set_maintenance: 'control',
     wish_start: 'control', wish_stop: 'control', wish_state: 'control', wish_reply: 'control',
     report_list: 'reports', report_update: 'reports',
 };
@@ -99,7 +99,7 @@ function adminMay(who, action) {
 }
 
 // Activity log (owner sees it in 🔑 Admins): who asked for which change, newest first, last 300. No passwords.
-const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features', 'set_film_window',
+const ADMIN_LOGGED = new Set(['create', 'update', 'revoke', 'restore', 'delete', 'preset_set', 'preset_clear', 'set_config', 'set_hidden_aircraft', 'set_hidden_themes', 'set_features', 'set_film_window', 'set_news',
     'aircraft_add', 'aircraft_delete', 'set_token_expiry', 'set_announcement', 'clear_announcement', 'set_maintenance', 'wish_start', 'wish_stop', 'wish_reply', 'set_wish_inbox', 'report_update', 'set_pref_runways',
     'admin_create', 'admin_update', 'admin_delete']);
 async function adminLog(who, action, body) {
@@ -154,6 +154,16 @@ function filmWindow(raw) {
     const w = raw && typeof raw === 'object' && raw.film_window && typeof raw.film_window === 'object' ? raw.film_window : {};
     return { on: w.on === true, id: typeof w.id === 'string' ? w.id : '', title: typeof w.title === 'string' ? w.title : '', text: typeof w.text === 'string' ? w.text : '' };
 }
+
+// Update pop-up (5.70.0): does the app tell users about a new version (What's New window, "Update available" bar)? { from: '5.71.0' } = yes, about this
+// version and every later one. null = no, which is also the answer while the admin has never set it. Kept as news in efb:config:features too.
+const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+function newsConfig(raw) {
+    const n = raw && typeof raw === 'object' ? raw.news : null;
+    return n && typeof n === 'object' && VERSION_RE.test(n.from) ? { from: n.from } : null;
+}
+// What efb:config:features holds besides the modes: whoever saves one part keeps the others
+const featureExtras = raw => Object.fromEntries(['film_window', 'news'].filter(k => raw && typeof raw === 'object' && raw[k]).map(k => [k, raw[k]]));
 
 function sanitizeCode(raw) {
     return (raw || '').toString().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 20);
@@ -553,7 +563,7 @@ export default async function handler(req, res) {
         const hidden_aircraft = Array.isArray(hiddenAc) ? hiddenAc.filter(id => typeof id === 'string') : [];   // admin → Aircraft tab (5.29.0)
         const pref_runways = prefRwy && typeof prefRwy === 'object' && !Array.isArray(prefRwy) ? prefRwy : {};   // admin → Runways tab (5.32.0)
         const hidden_themes = [...new Set(themes.filter(id => typeof id === 'string' && id !== 'default'))];   // admin → Themes (5.42.0)
-        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, film_window, announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish, wish_inbox });
+        return res.json({ hidden_tools: tools, hidden_themes, hidden_aircraft, pref_runways, features, feature_modes, film_window, news: newsConfig(feat), announcement: live ? { id: ann.id, text: ann.text, level: ann.level } : null, report_replies: replies, preset, wish, wish_inbox });
     }
 
     // ── REPORTS (user side) — needs an active access code, no admin password ──
@@ -730,7 +740,7 @@ export default async function handler(req, res) {
         if (!f || typeof f !== 'object' || Array.isArray(f) || !Object.keys(f).every(k => FEATURE_IDS.includes(k) && FEATURE_MODES.includes(f[k])))
             return res.status(400).json({ error: "features must map " + FEATURE_IDS.join(', ') + " to 'off', 'testers' or 'all'" });
         const raw = await kv.get('efb:config:features'), modes = { ...featureModes(raw), ...f };
-        await kv.set('efb:config:features', raw && raw.film_window ? { ...modes, film_window: raw.film_window } : modes);
+        await kv.set('efb:config:features', { ...modes, ...featureExtras(raw) });
         return res.json({ success: true, feature_modes: modes });
     }
 
@@ -741,9 +751,18 @@ export default async function handler(req, res) {
         if (action === 'set_film_window') {
             if (typeof body.on !== 'boolean') return res.status(400).json({ error: 'on must be true or false' });
             w = { on: body.on, id: body.on && !w.on ? 'f' + Date.now().toString(36) : w.id, title: cleanText(body.title, 40), text: cleanText(body.text, 300, true) };
-            await kv.set('efb:config:features', { ...featureModes(raw), film_window: w });
+            await kv.set('efb:config:features', { ...featureModes(raw), ...featureExtras(raw), film_window: w });
         }
         return res.json({ success: true, film_window: w });
+    }
+
+    // ── SET_NEWS — tell users about new versions from this one on, or (from: null) not at all (5.70.0) ──
+    if (action === 'set_news') {
+        const from = body.from;
+        if (from !== null && !(typeof from === 'string' && VERSION_RE.test(from))) return res.status(400).json({ error: "from must be a version such as '5.71.0', or null" });
+        const raw = await kv.get('efb:config:features'), news = from ? { from } : null;
+        await kv.set('efb:config:features', { ...featureModes(raw), ...featureExtras(raw), news });
+        return res.json({ success: true, news });
     }
 
     // ── SET_HIDDEN_THEMES — app themes hidden from every user (5.42.0). 'default' can never be hidden. ──
@@ -937,11 +956,11 @@ export default async function handler(req, res) {
         return res.json({ success: true, maintenance: { on, message } });
     }
 
-    // ── CONTROL_STATE — announcement + maintenance as the console shows them ──
+    // ── CONTROL_STATE — announcement, maintenance and update pop-up as the console shows them ──
     if (action === 'control_state') {
-        const [ann, mnt, hidden, hiddenTh] = await Promise.all([kv.get('efb:config:announcement'), kv.get('efb:config:maintenance'), kv.get('efb:config:hidden_tools'), kv.get('efb:config:hidden_themes')]);
+        const [ann, mnt, hidden, hiddenTh, feat] = await Promise.all([kv.get('efb:config:announcement'), kv.get('efb:config:maintenance'), kv.get('efb:config:hidden_tools'), kv.get('efb:config:hidden_themes'), kv.get('efb:config:features')]);
         const liveAnn = ann && typeof ann === 'object' && ann.text && (!ann.expires || Date.parse(ann.expires) > Date.now()) ? ann : null;
-        return res.json({ announcement: liveAnn, maintenance: { on: !!(mnt && mnt.on), message: (mnt && mnt.message) || '', env: process.env.MAINTENANCE_MODE === 'true' },
+        return res.json({ announcement: liveAnn, maintenance: { on: !!(mnt && mnt.on), message: (mnt && mnt.message) || '', env: process.env.MAINTENANCE_MODE === 'true' }, news: newsConfig(feat),
                           hidden_tools: Array.isArray(hidden) ? hidden : [],
                           hidden_themes: Array.isArray(hiddenTh) ? hiddenTh.filter(id => typeof id === 'string' && id !== 'default') : [] });
     }
