@@ -1563,7 +1563,11 @@
         ================================================================ -->
         <div id="tab-dashboard" class="view-section">
             <div class="dash-toolbar">
-                <div class="dash-count"><span id="multiAirportCount">0 airports</span><small id="multiLastUpdated"></small></div>
+                <div id="multiViewToggle" role="group" aria-label="Dashboard view">
+                    <button type="button" id="dashViewList" class="unit-pill" onclick="setDashView('list')">List</button>
+                    <button type="button" id="dashViewGrid" class="unit-pill" onclick="setDashView('grid')">Cards</button>
+                    <button type="button" id="dashViewMap"  class="unit-pill" onclick="setDashView('map')">Map</button>
+                </div>
                 <button type="button" id="multiRefreshBtn" class="dash-tb" onclick="forceRefreshDashboard()" aria-label="Refresh all airports" title="Refresh all airports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 4.500V11h-6.500"/></svg></button>
                 <button type="button" id="dashAddBtn" class="dash-tb" onclick="dashAdd()" aria-label="Add an airport" title="Add an airport" aria-expanded="false" aria-controls="dashAddForm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                 <button type="button" id="btnReorderDashboard" class="dash-tb" title="Move, pin, group or remove airports">Edit</button>
@@ -1583,13 +1587,9 @@
                 <button class="multi-add-btn" onclick="addMultiAirport()">+ Add</button>
             </div>
             
-            <!-- List / Cards / Map; map-only controls sit in the same row -->
+            <!-- One quiet line: count, time, links. The map window turns this row into its bar (mapFullscreen) -->
             <div class="map-ctl-row" id="mapCtlRow">
-                <div id="multiViewToggle" role="group" aria-label="Dashboard view">
-                    <button type="button" id="dashViewList" class="unit-pill" onclick="setDashView('list')">List</button>
-                    <button type="button" id="dashViewGrid" class="unit-pill" onclick="setDashView('grid')">Cards</button>
-                    <button type="button" id="dashViewMap"  class="unit-pill" onclick="setDashView('map')">Map</button>
-                </div>
+                <div class="dash-count"><span id="multiAirportCount">0 airports</span><small id="multiLastUpdated"></small></div>
                 <button type="button" id="mapForecastBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;" aria-expanded="false" aria-controls="mapTimeBar">⏱ Forecast</button>
                 <button type="button" id="mapFsBtn" class="unit-pill map-ctl-btn" onclick="mapFsClose()" aria-label="Close map">✕ Close</button>
                 <button type="button" id="mapRouteBtn" class="unit-pill map-ctl-btn map-only-btn" style="display:none;">🧭 Route</button>

@@ -10238,6 +10238,12 @@ test('dashboard list (5.68.0): Edit moves, pins, groups and removes with Undo; t
         await page.evaluate(async () => { multiAirports = ['KAAA', 'KBBB', 'KCCC', 'KDDD', 'KEEE']; localStorage.setItem('efb_multi_airports', JSON.stringify(multiAirports)); renderMultiDashboard(); await Promise.all(multiAirports.map(fetchMultiAirportData)); });
         s = await see(); assert.deepEqual([s.form, s.bar, s.count, s.saved, s.view, s.rows, s.cards], [false, [true, true, true], '5 airports', null, ...(w < 600 ? ['list', 5, 0] : ['grid', 0, 5])], 'phones start with the list, larger screens with the cards');
         if (w >= 600) { await tap('#dashViewList'); s = await see(); assert.deepEqual([s.rows, s.cards, s.saved], [5, 0, 'list']); }
+        // the head is one row of controls and one line under it; every control answers over 44 px of height, and none takes it from another
+        const head = await page.evaluate(() => { const ids = ['dashViewList', 'dashViewGrid', 'dashViewMap', 'multiRefreshBtn', 'dashAddBtn', 'btnReorderDashboard', 'dashAwcBtn', 'dashCamsBtn'], box = q => document.querySelector(q).getBoundingClientRect();
+            const tall = ids.map(id => { const r = box('#' + id), x = (r.left + r.right) / 2; let n = 0; for (let y = Math.floor(r.top) - 20; y < r.bottom + 20; y++) if (document.elementFromPoint(x, y + 0.5)?.closest('#' + id)) n++; return n; });
+            const mid = q => { const r = box(q); return Math.round((r.top + r.bottom) / 2); };
+            return { tall, row: Math.abs(mid('#multiViewToggle') - mid('#dashAddBtn')) <= 1, line: Math.abs(mid('.dash-count') - mid('#dashCamsBtn')) <= 1, apart: box('#multiViewToggle').right <= box('#multiRefreshBtn').left, high: Math.round(box('#multiGrid').top - box('.dash-toolbar').top) }; });
+        assert.ok(head.tall.every(n => n >= 43), 'finger-sized, nothing covered: ' + head.tall); assert.deepEqual([head.row, head.line, head.apart], [true, true, true]); assert.ok(head.high <= 92, 'the head stays low: ' + head.high);
         // Edit: a tap on the line does nothing, the arrows move, the star pins, × removes
         await tap('#btnReorderDashboard'); s = await see(); assert.deepEqual([s.btn, s.edit], ['Done', 5]);
         assert.ok(await page.evaluate(() => [...document.querySelectorAll('.dl-row.is-edit button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 40)), 'finger-sized');

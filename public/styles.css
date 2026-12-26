@@ -3358,7 +3358,7 @@
             padding: calc(env(safe-area-inset-top) + var(--top-gap, 0px) + 6px) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
             background: var(--bg, #000); border-bottom: 1px solid var(--border);
         }
-        .map-ctl-row.map-fs-bar #multiViewToggle { display: none !important; }
+        .map-ctl-row.map-fs-bar .dash-count, body.map-fs-on #multiViewToggle { display: none !important; }
         body.has-staging-banner .map-ctl-row.map-fs-bar { top: 28px; }  /* preview builds only: keep the bar below the STAGING strip */
         .multi-map.map-fs {
             position: fixed !important; z-index: 1400;  /* !important: Leaflet sets an inline position:relative */ left: 0; right: 0; bottom: 0; top: 60px;
@@ -6357,31 +6357,39 @@ body.cockpit-dark .hub-done, body.cockpit-dark .hub .set-back { color: #ff3333; 
 }
 
 /* ── Dashboard (5.68.0): one toolbar, List · Cards · Map, one line per airport ── */
+/* One row of controls, then one quiet line (count, time, links). Boxes look 36 px high; the area for the finger stays 44 px. */
 #tab-dashboard :is(.dash-tb, .multi-add-form)[hidden] { display: none !important; }
-.dash-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.dash-count { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--text); }
-.dash-count > * { display: block; }
-.dash-count small { font-size: 12px; font-weight: 500; color: var(--sub-text); }
-.dash-tb { display: flex; align-items: center; justify-content: center; height: 44px; min-width: 44px; padding: 0 13px; border-radius: 12px; border: 1px solid var(--border);
-    background: var(--card-bg); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.dash-tb svg { width: 20px; height: 20px; margin: 0 -2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.dash-tb.is-on { background: var(--accent); border-color: var(--accent); color: var(--th-on-accent, #fff); }
+.dash-toolbar { display: flex; align-items: center; min-height: 44px; margin: 0 -4px 0 0; }   /* -4 px: the box of the last button ends at the edge of the list */
+@media (max-width: 819px) { .dash-toolbar { margin-top: -12px; } }
+.dash-count { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text); }
+.dash-count small { font-size: inherit; font-weight: 500; color: var(--sub-text); }
+.dash-count small:not(:empty)::before { content: ' · '; }
+.dash-tb { position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; height: 44px; min-width: 44px; padding: 0 14px; border: 0; background: none;
+    color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dash-tb::before { content: ''; position: absolute; inset: 4px; z-index: -1; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg); }
+.dash-tb svg { width: 18px; height: 18px; margin: 0 -1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dash-tb.is-on { color: var(--th-on-accent, #fff); }
+.dash-tb.is-on::before { background: var(--accent); border-color: var(--accent); }
 .dash-tb:active { opacity: .7; }
+#multiRefreshBtn { margin-left: auto; }
 #dashAddBtn svg { transition: transform .18s ease; }
 #dashAddBtn.is-on svg { transform: rotate(45deg); }
 .dash-tb.is-busy svg { animation: dash-spin 1s linear infinite; }
 @keyframes dash-spin { to { transform: rotate(360deg); } }
-.multi-add-form { margin-bottom: 10px; }
+.multi-add-form { margin: 4px 0 6px; }
 #tab-dashboard > .multi-add-form { animation: none; }   /* the airport list is placed under it the moment it opens */
 .multi-add-form :is(.multi-add-input, .multi-add-btn) { min-height: 44px; }
 
-#multiViewToggle { display: flex; flex: 0 1 auto; gap: 0; padding: 3px; border-radius: 11px; background: var(--card-bg); border: 0; box-shadow: inset 0 0 0 1px var(--border); }
-#multiViewToggle .unit-pill { position: relative; min-width: 74px; height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--sub-text); font-size: 14px; font-weight: 600; }
-#multiViewToggle .unit-pill::after { content: ''; position: absolute; inset: -3px 0; }   /* 44 px high for the finger */
+#multiViewToggle { display: flex; flex: 0 1 auto; gap: 0; padding: 3px; border-radius: 10px; background: var(--card-bg); border: 0; box-shadow: inset 0 0 0 1px var(--border); }
+#multiViewToggle .unit-pill { position: relative; min-width: 62px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--sub-text); font-size: 14px; font-weight: 600; }
+#multiViewToggle .unit-pill::after { content: ''; position: absolute; inset: -7px 0; }   /* 44 px high for the finger */
 #multiViewToggle .unit-pill.active-unit { background: var(--accent); color: var(--th-on-accent, #fff); }
-.map-ctl-row:not(.map-fs-bar) a.map-ctl-btn { min-height: 44px; padding: 0 7px; border: 0; background: none; box-shadow: none; color: var(--sub-text); font-size: 14px; font-weight: 600; }
-@media (max-width: 379px) { #multiViewToggle .unit-pill { min-width: 60px; padding: 0 6px; } }
-@media (max-width: 339px) { .map-ctl-row:not(.map-fs-bar) a.map-ctl-btn { padding: 0 3px; font-size: 13px; } #multiViewToggle .unit-pill { min-width: 54px; } }
+.map-ctl-row:not(.map-fs-bar) { flex-wrap: nowrap; gap: 0 4px; margin-bottom: 14px; }
+.map-ctl-row:not(.map-fs-bar) a.map-ctl-btn { position: relative; height: 30px; padding: 0 6px; border: 0; background: none; box-shadow: none; color: var(--sub-text); font-size: 12.5px; font-weight: 600; }
+.map-ctl-row:not(.map-fs-bar) a.map-ctl-btn::after { content: ''; position: absolute; inset: 0 0 -14px; }   /* 44 px high for the finger: the free space under the line, never the buttons above it */
+#dashCamsBtn { margin-right: -6px; }
+.map-fs-bar #dashCamsBtn { margin-right: 0; }
+@media (max-width: 359px) { #multiViewToggle .unit-pill { min-width: 48px; padding: 0 6px; } .dash-tb { padding: 0 11px; } }
 
 #multiGrid.is-list, #multiGrid.is-list .multi-grid-inner { display: block; margin-top: 0; overflow: visible; }
 .dl-row { display: grid; grid-template: "id cat wd xw" auto "id cat wx rw" auto / 56px 50px minmax(0, 1fr) auto; align-content: center; column-gap: 10px; row-gap: 1px; width: 100%; min-height: 58px; margin: 0; padding: 7px 0;
