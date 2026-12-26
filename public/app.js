@@ -4188,7 +4188,7 @@
 
         // Startup films (5.66.0, Features in Testing "startfilms"): /startfilm.js is only downloaded for users who have the feature, or in
         // an admin session. It saves the film files for the next launch and fills Settings → Look & feel → Startup film.
-        // 5.69.0: it also holds the window in which users choose a film once (admin → Tools); the admin page can open that window here as a preview.
+        // 5.69.0: it also holds the window in which users choose a film once (admin → Startup films); the admin page can open that window here as a preview.
         function startFilmSync() {
             const on = featureOn('startfilms'), see = on || !!window._isAdminSession, row = document.getElementById('startFilmRow');
             let trial = false; try { trial = !!localStorage.getItem('efb_film_window_draft'); } catch (e) {}

@@ -18,9 +18,11 @@
     --danger:   #ff453a;
     --warn:     #ff9f0a;
     --mono:     'SF Mono', 'Fira Code', 'Courier New', monospace;
+    color-scheme: dark;   /* date fields, number arrows and scroll bars too */
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
 
   body {
     background: var(--bg);
@@ -106,23 +108,6 @@
     margin-bottom: 14px;
   }
 
-  /* ── Stats grid ── */
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 16px;
-  }
-  .stat-box {
-    background: var(--card2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 10px;
-    text-align: center;
-  }
-  .stat-num { font-size: 26px; font-weight: 900; }
-  .stat-lbl { font-size: 10px; color: var(--sub); margin-top: 3px; letter-spacing: 1px; text-transform: uppercase; }
-
   /* ── Inputs ── */
   input[type=text], input[type=password], input[type=number] {
     width: 100%;
@@ -135,7 +120,11 @@
     outline: none;
     transition: border-color 0.2s;
   }
-  input:focus { border-color: var(--accent); }
+  select, textarea, input[type=search], input[type=date] { width: 100%; background-color: var(--card2); border: 1px solid var(--border2); color: var(--text); padding: 11px 14px; border-radius: 10px; font-family: inherit; font-size: 14px; outline: none; }
+  textarea { display: block; line-height: 1.45; }
+  select { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238e8e93'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  @media (pointer: coarse) { input[type=text], input[type=search], input[type=number], textarea { font-size: 16px !important; } }   /* below 16 px an iPhone zooms in on the field */
   input.mono { font-family: var(--mono); letter-spacing: 1.5px; text-transform: uppercase; }
 
   /* ── Buttons ── */
@@ -149,28 +138,29 @@
     font-size: 14px;
     font-weight: 700;
     cursor: pointer;
-    border: none;
+    background: #2c2c2e;
+    border: 1px solid var(--border2);
+    color: var(--text);
     transition: opacity 0.2s, transform 0.15s;
   }
   .btn:active { transform: scale(0.97); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: #fff; width: 100%; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; }
   .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
   .btn-ghost { background: var(--card2); border: 1px solid var(--border2); color: var(--sub); }
   .btn-danger { background: rgba(255,69,58,0.15); border: 1px solid rgba(255,69,58,0.3); color: var(--danger); }
-  .btn-success { background: rgba(50,215,75,0.15); border: 1px solid rgba(50,215,75,0.3); color: var(--success); }
   .btn-full { width: 100%; }
 
   /* ── Form row ── */
   .form-row { display: flex; gap: 8px; margin-bottom: 10px; }
-  .form-row input { flex: 1; }
+  .form-row input, .form-row select { flex: 1; min-width: 0; }
 
   /* ── User rows — clickable ── */
   .user-row {
     background: var(--card2);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 10px 12px 10px 14px;
     margin-bottom: 8px;
     display: flex;
     align-items: center;
@@ -183,28 +173,11 @@
   .user-row:hover  { border-color: var(--accent); background: rgba(10,132,255,0.05); }
   .user-row:active { background: rgba(10,132,255,0.1); }
   .user-row.revoked { opacity: 0.6; }
-  .user-code {
-    font-family: var(--mono);
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text);
-    letter-spacing: 1px;
-  }
-  .user-name { font-size: 12px; color: var(--sub); margin-top: 2px; }
-  .user-calls {
-    font-size: 11px;
-    color: var(--sub);
-    background: var(--card);
-    border: 1px solid var(--border);
-    padding: 2px 8px;
-    border-radius: 6px;
-    white-space: nowrap;
-  }
-  .user-calls.hot {
-    color: var(--warn);
-    border-color: rgba(255,159,10,0.4);
-    background: rgba(255,159,10,0.08);
-  }
+  .user-code { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sub); letter-spacing: 1px; }
+  .user-name { font-size: 12px; color: var(--sub); margin-top: 2px; line-height: 1.4; }
+  .user-top { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 9px; }
+  .user-nm { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .user-go { color: #5a5a5e; font-size: 16px; }
   .status-pill {
     font-size: 10px;
     font-weight: 800;
@@ -213,7 +186,6 @@
     border-radius: 6px;
     white-space: nowrap;
   }
-  .status-active  { background: rgba(50,215,75,0.12); color: var(--success); }
   .status-revoked { background: rgba(255,69,58,0.12); color: var(--danger); }
 
   /* ── Filter chips ── */
@@ -291,9 +263,7 @@
 
   /* ── Message line ── */
   .msg { font-size: 12px; min-height: 18px; margin-top: 8px; font-weight: 600; }
-
-  /* ── Divider ── */
-  .divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  body.in .msg:empty { min-height: 0; margin: 0 !important; }
 
   /* ── Empty state ── */
   .empty { text-align: center; padding: 30px; color: var(--sub); font-size: 13px; }
@@ -308,37 +278,98 @@
     margin: 20px 0 10px;
   }
 
-  /* ── Tab bar ── */
-  .tab-bar {
-    display: flex;
-    background: var(--card2);
-    border: 1px solid var(--border2);
-    border-radius: 12px;
-    padding: 3px;
-    gap: 2px;
-    margin-bottom: 20px;
+  /* ── Menu and pages (5.70.0): a phone shows one at a time (body.at-menu = the menu), from 760 px on both stand side by side ── */
+  body.in .header { display: none; }
+  body.in .wrapper { max-width: 1060px; padding-top: 12px; }
+  .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .menu { position: sticky; top: 12px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 8px; }
+  .menu::-webkit-scrollbar { display: none; }
+  .menu-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 4px 4px 12px; }
+  .menu-top b { font-size: 20px; font-weight: 900; letter-spacing: -0.3px; white-space: nowrap; }
+  .menu-top b span { color: var(--accent); }
+  .who-line { font-size: 12px; color: var(--sub); line-height: 1.4; }
+  #find { padding: 11px 14px; }
+  .mgroup { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--sub); margin: 18px 4px 7px; }
+  .mcard { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; overflow: hidden; }
+  .mrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 12px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .mrow:first-child { border-top: 0; }
+  .mrow:hover { background: rgba(255,255,255,0.04); }
+  .mrow[aria-current=page] { background: rgba(10,132,255,0.2); }
+  .mrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 14px; }
+  .mi { flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--card2); display: grid; place-items: center; font-size: 17px; }
+  .mt { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.25; }
+  .mt small { display: block; font-size: 12px; font-weight: 400; color: var(--sub); margin-top: 1px; }
+  .ms { flex: none; max-width: 48%; font-size: 13px; color: var(--sub); text-align: right; }
+  .ms.on { color: var(--success); } .ms.part { color: var(--warn); } .ms.bad { color: #ff6961; font-weight: 700; }
+  .ms.bad.pill { background: var(--danger); color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .find-none { padding: 18px 14px; font-size: 13px; color: var(--sub); line-height: 1.5; }
+  .page-bar { display: flex; align-items: center; gap: 10px; padding: 2px 0 4px; }
+  .page-bar h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .page-back { display: none; }
+  .page-note { font-size: 13px; color: var(--sub); line-height: 1.5; margin-bottom: 16px; }
+  body.at-menu .page { display: none; }
+  body.one-page .shell { display: block; }   /* an admin with a single page needs no menu, only the line that says who is signed in */
+  body.one-page #find, body.one-page #menuList, body.one-page .page-back { display: none; }
+  body.one-page .menu { position: static; display: block; }
+  .hit { animation: hit 1.8s ease-out; }
+  @keyframes hit { 0%, 45% { background-color: rgba(10,132,255,0.38); } }
+  @media (max-width: 759px) {
+    .shell { display: block; }
+    .menu { position: static; max-height: none; }
+    body:not(.at-menu):not(.one-page) .menu { display: none; }
+    body:not(.at-menu):not(.one-page):not([data-page=aircraft]) #tokenBanner { display: none; }   /* it stands above the menu */
+    .page-bar { position: sticky; top: 0; z-index: 20; margin: -12px -20px 8px; padding: 10px 20px; background: rgba(0,0,0,0.88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+    .page-bar h2 { font-size: 17px; }
+    .page-back { display: block; flex: none; min-height: 34px; padding: 4px 12px 4px 9px; border: 1px solid var(--border2); border-radius: 10px; background: var(--card2); color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .mrow .ms::after { content: '›'; margin-left: 9px; color: #5a5a5e; font-weight: 400; }
+    .mrow .ms.pill::after { color: #fff; margin-left: 6px; }
   }
-  .tab-btn {
-    flex: 1;
-    padding: 9px;
-    border: none;
-    border-radius: 9px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    background: transparent;
-    color: var(--sub);
-    transition: all 0.2s;
+  @media (min-width: 760px) {
+    .mrow { min-height: 42px; padding: 5px 10px; } .mt { font-size: 14px; } .ms { font-size: 12px; } .mi { width: 28px; height: 28px; font-size: 15px; border-radius: 8px; } .mgroup { margin-top: 14px; }
+    .drawer-overlay { align-items: center; } .drawer { border-radius: 20px; }
   }
-  .tab-btn.active { background: var(--accent); color: #fff; }
-  /* Six tabs: on a phone the bar scrolls sideways instead of squeezing the labels */
-  .tab-bar { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .tab-bar::-webkit-scrollbar { display: none; }
-  .tab-btn { flex: 1 0 auto; white-space: nowrap; position: relative; }
-  .tab-badge { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; }
-  .tab-badge[hidden] { display: none; }
 
-  /* ── Reports tab ── */
+  /* ── Lists of switches, and folds ── */
+  .rows { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; overflow: hidden; margin-bottom: 16px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 14px; border-top: 1px solid var(--border); cursor: pointer; }
+  .row:first-child { border-top: 0; }
+  .ri { flex: none; width: 24px; text-align: center; font-size: 18px; }
+  .rt { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+  .rt small { display: block; font-size: 12px; font-weight: 400; color: var(--warn); }
+  .row.off .ri { opacity: 0.45; } .row.off .rt { color: var(--sub); }
+  input.sw { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: #48484a; position: relative; cursor: pointer; transition: background 0.2s; }
+  input.sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+  input.sw:checked { background: var(--success); } input.sw:checked::after { transform: translateX(18px); }
+  input.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (min-width: 1000px) { .rows.two { display: grid; grid-template-columns: 1fr 1fr; } .rows.two .row:nth-child(2) { border-top: 0; } .rows.two .row:nth-child(odd) { border-right: 1px solid var(--border); } }
+  .fold { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; margin-bottom: 12px; }
+  .fold > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: '›'; flex: none; color: #8e8e93; font-size: 17px; transform: rotate(90deg); transition: transform 0.2s; }
+  .fold[open] > summary::after { transform: rotate(-90deg); }
+  .fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 14px; }
+  .fold .fs { flex: 1; min-width: 0; font-size: 12px; font-weight: 400; color: var(--sub); text-align: right; }
+  .fold-in { padding: 2px 14px 14px; }
+  .swl { display: block; flex: none; padding: 9px 0 9px 12px; cursor: pointer; } .swl .sw { display: block; }
+  .f-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .f-top .rt { font-size: 15px; font-weight: 700; }
+  .list-line { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--sub); margin: 14px 2px 8px; }
+  #admMsg:empty { display: none; } #admMsg { margin: 0 0 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+
+  /* ── Update pop-up: the switch, and the window and bar as the app shows them (.whatsnew-* in styles.css, #update-banner in index.html) ── */
+  .u-seg.big button { padding: 11px 6px; font-size: 14px; border-radius: 10px; }
+  .u-seg.big { margin-bottom: 12px; }
+  .nw-box { background: #000; border: 1px solid var(--border2); border-radius: 14px; padding: 18px 14px; }
+  .nw { max-width: 380px; margin: 0 auto; background: #1c1c1e; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 24px 22px 18px; }
+  .nw-badge { display: inline-block; background: rgba(10,132,255,0.15); border: 1px solid rgba(10,132,255,0.4); color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; margin-bottom: 12px; }
+  .nw-title { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+  .nw-sub { font-size: 12px; color: var(--sub); margin-bottom: 18px; }
+  .nw-item { display: flex; gap: 12px; background: rgba(255,255,255,0.04); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.5; color: var(--sub); }
+  .nw-item span { font-size: 20px; line-height: 1; margin-top: 1px; } .nw-item b { display: block; font-size: 13px; line-height: 1.35; color: #fff; margin-bottom: 2px; }
+  .nw-btn { background: var(--accent); border-radius: 12px; padding: 13px; margin-top: 18px; text-align: center; font-size: 15px; font-weight: 800; }
+  .nw-link { padding-top: 12px; text-align: center; font-size: 13px; font-weight: 700; color: var(--accent); }
+  .nw-bar { max-width: 380px; margin: 16px auto 0; background: linear-gradient(90deg, #063a7a, #0a3d91); border-bottom: 1px solid #0a84ff; padding: 10px; text-align: center; font-size: 12.5px; font-weight: 700; letter-spacing: 0.4px; } .nw-bar b { color: #7ab8ff; }
+
+  /* ── Reports ── */
   .rp-a-card { background: var(--card2); border: 1px solid var(--border2); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
   .rp-a-card.is-new { border-color: rgba(255,159,10,0.45); }
   .rp-a-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -411,7 +442,6 @@
     padding: 16px 20px 12px;
     border-bottom: 1px solid var(--border);
   }
-  .drawer-title { font-size: 15px; font-weight: 800; }
   .drawer-code  {
     font-family: var(--mono); font-size: 12px; font-weight: 700;
     color: var(--accent); letter-spacing: 1.5px;
@@ -421,7 +451,7 @@
   .drawer-body { padding: 18px 20px; }
   .drawer-lbl  { font-size: 11px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
   .drawer-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-  .drawer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .drawer-3 { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .drawer-3 .btn { flex: 1 1 auto; min-height: 36px; padding: 6px 8px; white-space: nowrap; }
   .drawer { max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
   /* Sticky top bar so close / previous / next stay reachable while scrolling a long user page */
   .drawer-top { position: sticky; top: 0; z-index: 2; background: #1a1a1c; touch-action: none; }
@@ -439,7 +469,6 @@
   /* ── Last seen / usage / control ── */
   .seen-line { font-size: 11px; color: var(--sub); margin-top: 2px; }
   .old-tag { color: var(--warn); font-weight: 800; }
-  .u-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
   .u-sub { font-size: 11px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 1px; margin: 14px 0 6px; }
   .u-svg { width: 100%; height: auto; display: block; }
   .u-svg text { fill: var(--sub); font-size: 9px; font-family: inherit; }
@@ -477,7 +506,7 @@
   .ctl-state { font-weight: 800; }
 
   /* ── Per-user app settings (preset) modal ── */
-  .row-preset-btn { margin-top: 8px; }
+  .row-preset-btn { flex: none; min-height: 34px; padding: 6px 10px; }
   #presetModal { z-index: 110; }
   #presetModal .drawer { overflow-x: hidden; }
   .ps-top { position: sticky; top: 0; z-index: 2; background: #1a1a1c; border-bottom: 1px solid var(--border); padding: 14px 20px 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -494,11 +523,9 @@
   .ps-select { width: 100%; min-width: 0; background: var(--card2); border: 1px solid var(--border2); color: var(--text); padding: 9px 28px 9px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; outline: none; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238e8e93'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
   .ps-select:focus { border-color: var(--accent); }
   .ps-select.set { border-color: rgba(10,132,255,0.6); background-color: rgba(10,132,255,0.08); }
-  /* Release window of the startup films (5.69.0): Tools → Startup films */
-  .fw { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-  .fw-h { font-weight: 700; font-size: 13px; }
+  /* Release window of the startup films (5.69.0) */
   .fw .u-seg { margin: 8px 0; }
-  .fw-now { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: var(--card2); border: 1px solid var(--border2); }
+  .fw-now { font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; background: var(--card2); border: 1px solid var(--border2); }
   .fw-now.live { border-color: var(--success); }
   .fw label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin: 10px 0 4px; }
   .fw label span { font-weight: 500; color: var(--sub); }
@@ -526,7 +553,6 @@
   .ac-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
   .ac-hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
   #acPreview { width: 100%; max-width: 640px; height: auto; background: linear-gradient(#1c2a3a, #0b0f14); border-radius: 8px; display: block; }
-  .who-line { margin-top: 8px; font-size: 12px; color: var(--sub); }
   .adm-add { display: grid; gap: 8px; }
   .adm-add input { margin: 0; }
   .adm-pw { display: flex; gap: 8px; }
@@ -557,8 +583,9 @@
   .tok-manual input { width: auto; margin: 0; }
   .ac-del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--danger); background: rgba(0,0,0,0.75); color: var(--danger); font-size: 13px; line-height: 22px; cursor: pointer; padding: 0; }
   .ac-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-  .ac-bar input { flex: 1 1 180px; min-width: 0; }
-  .ac-count { font-size: 12px; color: var(--sub); }
+  .ac-save { position: sticky; top: 0; z-index: 6; margin: 0 -4px 8px; padding: 8px 4px; background: rgba(0,0,0,0.9); }
+  .ac-count { flex: 1; min-width: 0; font-size: 12px; color: var(--sub); }
+  @media (max-width: 759px) { .ac-save { top: 54px; } }
   #acGrid .ps-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .ac-card { border-color: var(--success); }
   .ac-card.ac-hidden { border-color: #555; }
@@ -570,6 +597,7 @@
   .ps-list:not(.on) .ps-grid-wrap { opacity: 0.55; }
   .ps-group-lbl { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--sub); margin: 8px 0 4px; }
   .ps-group-lbl:first-child { margin-top: 0; }
+  #acGrid .ps-group + .ps-group { margin-top: 14px; }
   .ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
   .ps-ac { position: relative; display: block; border: 2px solid var(--border2); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; padding: 0; color: var(--text); text-align: left; font: inherit; min-width: 0; }
   .ps-ac img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #222; }
@@ -620,14 +648,14 @@
       </select>
       <div class="msg" id="drawerMsg"></div>
 
-      <div class="u-sec" id="drawerUsage"></div>
-
-      <!-- Share actions -->
-      <div class="drawer-lbl" style="margin-top:16px;">Share Code</div>
-      <div class="drawer-row">
-        <button class="btn btn-ghost btn-sm btn-full" onclick="drawerCopyCode()" id="drawerCopyCodeBtn">📋 Copy Code</button>
-        <button class="btn btn-ghost btn-sm btn-full" onclick="drawerCopyMessage()" id="drawerCopyMsgBtn">💬 Copy Message</button>
+      <div class="drawer-3">
+        <button class="btn btn-ghost btn-sm" onclick="drawerCopyCode()" id="drawerCopyCodeBtn">📋 Copy Code</button>
+        <button class="btn btn-ghost btn-sm" onclick="drawerCopyMessage()" id="drawerCopyMsgBtn">💬 Copy Message</button>
+        <button class="btn btn-ghost btn-sm" onclick="openPreset(_drawerCode)" id="drawerPresetBtn">🎛 App settings</button>
       </div>
+      <div id="drawerSeen" style="margin:12px 0 14px;"></div>
+
+      <div id="drawerUsage"></div>
 
       <!-- Status actions -->
       <div class="drawer-actions">
@@ -667,7 +695,6 @@
     <div class="header-badge">Admin Console</div>
     <h1>METAR <span>GO</span></h1>
     <p>Access code management &amp; API monitoring</p>
-    <div class="who-line" id="whoLine" hidden></div>
   </div>
 
   <!-- LOGIN SCREEN -->
@@ -693,292 +720,240 @@
     <!-- GitHub token renewal reminder (5.31.0) -->
     <div id="tokenBanner" class="tok-banner" hidden></div>
 
-    <!-- Tab bar -->
-    <div class="tab-bar">
-      <button class="tab-btn active" id="tabBtnUsers" onclick="switchTab('users')">👥 Access Codes</button>
-      <button class="tab-btn" id="tabBtnStats" onclick="switchTab('stats')">📊 API Stats</button>
-      <button class="tab-btn" id="tabBtnTools" onclick="switchTab('tools')">🔧 Tools</button>
-      <button class="tab-btn" id="tabBtnAircraft" onclick="switchTab('aircraft')">✈️ Aircraft</button>
-      <button class="tab-btn" id="tabBtnRunways" onclick="switchTab('runways')">🛬 Runways</button>
-      <button class="tab-btn" id="tabBtnEvents" onclick="switchTab('events')">⚡ Events</button>
-      <button class="tab-btn" id="tabBtnControl" onclick="switchTab('control')">🛠 Control</button>
-      <button class="tab-btn" id="tabBtnAdmins" onclick="switchTab('admins')" hidden>🔑 Admins</button>
-      <button class="tab-btn" id="tabBtnReports" onclick="switchTab('reports')">📮 Reports<span class="tab-badge" id="reportsBadge" hidden>0</span></button>
-    </div>
+    <div class="shell">
+      <!-- Menu (5.70.0): buildMenu() fills it from PAGES. On a phone it is the first screen, from 760 px on it stays beside the page -->
+      <nav class="menu" id="menu" aria-label="Admin">
+        <div class="menu-top"><b>METAR <span>GO</span> Admin</b><div class="who-line" id="whoLine" hidden></div></div>
+        <input type="search" id="find" placeholder="Find a setting or a person" aria-label="Find a setting or a person" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="findRun()" onkeydown="findKey(event)">
+        <div id="menuList"></div>
+        <div id="findList" hidden></div>
+      </nav>
 
-    <!-- ── USERS TAB ── -->
-    <div id="tabUsers">
+      <main class="page">
+        <div class="page-bar"><button type="button" class="page-back" id="pageBack" onclick="toMenu()">‹ Admin</button><h2 id="pageTitle"></h2></div>
+        <p class="page-note" id="pageNote"></p>
 
-      <!-- Summary stats -->
-      <div class="stats-grid" id="userSummary">
-        <div class="stat-box"><div class="stat-num" style="color:var(--success)">—</div><div class="stat-lbl">Active</div></div>
-        <div class="stat-box"><div class="stat-num" style="color:var(--danger)">—</div><div class="stat-lbl">Revoked</div></div>
-        <div class="stat-box"><div class="stat-num" style="color:var(--accent)">—</div><div class="stat-lbl">Served Today</div></div>
-      </div>
-
-      <!-- Create new code -->
-      <div class="card">
-        <div class="card-title">➕ New Access Code</div>
-        <div class="form-row">
-          <input type="text" id="newName" placeholder="Name (e.g. John)">
-          <input type="text" id="newCode" placeholder="Code" class="mono"
-                 oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9\-]/g,'')">
-        </div>
-        <div class="form-row">
-          <input type="number" id="newLimit" min="10" max="100000" step="1" placeholder="Hourly limit (blank = default)">
-        </div>
-        <div class="form-row">
-          <select id="newSource" title="Weather data source">
-            <option value="avwx">Data source: AVWX</option>
-            <option value="awc">Data source: AWC (beta)</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-ghost btn-sm" onclick="randomCode()" style="white-space:nowrap;">🎲 Random</button>
-          <button class="btn btn-primary" style="flex:1;" onclick="createCode()" id="createBtn">Create Code →</button>
-        </div>
-        <div class="msg" id="createMsg"></div>
-      </div>
-
-      <!-- User list header: label + count -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin:20px 0 10px;">
-        <div class="section-lbl" style="margin:0;">All Access Codes</div>
-        <div id="userCountBadge" style="font-size:11px;color:var(--sub);font-weight:600;"></div>
-      </div>
-
-      <!-- API Usage Banner — BUG FIX: was display:none AND display:flex (latter always won) -->
-      <div id="apiUsageBanner" style="display:none;background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px 14px;margin-bottom:12px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div>
-          <div style="font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--sub);margin-bottom:3px;">API Usage Today</div>
-          <div id="apiUsageText" style="font-size:14px;font-weight:700;">— / —</div>
-        </div>
-        <div style="flex:1;min-width:120px;">
-          <div class="progress-wrap" style="margin-top:0;">
-            <div id="apiUsageBar" class="progress-bar" style="width:0%;background:var(--success);"></div>
-          </div>
-          <div id="apiUsagePct" style="font-size:11px;color:var(--sub);margin-top:4px;text-align:right;">0% used</div>
-        </div>
-      </div>
-
-      <!-- Search + Filter + Sort -->
-      <div style="margin-bottom:12px;">
-        <input type="text" id="userSearch" placeholder="🔍  Search by name or code…"
-               oninput="applyFilters()" style="margin-bottom:8px;font-size:13px;">
-        <div class="filter-row">
-          <div class="filter-chips">
-            <button class="filter-chip active" id="filterAll"     onclick="setFilter('all')">All</button>
-            <button class="filter-chip"        id="filterActive"  onclick="setFilter('active')">🟢 Active</button>
-            <button class="filter-chip"        id="filterRevoked" onclick="setFilter('revoked')">🔴 Revoked</button>
-            <button class="filter-chip"        id="filterTesters" onclick="setFilter('testers')">🧪 Testers</button>
-          </div>
-          <select class="sort-select" id="userSort" onchange="setUserSort(this.value)" aria-label="Sort by">
-            <option value="code">Sort: Code</option>
-            <option value="name">Sort: Name</option>
-            <option value="added">Sort: Date added</option>
-            <option value="seen">Sort: Last used</option>
-            <option value="calls">Sort: Served today</option>
-          </select>
-          <button type="button" class="sort-select sort-dir" id="userSortDir" onclick="flipUserSort()" aria-label="Reverse sort order">↑ A → Z</button>
-        </div>
-      </div>
-
-      <div id="userList"><div class="empty">Loading…</div></div>
-    </div>
-
-    <!-- ── STATS TAB ── -->
-    <div id="tabStats" style="display:none;">
-      <div id="statsContent"><div class="empty">Loading...</div></div>
-    </div>
-
-    <!-- ── TOOLS TAB ── -->
-    <div id="tabTools" style="display:none;">
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Tool Visibility</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Toggle tools on/off for all users. Admin always sees all tools with a <span style="color:var(--warn);">👁 HIDDEN</span> badge.</div>
-      <div id="toolToggles"><div class="empty">Loading...</div></div>
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:22px 0 10px;">Theme Visibility</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Toggle app themes on/off for all users. Default (Dark) is always available.</div>
-      <div id="themeToggles"><div class="empty">Loading...</div></div>
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:22px 0 10px;">Features in Testing</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:14px;line-height:1.6;">Off: nobody sees it. Testers: only users ticked as testers on their page (👥 Access Codes → tap the user → Features in testing). Everyone: all users. Users get the change the next time the app loads its settings.</div>
-      <div id="featureToggles"><div class="empty">Loading...</div></div>
-    </div>
-
-    <!-- ── AIRCRAFT TAB (5.29.0) — show / hide aircraft for every user ── -->
-    <div id="tabAircraft" style="display:none;">
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Aircraft Visibility</div>
-      <div style="font-size:12px;color:var(--sub);margin-bottom:12px;line-height:1.6;">Tap an aircraft to hide or show it for all users: the Startup Aircraft picker, the shuffles and the runway scene. Users who picked a hidden aircraft get their other picks or the first shown aircraft. Changes reach users the next time the app loads its settings. New aircraft are added to <code>public/aircraft/list.js</code> (see the README there).</div>
-      <div class="ac-bar">
-        <input type="text" id="acFilter" placeholder="Filter aircraft…" oninput="acFilter(this.value)" aria-label="Filter aircraft">
-        <span id="acCount" class="ac-count"></span>
-      </div>
-      <div class="ac-bar">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="acSetAll(false)">Show all</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="acRevert()" id="acRevertBtn" disabled>Undo changes</button>
-        <button type="button" class="btn btn-sm" onclick="acSave()" id="acSaveBtn" disabled>Save</button>
-      </div>
-      <div id="acGrid"><div class="empty">Loading…</div></div>
-
-      <!-- Add / delete aircraft files on GitHub (5.30.0) -->
-      <div class="ac-files" id="acFiles">
-        <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Add or delete aircraft</div>
-        <div id="acFilesState" class="u-note">Checking whether uploads are set up…</div>
-        <div id="acTokenState" class="u-note" hidden></div>
-        <div id="acAddForm" hidden>
-          <div class="ac-form">
-            <label class="ac-f ac-wide">PNG (transparent background, side view, nose pointing right, 1024 px wide or more)
-              <input type="file" id="acPng" accept="image/png" onchange="acPngPicked(this.files[0])"></label>
-            <div class="ac-wide" id="acPreviewWrap" hidden>
-              <canvas id="acPreview" width="640" height="213"></canvas>
-              <label class="ac-chk"><input type="checkbox" id="acFlip" onchange="acMakeImages()"> Flip (make the nose point right)</label>
-              <div id="acImgInfo" class="ac-hint"></div>
+        <!-- ═══ People ═══ -->
+        <div id="tabUsers" hidden>
+          <details class="fold" id="newCodeFold"><summary>＋ New access code</summary><div class="fold-in">
+              <div class="form-row">
+                <input type="text" id="newName" placeholder="Name (e.g. John)">
+                <input type="text" id="newCode" placeholder="Code" class="mono"
+                    oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9\-]/g,'')">
+              </div>
+              <div class="form-row">
+                <input type="number" id="newLimit" min="10" max="100000" step="1" placeholder="Hourly limit (blank = default)">
+              </div>
+              <div class="form-row">
+                <select id="newSource" title="Weather data source">
+                  <option value="avwx">Data source: AVWX</option>
+                  <option value="awc">Data source: AWC (beta)</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-ghost btn-sm" onclick="randomCode()" style="white-space:nowrap;">🎲 Random</button>
+                <button class="btn btn-primary" style="flex:1;" onclick="createCode()" id="createBtn">Create Code →</button>
+              </div>
+              <div class="msg" id="createMsg"></div>
+          </div></details>
+          <input type="text" id="userSearch" placeholder="🔍  Search by name or code…"
+              oninput="applyFilters()" style="margin-bottom:8px;font-size:13px;">
+          <div class="filter-row">
+            <div class="filter-chips">
+              <button class="filter-chip active" id="filterAll"     onclick="setFilter('all')">All</button>
+              <button class="filter-chip"        id="filterActive"  onclick="setFilter('active')">🟢 Active</button>
+              <button class="filter-chip"        id="filterRevoked" onclick="setFilter('revoked')">🔴 Revoked</button>
+              <button class="filter-chip"        id="filterTesters" onclick="setFilter('testers')">🧪 Testers</button>
             </div>
-            <label class="ac-f">Airline / operator <input type="text" id="acAirline" list="acAirlines" maxlength="60" oninput="acAutoNames()" placeholder="EVA Air"></label>
-            <label class="ac-f">Type <input type="text" id="acType" maxlength="60" oninput="acAutoNames()" placeholder="787-9"></label>
-            <label class="ac-f">Livery (optional) <input type="text" id="acLivery" maxlength="60" oninput="acAutoNames()" placeholder="Hello Kitty Jet"></label>
-            <label class="ac-f">Maker (optional) <input type="text" id="acMaker" maxlength="60" placeholder="worked out for Airbus / Boeing"></label>
-            <label class="ac-chk ac-wide"><input type="checkbox" id="acSpecial" onchange="acAutoNames()"> Special aircraft (special livery, one-off, air force…): own Special group, not in the default shuffle</label>
-            <label class="ac-f">Folder <input type="text" id="acFolder" maxlength="60" list="acFolders" oninput="this.dataset.edited=1"></label>
-            <label class="ac-f">File name <input type="text" id="acFileName" maxlength="60" oninput="this.dataset.edited=1"></label>
-            <label class="ac-f">Id (saved on users' devices: never changes) <input type="text" id="acId" maxlength="60" oninput="this.dataset.edited=1"></label>
-            <label class="ac-chk"><input type="checkbox" id="acStartHidden"> Start hidden (show it later above)</label>
+            <select class="sort-select" id="userSort" onchange="setUserSort(this.value)" aria-label="Sort by">
+              <option value="code">Sort: Code</option>
+              <option value="name">Sort: Name</option>
+              <option value="added">Sort: Date added</option>
+              <option value="seen">Sort: Last used</option>
+              <option value="calls">Sort: Served today</option>
+            </select>
+            <button type="button" class="sort-select sort-dir" id="userSortDir" onclick="flipUserSort()" aria-label="Reverse sort order">↑ A → Z</button>
           </div>
-          <datalist id="acAirlines"></datalist><datalist id="acFolders"></datalist>
-          <button type="button" class="btn btn-sm" id="acAddBtn" onclick="acAdd()" disabled>Add to the app</button>
-          <div id="acAddMsg" class="ac-hint"></div>
-          <label class="ac-chk" style="margin-top:14px;"><input type="checkbox" id="acManage" onchange="renderAircraftTab()"> Show 🗑 delete buttons on the aircraft above (deletes the files on GitHub)</label>
+          <div class="list-line"><span id="userCountBadge"></span><span id="userSummary"></span></div>
+          <div id="userList"><div class="empty">Loading…</div></div>
         </div>
-      </div>
-    </div>
 
-    <!-- ── EVENTS TAB ── -->
-    <div id="tabEvents" style="display:none;">
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">API Anomaly Log · last 100 events · 48h window</div>
-      <div id="eventsContent"><div class="empty">Loading...</div></div>
-    </div>
+        <!-- Admins (5.32.0), owner only: named admins with their own password and permissions -->
+        <div id="tabAdmins" hidden>
+          <div class="msg" id="admMsg" role="status"></div>
+          <div id="admList"><div class="empty">Loading…</div></div>
+          <details class="fold" id="admAddFold" style="margin-top:16px;"><summary>＋ Add an admin</summary><div class="fold-in">
+              <div class="u-note" style="margin:0 0 10px;">Passwords are stored only as a salted hash: copy a generated one now, it can't be shown again.</div>
+              <div class="adm-add">
+                <input type="text" id="admName" maxlength="30" placeholder="Name (e.g. Amy Lin)" autocomplete="off">
+                <div class="adm-pw"><input type="text" id="admPw" maxlength="200" placeholder="Password (12+ characters)" autocomplete="new-password"><button class="btn btn-sm" onclick="admGen('admPw')">Generate</button></div>
+                <div class="adm-perms" id="admNewPerms"></div>
+                <button class="btn btn-primary" onclick="admCreate()">Add admin</button>
+              </div>
+          </div></details>
+          <details class="fold" id="admLogFold"><summary>🕓 Activity <span class="fs">last 100 changes</span></summary><div class="fold-in"><div id="admLog"></div></div></details>
+        </div>
 
-    <!-- ── ADMINS TAB (5.32.0) — owner only: named admins with their own password and permissions ── -->
-    <div id="tabAdmins" style="display:none;">
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Add an admin</div>
-      <div class="u-note" style="margin-bottom:10px;">Each admin logs in with their name and own password and sees only the parts you tick. Only you (the owner, no name) can manage admins. Passwords are stored only as a salted hash: copy a generated one now, it can't be shown again.</div>
-      <div class="adm-add">
-        <input type="text" id="admName" maxlength="30" placeholder="Name (e.g. Amy Lin)" autocomplete="off">
-        <div class="adm-pw"><input type="text" id="admPw" maxlength="200" placeholder="Password (12+ characters)" autocomplete="new-password"><button class="btn btn-sm" onclick="admGen('admPw')">Generate</button></div>
-        <div class="adm-perms" id="admNewPerms"></div>
-        <button class="btn btn-primary" onclick="admCreate()">Add admin</button>
-      </div>
-      <div class="msg" id="admMsg"></div>
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Admins</div>
-      <div id="admList"><div class="empty">Loading…</div></div>
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px;">Activity (last 100 changes)</div>
-      <div id="admLog"></div>
-    </div>
-
-    <!-- ── RUNWAYS TAB (5.32.0) — preferred / calm-wind runway per airport, from the AIP ── -->
-    <div id="tabRunways" style="display:none;">
-      <div style="font-size:10px;font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;">Preferred runways (AIP)</div>
-      <div class="u-note" style="margin-bottom:12px;">For every user's <b>Likely runway</b> line on the METAR wind card. The app keeps this runway while its tailwind is 5 kt or less (crosswind 15 kt or less, gusts included) and shows it in calm wind. Airports not listed use the wind, and in calm wind the runway most used in the last 7 days. Take the runway from the AIP (preferential / calm-wind runway, noise abatement) and note the section.</div>
-      <div class="rw-add">
-        <input type="text" id="rwIcao" maxlength="4" placeholder="ICAO (RCTP)" autocomplete="off" style="text-transform:uppercase;">
-        <input type="text" id="rwRwy" maxlength="3" placeholder="RWY (05R)" autocomplete="off" style="text-transform:uppercase;">
-        <input type="text" id="rwNote" maxlength="80" placeholder="Source (e.g. AIP AD 2.20)">
-        <button class="btn btn-primary" onclick="rwAdd()">Add</button>
-      </div>
-      <div class="msg" id="rwMsg"></div>
-      <div id="rwList"><div class="empty">Loading…</div></div>
-    </div>
-
-    <!-- ── REPORTS TAB — what users send from ⚙ Settings & Help → Report a problem ── -->
-    <div id="tabReports" style="display:none;">
-      <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
-        <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
-        <button class="filter-chip" data-f="new" onclick="setReportFilter('new')">New</button>
-        <button class="filter-chip" data-f="seen" onclick="setReportFilter('seen')">Seen</button>
-        <button class="filter-chip" data-f="planned" onclick="setReportFilter('planned')">Planned</button>
-        <button class="filter-chip" data-f="fixed" onclick="setReportFilter('fixed')">Fixed</button>
-        <button class="filter-chip" data-f="wontfix" onclick="setReportFilter('wontfix')">Won't fix</button>
-      </div>
-      <div id="reportsList"><div class="empty">Loading…</div></div>
-    </div>
-
-    <!-- ── CONTROL TAB ── -->
-    <div id="tabControl" style="display:none;">
-      <div class="card">
-        <div class="card-title">📢 Announcement</div>
-        <div id="annLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
-        <textarea id="annText" maxlength="300" rows="3" placeholder="Message to show in the app…" oninput="annPreview()" style="width:100%;resize:vertical;"></textarea>
-        <div id="annCount" style="font-size:11px;color:var(--sub);text-align:right;margin:2px 0 8px;">0 / 300</div>
-        <div class="form-row">
-          <select id="annLevel" onchange="annPreview()">
-            <option value="info">Level: Info</option>
-            <option value="warn">Level: Warning</option>
-          </select>
-          <select id="annDays">
-            <option value="1">Show for 1 day</option>
-            <option value="3">Show for 3 days</option>
-            <option value="7" selected>Show for 7 days</option>
-            <option value="14">Show for 14 days</option>
-            <option value="30">Show for 30 days</option>
-          </select>
-        </div>
-        <div class="u-sub" style="margin-top:4px;">Preview</div>
-        <div class="ann-prev info" id="annPrev">Your message will appear here.</div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-primary" style="flex:1;" id="annPublishBtn" onclick="annPublish()">Publish</button>
-          <button class="btn btn-danger" id="annClearBtn" onclick="annClear()" style="display:none;">Remove</button>
-        </div>
-        <div class="msg" id="annMsg"></div>
-        <div class="u-note">Every user sees it once, at the bottom of the app; ✕ hides it on that phone.</div>
-      </div>
-
-      <div class="card" id="wishCard">
-        <div class="card-title">🪙 Wishing pond</div>
-        <div id="wishLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
-        <input type="text" id="wishNote" maxlength="200" placeholder="Note at the top (optional), e.g. Planning next month — what would help you most?" style="margin-bottom:8px;">
-        <div class="u-sub" style="margin:0 0 4px;">Who is asked</div>
-        <div class="u-seg" id="wishWho" style="margin-bottom:8px;">
-          <button type="button" class="active" data-who="all" onclick="wishWho('all')">Everyone</button>
-          <button type="button" data-who="pick" onclick="wishWho('pick')">Chosen people</button>
-        </div>
-        <div id="wishPick" style="display:none;margin-bottom:8px;">
-          <input type="search" id="wishPickFind" placeholder="Find by name or code" oninput="wishPickRender()" style="margin-bottom:6px;">
-          <div id="wishPickList" class="wish-pick"></div>
-          <div id="wishPickCount" class="u-sub" style="margin-top:4px;">0 chosen</div>
-        </div>
-        <div class="form-row">
-          <select id="wishDays">
-            <option value="7">Open for 7 days</option>
-            <option value="14" selected>Open for 14 days</option>
-            <option value="30">Open for 30 days</option>
-            <option value="60">Open for 60 days</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-primary" style="flex:1;" id="wishStartBtn" onclick="wishStart()">Start a new round</button>
-          <button class="btn btn-danger" id="wishStopBtn" onclick="wishStop()" style="display:none;">Close</button>
-        </div>
-        <div class="msg" id="wishMsg"></div>
-        <div id="wishAnswers"></div>
-        <div id="wishInboxBox" style="display:none;margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
-          <div class="u-sub" style="margin-bottom:4px;">📥 Read wishes in the app (owner only)</div>
-          <div class="u-note" style="margin:0 0 6px;">These access codes get a 🪙 Wishes inbox in the app (⚙ Settings &amp; Help → About), with a badge when new wishes arrive. Read only: replies are still written here. Up to 5 codes.</div>
-          <div id="wishInboxList" style="font-size:13px;margin-bottom:6px;"></div>
-          <div style="display:flex;gap:8px;">
-            <input type="text" id="wishInboxAdd" placeholder="Access code, e.g. your own" style="flex:1;text-transform:uppercase;">
-            <button class="btn" onclick="wishInboxAdd()">Add</button>
+        <!-- ═══ Messages ═══ -->
+        <!-- Reports: what users send from ⚙ Settings & Help → Report a problem -->
+        <div id="tabReports" hidden>
+          <div class="filter-chips" id="rpFilters" style="flex-wrap:wrap;margin-bottom:12px;">
+            <button class="filter-chip active" data-f="all" onclick="setReportFilter('all')">All</button>
+            <button class="filter-chip" data-f="new" onclick="setReportFilter('new')">New</button>
+            <button class="filter-chip" data-f="seen" onclick="setReportFilter('seen')">Seen</button>
+            <button class="filter-chip" data-f="planned" onclick="setReportFilter('planned')">Planned</button>
+            <button class="filter-chip" data-f="fixed" onclick="setReportFilter('fixed')">Fixed</button>
+            <button class="filter-chip" data-f="wontfix" onclick="setReportFilter('wontfix')">Won't fix</button>
           </div>
-          <div class="msg" id="wishInboxMsg"></div>
+          <div id="reportsList"><div class="empty">Loading…</div></div>
         </div>
-        <div class="u-note">Everyone (or only the people you choose) sees a short survey once, the next time they open the app: a face for how it is going, a wish, and anything that bugs them. They can send it (with or without their name) or skip. Starting a new round asks everyone again; closing keeps the answers.</div>
-      </div>
 
-      <div class="card">
-        <div class="card-title">🚧 Maintenance mode</div>
-        <div style="font-size:14px;margin-bottom:8px;">Status: <span class="ctl-state" id="maintState">…</span></div>
-        <div id="maintEnv" class="u-note" style="display:none;color:var(--warn);margin:0 0 8px;">Forced ON by the MAINTENANCE_MODE setting in Vercel — turn it off there</div>
-        <input type="text" id="maintMsg" maxlength="200" placeholder="Note shown to users (e.g. Back at 18Z)" style="margin-bottom:8px;">
-        <button class="btn btn-primary" id="maintBtn" onclick="maintToggle()">…</button>
-        <div class="msg" id="maintFb"></div>
-      </div>
+        <!-- Wishing pond (5.56.0) -->
+        <div id="tabPond" hidden>
+          <div class="card" id="wishCard">
+            <div id="wishLive" style="font-size:13px;line-height:1.5;">Loading…</div>
+            <button class="btn btn-danger btn-sm" id="wishStopBtn" onclick="wishStop()" style="display:none;margin-top:10px;">Close this round</button>
+          </div>
+          <details class="fold" id="wishStartFold"><summary>🪙 Start a round</summary><div class="fold-in">
+              <input type="text" id="wishNote" maxlength="200" placeholder="Note at the top (optional), e.g. Planning next month — what would help you most?" style="margin-bottom:8px;">
+              <div class="u-sub" style="margin:0 0 4px;">Who is asked</div>
+              <div class="u-seg" id="wishWho" style="margin-bottom:8px;">
+                <button type="button" class="active" data-who="all" onclick="wishWho('all')">Everyone</button>
+                <button type="button" data-who="pick" onclick="wishWho('pick')">Chosen people</button>
+              </div>
+              <div id="wishPick" style="display:none;margin-bottom:8px;">
+                <input type="search" id="wishPickFind" placeholder="Find by name or code" oninput="wishPickRender()" style="margin-bottom:6px;">
+                <div id="wishPickList" class="wish-pick"></div>
+                <div id="wishPickCount" class="u-sub" style="margin-top:4px;">0 chosen</div>
+              </div>
+              <div class="form-row">
+                <select id="wishDays">
+                  <option value="7">Open for 7 days</option>
+                  <option value="14" selected>Open for 14 days</option>
+                  <option value="30">Open for 30 days</option>
+                  <option value="60">Open for 60 days</option>
+                </select>
+              </div>
+              <div class="u-note" style="margin:0 0 12px;">Everyone (or only the people you choose) sees it once, the next time they open the app. They can send it, with or without their name, or skip it. Starting a new round asks everyone again; closing keeps the answers.</div>
+              <button class="btn btn-primary" id="wishStartBtn" onclick="wishStart()">Start a new round</button>
+          </div></details>
+          <div class="msg" id="wishMsg" role="status" style="margin:-4px 0 10px;"></div>
+          <details class="fold" id="wishInboxBox" style="display:none;"><summary>📥 Read wishes in the app <span class="fs">owner only</span></summary><div class="fold-in">
+              <div class="u-note" style="margin:0 0 6px;">These access codes get a 🪙 Wishes inbox in the app (⚙ Settings &amp; Help → About), with a badge when new wishes arrive. Read only: replies are still written here. Up to 5 codes.</div>
+              <div id="wishInboxList" style="font-size:13px;margin-bottom:6px;"></div>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="wishInboxAdd" placeholder="Access code, e.g. your own" style="flex:1;text-transform:uppercase;">
+                <button class="btn" onclick="wishInboxAdd()">Add</button>
+              </div>
+              <div class="msg" id="wishInboxMsg"></div>
+          </div></details>
+          <div id="wishAnswers"></div>
+        </div>
+
+        <div id="tabAnnounce" hidden>
+          <div class="card">
+            <div id="annLive" style="font-size:12px;color:var(--sub);margin-bottom:8px;">Loading…</div>
+            <textarea id="annText" maxlength="300" rows="3" placeholder="Message to show in the app…" oninput="annPreview()" style="width:100%;resize:vertical;"></textarea>
+            <div id="annCount" style="font-size:11px;color:var(--sub);text-align:right;margin:2px 0 8px;">0 / 300</div>
+            <div class="form-row">
+              <select id="annLevel" onchange="annPreview()">
+                <option value="info">Level: Info</option>
+                <option value="warn">Level: Warning</option>
+              </select>
+              <select id="annDays">
+                <option value="1">Show for 1 day</option>
+                <option value="3">Show for 3 days</option>
+                <option value="7" selected>Show for 7 days</option>
+                <option value="14">Show for 14 days</option>
+                <option value="30">Show for 30 days</option>
+              </select>
+            </div>
+            <div class="u-sub" style="margin-top:4px;">Preview</div>
+            <div class="ann-prev info" id="annPrev">Your message will appear here.</div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-primary" style="flex:1;" id="annPublishBtn" onclick="annPublish()">Publish</button>
+              <button class="btn btn-danger" id="annClearBtn" onclick="annClear()" style="display:none;">Remove</button>
+            </div>
+            <div class="msg" id="annMsg"></div>
+          </div>
+        </div>
+
+        <!-- Update pop-up (5.70.0): filled by renderNews() -->
+        <div id="tabNews" hidden><div id="newsBox"><div class="empty">Loading…</div></div></div>
+
+        <!-- ═══ In the app ═══ -->
+        <div id="tabTools" hidden><div id="toolToggles"><div class="empty">Loading…</div></div></div>
+        <div id="tabThemes" hidden><div id="themeToggles"><div class="empty">Loading…</div></div></div>
+
+        <!-- Aircraft (5.29.0): show / hide for every user; add / delete the files on GitHub (5.30.0) -->
+        <div id="tabAircraft" hidden>
+          <details class="fold" id="acFiles"><summary>＋ Add or delete aircraft</summary><div class="fold-in">
+              <div id="acFilesState" class="u-note">Checking whether uploads are set up…</div>
+              <div id="acTokenState" class="u-note" hidden></div>
+              <div id="acAddForm" hidden>
+                <div class="ac-form">
+                  <label class="ac-f ac-wide">PNG (transparent background, side view, nose pointing right, 1024 px wide or more)
+                    <input type="file" id="acPng" accept="image/png" onchange="acPngPicked(this.files[0])"></label>
+                  <div class="ac-wide" id="acPreviewWrap" hidden>
+                    <canvas id="acPreview" width="640" height="213"></canvas>
+                    <label class="ac-chk"><input type="checkbox" id="acFlip" onchange="acMakeImages()"> Flip (make the nose point right)</label>
+                    <div id="acImgInfo" class="ac-hint"></div>
+                  </div>
+                  <label class="ac-f">Airline / operator <input type="text" id="acAirline" list="acAirlines" maxlength="60" oninput="acAutoNames()" placeholder="EVA Air"></label>
+                  <label class="ac-f">Type <input type="text" id="acType" maxlength="60" oninput="acAutoNames()" placeholder="787-9"></label>
+                  <label class="ac-f">Livery (optional) <input type="text" id="acLivery" maxlength="60" oninput="acAutoNames()" placeholder="Hello Kitty Jet"></label>
+                  <label class="ac-f">Maker (optional) <input type="text" id="acMaker" maxlength="60" placeholder="worked out for Airbus / Boeing"></label>
+                  <label class="ac-chk ac-wide"><input type="checkbox" id="acSpecial" onchange="acAutoNames()"> Special aircraft (special livery, one-off, air force…): own Special group, not in the default shuffle</label>
+                  <label class="ac-f">Folder <input type="text" id="acFolder" maxlength="60" list="acFolders" oninput="this.dataset.edited=1"></label>
+                  <label class="ac-f">File name <input type="text" id="acFileName" maxlength="60" oninput="this.dataset.edited=1"></label>
+                  <label class="ac-f">Id (saved on users' devices: never changes) <input type="text" id="acId" maxlength="60" oninput="this.dataset.edited=1"></label>
+                  <label class="ac-chk"><input type="checkbox" id="acStartHidden"> Start hidden (show it later below)</label>
+                </div>
+                <datalist id="acAirlines"></datalist><datalist id="acFolders"></datalist>
+                <button type="button" class="btn btn-sm" id="acAddBtn" onclick="acAdd()" disabled>Add to the app</button>
+                <div id="acAddMsg" class="ac-hint"></div>
+                <label class="ac-chk" style="margin-top:14px;"><input type="checkbox" id="acManage" onchange="renderAircraftTab()"> Show 🗑 delete buttons on the aircraft below (deletes the files on GitHub)</label>
+              </div>
+          </div></details>
+          <input type="text" id="acFilter" placeholder="🔍  Filter aircraft…" oninput="acFilter(this.value)" aria-label="Filter aircraft">
+          <div class="ac-bar ac-save">
+            <span id="acCount" class="ac-count"></span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="acSetAll(false)">Show all</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="acRevert()" id="acRevertBtn" disabled>Undo</button>
+            <button type="button" class="btn btn-sm" onclick="acSave()" id="acSaveBtn" disabled>Save</button>
+          </div>
+          <div id="acGrid"><div class="empty">Loading…</div></div>
+        </div>
+
+        <div id="tabFilms" hidden><div id="filmToggles"><div class="empty">Loading…</div></div></div>
+        <div id="tabFeatures" hidden><div id="featureToggles"><div class="empty">Loading…</div></div></div>
+
+        <!-- Preferred runways (5.32.0): calm-wind runway per airport, from the AIP -->
+        <div id="tabRunways" hidden>
+          <div class="rw-add">
+            <input type="text" id="rwIcao" maxlength="4" placeholder="ICAO (RCTP)" autocomplete="off" style="text-transform:uppercase;">
+            <input type="text" id="rwRwy" maxlength="3" placeholder="RWY (05R)" autocomplete="off" style="text-transform:uppercase;">
+            <input type="text" id="rwNote" maxlength="80" placeholder="Source (e.g. AIP AD 2.20)">
+            <button class="btn btn-primary" onclick="rwAdd()">Add</button>
+          </div>
+          <div class="msg" id="rwMsg"></div>
+          <div id="rwList"><div class="empty">Loading…</div></div>
+          <details class="fold" style="margin-top:16px;"><summary>When does the app use it?</summary><div class="fold-in"><div class="u-note" style="margin:0;">For every user's <b>Likely runway</b> line on the METAR wind card. The app keeps this runway while its tailwind is 5 kt or less (crosswind 15 kt or less, gusts included) and shows it in calm wind. Airports not listed use the wind, and in calm wind the runway most used in the last 7 days. Take the runway from the AIP (preferential / calm-wind runway, noise abatement) and note the section.</div></div></details>
+        </div>
+
+        <!-- ═══ System ═══ -->
+        <div id="tabStats" hidden><div id="statsContent"><div class="empty">Loading…</div></div></div>
+        <div id="tabEvents" hidden><div id="eventsContent"><div class="empty">Loading…</div></div></div>
+        <div id="tabMaint" hidden>
+          <div class="card">
+            <div style="font-size:14px;margin-bottom:8px;">Status: <span class="ctl-state" id="maintState">…</span></div>
+            <div id="maintEnv" class="u-note" style="display:none;color:var(--warn);margin:0 0 8px;">Forced ON by the MAINTENANCE_MODE setting in Vercel — turn it off there</div>
+            <input type="text" id="maintMsg" maxlength="200" placeholder="Note shown to users (e.g. Back at 18Z)" style="margin-bottom:8px;">
+            <button class="btn btn-primary" id="maintBtn" onclick="maintToggle()">…</button>
+            <div class="msg" id="maintFb"></div>
+          </div>
+        </div>
+      </main>
     </div>
 
   </div><!-- /mainPanel -->
@@ -1055,56 +1030,191 @@ async function doLogin() {
   }
 }
 
-// ── API Usage Banner ──────────────────────────────────────────────────────
-function updateApiUsageBanner(data) {
-  const banner = document.getElementById('apiUsageBanner');
-  if (!data?.aggregate || !banner) return;
-  const { total_usage, total_limit, total_remaining, percentage } = data.aggregate;
-  const color = percentage >= 90 ? 'var(--danger)' : percentage >= 70 ? 'var(--warn)' : 'var(--success)';
-  banner.style.display = 'flex';  // BUG FIX: now actually works since initial state is display:none
-  document.getElementById('apiUsageText').innerHTML =
-    `<span style="color:${color}">${total_usage.toLocaleString()}</span> <span style="color:var(--sub);font-weight:400;font-size:12px;">/ ${total_limit.toLocaleString()} calls today</span>`;
-  document.getElementById('apiUsageBar').style.width = percentage + '%';
-  document.getElementById('apiUsageBar').style.background = color;
-  document.getElementById('apiUsagePct').textContent = `${total_remaining.toLocaleString()} remaining · ${percentage}% used`;
-  document.getElementById('apiUsagePct').style.color = color;
+// ── Pages (5.70.0) ────────────────────────────────────────────────────────
+// One entry for each page, in the order of the menu. id → <div id="tab…"> · perms: any of these opens it (the server checks every call
+// again) · words: what else the search finds it by · parts: places on the page with their own line in the search, [name, words, element,
+// what to do first] · state: what the menu shows on the right, [text, colour]: on = green, part = orange, bad = red · load: runs each time
+// the page opens, and once after the sign-in, so that the menu shows what is on without opening anything.
+const count = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+const hiddenState = n => !_cfg ? null : n ? [`${n} hidden`, 'part'] : ['All shown'];
+const PAGES = [
+  { group: 'People' },
+  { id: 'users', icon: '👥', name: 'Access codes', perms: ['codes'], words: 'people users person code invite share copy revoke restore delete last seen version device usage',
+    note: 'Who can use METAR GO. Tap a person for usage, limits, what they see, and to revoke the code.',
+    state: () => window._allUsers && [`${window._allUsers.filter(u => u.active).length} active`],
+    load() { if (!window._allUsers && /^⚠️/.test(document.getElementById('userList').textContent)) return loadUsers(); },
+    parts: [['New access code', 'create add invite person user', '#newCodeFold'], ['Hourly limit and data source', 'avwx awc beta requests one person', '#userSearch', null, 'Access codes → tap the person'],
+      ['App settings for one person', 'preset send theme startup aircraft film runway scene dashboard', '#userSearch', null, 'Access codes → 🎛 Settings'], ['Testers', 'features in testing who has', '#userList', () => setFilter('testers')]] },
+  { id: 'admins', icon: '🔑', name: 'Admins', perms: ['owner'], words: 'permissions password rights sign in helper',
+    note: 'People who may open this console with their own name and password. Only you, the owner, can change this.',
+    state: () => _admList && [_admList.length ? count(_admList.length, 'admin') : 'Only you'], load: () => admLoad(),
+    parts: [['Add an admin', 'new create password permissions', '#admAddFold'], ['Activity', 'log history who changed what', '#admLogFold']] },
+  { group: 'Messages' },
+  { id: 'reports', icon: '📮', name: 'Reports', perms: ['reports'], words: 'problem bug idea wrong weather data reply answer users',
+    note: 'What users send with Report a problem or the ⚑ on an airport card. They read your reply under My reports.',
+    state: () => { const n = _reports && _reports.filter(r => r.status === 'new').length; return _reports && (n ? [`${n} new`, 'bad pill'] : ['None new']); }, load: () => loadReports(), quick: () => {} },
+  { id: 'pond', icon: '🪙', name: 'Wishing pond', perms: ['control'], words: 'survey wishes feedback mood answers round',
+    note: 'A short survey: a face for how it is going, a wish, and anything that bugs them.',
+    state: () => _wish && (_wish.live ? ['Open' + ((_wish.answers || []).length ? ` · ${_wish.answers.length}` : ''), 'on'] : ['Closed']), load: () => loadWish(),
+    parts: [['Start a round', 'new survey ask everyone chosen people', '#wishStartFold'], ['Read wishes in the app', 'inbox codes owner', '#wishInboxBox']] },
+  { id: 'announce', icon: '📢', name: 'Announcement', perms: ['control'], words: 'message publish info warning everyone banner news',
+    note: 'One message for everyone. Each user sees it once, at the bottom of the app; ✕ hides it on that device.',
+    state: () => _ctl && (_ctl.announcement && _ctl.announcement.text ? ['Live', 'on'] : ['Off']), load: () => loadControl() },
+  { id: 'news', icon: '🔔', name: 'Update pop-up', perms: ['control'], words: 'what’s new whats new window version release notes notification bar banner update available silent quiet popup',
+    note: 'Decides if users are told about a new version: the What’s New window, and the blue bar while the app is open.',
+    state: () => _ctl && _ctl.news !== undefined && ({ off: ['Off'], next: ['Next update', 'part'], on: ['On', 'on'] })[newsMode()], load: () => loadNews(), quick: () => {} },
+  { group: 'In the app' },
+  { id: 'tools', icon: '🔧', name: 'Tools & tabs', perms: ['visibility'], words: 'hide show switch off atc clock map learn calculator trainer',
+    note: 'Switch off what users should not see. In your admin preview it stays, marked 👁 HIDDEN.',
+    state: () => hiddenState(ADMIN_TOOLS.concat(ADMIN_TABS).filter(t => _hiddenTools.includes(t.id)).length), load: () => loadToolsConfig() },
+  { id: 'themes', icon: '🎨', name: 'Themes', perms: ['visibility'], words: 'hide show colours look dark season',
+    note: 'Switch off themes users should not see. Default (Dark) always stays.',
+    state: () => hiddenState(ADMIN_THEMES.filter(t => _hiddenThemes.includes(t.id)).length), load: () => loadToolsConfig() },
+  { id: 'aircraft', icon: '✈️', name: 'Aircraft', perms: ['visibility', 'aircraft'], words: 'hide show startup picker livery special airline plane picture png shuffle runway scene',
+    note: 'Tap an aircraft to hide or show it, then Save. This counts for the start screen, the shuffles and the runway scene. Users who picked a hidden one get their other picks, or the first one shown.',
+    state: () => _tokLevel === 'urgent' ? ['Renew token', 'bad'] : hiddenState(acHiddenCount()), load: () => loadAircraftTab(), quick: () => loadToolsConfig(),
+    parts: [['Add or delete aircraft', 'new upload png github file livery', '#acFiles'], ['GitHub token', 'renew expire expiry date vercel upload', '#acTokenState']] },
+  { id: 'films', icon: '🎬', name: 'Startup films', perms: ['visibility'], words: 'your badge first light short final spool-up from orbit intro animation video start screen testers everyone',
+    note: 'Five short films for the start of the app, and the setting that picks one: Settings → Look & feel → Startup film.',
+    state: () => _cfg && ({ off: ['Off'], testers: ['Testers', 'part'], all: [_fw && _fw.on ? 'Released' : 'Everyone', 'on'] })[_featureModes.startfilms || 'off'], load: () => loadToolsConfig(),
+    parts: [['Release window', 'ask users pick a film headline text everyone', '#filmWin']] },
+  { id: 'features', icon: '🧪', name: 'Features in testing', perms: ['visibility'], words: 'testers beta everyone off webcams cameras windy aviationwx map',
+    note: 'Try something with a few people first. Testers are ticked on their page: 👥 Access codes → tap the person.',
+    state: () => { const m = k => ADMIN_FEATURES.filter(f => f.id !== 'startfilms' && (_featureModes[f.id] || 'off') === k).length, a = m('all'), t = m('testers');
+      return _cfg && (a || t ? [[a ? `${a} on` : '', t ? `${t} testing` : ''].filter(Boolean).join(' · '), t ? 'part' : 'on'] : ['Off']); }, load: () => loadToolsConfig() },
+  { id: 'runways', icon: '🛬', name: 'Preferred runways', perms: ['runways'], words: 'likely runway calm wind aip preferential noise airport icao',
+    note: 'For the Likely runway line on the METAR wind card, from the AIP.',
+    state: () => _cfg && [Object.keys(_rwMap).length ? count(Object.keys(_rwMap).length, 'airport') : 'None set'], load: () => rwLoad(), quick: () => loadToolsConfig() },
+  { group: 'System' },
+  { id: 'stats', icon: '📊', name: 'API usage', perms: ['stats'], words: 'avwx calls keys limit quota requests today stats',
+    note: 'AVWX calls today, for each key. The count starts again at midnight UTC.',
+    state: () => { const a = window._statsData && window._statsData.aggregate, p = a && a.percentage; return a && [`${p} % used`, p >= 90 ? 'bad' : p >= 70 ? 'part' : '']; }, load: () => loadFreshStats(), quick: () => {} },
+  { id: 'events', icon: '⚡', name: 'Event log', perms: ['stats'], words: 'errors timeout slow rotation exhausted anomaly api',
+    note: 'Errors, slow answers and key changes of the weather source: the last 100 events of the past 48 hours.',
+    state: () => { const n = _events && _events.filter(e => /^(timeout|error|exhausted)$/.test(e.type)).length; return _events && (n ? [count(n, 'problem'), 'part'] : ['No problems']); }, load: () => loadEvents() },
+  { id: 'maint', icon: '🚧', name: 'Maintenance mode', perms: ['control'], words: 'offline down close lock note back at',
+    note: 'Shows the maintenance page instead of the app, to everyone.',
+    state: () => _ctl && _ctl.maintenance && (_ctl.maintenance.on ? ['ON', 'bad pill'] : ['Off']), load: () => loadControl() },
+];
+let _group = ''; PAGES.forEach(p => { if (p.id) p.group = _group; else _group = p.group; });
+const allowed = p => !!p.id && p.perms.some(can), myPages = () => PAGES.filter(allowed);
+const pageEl = (id, pre) => document.getElementById((pre || 'tab') + id[0].toUpperCase() + id.slice(1));
+const wideScreen = window.matchMedia('(min-width: 760px)');
+let _page = null, _menuY = 0;   // the open page (null = the menu, on a phone), and how far the menu was scrolled
+
+function rowHtml(icon, name, small, st, attrs) {
+  return `<button type="button" class="mrow" ${attrs}><span class="mi">${icon}</span><span class="mt">${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}</span><span class="ms ${st && st[1] || ''}">${esc(st && st[0] || '')}</span></button>`;
+}
+function buildMenu() {
+  let html = '', group = null;
+  myPages().forEach(p => {
+    if (p.group !== group) { html += `${group === null ? '' : '</div>'}<div class="mgroup">${esc(p.group)}</div><div class="mcard">`; group = p.group; }
+    html += rowHtml(p.icon, p.name, '', null, `id="${'tabBtn' + p.id[0].toUpperCase() + p.id.slice(1)}" onclick="switchTab('${p.id}')"`);
+  });
+  document.getElementById('menuList').innerHTML = html ? html + '</div>' : '<div class="find-none">Nothing is switched on for you yet. Ask the owner to tick what you may use.</div>';
+  paintMenu();
+}
+function paintMenu() {
+  if (!_me) return;
+  myPages().forEach(p => {
+    const btn = pageEl(p.id, 'tabBtn'); if (!btn) return;
+    const st = p.state() || ['', ''], el = btn.querySelector('.ms');
+    el.textContent = st[0]; el.className = 'ms ' + (st[1] || '');
+    if (p.id === _page) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+  });
 }
 
-// ── Tabs ──────────────────────────────────────────────────────────────────
-function switchTab(tab) {
-  document.getElementById('tabUsers').style.display = tab === 'users' ? 'block' : 'none';
-  document.getElementById('tabStats').style.display = tab === 'stats' ? 'block' : 'none';
-  document.getElementById('tabTools').style.display = tab === 'tools' ? 'block' : 'none';
-  document.getElementById('tabAircraft').style.display = tab === 'aircraft' ? 'block' : 'none';
-  document.getElementById('tabBtnAircraft').classList.toggle('active', tab === 'aircraft');
-  document.getElementById('tabRunways').style.display = tab === 'runways' ? 'block' : 'none';
-  document.getElementById('tabAdmins').style.display = tab === 'admins' ? 'block' : 'none';
-  document.getElementById('tabBtnAdmins').classList.toggle('active', tab === 'admins');
-  document.getElementById('tabBtnRunways').classList.toggle('active', tab === 'runways');
-  document.getElementById('tabEvents').style.display = tab === 'events' ? 'block' : 'none';
-  document.getElementById('tabControl').style.display = tab === 'control' ? 'block' : 'none';
-  document.getElementById('tabReports').style.display = tab === 'reports' ? 'block' : 'none';
-  document.getElementById('tabBtnReports').classList.toggle('active', tab === 'reports');
-  document.getElementById('tabBtnControl').classList.toggle('active', tab === 'control');
-  document.getElementById('tabBtnEvents').classList.toggle('active', tab === 'events');
-  document.getElementById('tabBtnUsers').classList.toggle('active', tab === 'users');
-  document.getElementById('tabBtnStats').classList.toggle('active', tab === 'stats');
-  document.getElementById('tabBtnTools').classList.toggle('active', tab === 'tools');
-  if (tab === 'stats') loadFreshStats();
-  if (tab === 'tools') loadToolsConfig();
-  if (tab === 'aircraft') loadAircraftTab();
-  if (tab === 'runways') rwLoad();
-  if (tab === 'admins') admLoad();
-  if (tab === 'events') loadEvents();
-  if (tab === 'control') loadControl();
-  if (tab === 'reports') loadReports();
-  // NOTE: Users tab no longer reloads on every visit — data already loaded;
-  //       pull-to-refresh achieved via manual loadUsers() after mutations.
+// how: 'back' = the browser's own back or forward, 'start' = nothing to go back to. Otherwise the page is added to the browser's history, so
+// that back leads to the menu and not out of the console: the password is only kept while this window is open.
+function switchTab(id, how) {
+  const p = PAGES.find(x => x.id === id); if (!p || !allowed(p)) return Promise.resolve();
+  const menu = document.body.classList.contains('at-menu'); if (menu) _menuY = window.scrollY;
+  if (how !== 'back') history[how === 'start' || _page === id ? 'replaceState' : 'pushState']({ page: id, menu: menu || (_page === id && !!(history.state || {}).menu) }, '', '#' + id);
+  _page = id; document.body.classList.remove('at-menu'); document.body.dataset.page = id;
+  PAGES.forEach(x => { if (x.id) pageEl(x.id).hidden = x !== p; });
+  document.getElementById('pageTitle').textContent = `${p.icon} ${p.name}`; document.getElementById('pageNote').textContent = p.note;
+  document.title = `${p.name} · METAR GO Admin`; paintMenu(); window.scrollTo(0, 0);
+  return Promise.resolve(p.load && p.load()).catch(() => {});
 }
+function showMenu() {
+  _page = null; document.body.classList.add('at-menu'); document.body.dataset.page = ''; document.title = 'METAR GO — Admin';
+  paintMenu(); window.scrollTo(0, _menuY);
+}
+function toMenu() {
+  if ((history.state || {}).menu) return history.back();
+  history.replaceState({ page: null }, '', location.pathname); showMenu();
+}
+// What lies on top of a page has its own place in the browser's history, so back closes it first
+const OVERS = [['presetModal', () => closePreset(true)], ['editDrawer', () => _closeDrawer(true)]];
+const overOpen = () => OVERS.filter(([id]) => document.getElementById(id).classList.contains('open'));
+function overPush() { const st = history.state || {}; history.pushState({ ...st, over: (st.over || 0) + 1 }, ''); }
+function overPop() { if ((history.state || {}).over) history.back(); }
+window.addEventListener('popstate', e => {
+  if (!_me) return;
+  const st = e.state || { page: location.hash.slice(1) }, open = overOpen(), n = st.over || 0;
+  if (open.length > n) open.slice(0, open.length - n).forEach(o => o[1]());
+  else if (open.length < n) return history.back();   // forward, to something that was closed
+  const p = myPages().find(x => x.id === st.page);
+  if (p) { if (p.id !== _page) switchTab(p.id, 'back'); } else if (wideScreen.matches || myPages().length === 1) { if (myPages().length) switchTab(myPages()[0].id, 'back'); } else showMenu();
+});
+wideScreen.addEventListener('change', () => { if (_me && !_page && wideScreen.matches && myPages().length) switchTab(myPages()[0].id, 'start'); });
+
+// ── Find a setting or a person ────────────────────────────────────────────
+let _hits = [];
+function findAll() {
+  const out = [], add = (icon, name, sub, words, st, go) => out.push({ icon, name, sub, words, st, ...go });
+  const shown = hid => _cfg ? (hid ? ['Hidden', 'part'] : ['Shown']) : null;
+  myPages().forEach(p => {
+    add(p.icon, p.name, p.group, p.words, p.state(), { page: p.id, r: 3 });
+    (p.parts || []).forEach(([name, words, sel, run, sub]) => add(p.icon, name, sub || p.name, words + ' ' + p.words, null, { page: p.id, sel, run, r: 2 }));
+  });
+  if (can('visibility')) {
+    ADMIN_TOOLS.concat(ADMIN_TABS).forEach(t => add(t.icon, t.name, /^tab:/.test(t.id) ? 'Tools & tabs → Tabs' : 'Tools & tabs', 'tool tab hide show', shown(_hiddenTools.includes(t.id)), { page: 'tools', sel: `[data-row="${t.id}"]`, r: 2 }));
+    ADMIN_THEMES.forEach(t => add(t.icon, t.name, 'Themes', 'theme hide show', shown(_hiddenThemes.includes(t.id)), { page: 'themes', sel: `[data-row="${t.id}"]`, r: 2 }));
+    ADMIN_FEATURES.filter(f => f.id !== 'startfilms').forEach(f => add(f.icon, f.name, 'Features in testing', f.note, _cfg && [FEATURE_MODE_LABEL[_featureModes[f.id] || 'off']], { page: 'features', sel: `[data-row="${f.id}"]`, r: 2 }));
+  }
+  if (can('runways')) Object.keys(_rwMap).sort().forEach(k => add('🛬', `${k} RWY ${_rwMap[k].rwy}`, 'Preferred runways', _rwMap[k].note || '', null, { page: 'runways', sel: `[data-row="${k}"]`, r: 1 }));
+  if (can('owner')) (_admList || []).forEach(a => add('🔑', a.name, 'Admins', 'admin', a.disabled ? ['Disabled', 'part'] : null, { page: 'admins', sel: `[data-row="${a.name}"]`, r: 1 }));
+  if (can('codes')) (window._allUsers || []).forEach(u => add('👤', u.name || u.code, u.name ? u.code : '', 'person', u.active ? null : ['Revoked', 'part'], { user: u.code, r: 1 }));
+  return out;
+}
+// Every word has to be found: at the start of a word, or from three letters on anywhere. The name counts most, then the page, then the other words
+function findRun() {
+  const box = document.getElementById('findList'), q = document.getElementById('find').value.trim().toLowerCase().replace(/[‘’]/g, "'"), words = q.split(/\s+/).filter(Boolean);
+  document.getElementById('menuList').hidden = !!words.length; box.hidden = !words.length; _hits = [];
+  if (!words.length) return;
+  const norm = t => ' ' + String(t || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' '), has = (t, w) => t.includes(' ' + w) || (w.length > 2 && t.includes(w)), all = t => words.every(w => has(t, w));
+  _hits = findAll().map(h => { const n = norm(h.name), s = norm(h.sub);
+    return { ...h, score: n.startsWith(' ' + q) ? 50 : all(n) ? 40 : h.user && all(s) ? 40 : all(n + s) ? 30 : all(n + s + norm(h.words)) ? 10 : 0 }; })
+    .filter(h => h.score).sort((a, b) => b.score + b.r - a.score - a.r).slice(0, 30);
+  box.innerHTML = _hits.length ? `<div class="mcard" style="margin-top:14px;">${_hits.map((h, i) => rowHtml(h.icon, h.name, h.sub, h.st, `onclick="openHit(${i})"`)).join('')}</div>`
+    : `<div class="find-none">Nothing found.${myPages().some(p => p.id === 'aircraft') ? ' Single aircraft have their own search on the ✈️ Aircraft page.' : ''}</div>`;
+}
+function findKey(e) {
+  if (e.key === 'Enter' && _hits.length) { e.preventDefault(); openHit(0); }
+  if (e.key === 'Escape') { e.preventDefault(); findClear(); }
+}
+function findClear() { document.getElementById('find').value = ''; findRun(); }
+function openHit(i) {
+  const h = _hits[i]; if (!h) return;
+  document.getElementById('find').blur();
+  if (h.user) { openDrawer(h.user); return; }
+  findClear();
+  switchTab(h.page).then(() => { if (h.run) h.run(); if (h.sel) showPlace(h.sel); });
+}
+// Opens the folds around a place, scrolls to it and lights it up. The page may still be loading, so it looks again for up to 5 s
+function showPlace(sel, n = 0) {
+  const el = document.querySelector(sel);
+  if (!el || el.hidden) { if (n < 50) setTimeout(showPlace, 100, sel, n + 1); return; }
+  for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  el.scrollIntoView({ block: el.offsetHeight > innerHeight / 2 ? 'start' : 'center' }); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+}
+
+function updateApiUsageBanner() { paintMenu(); }   // called after the sign-in, once the numbers are here
 
 async function loadFreshStats() {
   const el = document.getElementById('statsContent');
-  el.innerHTML = `<div class="empty">⏳ Loading...</div>`;
+  if (!window._statsData) el.innerHTML = `<div class="empty">⏳ Loading…</div>`;
   try {
     const res  = await fetch('/api/api-stats', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password: _password, admin_name: _adminName }) });
     const data = await res.json();
@@ -1117,9 +1227,10 @@ async function loadFreshStats() {
 }
 
 // ── Events log ────────────────────────────────────────────────────────────
+let _events = null;
 async function loadEvents() {
   const el = document.getElementById('eventsContent');
-  el.innerHTML = `<div class="empty">⏳ Loading...</div>`;
+  if (!_events) el.innerHTML = `<div class="empty">⏳ Loading…</div>`;
   try {
     const res = await fetch('/api/api-stats', {
       method: 'POST',
@@ -1130,7 +1241,8 @@ async function loadEvents() {
     if (res.status === 429) { el.innerHTML = `<div class="empty" style="color:var(--danger);">⏳ Too many failed attempts — try again later</div>`; return; }
     if (!res.ok) { el.innerHTML = `<div class="empty" style="color:var(--warn);">⚠️ Server error (${res.status})</div>`; return; }
     const data = await res.json();
-    renderEvents(Array.isArray(data.events) ? data.events : []);
+    _events = Array.isArray(data.events) ? data.events : [];
+    renderEvents(_events); paintMenu();
   } catch (e) {
     el.innerHTML = `<div class="empty">⚠️ Failed to load events</div>`;
   }
@@ -1199,10 +1311,7 @@ function renderUsers(users) {
   const active  = users.filter(u => u.active).length;
   const revoked = users.filter(u => !u.active).length;
   const calls   = users.reduce((s, u) => s + (u.calls_today || 0), 0);
-  document.getElementById('userSummary').innerHTML = `
-    <div class="stat-box"><div class="stat-num" style="color:var(--success)">${active}</div><div class="stat-lbl">Active</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:var(--danger)">${revoked}</div><div class="stat-lbl">Revoked</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:var(--accent)">${calls}</div><div class="stat-lbl">Served Today</div></div>`;
+  document.getElementById('userSummary').textContent = `${calls.toLocaleString()} requests served today`;
 
   // Update filter chip labels with counts
   document.getElementById('filterAll').textContent     = `All (${users.length})`;
@@ -1212,7 +1321,8 @@ function renderUsers(users) {
   if (ft) ft.textContent = `🧪 Testers (${users.filter(u => userTests(u).length).length})`;
 
   applyFilters();
-  renderFeatureToggles();   // the testers list in 🔧 Tools
+  renderFeatureToggles();   // the testers lists
+  renderNews(); paintMenu();
 }
 
 // ── Filter / Sort ─────────────────────────────────────────────────────────
@@ -1295,46 +1405,37 @@ function renderFilteredUsers(users, q) {
   const all   = window._allUsers || [];
   const badge = document.getElementById('userCountBadge');
   if (badge) {
-    badge.textContent = users.length !== all.length
-      ? `${users.length} of ${all.length} users`
-      : `${all.length} user${all.length !== 1 ? 's' : ''}`;
+    badge.textContent = users.length !== all.length ? `${users.length} of ${all.length} people` : count(all.length, 'person', 'people');
   }
 
   window._visibleCodes = users.map(u => u.code);   // order used by the drawer's ‹ › buttons
   const list = document.getElementById('userList');
   if (!users.length) {
-    list.innerHTML = `<div class="empty">${all.length ? '🔍 No users match your search.' : 'No codes yet — create one above.'}</div>`;
+    list.innerHTML = `<div class="empty">${all.length ? '🔍 No one matches.' : 'No codes yet — create one above.'}</div>`;
     return;
   }
 
+  // Name, code and last use on every row; the rest only where there is something to say. All of it is on the person's own page
   list.innerHTML = users.map(u => {
-    const created   = u.created ? new Date(u.created).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '—';
-    const callsHot  = (u.calls_today || 0) > 10;
-    const callsHtml = (u.calls_today > 0)
-      ? `<span class="user-calls ${callsHot ? 'hot' : ''}">${Number(u.calls_today) || 0} served</span>`
-      : '';
+    const n = v => Number(v) || 0, used = n(u.calls_today) || n(u.blocked_today) || n(u.used_this_hour);
+    const today = [`${n(u.calls_today)} served today`, `cache ${n(u.cached_today)} / AVWX ${n(u.avwx_today)}${u.data_source === 'awc' || u.awc_today ? ` / AWC ${n(u.awc_today)}` : ''}`,
+      u.used_this_hour ? `this hour ${n(u.used_this_hour)} of ${n(u.hourly_limit) || n(_defaultHourlyLimit)}` : '', u.blocked_today ? `<b style="color:var(--danger);">${n(u.blocked_today)} blocked</b>` : ''].filter(Boolean).join(' · ');
+    const own = [u.hourly_limit ? `own limit ${n(u.hourly_limit)} an hour` : '', u.data_source === 'awc' ? '<b>AWC beta</b>' : '', _userSort.key === 'added' ? `added ${esc(addedOn(u))}` : ''].filter(Boolean).join(' · ');
     return `
       <div class="user-row ${u.active ? '' : 'revoked'}" onclick="openDrawer('${esc(u.code)}')">
         <div style="flex:1;min-width:0;">
-          <div class="user-code">${esc(u.code)}</div>
-          <div class="user-name">${esc(u.name || '—')} · ${esc(created)}</div>
-          <div class="user-name" style="font-size:11px;">
-            Served ${Number(u.calls_today) || 0} (cache ${Number(u.cached_today) || 0} / AVWX ${Number(u.avwx_today) || 0}${u.data_source === 'awc' || u.awc_today ? ` / AWC ${Number(u.awc_today) || 0}` : ''})${u.data_source === 'awc' ? ' · <b>AWC beta</b>' : ''}
-            · Blocked ${Number(u.blocked_today) || 0}
-            · This hour ${Number(u.used_this_hour) || 0} / ${u.hourly_limit ? Number(u.hourly_limit) : `<span style="opacity:.5;">default ${Number(_defaultHourlyLimit) || 0}</span>`}
-          </div>
-          ${userTests(u).length ? `<div class="user-name" style="font-size:11px;color:var(--accent);">🧪 Tester: ${userTests(u).map(f => esc(f.icon + ' ' + f.name)).join(', ')}</div>` : ''}
+          <div class="user-top"><b class="user-nm">${esc(u.name || '—')}</b><span class="user-code">${esc(u.code)}</span>${u.active ? '' : '<span class="status-pill status-revoked">REVOKED</span>'}</div>
           ${seenLineHtml(u.seen)}
-          <button class="btn btn-ghost btn-sm row-preset-btn" data-code="${esc(u.code)}" onclick="event.stopPropagation(); openPreset(this.dataset.code)">🎛 Settings</button>
+          ${used ? `<div class="user-name">${today}</div>` : ''}
+          ${own ? `<div class="user-name">${own}</div>` : ''}
+          ${userTests(u).length ? `<div class="user-name" style="color:var(--accent);">🧪 Tester: ${userTests(u).map(f => esc(f.icon + ' ' + f.name)).join(', ')}</div>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-          ${callsHtml}
-          <span class="status-pill ${u.active ? 'status-active' : 'status-revoked'}">${u.active ? 'ACTIVE' : 'REVOKED'}</span>
-          <span style="color:#444;font-size:14px;">›</span>
-        </div>
+        ${can('presets') ? `<button class="btn btn-ghost btn-sm row-preset-btn" data-code="${esc(u.code)}" onclick="event.stopPropagation(); openPreset(this.dataset.code)" title="App settings for ${esc(u.name || u.code)}">🎛 Settings</button>` : ''}
+        <span class="user-go">›</span>
       </div>`;
   }).join('');
 }
+const addedOn = u => u.created ? new Date(u.created).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
 // ── Create code ────────────────────────────────────────────────────────────
 function randomCode() {
@@ -1444,6 +1545,8 @@ function openDrawer(code) {
   document.getElementById('drawerLimit').value = u.hourly_limit || '';
   document.getElementById('drawerSource').value = u.data_source === 'awc' ? 'awc' : 'avwx';
   document.getElementById('drawerMsg').textContent = '';
+  document.getElementById('drawerSeen').innerHTML = `${seenLineHtml(u.seen)}<div class="seen-line">Added ${esc(addedOn(u))}</div>`;
+  document.getElementById('drawerPresetBtn').hidden = !can('presets');
   document.getElementById('drawerCopyCodeBtn').textContent = '📋 Copy Code';
   document.getElementById('drawerCopyMsgBtn').textContent = '💬 Copy Message';
 
@@ -1465,6 +1568,7 @@ function openDrawer(code) {
 
   const ov = document.getElementById('editDrawer');
   const wasOpen = ov.classList.contains('open');
+  if (!wasOpen) overPush();
   ov.classList.add('open');
   ov.querySelector('.drawer').scrollTop = 0;
   document.body.classList.add('drawer-lock');
@@ -1498,7 +1602,7 @@ function drawerStep(dir) {
 })();
 
 document.addEventListener('keydown', e => {
-  if (!document.getElementById('editDrawer').classList.contains('open')) return;
+  if (!document.getElementById('editDrawer').classList.contains('open') || document.getElementById('presetModal').classList.contains('open')) return;
   if (e.key === 'Escape') _closeDrawer();
 });
 
@@ -1506,8 +1610,10 @@ function closeDrawer(e) {
   if (e && e.target !== document.getElementById('editDrawer')) return;
   _closeDrawer();
 }
-function _closeDrawer() {
-  document.getElementById('editDrawer').classList.remove('open');
+function _closeDrawer(popped) {   // popped: the browser's back button closed it
+  const ov = document.getElementById('editDrawer');
+  if (ov.classList.contains('open') && popped !== true) overPop();
+  ov.classList.remove('open');
   document.body.classList.remove('drawer-lock');
   _drawerCode = null;
 }
@@ -1657,86 +1763,63 @@ const ADMIN_THEMES = [
   { id: 'newyear', icon: '🎆', name: 'New Year 2027' },
 ];
 
-let _hiddenTools = [];
-let _hiddenThemes = [];
+let _hiddenTools = [], _hiddenThemes = [];
 // Features in testing (5.54.3): mode per feature, 'off' | 'testers' | 'all' (api/access.js FEATURE_IDS)
 const ADMIN_FEATURES = [
   { id: 'webcams', icon: '📷', name: 'Webcams on the map (Windy)', note: 'Windy webcams worldwide in the dashboard map\'s 📷 Webcams layer. Needs WINDY_WEBCAMS_KEY in Vercel.' },
   { id: 'aviationwx', icon: '🛩️', name: 'Airport cameras (AviationWX)', note: 'Aviation cameras at about 60 small airports, mostly in the US, in the same 📷 Webcams layer. Free, no key needed.' },
-  { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'Five films (Your badge, First light, Short final, Spool-up, From orbit) and the setting that picks one: Settings → Look & feel → Startup film. To pick one for a user: 👥 Access Codes → 🎛 Settings.' },
+  { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'Five films (Your badge, First light, Short final, Spool-up, From orbit) and the setting that picks one: Settings → Look & feel → Startup film. To pick one for a user: 👥 Access codes → 🎛 Settings.' },
 ];
 let _featureModes = {};
 let _fw = null, _fwText = null;   // release window of the startup films (5.69.0): { on, id, title, text } as saved, and the text being written
 
-async function loadToolsConfig() {
-  const el = document.getElementById('toolToggles');
-  if (!el) return;
-  el.innerHTML = '<div class="empty">⏳ Loading...</div>';
-  try {
-    const res = await fetch('/api/access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'get_config' })
-    });
+// What is hidden, switched on or set for everyone: one answer that six pages use. If it cannot be read, nothing is shown as if it were
+// empty: a list saved from there would wipe the real one.
+let _cfg = null;
+const _asked = {};
+const once = (key, f) => _asked[key] || (_asked[key] = f().finally(() => { delete _asked[key]; }));   // two pages that need the same answer at once share it
+function loadCfg() {
+  return once('cfg', async () => {
+    const res = await fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) });
     const data = await res.json();
-    _hiddenTools = data.hidden_tools || [];
-    _hiddenThemes = data.hidden_themes || [];
-    _featureModes = data.feature_modes || {};
-    renderToolToggles();
-    renderThemeToggles();
-    renderFeatureToggles();
-    adminCall({ action: 'film_window' }).then(d => { _fw = d.film_window || null; _fwText = _fw && { title: _fw.title, text: _fw.text }; renderFeatureToggles(); }).catch(() => {});
-  } catch(e) {
-    el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load config</div>';
+    if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+    _hiddenTools = data.hidden_tools || []; _hiddenThemes = data.hidden_themes || []; _featureModes = data.feature_modes || {};
+    _rwMap = data.pref_runways && typeof data.pref_runways === 'object' ? data.pref_runways : {};
+    return (_cfg = data);
+  });
+}
+async function loadToolsConfig() {
+  try {
+    await loadCfg();
+    renderToolToggles(); renderThemeToggles(); renderFeatureToggles(); paintMenu();
+  } catch (e) {
+    if (!_cfg) ['toolToggles', 'themeToggles', 'featureToggles', 'filmToggles'].forEach(id => { document.getElementById(id).innerHTML = '<div class="empty" style="color:var(--danger);">⚠️ Could not load. Open the page again to retry.</div>'; });
+    return;
   }
+  if (!can('visibility')) return;
+  await once('film', () => adminCall({ action: 'film_window' })).then(d => {
+    const typed = _fw && _fwText && (_fwText.title.trim() !== _fw.title || _fwText.text.trim() !== _fw.text);   // a text that is being written stays
+    _fw = d.film_window || null; if (_fw && !typed) _fwText = { title: _fw.title, text: _fw.text };
+    if (!(document.activeElement && document.activeElement.closest('#filmWin'))) renderFeatureToggles();
+    paintMenu();
+  }).catch(() => {});
 }
 
+function switchRow(t, hidden, fn) {
+  return `<div class="row${hidden ? ' off' : ''}" data-row="${esc(t.id)}"><span class="ri">${t.icon}</span><span class="rt">${esc(t.name)}${hidden ? '<small>Hidden from users</small>' : ''}</span><label class="swl"><input type="checkbox" class="sw" role="switch" aria-label="${esc(t.name)}" ${hidden ? '' : 'checked'} onchange="${fn}('${esc(t.id)}', !this.checked)"></label></div>`;
+}
 function renderToolToggles() {
   const el = document.getElementById('toolToggles');
-  if (!el) return;
-  const head = '<div style="font-size:11px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:var(--sub);margin:16px 0 8px;">Tabs <span style="font-weight:500;text-transform:none;letter-spacing:0;">· METAR, TAF, Dashboard, Weather and Settings can never be hidden</span></div>';
-  el.innerHTML = ADMIN_TOOLS.concat([{ head: true }], ADMIN_TABS).map(t => {
-    if (t.head) return head;
-    const visible = !_hiddenTools.includes(t.id);
-    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span style="font-size:22px;">${t.icon}</span>
-        <div>
-          <div style="font-weight:700;font-size:13px;">${t.name}</div>
-          <div style="font-size:11px;color:${visible ? 'var(--success)' : 'var(--warn)'};">${visible ? 'Visible to all users' : '👁 Hidden from users'}</div>
-        </div>
-      </div>
-      <label style="position:relative;display:inline-block;width:48px;height:28px;flex-shrink:0;cursor:pointer;">
-        <input type="checkbox" ${visible ? 'checked' : ''} onchange="toggleToolVisibility('${t.id}', !this.checked)"
-               style="opacity:0;width:0;height:0;position:absolute;">
-        <span style="position:absolute;inset:0;background:${visible ? 'var(--success)' : '#555'};border-radius:28px;transition:0.3s;"></span>
-        <span style="position:absolute;left:${visible ? '24px' : '4px'};bottom:4px;width:20px;height:20px;background:#fff;border-radius:50%;transition:0.3s;"></span>
-      </label>
-    </div>`;
-  }).join('');
+  if (!el || !_cfg) return;
+  const rows = list => `<div class="rows two">${list.map(t => switchRow(t, _hiddenTools.includes(t.id), 'toggleToolVisibility')).join('')}</div>`;
+  el.innerHTML = `<div class="section-lbl" style="margin-top:0;">Tools</div>${rows(ADMIN_TOOLS)}<div class="section-lbl">Tabs</div>${rows(ADMIN_TABS)}
+    <div class="u-note">METAR, TAF, Dashboard, Weather and Settings can never be hidden. To hide something for one person only: 👥 Access codes → tap the person.</div>`;
 }
 
 function renderThemeToggles() {
   const el = document.getElementById('themeToggles');
-  if (!el) return;
-  el.innerHTML = ADMIN_THEMES.map(t => {
-    const visible = !_hiddenThemes.includes(t.id);
-    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span style="font-size:22px;">${t.icon}</span>
-        <div>
-          <div style="font-weight:700;font-size:13px;">${t.name}</div>
-          <div style="font-size:11px;color:${visible ? 'var(--success)' : 'var(--warn)'};">${visible ? 'Visible to all users' : '👁 Hidden from users'}</div>
-        </div>
-      </div>
-      <label style="position:relative;display:inline-block;width:48px;height:28px;flex-shrink:0;cursor:pointer;">
-        <input type="checkbox" ${visible ? 'checked' : ''} onchange="toggleThemeVisibility('${t.id}', !this.checked)"
-               style="opacity:0;width:0;height:0;position:absolute;">
-        <span style="position:absolute;inset:0;background:${visible ? 'var(--success)' : '#555'};border-radius:28px;transition:0.3s;"></span>
-        <span style="position:absolute;left:${visible ? '24px' : '4px'};bottom:4px;width:20px;height:20px;background:#fff;border-radius:50%;transition:0.3s;"></span>
-      </label>
-    </div>`;
-  }).join('');
+  if (!el || !_cfg) return;
+  el.innerHTML = `<div class="rows two">${ADMIN_THEMES.map(t => switchRow(t, _hiddenThemes.includes(t.id), 'toggleThemeVisibility')).join('')}</div>`;
 }
 
 const FEATURE_MODE_LABEL = { off: 'Off', testers: 'Testers', all: 'Everyone' };
@@ -1744,32 +1827,32 @@ const FEATURE_MODE_LABEL = { off: 'Off', testers: 'Testers', all: 'Everyone' };
 function userTests(u) { return ADMIN_FEATURES.filter(f => Array.isArray(u && u.features) && u.features.includes(f.id)); }
 function featureTestersHtml(id) {
   const all = window._allUsers;
-  if (!Array.isArray(all)) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;">Open 👥 Access Codes once to load the testers list.</div>`;
+  if (!Array.isArray(all)) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;">The list of testers needs the permission for access codes.</div>`;
   const t = all.filter(u => Array.isArray(u.features) && u.features.includes(id));
-  if (!t.length) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;" data-testers="${esc(id)}">No testers yet. Tick users in 👥 Access Codes → tap the user → Features in testing.</div>`;
+  if (!t.length) return `<div style="font-size:11px;color:var(--sub);margin-top:8px;" data-testers="${esc(id)}">No testers yet. Tick them on their page: 👥 Access codes → tap the person → Features in testing.</div>`;
   return `<div style="font-size:11px;color:var(--sub);margin-top:8px;" data-testers="${esc(id)}">Testers (${t.length}): ${t.map(u =>
     `<a href="#" style="color:var(--accent);${u.active ? '' : 'opacity:.5;text-decoration:line-through;'}" onclick="event.preventDefault(); openDrawer('${esc(u.code)}')">${esc(u.name || u.code)} (${esc(u.code)})</a>`).join(', ')}</div>`;
 }
-function renderFeatureToggles() {
-  const el = document.getElementById('featureToggles');
-  if (!el) return;
-  el.innerHTML = ADMIN_FEATURES.map(f => {
+function modeSeg(f, m) {
+  return `<div class="u-seg" role="group" aria-label="${esc(f.name)}">${['off', 'testers', 'all'].map(k =>
+        `<button class="${k === m ? 'active' : ''}" data-feature="${esc(f.id)}" data-mode="${k}" onclick="setFeatureMode('${esc(f.id)}','${k}')">${FEATURE_MODE_LABEL[k]}</button>`).join('')}</div>`;
+}
+function renderFeatureToggles() {   // 🧪 Features in testing, and 🎬 Startup films on a page of their own
+  const el = document.getElementById('featureToggles'), films = document.getElementById('filmToggles');
+  if (!el || !_cfg) return;
+  const say = m => `<b style="color:${m === 'off' ? 'var(--sub)' : m === 'testers' ? 'var(--warn)' : 'var(--success)'};">${m === 'all' ? 'On for all users' : m === 'testers' ? 'On for testers only' : 'Off for everyone'}</b>`;
+  el.innerHTML = ADMIN_FEATURES.filter(f => f.id !== 'startfilms').map(f => {
     const m = _featureModes[f.id] || 'off';
-    const desc = m === 'all' ? 'On for all users' : m === 'testers' ? 'On for testers only' : 'Off for everyone';
-    return `<div style="padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-        <span style="font-size:22px;">${f.icon}</span>
-        <div>
-          <div style="font-weight:700;font-size:13px;">${esc(f.name)}</div>
-          <div style="font-size:11px;color:${m === 'off' ? 'var(--warn)' : 'var(--success)'};" data-fmode="${esc(f.id)}">${desc}</div>
-          <div style="font-size:11px;color:var(--sub);margin-top:2px;">${esc(f.note)}</div>
-        </div>
-      </div>
-      <div class="u-seg" role="group" aria-label="${esc(f.name)}">${['off', 'testers', 'all'].map(k =>
-        `<button class="${k === m ? 'active' : ''}" data-feature="${esc(f.id)}" data-mode="${k}" onclick="setFeatureMode('${esc(f.id)}','${k}')">${FEATURE_MODE_LABEL[k]}</button>`).join('')}</div>
-      ${featureTestersHtml(f.id)}${f.id === 'startfilms' ? filmWindowHtml(m) : ''}
+    return `<div class="card" data-row="${esc(f.id)}">
+      <div class="f-top"><span class="ri">${f.icon}</span><span class="rt">${esc(f.name)}</span></div>
+      ${modeSeg(f, m)}
+      <div class="u-note" data-fmode="${esc(f.id)}">${say(m)}. ${esc(f.note)}</div>
+      ${featureTestersHtml(f.id)}
     </div>`;
-  }).join('');
+  }).join('') + '<div class="u-note">Users get a change the next time their app loads its settings.</div>';
+  const f = ADMIN_FEATURES.find(x => x.id === 'startfilms'), m = _featureModes[f.id] || 'off';
+  films.innerHTML = `<div class="card" data-row="startfilms"><div class="card-title">Who has the films</div>${modeSeg(f, m)}
+      <div class="u-note" data-fmode="startfilms">${say(m)}. ${esc(f.note)}</div>${featureTestersHtml(f.id)}</div>${filmWindowHtml(m)}`;
   if (_fw) filmWindowTyped();
 }
 
@@ -1778,8 +1861,8 @@ function filmWindowHtml(mode) {
   if (!_fw) return '';
   const now = !_fw.on ? (mode === 'all' ? 'Everyone finds the films in Settings, but nobody is asked. The app opens as before until a user picks one.' : 'Nobody sees the window.')
     : mode === 'all' ? '<b>Released.</b> Every user sees the window once, at their next start.' : mode === 'testers' ? '<b>Test.</b> Only testers see the window, once, at their next start. To release it, set Startup films to Everyone. To ask the testers again as well, switch the window off and on.' : 'The films are off, so nobody sees the window.';
-  return `<div class="fw" id="filmWin">
-    <div class="fw-h">🪟 Release window</div>
+  return `<div class="card fw" id="filmWin">
+    <div class="card-title" style="margin-bottom:6px;">Release window</div>
     <div class="u-note" style="margin-top:2px;">The app opens as usual, then this window comes up once. The user picks a film or keeps the original start screen.</div>
     <div class="u-seg" role="group" aria-label="Release window">${[[false, 'Off'], [true, 'On']].map(([on, t]) => `<button class="${on === _fw.on ? 'active' : ''}" data-fw="${on ? 'on' : 'off'}" aria-pressed="${on === _fw.on}" onclick="filmWindowSave(${on})">${t}</button>`).join('')}</div>
     <div class="fw-now${_fw.on && mode === 'all' ? ' live' : ''}" id="fwNow">${now}</div>
@@ -1804,7 +1887,7 @@ async function filmWindowSave(on) {
     _fw = d.film_window; _fwText = { title: _fw.title, text: _fw.text };
     toast(was === on ? '💾 Text saved' : on ? '🪟 Window on' : '🔒 Window off');
   } catch (e) { toast('⚠️ Failed to update'); }
-  renderFeatureToggles();
+  renderFeatureToggles(); paintMenu();
 }
 // Opens the app in a new tab, where /startfilm.js shows the real window with this text. Same browser only, and nothing is saved there.
 function filmWindowLook() {
@@ -1817,7 +1900,7 @@ async function setFeatureMode(id, mode) {
   try {
     const d = await adminCall({ action: 'set_features', features: { [id]: mode } });
     _featureModes = d.feature_modes || { ..._featureModes, [id]: mode };
-    renderFeatureToggles();
+    renderFeatureToggles(); paintMenu();
     toast(mode === 'off' ? '🔒 Feature off' : mode === 'testers' ? '🧪 Feature on for testers' : '🔓 Feature on for everyone');
   } catch (e) { renderFeatureToggles(); toast('⚠️ Failed to update'); }
 }
@@ -1829,7 +1912,7 @@ async function toggleThemeVisibility(themeId, hide) {
   try {
     const d = await adminCall({ action: 'set_hidden_themes', hidden_themes: list });
     _hiddenThemes = d.hidden_themes || list;
-    renderThemeToggles();
+    renderThemeToggles(); paintMenu();
     toast(hide ? '🔒 Theme hidden' : '🔓 Theme visible');
   } catch(e) { renderThemeToggles(); toast('⚠️ Failed to update'); }
 }
@@ -1839,35 +1922,30 @@ async function toggleToolVisibility(toolId, hide) {
   if (hide && !list.includes(toolId)) list.push(toolId);
   if (!hide) { const i = list.indexOf(toolId); if (i >= 0) list.splice(i, 1); }
   try {
-    await fetch('/api/access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'set_config', hidden_tools: list, password: _password, admin_name: _adminName })
-    });
+    await adminCall({ action: 'set_config', hidden_tools: list });
     _hiddenTools = list;
-    renderToolToggles();
-    toast(hide ? '🔒 Tool hidden' : '🔓 Tool visible');
-  } catch(e) { toast('⚠️ Failed to update'); }
+    renderToolToggles(); paintMenu();
+    toast(hide ? '🔒 Hidden from users' : '🔓 Shown to users');
+  } catch(e) { renderToolToggles(); toast('⚠️ Failed to update'); }
 }
 
 // ── Aircraft visibility (5.29.0): efb:config:hidden_aircraft via set_hidden_aircraft ─────
 let _acTab = { list: [], saved: [], hidden: new Set(), q: '', saving: false };
+const acHiddenCount = () => _acTab.list.length ? _acTab.saved.filter(id => _acTab.list.some(a => a.id === id)).length : ((_cfg || {}).hidden_aircraft || []).length;
 
 async function loadAircraftTab() {
   const el = document.getElementById('acGrid');
+  if (_acTab.list.length && _acDirty()) { acLoadFilesState(); return; }   // changes that are not saved yet stay
   el.innerHTML = '<div class="empty">⏳ Loading…</div>';
   try {
-    const [list, cfg] = await Promise.all([
-      loadAircraftCatalogue(),
-      fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) }).then(r => r.json())
-    ]);
+    const [list, cfg] = await Promise.all([loadAircraftCatalogue(), loadCfg()]);
     const ids = new Set(list.map(a => a.id));
     _acTab.list = list.filter(a => a && a.id);
     _acTab.saved = (cfg.hidden_aircraft || []).filter(id => typeof id === 'string');
     _acTab.unknown = _acTab.saved.filter(id => !ids.has(id));   // ids no longer in list.js: dropped at the next save
     _acTab.hidden = new Set(_acTab.saved.filter(id => ids.has(id)));
-    renderAircraftTab();
-    acLoadFilesState();
+    renderAircraftTab(); paintMenu();
+    return acLoadFilesState();
   } catch (e) {
     el.innerHTML = '<div class="empty" style="color:var(--danger);">Failed to load the aircraft list</div>';
   }
@@ -1906,7 +1984,7 @@ function renderAircraftTab() {
       }).join('')}</div></div>`;
   }).join('');
   const n = _acTab.list.length, h = _acTab.hidden.size;
-  document.getElementById('acCount').textContent = `${n - h} of ${n} shown${h === n ? ' · at least one must stay shown' : ''}`;
+  document.getElementById('acCount').textContent = `${n - h} of ${n} shown${h === n ? ' · at least one must stay shown' : ''}${_acDirty() && h !== n ? ' · not saved yet' : ''}`;
   const dirty = _acDirty();
   document.getElementById('acSaveBtn').disabled = !dirty || _acTab.saving || h === n;
   document.getElementById('acRevertBtn').disabled = !dirty || _acTab.saving;
@@ -2100,21 +2178,21 @@ async function acSave() {
     const ids = [..._acTab.hidden].sort();
     const d = await adminCall({ action: 'set_hidden_aircraft', hidden_aircraft: ids });
     _acTab.saved = d.hidden_aircraft || ids;
-    toast(`✈️ Saved · ${ids.length} hidden`);
+    toast(`✈️ Saved · ${ids.length} hidden`); paintMenu();
   } catch (e) { toast('⚠️ ' + (e.message || 'Failed to save')); }
   _acTab.saving = false; renderAircraftTab();
 }
 
 // ── Admin call helper (new features) ─────────────────────────────────────
 // ── Reports (from users: ⚙ Settings & Help → Report a problem) ─────────────────────
-let _reports = [];
+let _reports = null;
 let _reportFilter = 'all';
 const RP_CAT_NAME = { data: 'Wrong weather data', broken: 'Something broken', idea: 'Idea' };
 const RP_STATUS_NAME = { new: 'New', seen: 'Seen', planned: 'Planned', fixed: 'Fixed', wontfix: "Won't fix" };
 
 async function loadReports(badgeOnly) {
   const el = document.getElementById('reportsList');
-  if (!badgeOnly && el) el.innerHTML = `<div class="empty">Loading…</div>`;
+  if (!badgeOnly && el && !_reports) el.innerHTML = `<div class="empty">Loading…</div>`;
   try {
     const data = await adminCall({ action: 'report_list' });
     _reports = data.reports || [];
@@ -2125,10 +2203,10 @@ async function loadReports(badgeOnly) {
   }
 }
 function updateReportCounts() {
+  if (!_reports) return;
   const c = { all: _reports.length, new: 0, seen: 0, planned: 0, fixed: 0, wontfix: 0 };
   _reports.forEach(r => { if (c[r.status] !== undefined) c[r.status]++; });
-  const b = document.getElementById('reportsBadge');
-  if (b) { b.textContent = c.new; b.hidden = c.new === 0; }
+  paintMenu();
   document.querySelectorAll('#rpFilters .filter-chip').forEach(btn => {
     const f = btn.dataset.f;
     const base = f === 'all' ? 'All' : RP_STATUS_NAME[f];
@@ -2140,7 +2218,7 @@ function setReportFilter(f) { _reportFilter = f; updateReportCounts(); renderRep
 
 function renderReports() {
   const el = document.getElementById('reportsList');
-  if (!el) return;
+  if (!el || !_reports) return;
   const list = _reports.filter(r => _reportFilter === 'all' || r.status === _reportFilter);
   if (!list.length) { el.innerHTML = `<div class="empty">${_reports.length ? 'No reports with this status.' : 'No reports yet. Users send them from ⚙ Settings &amp; Help → Report a problem, or the ⚑ on an airport card.'}</div>`; return; }
   el.innerHTML = list.map(r => {
@@ -2166,7 +2244,7 @@ function renderReports() {
         ${r.reply ? `<div class="rp-a-sent">Your reply${r.user_read ? ' (read)' : ' (not read yet)'}: ${esc(r.reply)}</div>` : ''}
         <div class="rp-a-replyrow">
           <textarea maxlength="500" rows="1" placeholder="${r.reply ? 'Change reply…' : 'Reply to user…'}" id="rpReply-${id}"></textarea>
-          <button class="btn btn-sm" style="background:var(--accent);color:#fff;" onclick="reportSendReply('${id}', this)">Send reply</button>
+          <button class="btn btn-sm" style="background:var(--accent);border-color:var(--accent);" onclick="reportSendReply('${id}', this)">Send reply</button>
         </div>
       </div>
     </div>`;
@@ -2205,31 +2283,26 @@ async function adminCall(body) {
   return data;
 }
 
-// ── Admin permissions and the 🔑 Admins tab (5.32.0) ─────────────────────────
+// ── Admin permissions and the 🔑 Admins page (5.32.0) ────────────────────────
 const PERM_LABELS = { codes: 'Access codes', presets: 'Per-user settings', stats: 'API stats & events', visibility: 'Tools & aircraft visibility',
   aircraft: 'Aircraft upload / delete', runways: 'Preferred runways', control: 'Announcements & maintenance', reports: 'Reports' };
-const TAB_PERMS = { users: ['codes'], stats: ['stats'], events: ['stats'], tools: ['visibility'], aircraft: ['visibility', 'aircraft'],
-  runways: ['runways'], control: ['control'], reports: ['reports'], admins: ['owner'] };
 function can(perm) {
   if (!_me) return false;
   if (_me.role === 'owner') return true;
   return perm !== 'owner' && Array.isArray(_me.perms) && _me.perms.includes(perm);
 }
 function applyAdminPerms() {
-  let first = null;
-  Object.entries(TAB_PERMS).forEach(([tab, perms]) => {
-    const btn = document.getElementById('tabBtn' + tab[0].toUpperCase() + tab.slice(1));
-    const ok = perms.some(can);
-    if (btn) btn.hidden = !ok;
-    if (ok && !first) first = tab;
-  });
-  const files = document.getElementById('acFiles');
-  if (files) files.hidden = !can('aircraft');
-  const who = document.getElementById('whoLine');
+  document.getElementById('acFiles').hidden = !can('aircraft');
+  const who = document.getElementById('whoLine'), mine = myPages(), want = mine.find(p => p.id === location.hash.slice(1));
   who.textContent = _me.role === 'owner' ? 'Signed in as owner' : `Signed in as ${_me.name} · ${(_me.perms || []).map(p => PERM_LABELS[p] || p).join(', ') || 'no permissions yet'}`;
   who.hidden = false;
-  if (first) switchTab(first);
-  else document.getElementById('tabUsers').style.display = 'none';
+  document.body.classList.add('in'); document.body.classList.toggle('one-page', mine.length === 1);
+  history.replaceState({ page: null }, '', location.pathname);
+  buildMenu();
+  // What the menu shows on the right. A failed call leaves its place empty; the page itself says what went wrong
+  mine.forEach(p => { Promise.resolve().then(p.quick || p.load || (() => {})).catch(() => {}); });
+  if (mine.length === 1 || (wideScreen.matches && mine.length && !want)) switchTab(mine[0].id, 'start');
+  else { showMenu(); if (want) switchTab(want.id); }
 }
 
 function admPermBoxes(prefix, selected) {
@@ -2241,7 +2314,7 @@ function admGen(inputId) {
   const a = new Uint32Array(16); crypto.getRandomValues(a);
   document.getElementById(inputId).value = [...a].map(x => abc[x % abc.length]).join('').replace(/(.{4})(?=.)/g, '$1-');
 }
-let _admList = [];
+let _admList = null;
 async function admLoad() {
   document.getElementById('admNewPerms').innerHTML = admPermBoxes('adm-new', []);
   try {
@@ -2249,16 +2322,17 @@ async function admLoad() {
     _admList = d.admins || [];
     const fmt = t => t ? new Date(t).toLocaleString() : 'never';
     document.getElementById('admList').innerHTML = _admList.length ? _admList.map((a, i) => `
-      <div class="adm-row${a.disabled ? ' off' : ''}">
+      <div class="adm-row${a.disabled ? ' off' : ''}" data-row="${esc(a.name)}">
         <div class="adm-top"><b>${esc(a.name)}</b>${a.disabled ? '<span class="adm-sub">· disabled</span>' : ''}<span class="adm-sub">· last login ${esc(fmt(a.last_login))}</span></div>
         <div class="adm-perms">${admPermBoxes('adm-p' + i, a.perms || [])}</div>
         <div class="adm-acts">
           <button class="btn btn-sm" onclick="admSavePerms(${i})">Save permissions</button>
           <button class="btn btn-sm" onclick="admReset(${i})">New password</button>
           <button class="btn btn-sm" onclick="admToggle(${i})">${a.disabled ? 'Enable' : 'Disable'}</button>
-          <button class="btn btn-sm" style="color:var(--danger);border-color:var(--danger);" onclick="admDelete(${i})">Delete</button>
+          <button class="btn btn-sm btn-danger" onclick="admDelete(${i})">Delete</button>
         </div>
       </div>`).join('') : '<div class="empty">No other admins yet.</div>';
+    paintMenu();
     const log = d.log || [];
     document.getElementById('admLog').innerHTML = log.length ? log.map(e => `<div class="adm-log">${esc(new Date(e.t).toLocaleString())} · <b>${esc(e.who)}</b> · ${esc(e.action)}${e.target ? ' · ' + esc(e.target) : ''}</div>`).join('')
       : '<div class="empty">Nothing yet.</div>';
@@ -2266,7 +2340,7 @@ async function admLoad() {
     document.getElementById('admList').innerHTML = `<div class="empty">⚠️ ${esc(e.message || e)}</div>`;
   }
 }
-function admMsg(text, ok) { const m = document.getElementById('admMsg'); m.style.color = ok ? 'var(--success)' : 'var(--danger)'; m.textContent = text; }
+function admMsg(text, ok) { const m = document.getElementById('admMsg'); m.style.color = ok ? 'var(--success)' : 'var(--danger)'; m.textContent = text; m.scrollIntoView({ block: 'center' }); }
 const admChecked = cls => [...document.querySelectorAll('input.' + cls)].filter(x => x.checked).map(x => x.dataset.perm);
 async function admCreate() {
   const name = document.getElementById('admName').value.trim(), pw = document.getElementById('admPw').value;
@@ -2304,18 +2378,17 @@ async function admDelete(i) {
 }
 
 // ── Preferred runways (5.32.0): efb:config:pref_runways via set_pref_runways ─────
-let _rwMap = {};
+let _rwMap = {}, _rwLoaded = false;
 async function rwLoad() {
   const el = document.getElementById('rwList');
   try {
-    const cfg = await fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) }).then(r => r.json());
-    _rwMap = cfg && cfg.pref_runways && typeof cfg.pref_runways === 'object' ? cfg.pref_runways : {};
+    await loadCfg(); _rwLoaded = true;
     rwRender();
-  } catch (e) { el.innerHTML = '<div class="empty">⚠️ Could not load</div>'; }
+  } catch (e) { if (!_rwLoaded) el.innerHTML = '<div class="empty">⚠️ Could not load. Open the page again to retry.</div>'; }
 }
 function rwRender() {
-  const keys = Object.keys(_rwMap).sort();
-  document.getElementById('rwList').innerHTML = keys.length ? keys.map(k => `<div class="rw-row"><b>${esc(k)}</b><span>RWY ${esc(_rwMap[k].rwy)}</span><span class="rw-n">${esc(_rwMap[k].note || '')}</span><button onclick="rwRemove('${esc(k)}')">Remove</button></div>`).join('')
+  const keys = Object.keys(_rwMap).sort(); paintMenu();
+  document.getElementById('rwList').innerHTML = keys.length ? keys.map(k => `<div class="rw-row" data-row="${esc(k)}"><b>${esc(k)}</b><span>RWY ${esc(_rwMap[k].rwy)}</span><span class="rw-n">${esc(_rwMap[k].note || '')}</span><button onclick="rwRemove('${esc(k)}')">Remove</button></div>`).join('')
     : '<div class="empty">No airports yet — every airport uses the wind and the 7-day history.</div>';
 }
 async function rwSave(next, okMsg) {
@@ -2329,6 +2402,7 @@ async function rwSave(next, okMsg) {
   } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = '❌ ' + (e.message || e); return false; }
 }
 async function rwAdd() {
+  if (!_rwLoaded) return rwLoad();   // the whole list is saved, so it must be here first
   const icao = document.getElementById('rwIcao').value.trim().toUpperCase();
   const rwy = document.getElementById('rwRwy').value.trim().toUpperCase().replace(/^RWY\s*/, '').replace(/^(\d)(?!\d)/, '0$1');
   const note = document.getElementById('rwNote').value.trim();
@@ -2351,13 +2425,14 @@ async function rwRemove(icao) {
 // call; if it doesn't, the admin can type it in. Banner at 14 days (can be snoozed for a day), red at 3 days,
 // when expired or when GitHub rejects the token (can't be snoozed).
 const TOK_WARN_DAYS = 14, TOK_URGENT_DAYS = 3, TOK_SNOOZE_KEY = 'efb_admin_tok_snooze';
+let _tokLevel = null;
 const TOK_STEPS = `<ol class="tok-steps">
   <li>GitHub → your picture → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> → open the token → <b>Regenerate token</b> (or make a new one: this repository only, <b>Contents: Read and write</b>). Copy it.</li>
   <li>Vercel → this project → <b>Settings → Environment Variables</b> → <code>AIRCRAFT_GITHUB_TOKEN</code> → <b>Edit</b>, paste, <b>Save</b>.</li>
-  <li>Vercel → <b>Deployments</b> → the latest → <b>Redeploy</b>. Reopen this console: the new date shows under ✈️ Aircraft.</li></ol>`;
+  <li>Vercel → <b>Deployments</b> → the latest → <b>Redeploy</b>. Reopen this console: the new date shows under ✈️ Aircraft → Add or delete aircraft.</li></ol>`;
 
 async function tokCheck() {
-  try { renderTokenState(await adminCall({ action: 'aircraft_status' })); } catch (e) { /* the Aircraft tab shows errors */ }
+  try { renderTokenState(await adminCall({ action: 'aircraft_status' })); } catch (e) { /* the Aircraft page shows errors */ }
 }
 
 function tokExpiry(d) {
@@ -2374,7 +2449,8 @@ function tokExpiry(d) {
 
 function renderTokenState(d) {
   const banner = document.getElementById('tokenBanner'), st = document.getElementById('acTokenState');
-  if (!d || !d.configured) { banner.hidden = true; st.hidden = true; return; }
+  _tokLevel = null;
+  if (!d || !d.configured) { banner.hidden = true; st.hidden = true; paintMenu(); return; }
   const t = tokExpiry(d);
   const when = t ? (t.days === 0 ? 'today' : t.days === 1 ? 'tomorrow' : `in ${t.days} days`) : '';
   let level = null, msg = '';
@@ -2382,6 +2458,7 @@ function renderTokenState(d) {
   else if (t && t.days < 0) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expired on ${t.text}. Renew it:`; }
   else if (t && t.days <= TOK_URGENT_DAYS) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it now:`; }
   else if (t && t.days <= TOK_WARN_DAYS) { level = 'warn'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it soon:`; }
+  _tokLevel = level; paintMenu();
   let snoozed = false;
   try { snoozed = level === 'warn' && Date.now() < (+localStorage.getItem(TOK_SNOOZE_KEY) || 0); } catch (e) { snoozed = false; }
   banner.className = 'tok-banner ' + (level === 'urgent' ? 'tok-urgent' : 'tok-warn');
@@ -2452,13 +2529,9 @@ let _usage = null;   // { code, days, data, globalHidden, userHidden, globalHidd
 async function loadUsage(code, days) {
   const el = document.getElementById('drawerUsage');
   if (!el) return;
-  el.innerHTML = `<div class="drawer-lbl">Usage</div><div class="u-note">Loading…</div>`;
+  if (!_usage || _usage.code !== code) el.innerHTML = `<div class="u-note" style="margin:0;">Loading…</div>`;
   try {
-    const [data, cfg] = await Promise.all([
-      adminCall({ action: 'user_detail', code, days }),
-      fetch('/api/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get_config' }) })
-        .then(r => r.json()).catch(() => ({}))
-    ]);
+    const [data, cfg] = await Promise.all([adminCall({ action: 'user_detail', code, days }), loadCfg().catch(() => _cfg || {})]);
     if (_drawerCode !== code) return;
     _usage = { code, days, data, globalHidden: cfg.hidden_tools || [], userHidden: (data.hidden_tools || []).slice(),
       globalHiddenThemes: cfg.hidden_themes || [], userHiddenThemes: (data.hidden_themes || []).slice(),
@@ -2466,7 +2539,8 @@ async function loadUsage(code, days) {
     renderUsage();
   } catch (e) {
     if (_drawerCode !== code) return;
-    el.innerHTML = `<div class="drawer-lbl">Usage</div><div class="u-note" style="color:var(--danger);">⚠️ ${esc(e.message || 'Failed to load')}</div>`;
+    _usage = null;
+    el.innerHTML = `<div class="u-note" style="color:var(--danger);">⚠️ ${esc(e.message || 'Failed to load')}</div>`;
   }
 }
 
@@ -2534,6 +2608,10 @@ function usageHoursSvg(hours, live) {
   return `<svg class="u-svg" id="usageHours" viewBox="0 0 ${W} ${H}" role="img" aria-label="Requests by UTC hour">${g}${lab}<text x="${W - 4}" y="${H - 3}" text-anchor="end">UTC</text></svg>`;
 }
 
+const _uOpen = new Set();   // the parts of a person's page that are open; they stay open when you go on to the next person
+function usageFold(id, title, state, body) {
+  return `<details class="fold" data-fold="${id}"${_uOpen.has(id) ? ' open' : ''} ontoggle="_uOpen[this.open ? 'add' : 'delete']('${id}')"><summary>${title}<span class="fs">${state}</span></summary><div class="fold-in">${body}</div></details>`;
+}
 function renderUsage() {
   const el = document.getElementById('drawerUsage');
   if (!el || !_usage) return;
@@ -2587,13 +2665,6 @@ function renderUsage() {
       (data.airports_since ? `<div class="u-note">since ${esc(data.airports_since)}</div>` : '')
     : `<div class="u-note">No airport lookups yet</div>`;
 
-  // last seen
-  const sn = data.seen;
-  const seenHtml = sn && sn.at
-    ? `<div style="font-size:13px;line-height:1.6;">${esc(String(sn.at).replace('T', ' ').slice(0, 16))} UTC · ${esc(relTime(sn.at))}<br>
-       Version: ${sn.ver ? 'v' + esc(sn.ver) : '—'} · Device: ${esc(sn.dev || '—')} · ${esc(sn.mode || '—')}</div>`
-    : `<div class="u-note">Never seen</div>`;
-
   // per-user tools
   const toolsHtml = ADMIN_TOOLS.map(t => {
     const g = globalHidden.includes(t.id);
@@ -2614,20 +2685,22 @@ function renderUsage() {
   const featuresHtml = ADMIN_FEATURES.map(f => {
     const m = (_usage.featureModes || {})[f.id] || 'off';
     const on = (_usage.userFeatures || []).includes(f.id);
-    const note = m === 'all' ? 'on for everyone already' : m === 'off' ? 'off for everyone: switch it to Testers in 🔧 Tools to let testers use it' : 'testers only';
+    const note = m === 'all' ? 'on for everyone already' : m === 'off' ? 'off for everyone: set it to Testers to let testers use it' : 'testers only';
     return `<label class="u-tool"><input type="checkbox" data-feature="${esc(f.id)}" ${on ? 'checked' : ''}
       onchange="usageFeatureChange('${esc(f.id)}', this.checked)"><span>${f.icon} ${esc(f.name)} tester <span style="color:var(--sub);font-size:11px;">(${note})</span></span></label>`;
   }).join('');
 
-  el.innerHTML = `
+  const ownHidden = (list, ids) => { const n = list.filter(t => ids.includes(t.id)).length; return n ? `<b style="color:var(--warn);">${n} hidden</b>` : 'as for everyone'; };
+  const tests = ADMIN_FEATURES.filter(f => (_usage.userFeatures || []).includes(f.id)).length;
+  el.innerHTML = usageFold('usage', '📊 Usage', `${total.toLocaleString()} in ${days.length} days${nearDays || blockedDays ? ' · <b style="color:var(--warn);">near the limit</b>' : ''}`, `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-      <div class="drawer-lbl" style="margin:0;">Usage</div>
+      <div class="u-sub" style="margin:0;">Requests per day</div>
       <div class="u-seg" style="width:140px;">
         <button class="${nd === 30 ? 'active' : ''}" onclick="loadUsage('${esc(code)}',30)">30 d</button>
         <button class="${nd === 90 ? 'active' : ''}" onclick="loadUsage('${esc(code)}',90)">90 d</button>
       </div>
     </div>
-    <div class="u-sub">Requests per day <span style="text-transform:none;letter-spacing:0;font-weight:400;">· grey = cache, blue = live, red dot = blocked</span></div>
+    <div class="u-note" style="margin:4px 0 6px;">Grey = cache, blue = live, red dot = blocked</div>
     ${usageDailySvg(days)}
     <div class="u-note"><b style="color:var(--text)">${total.toLocaleString()}</b> requests · ${pct}% from cache · ${blocked} blocked · active ${activeDays} of ${days.length} days</div>
     <div class="u-sub">Busiest hour vs limit</div>
@@ -2636,21 +2709,16 @@ function renderUsage() {
     <div class="u-sub">Time of day (UTC)</div>
     ${hoursHtml}
     <div class="u-sub">Top airports</div>
-    ${apHtml}
-    <div class="u-sub">Last seen</div>
-    ${seenHtml}
-    <div class="u-sub">Tools for this user</div>
+    ${apHtml}`) + usageFold('tools', '🔧 Tools', ownHidden(ADMIN_TOOLS, _usage.userHidden), `
     ${toolsHtml}
     <button class="btn btn-ghost btn-sm" id="usageToolsSave" style="margin-top:6px;" onclick="usageSaveTools()">Save tools</button>
-    <div class="msg" id="usageToolsMsg"></div>
-    <div class="u-sub">Themes for this user</div>
+    <div class="msg" id="usageToolsMsg"></div>`) + usageFold('themes', '🎨 Themes', ownHidden(ADMIN_THEMES, _usage.userHiddenThemes), `
     ${themesHtml}
     <button class="btn btn-ghost btn-sm" id="usageThemesSave" style="margin-top:6px;" onclick="usageSaveThemes()">Save themes</button>
-    <div class="msg" id="usageThemesMsg"></div>
-    <div class="u-sub">Features in testing</div>
+    <div class="msg" id="usageThemesMsg"></div>`) + usageFold('features', '🧪 Features in testing', tests ? `tester of ${tests}` : 'not a tester', `
     ${featuresHtml}
     <button class="btn btn-ghost btn-sm" id="usageFeaturesSave" style="margin-top:6px;" onclick="usageSaveFeatures()">Save features</button>
-    <div class="msg" id="usageFeaturesMsg"></div>`;
+    <div class="msg" id="usageFeaturesMsg"></div>`);
 }
 
 function usageFeatureChange(id, on) {
@@ -2745,21 +2813,85 @@ async function usageApplyLimit(n) {
   }
 }
 
-// ── Control tab ───────────────────────────────────────────────────────────
+// ── Announcement, maintenance and the update pop-up: one answer for three pages ──
 let _ctl = null;
 
 async function loadControl() {
-  loadWish();
   try {
-    _ctl = await adminCall({ action: 'control_state' });
+    _ctl = await once('ctl', () => adminCall({ action: 'control_state' }));
+    if (_ctl.news && _ctl.news.from) await loadVersion();   // only then the version says if it is on already
     renderControl();
   } catch (e) {
-    document.getElementById('annLive').textContent = '⚠️ ' + (e.message || 'Failed to load');
+    if (_ctl) return;
+    document.getElementById('annLive').textContent = document.getElementById('maintState').textContent = '⚠️ ' + (e.message || 'Failed to load');
+    document.getElementById('newsBox').innerHTML = `<div class="empty">⚠️ ${esc(e.message || 'Failed to load')}</div>`;
   }
 }
 
+// ── Update pop-up (5.70.0) ────────────────────────────────────────────────
+// Who is told about a new version: news = { from: '5.71.0' } means that version and every later one, null means nobody (api/access set_news).
+// The app shows nothing until it has this answer (newsAllowed in /core.js, _announceUpdate in /index.html).
+let _ver = null, _relAsked = null;   // the version on the server, and the list of versions for the preview
+async function loadVersion() {
+  if (_ver) return;
+  try { _ver = (/window\.APP_VERSION\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(await (await fetch('/index.html', { cache: 'no-store' })).text()) || [])[1] || null; } catch (e) { /* the page says so */ }
+}
+function loadReleases() {
+  if (window.RELEASES || !_ver) return Promise.resolve();
+  return _relAsked || (_relAsked = new Promise(done => {
+    const x = document.createElement('script'); x.src = '/releases.js?v=' + _ver; x.onload = done; x.onerror = () => { _relAsked = null; x.remove(); done(); };
+    document.head.appendChild(x);
+  }));
+}
+async function loadNews() {
+  await Promise.all([loadControl(), loadVersion()]); renderNews();
+  await loadReleases(); renderNews(); paintMenu();
+}
+const nextVersion = v => v.replace(/\d+$/, n => +n + 1);
+function newsMode() { const from = _ctl && _ctl.news && _ctl.news.from; return !from ? 'off' : _ver && cmpVer(from, _ver) > 0 ? 'next' : 'on'; }
+function newsPreview() {
+  const r = (window.RELEASES || []).find(x => x.v === _ver);
+  if (!r) return `<div class="empty">${window.RELEASES ? 'No text for this version.' : 'Loading the preview…'}</div>`;
+  const items = (r.items || []).filter(c => !c.feature);   // an item with feature is only for its testers
+  if (!items.length && (r.items || []).length) return `<div class="empty">Version ${esc(_ver)} has nothing new for users, so no window opens for it.</div>`;
+  return `<div class="nw" role="img" aria-label="Preview: the What’s New window of version ${esc(_ver)}">
+      <div class="nw-badge">✦ What's New</div><div class="nw-title">METAR GO</div><div class="nw-sub">What's new in v${esc(_ver)}</div>
+      ${(items.length ? items : [{ icon: '•', title: '', desc: String(r.summary || '').replace(/^v[\d.]+:?\s*/, '') }]).map(c => `<div class="nw-item"><span>${esc(c.icon)}</span><div>${c.title ? `<b>${esc(c.title)}</b>` : ''}${esc(c.desc)}</div></div>`).join('')}
+      <div class="nw-btn">Got it  ✓</div><div class="nw-link">See full version history →</div>
+    </div>`;
+}
+function renderNews() {
+  const box = document.getElementById('newsBox');
+  if (!box || !_ctl || _ctl.news === undefined) return;
+  const m = newsMode(), from = m === 'off' ? '' : _ctl.news.from, v = _ver ? 'version ' + _ver : 'this version';
+  const say = { off: '<b>Off.</b> Updates come quietly: no window and no blue bar. People simply have the new version the next time they open the app.',
+    next: `<b>Waiting.</b> Nobody is told about ${esc(v)}. From the next update on, everyone sees once what is new.`,
+    on: `<b>On</b>, for version ${esc(from)} and every later one. Whoever has not seen it yet gets the window once, the next time they open the app.` }[m];
+  const people = can('codes') && _ver && (window._allUsers || []).filter(u => u.active), have = people && people.filter(u => u.seen && u.seen.ver && cmpVer(u.seen.ver, _ver) >= 0).length;
+  box.innerHTML = `<div class="card">
+      <div class="u-seg big" role="group" aria-label="Update pop-up">${[['off', 'Off'], ['next', 'Next update'], ['on', 'On now']].map(([k, t]) =>
+        `<button type="button" class="${k === m ? 'active' : ''}" data-news="${k}" aria-pressed="${k === m}" onclick="setNews('${k}')"${_ver || k === 'off' ? '' : ' disabled'}>${t}</button>`).join('')}</div>
+      <div class="fw-now${m === 'on' ? ' live' : ''}" id="newsNow">${say}</div>
+      ${people && people.length ? `<div class="u-note">${have} of ${people.length} active people are on version ${esc(_ver)} so far.</div>` : ''}
+      ${_ver ? '' : '<div class="u-note" style="color:var(--warn);">⚠️ Could not read the version of the app. Open this page again to retry.</div>'}
+    </div>
+    <div class="section-lbl">${m === 'on' ? 'What users see' : 'What users would see'} · ${esc(v)}</div>
+    <div class="nw-box">${newsPreview()}<div class="nw-bar">🔄 Update available — <b>tap to refresh</b></div></div>
+    <div class="u-note">The blue bar only comes up while someone has the app open during an update. The list of all versions stays in the app, whatever you choose here: Settings &amp; Help → Version History.</div>`;
+}
+async function setNews(mode) {
+  if (mode === newsMode()) return;
+  if (mode === 'on' && !confirm(`Tell users about version ${_ver} now?\n\nEveryone who has not seen it yet gets the What’s New window once, the next time they open the app.`)) return;
+  try {
+    const d = await adminCall({ action: 'set_news', from: mode === 'off' ? null : mode === 'next' ? nextVersion(_ver) : _ver });
+    _ctl = { ...(_ctl || {}), news: d.news || null };
+    toast(mode === 'off' ? '🔕 Updates come quietly' : mode === 'next' ? '🔔 On from the next update' : '🔔 Update pop-up on');
+  } catch (e) { toast('⚠️ Failed to update'); }
+  renderNews(); paintMenu();
+}
+
 // ── Wishing pond (5.56.0): a one-time survey round for every user ─────────
-let _wish = null;
+let _wish = null, _wishSeen = false;
 let _wishWho = 'all';
 const _wishPicked = new Set();
 function wishWho(w) {
@@ -2793,7 +2925,7 @@ const WISH_FACES = ['', '😣', '😕', '😐', '🙂', '😍'];
 const WISH_REPLY_ST = [['seen', '👀 Noted'], ['planned', '🛠 Planned'], ['fixed', '✅ Done'], ['wontfix', 'Not now']];
 const _wishOpenReply = new Set();   // answer keys whose reply form is open
 async function loadWish() {
-  try { _wish = await adminCall({ action: 'wish_state' }); renderWish(); }
+  try { _wish = await once('wish', () => adminCall({ action: 'wish_state' })); renderWish(); }
   catch (e) { document.getElementById('wishLive').textContent = '⚠️ ' + (e.message || 'Failed to load'); }
 }
 function wishDate(iso) { return iso ? new Date(iso).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—'; }
@@ -2810,6 +2942,8 @@ function renderWish() {
       ✈️ <b>Sent:</b> ${grp('sent')}<br>🪙 <b>Skipped:</b> ${grp('skip')}<br>⏳ <b>Not yet:</b> ${grp('waiting')}</div>`);
   }
   document.getElementById('wishStopBtn').style.display = w && st.live ? '' : 'none';
+  if (!w && !_wishSeen) document.getElementById('wishStartFold').open = true;   // nothing else to see here yet
+  _wishSeen = true; paintMenu();
   document.getElementById('wishStartBtn').textContent = w && st.live ? 'Start over (new round)' : 'Start a new round';
   renderWishInbox();
   const box = document.getElementById('wishAnswers');
@@ -2900,7 +3034,7 @@ async function wishStart() {
     _wishPicked.clear(); wishWho('all');
     msg.style.color = 'var(--success)'; msg.textContent = '✅ Started';
     toast('🪙 Wishing pond is open');
-    document.getElementById('wishNote').value = '';
+    document.getElementById('wishNote').value = ''; document.getElementById('wishStartFold').open = false;
     await loadWish();
   } catch (e) { msg.style.color = 'var(--danger)'; msg.textContent = `❌ ${e.message || 'Failed'}`; }
   btn.disabled = false;
@@ -2946,6 +3080,7 @@ function renderControl() {
   const btn = document.getElementById('maintBtn');
   btn.textContent = m.on ? 'Turn OFF' : 'Turn ON';
   btn.disabled = !!m.env;
+  renderNews(); paintMenu();
 }
 
 async function annPublish() {
@@ -3062,6 +3197,7 @@ async function openPreset(code) {
   document.getElementById('psClearBtn').disabled = true;
 
   const ov = document.getElementById('presetModal');
+  if (!ov.classList.contains('open')) overPush();
   ov.classList.add('open');
   ov.querySelector('.drawer').scrollTop = 0;
   document.body.classList.add('drawer-lock');
@@ -3098,10 +3234,12 @@ async function openPreset(code) {
   psUpdate();
 }
 
-function closePreset() {
+function closePreset(popped) {
+  const ov = document.getElementById('presetModal');
   _psToken++;
   _ps = null;
-  document.getElementById('presetModal').classList.remove('open');
+  if (ov.classList.contains('open') && popped !== true) overPop();
+  ov.classList.remove('open');
   if (!document.getElementById('editDrawer').classList.contains('open')) document.body.classList.remove('drawer-lock');
 }
 
@@ -3168,7 +3306,7 @@ function psListHtml(k) {
 // Startup film: what to know about this user before sending one (5.67.0)
 function psFilmNote() {
   const out = [];
-  if (_ps.films === false) out.push('⚠️ This user has no startup films yet. Tap the user → Features in testing → Startup films, or set the feature to Everyone in Tools. What you send here waits until then.');
+  if (_ps.films === false) out.push('⚠️ This user has no startup films yet. Tap the person → Features in testing → Startup films, or give the films to everyone under 🎬 Startup films. What you send here waits until then.');
   if (_ps.ver && cmpVer(_ps.ver, '5.67.0') < 0) out.push(`⚠️ Their app was last seen on v${esc(_ps.ver)}. Only v5.67.0 and newer can take a film from here, so send it after they have updated.`);
   return [...out, 'The film plays from the start after the one that receives it.'].map(t => `<div class="u-note">${t}</div>`).join('');
 }

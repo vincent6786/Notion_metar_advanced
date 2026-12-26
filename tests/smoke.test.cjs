@@ -4004,12 +4004,13 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
         assert.ok(look.inView, 'card fits the screen'); assert.equal(look.moods, 5); assert.ok(look.moodH >= 44 && look.sendH >= 44, 'tap targets');
         assert.equal(look.paper, 'rgb(253, 250, 242)', 'note box stays paper in the season theme'); assert.ok(look.font >= 16, 'no zoom on focus (iOS)'); assert.ok(look.noScroll);
 
-        // admin console → Control → Wishing pond
+        // admin console → Wishing pond
         await page.goto(base + '/admin.html', { waitUntil: 'load' });
         await page.fill('#loginPassword', SECRET);
         await page.click('#loginBtn');
-        await page.click('#tabBtnControl');
+        await page.click('#tabBtnPond');
         await page.waitForFunction(() => /No round yet/.test(document.getElementById('wishLive').textContent));
+        assert.equal(await page.evaluate(() => document.getElementById('wishStartFold').open), true, 'nothing to read yet, so the form is open');
         assert.equal(await page.isVisible('#wishStopBtn'), false);
         // chosen people: find, tick, untick; revoked codes are not listed
         await page.click('#wishWho [data-who="pick"]');
@@ -4039,7 +4040,7 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
             img: !!document.querySelector('#wishAnswers img'), n: document.querySelectorAll('.wish-a').length, noScroll: document.documentElement.scrollWidth <= innerWidth }));
         assert.match(adm.live, /2 wishes · 3 skipped/);
         assert.equal(adm.n, 2); assert.match(adm.list, /Ann/); assert.match(adm.list, /Anonymous/); assert.match(adm.list, /Slow map/); assert.match(adm.list, /<img src=x/);
-        assert.equal(adm.img, false, 'answers are text, not HTML'); assert.ok(adm.noScroll, 'no horizontal scroll (control tab)');
+        assert.equal(adm.img, false, 'answers are text, not HTML'); assert.ok(adm.noScroll, 'no horizontal scroll (pond)');
         // reply to Ann: Planned + a short message; anonymous has no reply button
         assert.match(await page.textContent('.wish-a >> nth=1'), /Anonymous — no reply possible/);
         await page.click('.wish-a >> nth=0 >> text=💬 Reply');
@@ -4053,6 +4054,7 @@ test('Wishing pond (5.56.0): opens once after What\'s New, needs some content, s
         assert.match(await page.textContent('.wish-a >> nth=0'), /Change reply/);
         // owner: read wishes in the app for chosen codes
         assert.equal(await page.isVisible('#wishInboxBox'), true, 'owner sees the inbox setting');
+        await page.click('#wishInboxBox summary');
         await page.fill('#wishInboxAdd', 'nope-1');
         await page.click('#wishInboxBox >> text=Add');
         await page.waitForFunction(() => /Unknown access code/.test(document.getElementById('wishInboxMsg').textContent));
@@ -4194,7 +4196,7 @@ test('MOS help and touch: "?" opens the MOS guide, missing precip is a gap (not 
     }
 });
 
-test('admin console: last seen, usage drawer, per-user tools, control tab', { timeout: 90000 }, async () => {
+test('admin console: last seen, usage drawer, per-user tools, announcement, maintenance', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -4239,6 +4241,7 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         await page.goto(base + '/admin.html', { waitUntil: 'load' });
         await page.fill('#loginPassword', SECRET);
         await page.click('#loginBtn');
+        await page.click('#tabBtnUsers');
         await page.waitForSelector('#userList .user-row');
         const rows = await page.locator('#userList .user-row').allTextContents();
         assert.match(rows[0], /Last seen 3 h ago/);
@@ -4266,6 +4269,7 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         await page.selectOption('#userSort', 'seen');
 
         await page.click('#userList .user-row >> nth=0');
+        await page.click('#drawerUsage [data-fold="usage"] summary');   // the long parts are folded, with their state on the right
         await page.waitForSelector('#usageDaily');
         assert.equal(await page.locator('#usageDaily .dbar').count(), 30);
         assert.equal(await page.locator('#usageHours').count(), 1);
@@ -4280,6 +4284,8 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         assert.equal(upd.code, 'ALPHA-01');
 
         // per-user tools
+        assert.match(await page.textContent('#drawerUsage [data-fold="tools"] summary'), /Tools\s*as for everyone/);
+        await page.click('#drawerUsage [data-fold="tools"] summary');
         await page.waitForSelector('[data-tool="crosswind"]');
         assert.equal(await page.locator('[data-tool="morse-trainer"]').isDisabled(), true);
         await page.uncheck('[data-tool="crosswind"]');
@@ -4309,8 +4315,9 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         await page.click('#drawerClose');
         await page.waitForFunction(() => !document.getElementById('editDrawer').classList.contains('open') && !document.body.classList.contains('drawer-lock'));
 
-        // control tab
-        await page.click('#tabBtnControl');
+        // announcement and maintenance
+        await page.click('#pageBack');
+        await page.click('#tabBtnAnnounce');
         await page.waitForFunction(() => /No announcement/.test(document.getElementById('annLive').textContent));
         await page.fill('#annText', 'Radar outage tonight');
         await page.selectOption('#annLevel', 'warn');
@@ -4319,13 +4326,16 @@ test('admin console: last seen, usage drawer, per-user tools, control tab', { ti
         await page.waitForSelector('#annClearBtn', { state: 'visible' });
         const an = calls.find(c => c.action === 'set_announcement');
         assert.deepEqual([an.text, an.level, an.days], ['Radar outage tonight', 'warn', 3]);
+        await page.click('#pageBack');
+        assert.match(await page.textContent('#tabBtnAnnounce .ms'), /Live/, 'the menu says what is on');
+        await page.click('#tabBtnMaint');
         await page.fill('#maintMsg', 'Back at 18Z');
         await page.click('#maintBtn');
         await page.waitForFunction(() => document.getElementById('maintState').textContent === 'ON');
         const mt = calls.find(c => c.action === 'set_maintenance');
         assert.equal(mt.on, true);
         assert.equal(mt.message, 'Back at 18Z');
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (control)');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (maintenance)');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -4495,7 +4505,8 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
         await page.goto(base + '/admin.html', { waitUntil: 'load' });
         await page.fill('#loginPassword', SECRET);
         await page.click('#loginBtn');
-        await page.waitForFunction(() => { const b = document.getElementById('reportsBadge'); return b && !b.hidden && b.textContent === '2'; });
+        const menuSays = t => page.waitForFunction(t => { const e = document.querySelector('#tabBtnReports .ms'); return e && e.textContent === t; }, t);
+        await menuSays('2 new');
         await page.click('#tabBtnReports');
         await page.waitForSelector('#reportsList .rp-a-card');
         assert.equal(await page.locator('#reportsList .rp-a-card').count(), 3);
@@ -4511,15 +4522,15 @@ test('admin console: Reports tab lists reports (text only), badge counts new, st
         assert.equal(await page.locator('#reportsList .rp-a-card').count(), 1);
         assert.match(await page.textContent('#rpFilters [data-f="new"]'), /New \(2\)/);
         await page.click('#rpFilters [data-f="all"]');
-        // reply → saved, status moves to seen, badge drops to 1
+        // reply → saved, status moves to seen, the menu counts one less
         await page.fill('#rpReply-r1', 'Thanks, checking the TAF parser');
         await page.click('[data-report="r1"] .rp-a-replyrow button');
-        await page.waitForFunction(() => document.getElementById('reportsBadge').textContent === '1');
+        await menuSays('1 new');
         assert.deepEqual(calls[0], { action: 'report_update', id: 'r1', reply: 'Thanks, checking the TAF parser', password: SECRET, admin_name: '' });
         assert.match(await page.textContent('[data-report="r1"]'), /Your reply \(not read yet\): Thanks, checking/);
         // status select
         await page.selectOption('[data-report="r2"] select', 'wontfix');
-        await page.waitForFunction(() => document.getElementById('reportsBadge').hidden);
+        await menuSays('None new');
         assert.equal(calls[1].status, 'wontfix');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll (reports)');
         assert.deepEqual(errors, []);
@@ -6439,10 +6450,11 @@ test('admin: named admin sees only their tabs; owner manages admins (create with
         await page.fill('#loginPassword', 'amy-password-123');
         await page.click('#loginBtn');
         await page.waitForSelector('#mainPanel', { state: 'visible' });
-        const visibleTabs = () => page.$$eval('.tab-bar .tab-btn', els => els.filter(e => !e.hidden).map(e => e.id));
+        const visibleTabs = () => page.$$eval('#menuList .mrow', els => els.map(e => e.id));
         assert.deepEqual(await visibleTabs(), ['tabBtnReports']);
+        assert.equal(await page.isVisible('#menuList'), false, 'a single page needs no menu');
         assert.match(await page.textContent('#whoLine'), /Signed in as Amy Lin · Reports/);
-        assert.equal(await page.isVisible('#tabReports'), true, 'opens on the first allowed tab');
+        assert.equal(await page.isVisible('#tabReports'), true, 'opens on the only page');
         // owner
         await page.goto(base + '/admin.html', { waitUntil: 'load' });
         await page.fill('#loginPassword', 'owner-pw');
@@ -6453,6 +6465,7 @@ test('admin: named admin sees only their tabs; owner manages admins (create with
         await page.click('#tabBtnAdmins');
         await page.waitForFunction(() => /Amy Lin/.test(document.getElementById('admList').textContent));
         assert.match(await page.textContent('#admLog'), /Amy Lin · report_update · r1/);
+        await page.click('#admAddFold summary');
         await page.fill('#admName', 'Bo Chen');
         await page.click('.adm-pw button');   // Generate
         const pw = await page.inputValue('#admPw');
@@ -6474,7 +6487,7 @@ test('admin: named admin sees only their tabs; owner manages admins (create with
     }
 });
 
-test('admin → Tools: features in testing (Off / Testers / Everyone) and the tester tick on a user', { timeout: 60000 }, async () => {
+test('admin → Features in testing (Off / Testers / Everyone), Startup films, and the tester tick on a user', { timeout: 60000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await playwright[ENGINE].launch();
@@ -6514,11 +6527,12 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
         await page.click('#filterTesters');
         assert.equal(await page.locator('.user-row').count(), 1);
         await page.click('#filterAll');
-        await page.click('#tabBtnTools');
+        await page.click('#tabBtnFeatures');
         await page.waitForSelector('#featureToggles [data-feature="webcams"][data-mode="off"].active');
         assert.match(await page.textContent('[data-testers="webcams"]'), /^Testers \(1\): Andy <b> \(FEA-A1\)$/);
         assert.match(await page.textContent('#featureToggles'), /Webcams on the map \(Windy\)[\s\S]*Off for everyone[\s\S]*Airport cameras \(AviationWX\)/);
-        assert.match(await page.textContent('#featureToggles'), /Startup films[\s\S]*Your badge, First light, Short final, Spool-up, From orbit[\s\S]*Access Codes → 🎛 Settings/);
+        assert.match(await page.textContent('#filmToggles'), /Your badge, First light, Short final, Spool-up, From orbit[\s\S]*Access codes → 🎛 Settings/, 'the films have a page of their own');
+        assert.doesNotMatch(await page.textContent('#featureToggles'), /Spool-up/);
         await page.click('#featureToggles [data-feature="webcams"][data-mode="testers"]');
         await page.waitForSelector('#featureToggles [data-mode="testers"].active');
         assert.deepEqual(sent[0], { webcams: 'testers' });
@@ -6536,7 +6550,7 @@ test('admin → Tools: features in testing (Off / Testers / Everyone) and the te
     } finally { await browser.close(); server.close(); }
 });
 
-test('admin → Tools: the release window of the startup films says who sees it, saves its text and opens a preview', { timeout: 60000 }, async () => {
+test('admin → Startup films: the release window says who sees it, saves its text and opens a preview', { timeout: 60000 }, async () => {
     const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), SECRET = 'S3cretPw-xyz';
     try {
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } }), sent = [], errors = []; let modes = { startfilms: 'testers' }, win = { on: false, id: '', title: '', text: '' };
@@ -6553,8 +6567,8 @@ test('admin → Tools: the release window of the startup films says who sees it,
             return route.fulfill({ json: { success: true, configured: false } });
         });
         const page = await ctx.newPage(), asked = []; let yes = false; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => { asked.push(d.message().split('\n')[0]); yes ? d.accept() : d.dismiss(); });
-        await page.goto(base + '/admin.html', { waitUntil: 'load' }); await page.fill('#loginPassword', SECRET); await page.click('#loginBtn'); await page.click('#tabBtnTools');
-        await page.waitForSelector('#filmWin'); assert.equal(await page.locator('#filmWin').count(), 1, 'on the card of the startup films only');
+        await page.goto(base + '/admin.html', { waitUntil: 'load' }); await page.fill('#loginPassword', SECRET); await page.click('#loginBtn'); await page.click('#tabBtnFilms');
+        await page.waitForSelector('#filmWin'); assert.equal(await page.locator('#filmWin').count(), 1, 'on the page of the startup films only');
         const now = () => page.textContent('#fwNow'), press = async s => { await page.click(s); await page.waitForFunction(s => document.querySelector(s).classList.contains('active'), s); };
         assert.equal(await now(), 'Nobody sees the window.');
         await press('[data-fw="on"]'); assert.match(await now(), /^Test\. Only testers see the window, once/); assert.deepEqual(sent, [[true, '', '']]);
@@ -6571,6 +6585,145 @@ test('admin → Tools: the release window of the startup films says who sees it,
         await press('[data-feature="startfilms"][data-mode="off"]'); await press('[data-fw="on"]'); assert.equal(await now(), 'The films are off, so nobody sees the window.'); assert.equal(asked.length, 3, 'no question where nobody is asked');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'nothing sticks out on a phone'); assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
+});
+
+// The admin page with a made-up server that keeps what is set (5.70.0). st = what is stored; st.fail = actions that answer with an error
+async function adminPage(width, over, run) {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), PW = 'S3cretPw-xyz';
+    const user = (code, name, ver, more) => ({ code, name, active: true, created: '2026-01-02T00:00:00Z', calls_today: 4, features: [], seen: ver && { at: new Date(Date.now() - 36e5).toISOString(), ver, dev: 'iPhone · iOS 18.2', mode: 'app' }, ...more });
+    const st = { me: OWNER_ME, tools: ['morse-trainer'], themes: [], aircraft: [], modes: { startfilms: 'testers' }, runways: { RCTP: { rwy: '05L', note: 'AIP' } }, news: null, ann: null, maint: { on: false, message: '', env: false }, fail: [],
+        users: [user('ALPHA-01', 'Ann', LATEST), user('BRAVO-02', 'Ben', '5.0.0'), user('CHARLIE-03', 'Cy', null, { active: false })], ...over };
+    const sent = [], errors = [], asked = [], look = { yes: true };
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height: 844 } });
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), b = JSON.parse(route.request().postData() || '{}'), json = j => route.fulfill({ json: j }), { password, admin_name, action, ...rest } = b;
+            if (st.fail.includes(action)) return route.fulfill({ status: 500, json: { error: 'Server error' } });
+            if (action !== 'get_config' && password !== PW) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+            if (u.pathname === '/api/api-stats') return json(action === 'events' ? { events: [{ ts: Date.now(), type: 'timeout', key: 1, station: 'KSFO', ms: 8000 }] } : { date: '2030-01-01', keys: [], aggregate: { total_usage: 50, total_limit: 100, total_remaining: 50, percentage: 50 } });
+            if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
+            if (/^(set_|clear_|update$|aircraft_add|wish_start)/.test(action)) sent.push({ action, ...rest });
+            switch (action) {
+                case 'whoami': return json(st.me);
+                case 'list': return json({ default_hourly_limit: 1000, users: st.users });
+                case 'get_config': return json({ hidden_tools: st.tools, hidden_themes: st.themes, hidden_aircraft: st.aircraft, pref_runways: st.runways, feature_modes: st.modes, features: {} });
+                case 'set_config': st.tools = b.hidden_tools; break;
+                case 'set_hidden_themes': st.themes = b.hidden_themes; return json({ success: true, hidden_themes: st.themes });
+                case 'set_news': st.news = b.from ? { from: b.from } : null; return json({ success: true, news: st.news });
+                case 'control_state': return json({ announcement: st.ann, maintenance: st.maint, news: st.news });
+                case 'film_window': return json({ success: true, film_window: { on: false, id: '', title: '', text: '' } });
+                case 'wish_state': return json({ wish: null, live: false, answers: [], skips: 0, people: null, inbox: [] });
+                case 'report_list': return json({ reports: [] });
+                case 'admin_list': return json({ admins: [], perms: OWNER_ME.all_perms, log: [] });
+                case 'aircraft_status': return json({ configured: false, branch: null });
+                case 'user_detail': return json({ code: b.code, name: 'x', active: true, days: [], hours: Array(24).fill(0), live_hours: Array(24).fill(0), airports: [], hidden_tools: [], hidden_themes: [], features: [] });
+            }
+            return json({ success: true });
+        });
+        const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => { asked.push(d.message().split('\n')[0]); look.yes ? d.accept() : d.dismiss(); });
+        const signIn = async hash => { await page.goto('about:blank'); await page.goto(base + '/admin.html' + (hash || ''), { waitUntil: 'load' }); await page.fill('#loginPassword', PW); await page.click('#loginBtn'); await page.waitForSelector('#mainPanel', { state: 'visible' }); };
+        const says = (id, t) => page.waitForFunction(([id, t]) => { const e = document.querySelector(`#tabBtn${id} .ms`); return e && e.textContent === t; }, [id, t]);
+        const open = () => page.evaluate(() => ({ menu: document.body.classList.contains('at-menu'), page: ([...document.querySelectorAll('main.page > div[id^=tab]')].find(d => !d.hidden && d.offsetParent) || {}).id || null, title: document.getElementById('pageTitle').textContent, over: document.querySelectorAll('.drawer-overlay.open').length }));
+        const back = async to => { await page.evaluate(() => history.back()); await page.waitForFunction(to => { const p = [...document.querySelectorAll('main.page > div[id^=tab]')].find(d => !d.hidden && d.offsetParent); return (document.querySelector('.drawer-overlay.open') || p || { id: 'menu' }).id === to; }, to); };
+        await signIn();
+        await run({ page, st, sent, asked, look, signIn, says, open, back });
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+}
+
+test('admin page (5.70.0): one menu that says what is on; pages open from it, back closes what lies on top, then the page; nothing sticks out on a phone', { timeout: 90000 }, async () => {
+    await adminPage(390, {}, async ({ page, st, sent, says, open, back, signIn }) => {
+        assert.equal((await open()).menu, true, 'a phone starts with the menu');
+        assert.deepEqual(await page.$$eval('#menuList .mgroup', e => e.map(x => x.textContent)), ['People', 'Messages', 'In the app', 'System']);
+        assert.deepEqual(await page.$$eval('#menuList .mrow .mt', e => e.map(x => x.textContent)), ['Access codes', 'Admins', 'Reports', 'Wishing pond', 'Announcement', 'Update pop-up', 'Tools & tabs', 'Themes', 'Aircraft', 'Startup films', 'Features in testing', 'Preferred runways', 'API usage', 'Event log', 'Maintenance mode']);
+        // every row says how things stand, without opening anything
+        for (const [id, t] of [['Users', '2 active'], ['Admins', 'Only you'], ['Reports', 'None new'], ['Pond', 'Closed'], ['Announce', 'Off'], ['News', 'Off'], ['Tools', '1 hidden'], ['Themes', 'All shown'], ['Aircraft', 'All shown'], ['Films', 'Testers'], ['Features', 'Off'], ['Runways', '1 airport'], ['Stats', '50 % used'], ['Events', '1 problem'], ['Maint', 'Off']]) await says(id, t);
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll('#menuList .mrow')].every(b => b.getBoundingClientRect().height >= 44)), 'rows are easy to tap');
+        const ids = await page.$$eval('#menuList .mrow', e => e.map(x => x.id.slice(6)));
+        for (const id of ids) {
+            await page.click('#tabBtn' + id); assert.deepEqual([(await open()).page, (await open()).menu], ['tab' + id, false]);
+            await page.waitForTimeout(60); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `nothing sticks out: ${id}`);
+            await page.click('#pageBack'); await page.waitForFunction(() => document.body.classList.contains('at-menu'));
+        }
+        // the browser's back: app settings → person → page → menu; the button and Done leave nothing behind
+        await page.click('#tabBtnUsers'); await page.click('.user-row >> nth=0'); await page.waitForSelector('#editDrawer.open');
+        await page.click('#drawerPresetBtn'); await page.waitForSelector('#presetModal.open');
+        await back('editDrawer'); await back('tabUsers'); await back('menu');
+        await page.click('#tabBtnUsers'); await page.click('.user-row >> nth=0'); await page.waitForSelector('#editDrawer.open'); await page.click('#drawerClose'); await page.waitForFunction(() => !document.querySelector('.drawer-overlay.open') && !(history.state || {}).over);
+        await back('menu');
+        // a switch: the whole list is saved, the row and the menu follow; when saving fails it goes back and says so
+        await page.click('#tabBtnTools'); await page.click('[data-row="crosswind"] .swl'); await page.waitForSelector('[data-row="crosswind"].off');
+        assert.deepEqual(sent, [{ action: 'set_config', hidden_tools: ['morse-trainer', 'crosswind'] }]); assert.match(await page.textContent('[data-row="crosswind"]'), /Hidden from users/); await says('Tools', '2 hidden');
+        st.fail = ['set_config']; await page.click('[data-row="crosswind"] .swl'); await page.waitForFunction(() => /Failed to update/.test(document.getElementById('toast').textContent)); assert.equal(await page.isChecked('[data-row="crosswind"] input'), false, 'still hidden');
+        // after a reload the same page opens, over the menu
+        await signIn('#runways'); assert.equal((await open()).page, 'tabRunways'); await back('menu');
+    });
+    await adminPage(1000, {}, async ({ page, open, back }) => {
+        assert.deepEqual([(await open()).page, await page.isVisible('#menuList'), await page.isVisible('#pageBack')], ['tabUsers', true, false], 'a wide screen shows both');
+        await page.click('#tabBtnMaint'); assert.equal((await open()).page, 'tabMaint'); assert.deepEqual(await page.$$eval('#menuList [aria-current=page]', e => e.map(x => x.id)), ['tabBtnMaint']);
+        await back('tabUsers');
+        await page.setViewportSize({ width: 600, height: 844 }); assert.equal(await page.isVisible('#menuList'), false); await page.click('#pageBack'); assert.equal((await open()).menu, true);
+        await page.setViewportSize({ width: 1000, height: 844 }); await page.waitForFunction(() => !document.body.classList.contains('at-menu')); assert.equal((await open()).page, 'tabUsers');
+    });
+});
+
+test('admin page (5.70.0): the search finds pages, single switches, people and places inside a page; an admin finds only what they may use', { timeout: 60000 }, async () => {
+    await adminPage(390, {}, async ({ page, open, says }) => {
+        await says('Users', '2 active'); await says('Tools', '1 hidden');
+        const find = async q => { await page.fill('#find', q); return page.$$eval('#findList .mrow', e => e.map(x => x.querySelector('.mt').childNodes[0].textContent + ' | ' + (x.querySelector('small') || {}).textContent)); };
+        assert.equal((await find('what’s new'))[0], 'Update pop-up | Messages'); assert.equal((await find("whats new"))[0], 'Update pop-up | Messages');
+        assert.equal((await find('notification'))[0], 'Update pop-up | Messages'); assert.equal((await find('password'))[0], 'Admins | People'); assert.equal((await find('webcams'))[0], 'Webcams on the map (Windy) | Features in testing');
+        assert.equal((await find('morse'))[0], 'Morse Code | Tools & tabs'); assert.match(await page.textContent('#findList .mrow .ms'), /Hidden/); assert.equal((await find('rctp'))[0], 'RCTP RWY 05L | Preferred runways');
+        assert.equal(await page.isVisible('#menuList'), false); assert.deepEqual(await find('xyzxyz'), []); assert.match(await page.textContent('#findList'), /Nothing found/);
+        // a switch: its page opens, the row is in sight and lit up
+        await find('morse'); await page.press('#find', 'Enter'); await page.waitForSelector('[data-row="morse-trainer"].hit'); assert.equal((await open()).page, 'tabTools');
+        assert.ok(await page.evaluate(() => { const r = document.querySelector('[data-row="morse-trainer"]').getBoundingClientRect(); return r.top > 50 && r.bottom < innerHeight; }));
+        await page.click('#pageBack'); await page.waitForFunction(() => document.body.classList.contains('at-menu')); assert.deepEqual([await page.inputValue('#find'), await page.isVisible('#menuList')], ['', true], 'the search is empty again');
+        // a place inside a fold opens the fold
+        await find('add an admin'); await page.click('#findList .mrow >> nth=0'); await page.waitForSelector('#admAddFold.hit[open]'); assert.equal(await page.isVisible('#admName'), true); await page.click('#pageBack');
+        // a person: their own page, by name or code
+        for (const q of ['ben', 'bravo']) { assert.equal((await find(q))[0], 'Ben | BRAVO-02'); await page.click('#findList .mrow >> nth=0'); await page.waitForSelector('#editDrawer.open'); assert.equal(await page.textContent('#drawerCode'), 'BRAVO-02'); await page.click('#drawerClose'); await page.waitForFunction(() => !document.querySelector('.drawer-overlay.open')); }
+        await page.press('#find', 'Escape'); assert.deepEqual([await page.inputValue('#find'), await page.isVisible('#menuList')], ['', true]);
+    });
+    await adminPage(390, { me: { role: 'admin', name: 'Amy', perms: ['control', 'runways'], all_perms: OWNER_ME.all_perms } }, async ({ page, open, says, signIn }) => {
+        assert.deepEqual(await page.$$eval('#menuList .mrow', e => e.map(x => x.id.slice(6))), ['Pond', 'Announce', 'News', 'Runways', 'Maint']); await says('News', 'Off');
+        assert.match(await page.textContent('#whoLine'), /Signed in as Amy · /);
+        for (const q of ['ben', 'morse', 'password', 'aircraft']) { await page.fill('#find', q); assert.equal(await page.locator('#findList .mrow').count(), 0, q); }
+        await page.evaluate(() => switchTab('users')); assert.equal((await open()).menu, true, 'a page that is not allowed does not open'); await signIn('#users'); assert.equal((await open()).menu, true);
+    });
+});
+
+test('admin → Update pop-up (5.70.0): off to begin with; from the next update on, or now; asks before it tells everyone; shows what users would see', { timeout: 60000 }, async () => {
+    const next = LATEST.replace(/\d+$/, n => +n + 1), items = NEWS(RELEASES.find(r => r.v === LATEST));
+    await adminPage(390, {}, async ({ page, st, sent, asked, look, says }) => {
+        await says('News', 'Off'); await page.click('#tabBtnNews'); await page.waitForSelector('[data-news="off"].active');
+        const now = () => page.textContent('#newsNow'), press = async m => { await page.click(`[data-news="${m}"]`); await page.waitForSelector(`[data-news="${m}"].active`); };
+        assert.match(await now(), /^Off\. Updates come quietly: no window and no blue bar\./);
+        await page.waitForSelector('.nw'); const nw = await page.textContent('.nw'); assert.ok(nw.includes(`What's new in v${LATEST}`)); assert.equal(await page.locator('.nw-item').count(), Math.max(1, items.length)); for (const i of items) assert.ok(nw.includes(i.title) && nw.includes(i.desc), i.title);
+        assert.match(await page.textContent('.nw-bar'), /Update available — tap to refresh/); assert.ok((await page.textContent('#newsBox')).includes(`1 of 2 active people are on version ${LATEST} so far.`));
+        await press('next'); assert.deepEqual([sent, asked], [[{ action: 'set_news', from: next }], []], 'nobody is told anything now, so no question'); assert.match(await now(), new RegExp(`^Waiting\\. Nobody is told about version ${LATEST.replace(/\./g, '\\.')}\\.`)); await says('News', 'Next update');
+        look.yes = false; await page.click('[data-news="on"]'); assert.deepEqual([asked, sent.length, await page.locator('[data-news="next"].active').count()], [[`Tell users about version ${LATEST} now?`], 1, 1], 'not without a yes');
+        look.yes = true; await press('on'); assert.deepEqual(sent[1], { action: 'set_news', from: LATEST }); assert.match(await now(), new RegExp(`^On, for version ${LATEST.replace(/\./g, '\\.')} and every later one\\.`)); await says('News', 'On');
+        await press('off'); assert.deepEqual([sent[2], st.news], [{ action: 'set_news', from: null }, null]); await says('News', 'Off');
+        st.fail = ['set_news']; await page.click('[data-news="next"]'); await page.waitForFunction(() => /Failed to update/.test(document.getElementById('toast').textContent)); assert.equal(await page.locator('[data-news="off"].active').count(), 1, 'a failed save changes nothing');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    });
+    // switched on for a version that is out by now: "On", on the menu too, without opening the page
+    await adminPage(1000, { news: { from: '5.0.0' } }, async ({ page, says }) => { await says('News', 'On'); await page.click('#tabBtnNews'); await page.waitForSelector('[data-news="on"].active'); assert.match(await page.textContent('#newsNow'), /^On, for version 5\.0\.0 and every later one\./); });
+    await adminPage(1000, { news: { from: next } }, async ({ says }) => { await says('News', 'Next update'); });
+});
+
+test('admin page (5.70.0): when the settings cannot be read, nothing is shown as if it were empty, and no list is overwritten', { timeout: 60000 }, async () => {
+    await adminPage(390, { fail: ['get_config'] }, async ({ page, st, sent, says }) => {
+        await says('Announce', 'Off');   // the rest of the console works
+        for (const id of ['Tools', 'Themes', 'Films', 'Features', 'Runways', 'Aircraft']) assert.equal(await page.textContent(`#tabBtn${id} .ms`), '', `${id}: unknown, so the menu says nothing`);
+        for (const [id, box] of [['Tools', 'toolToggles'], ['Themes', 'themeToggles'], ['Features', 'featureToggles'], ['Films', 'filmToggles']]) { await page.click('#tabBtn' + id); await page.waitForFunction(b => /Could not load/.test(document.getElementById(b).textContent), box); assert.equal(await page.locator(`#${box} input, #${box} button`).count(), 0); await page.click('#pageBack'); }
+        await page.click('#tabBtnRunways'); await page.waitForFunction(() => /Could not load/.test(document.getElementById('rwList').textContent));
+        await page.fill('#rwIcao', 'RCSS'); await page.fill('#rwRwy', '10'); await page.click('.rw-add button'); await page.waitForTimeout(200); assert.deepEqual(sent, [], 'the runways that are stored stay');
+        st.fail = []; await page.click('.rw-add button'); await page.waitForFunction(() => /RCTP/.test(document.getElementById('rwList').textContent)); await page.click('.rw-add button'); await page.waitForFunction(() => /RCSS/.test(document.getElementById('rwList').textContent));
+        assert.deepEqual(sent, [{ action: 'set_pref_runways', pref_runways: { RCTP: { rwy: '05L', note: 'AIP' }, RCSS: { rwy: '10' } } }]);
+        await page.click('#pageBack'); await page.click('#tabBtnTools'); await page.waitForSelector('[data-row="morse-trainer"].off');
+    });
 });
 
 test('admin → 🎛 Settings: the startup film for one user, with notes when the user has no films yet or an older app', { timeout: 60000 }, async () => {
@@ -6710,7 +6863,8 @@ test('admin: GitHub token renewal reminder (14-day banner with snooze, red at 3 
         status = { ...status, token_ok: false, token_error: 'GitHub rejected the token: it has expired or was revoked', token_expires: null };
         await page.evaluate(() => tokCheck());
         await page.waitForFunction(() => /not working/.test(document.getElementById('tokenBanner').textContent));
-        // 40 days left: no banner; the Aircraft tab shows the date
+        assert.equal(await page.textContent('#tabBtnAircraft .ms'), 'Renew token', 'the menu says so too');
+        // 40 days left: no banner; the Aircraft page shows the date
         status = { ...status, token_ok: true, token_error: null, token_expires: new Date(Date.now() + 40 * day + 3600000).toISOString() };
         await page.click('#tabBtnAircraft');
         await page.waitForFunction(() => /date reported by GitHub/.test(document.getElementById('acTokenState').textContent));
@@ -6720,6 +6874,7 @@ test('admin: GitHub token renewal reminder (14-day banner with snooze, red at 3 
         // GitHub reports nothing: type the date in
         status = { ...status, token_expires: null };
         await page.evaluate(() => loadAircraftTab());
+        await page.click('#acFiles summary');
         await page.waitForSelector('#tokManual');
         const in2 = new Date(Date.now() + 2 * day).toISOString().slice(0, 10);
         await page.fill('#tokManual', in2);
@@ -6771,6 +6926,7 @@ test('admin → Aircraft: add (browser makes the WebP images, flip, auto names) 
         await page.waitForSelector('#tabBtnAircraft', { state: 'visible' });
         await page.click('#tabBtnAircraft');
         await page.waitForFunction(() => /not set up/.test(document.getElementById('acFilesState').textContent));
+        await page.click('#acFiles summary');
         assert.equal(await page.isVisible('#acAddForm'), false, 'no form until the token is set');
         configured = true;
         await page.evaluate(() => loadAircraftTab());

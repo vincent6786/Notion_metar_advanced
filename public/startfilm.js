@@ -1,6 +1,6 @@
 /* METAR GO startup films: "Your badge" and "First light" (5.66.0), "Short final", "Spool-up" and "From orbit" (5.67.0).
 
-   Who gets it: Features in Testing "startfilms" (admin → Tools). Two places load this file, nobody else downloads it:
+   Who gets it: Features in Testing "startfilms" (admin → Startup films). Two places load this file, nobody else downloads it:
      index.html, top of #launchScreen   at launch, once this device has the feature and has saved the film files
      app.js startFilmSync()             after launch: saves the files and shows Settings → Look & feel → Startup film
    A film is painted on a canvas above the app and opens real holes in it. The app underneath is never moved, resized or
@@ -1229,7 +1229,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
 
   /* ================================================================ 13  RELEASE WINDOW
      Asks each user once: one of the films, or the original start screen? The admin switches it on and writes its headline and text
-     (admin.html → Tools → Startup films); get_config then sends { id, title, text } as film_window to users who have the films. Every
+     (admin.html → Startup films); get_config then sends { id, title, text } as film_window to users who have the films. Every
      time it is switched on it gets a new id, and efb_film_asked keeps the id a user has answered. The app opens as usual first, and the
      window waits until no other window is open. If What's New is due, its button leads on to this one. */
   const TRIAL = 'efb_film_window_draft';   // "See it in the app" on the admin page, same browser only: the real window, nothing is saved

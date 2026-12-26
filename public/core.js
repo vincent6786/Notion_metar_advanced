@@ -2727,7 +2727,7 @@
         }
 
         // ── Wishing pond (5.56.0) ─────────────────────────────────────────
-        // A question round the admin starts (admin console → Control). get_config sends it only while this user has
+        // A question round the admin starts (admin console → Wishing pond). get_config sends it only while this user has
         // not answered or skipped it; it opens once, when no other pop-up is on screen. Send → the note folds into a
         // paper plane and flies off; Skip → a coin drops into the pond. efb_wish_done keeps it from coming back here.
         const WISH_DONE_KEY = 'efb_wish_done';
@@ -3115,7 +3115,7 @@
         }
 
         // ── Wishes inbox (5.57.0) ─────────────────────────────────────────
-        // Only for access codes the owner picked in the admin console (Control → Wishing pond → Read wishes in the app).
+        // Only for access codes the owner picked in the admin console (Wishing pond → Read wishes in the app).
         // get_config sends {round, count, live}; "new" = answers since this phone last opened the inbox. Read only:
         // replies are still written in the admin console.
         const WISH_INBOX_SEEN = 'efb_wish_inbox_seen';
@@ -3145,7 +3145,7 @@
             catch (e) { list.replaceChildren(_rpEl('div', 'rp-err', (e && e.message) || 'Could not load the wishes.')); return; }
             list.replaceChildren();
             const answers = Array.isArray(d.answers) ? d.answers : [];
-            if (!d.wish) { list.appendChild(_rpEl('div', 'rp-note', 'No wishing pond round yet. Start one in the admin console → Control.')); }
+            if (!d.wish) { list.appendChild(_rpEl('div', 'rp-note', 'No wishing pond round yet. Start one in the admin console → Wishing pond.')); }
             else {
                 const faces = ['', '😣', '😕', '😐', '🙂', '😍'];
                 const tally = [1, 2, 3, 4, 5].map(m => { const n = answers.filter(a => a.mood === m).length; return n ? faces[m] + ' ' + n : ''; }).filter(Boolean).join('  ');

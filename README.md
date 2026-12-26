@@ -56,7 +56,7 @@ Tools
   3. Every page: keep the last `<script>` of the present version ("METAR GO: tell the app that the lab is there …") and put it before the last `</body>` of the new one (the two G1000 pages have none: before `</html>`). The app shows the labs in a locked frame and can only send messages; these lines act on them. A page without them opens three seconds late and does not work offline
   4. Copy the classroom's `public/numbers.js` unchanged. It holds the numbers of every system and the flight; its comments explain the fields
   5. Correct `size` and `desc` in `DA40_PAGES`, set `LAB_REV` in `public/sw.js`, bump the version, run the tests. `LAB_REV` names the saved labs on the phones: they stay across app updates until it changes. "DA40 files" names what is missing: a page without a card, a wrong size, missing lines, the right `LAB_REV`, a flight step whose view does not exist
-- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder ATC, CLOCK, MAP, TOOLS; METAR/TAF (or Dashboard/Weather) and INFO always stay. Admins can hide tabs for everyone in the Admin Console (Tools → Tabs)
+- Arrange your tabs (Settings → Look & feel → Tabs): hide or reorder ATC, CLOCK, MAP, TOOLS; METAR/TAF (or Dashboard/Weather) and INFO always stay. Admins can hide tabs for everyone in the Admin Console (Tools & tabs)
 - DA40 3D study models (Learn → Aircraft → DA40): the aircraft with its controls and systems, aerodynamics, the Lycoming IO-360-M1A engine, the MT constant-speed propeller and its governor, the induction, fuel and injection, ignition and oil systems, the flight controls, wheel brakes, electrical and pitot-static systems, engine starting and an engine lab, engine cooling and exhaust, cabin heat and CO, instrument navigation on a G1000 PFD (the real VORs near Mather), a G1000 scenario trainer (scenario practice, not a full G1000) and G1000 signal paths, each a self-contained page in `public/da40/` shown in a sandboxed frame and saved for offline use after first open
 - On iPad and desktop the tools show more cards per row, and tools with a picture put it beside the details
 - US Airspace study guide: tap-through cross-section of classes A–G (entry, equipment, speed, chart symbols), animated VFR cloud-clearance pictures with a "can I fly here?" check, special-use areas, general rules with a cruising-altitude calculator, a quiz, and the original minimums cards
@@ -78,7 +78,8 @@ Settings, themes and launch screen
 Access, admin and reports
 
 - Access codes with per-user hourly limits, optional access gate
-- Admin console (`public/admin.html`) for access codes, usage statistics, announcements, maintenance mode and user reports, and per-user app settings (🎛 Settings: theme, startup aircraft, favorites, runway scene, live weather, dashboard grouping, time zone and warning pop-ups, applied once on the user's next launch)
+- Admin console (`public/admin.html`): one menu in four groups (People, Messages, In the app, System) that shows how each setting stands, with a search for settings, single switches and people. A phone shows the menu or a page, a wider screen both. A person's page has their last use, usage, own limit and data source, tools, themes and features in testing, and 🎛 App settings (theme, startup aircraft, favorites, runway scene, live weather, dashboard grouping, time zone and warning pop-ups, applied once on the user's next launch)
+- Update pop-up: the admin decides if users are told about a new version (see Telling users about an update)
 - Announcements bar and a maintenance page
 - Report a problem from any airport card or ⚙ Settings & Help, and read the admin's replies under My reports; a toast with an Open button says when a new reply arrives
 - Wishing pond: the admin starts a one-time suggestion survey for everyone or for chosen people; each user sees it once and can send a wish (paper-plane animation) or skip (coin-in-pond animation). The admin reads the wishes in the console and can reply to one person, which lands in that user's My reports. The owner can also give up to five access codes a wishes inbox inside the app
@@ -117,7 +118,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 | `/api/awos-live` | Checks whether a US airport has an AWOS Live page |
 | `/api/map-config` | Returns the map tile URL (key kept server-side). `?type=webcams&lat&lon&r` lists webcams near a point from Windy (cached 8 min) and AviationWX (cached 5 min), each only when that feature is on for the user |
 | `/api/settings` | Cloud settings sync by PIN or linked access code |
-| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways, named admins with permissions, features in testing, the release window of the startup films with `film_window` and `set_film_window`), and the wishing pond: `wish_answer` and `wish_inbox` for users, `wish_start`, `wish_stop`, `wish_state`, `wish_reply` for admins with the control permission, and the owner-only `set_wish_inbox` |
+| `/api/access` | Access code validation, user config, problem reports and admin actions (codes, announcements, maintenance, per-user settings presets, hidden aircraft, aircraft add / delete on GitHub, preferred runways, named admins with permissions, features in testing, the release window of the startup films with `film_window` and `set_film_window`, the update pop-up with `set_news`), and the wishing pond: `wish_answer` and `wish_inbox` for users, `wish_start`, `wish_stop`, `wish_state`, `wish_reply` for admins with the control permission, and the owner-only `set_wish_inbox` |
 | `/api/api-stats` | Admin usage statistics |
 | `/api/my-usage` | The caller's own usage for the day and hour, plus limits |
 | `/api/status` | Maintenance status, and the passcode check for the maintenance bypass |
@@ -185,6 +186,16 @@ Versioning is 5.x.y: a new minor (x) is a new capability, a patch (y) is a fix. 
 - `package.json` and `api/package.json`: `version`
 - `public/releases.js`: add a release entry at the top of `window.RELEASES` (and a `RELEASE_GROUPS` entry when a new minor starts)
 
+### Telling users about an update
+
+Admin → Update pop-up decides whether users hear about a new version. It counts for the What's New window and for the blue "Update available" bar.
+
+- Off (the state until an admin changes it): no window and no bar. People have the new version the next time they open the app.
+- Next update: nothing for the version that is live now. From the next one on, everybody sees once what is new.
+- On now: the live version and every later one. Whoever has not seen it yet gets the window once, at their next start.
+
+The setting is stored as `news: { from: "5.71.0" }` (or nothing) in the Redis key `efb:config:features` and reaches the app with `get_config`. `newsAllowed()` in `core.js` and `_announceUpdate()` in `index.html` ask for it before they show anything; without an answer they stay quiet. A version that came quietly is not marked as seen, so it can still be announced later. Versions up to 5.69.2 cannot ask: `sw.js` keeps the update quiet for them. The list of all versions under Settings & Help → Version History is always there.
+
 ## Repository layout
 
 ```
@@ -213,12 +224,12 @@ app-icon.png, diamond.png   Icon images at the repo root
 
 ## Startup films (in testing)
 
-Five films can play in place of the launch screen: Your badge, First light, Short final, Spool-up and From orbit. The feature is `startfilms` in Admin → Tools → Features in testing and starts on Testers. A tester gets it with a tick on their page in Admin → Access Codes. Each user picks a film in Settings → Look & feel → Startup film. An admin can pick one for a user in Admin → Access Codes → 🎛 Settings.
+Five films can play in place of the launch screen: Your badge, First light, Short final, Spool-up and From orbit. The feature is `startfilms` in Admin → Startup films and starts on Testers. A tester gets it with a tick on their page in Admin → Access codes. Each user picks a film in Settings → Look & feel → Startup film. An admin can pick one for a user in Admin → Access codes → 🎛 Settings.
 
 - The first start after the tick only saves the files (about 0.5 MB). The film plays from the next start, offline too.
 - `index.html` (top of `#launchScreen`) decides at launch, `startfilm.js` draws, and `dismissSplash()` in `app.js` tells the film when the app is ready. The film never delays the status and access checks.
 - If a film has not started after 1.8 seconds, or cannot run, the normal launch screen shows.
-- To release the films to all users, in Admin → Tools → Features in testing → Startup films: write the headline and text of the release window, look at it with "See it in the app" (same browser, nothing is saved), switch the window on, and set the films to Everyone. Every user is then asked once, after the app has opened as usual, to pick a film or keep the original start screen. While the films are on Testers, only testers see the window. Each time the window is switched on, everybody is asked once more. Without the window, or until a user picks a film, the original start screen stays.
+- To release the films to all users, in Admin → Startup films: write the headline and text of the release window, look at it with "See it in the app" (same browser, nothing is saved), switch the window on, and set the films to Everyone. Every user is then asked once, after the app has opened as usual, to pick a film or keep the original start screen. While the films are on Testers, only testers see the window. Each time the window is switched on, everybody is asked once more. Without the window, or until a user picks a film, the original start screen stays.
 - Short final and From orbit use only what the phone has already saved: the home airport's runways, position and last report, and the airports on the dashboard. The runway in Short final and the clouds in From orbit are decoration, not advice or weather.
 - When a file in `public/startfilm/` changes, give it a new name and update `FILES` in `startfilm.js`, so that phones fetch only that file.
 - In the shaders, read pictures with `textureLod()` only. Inside an `if`, the sharpness `texture()` picks is undefined along the edge, and some graphics chips draw thin lines there.
