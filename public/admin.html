@@ -280,7 +280,8 @@
 
   /* ── Menu and pages (5.70.0): a phone shows one at a time (body.at-menu = the menu), from 760 px on both stand side by side ── */
   body.in .header { display: none; }
-  body.in .wrapper { max-width: 1060px; padding-top: 12px; }
+  body.in .wrapper { max-width: 1060px; padding: 12px 0; }
+  .page { padding-bottom: 48px; }
   .shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 32px; align-items: start; }
   .menu { position: sticky; top: 12px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 8px; }
   .menu::-webkit-scrollbar { display: none; }
@@ -576,15 +577,22 @@
   .tok-banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.45; }
   .tok-warn { background: rgba(255,159,10,0.12); border: 1px solid var(--warn); }
   .tok-urgent { background: rgba(255,69,58,0.12); border: 1px solid var(--danger); }
-  .tok-steps { margin: 6px 0 0 18px; padding: 0; }
+  .tok-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 4px 0 -6px; }
+  .tok-how[open] { flex: 1 1 100%; }
+  .tok-how > summary, .tok-snooze { display: inline-flex; align-items: center; min-height: 34px; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; list-style: none; }
+  .tok-how > summary::-webkit-details-marker { display: none; }
+  .tok-how > summary::after { content: '›'; margin-left: 7px; font-size: 16px; line-height: 1; transform: rotate(90deg); transition: transform 0.2s; }
+  .tok-how[open] > summary::after { transform: rotate(-90deg); }
+  .tok-steps { margin: 2px 0 6px 18px; padding: 0; }
   .tok-steps li { margin: 3px 0; }
-  .tok-snooze { margin-top: 8px; background: none; border: 1px solid var(--border2); color: var(--sub); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .tok-snooze { background: none; border: 0; padding: 0; }
   .tok-manual { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .tok-manual input { width: auto; margin: 0; }
   .ac-del { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--danger); background: rgba(0,0,0,0.75); color: var(--danger); font-size: 13px; line-height: 22px; cursor: pointer; padding: 0; }
   .ac-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .ac-save { position: sticky; top: 0; z-index: 6; margin: 0 -4px 8px; padding: 8px 4px; background: rgba(0,0,0,0.9); }
   .ac-count { flex: 1; min-width: 0; font-size: 12px; color: var(--sub); }
+  #acSaveBtn:enabled { background: var(--accent); border-color: var(--accent); }
   @media (max-width: 759px) { .ac-save { top: 54px; } }
   #acGrid .ps-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .ac-card { border-color: var(--success); }
@@ -861,11 +869,11 @@
                 <option value="warn">Level: Warning</option>
               </select>
               <select id="annDays">
-                <option value="1">Show for 1 day</option>
-                <option value="3">Show for 3 days</option>
-                <option value="7" selected>Show for 7 days</option>
-                <option value="14">Show for 14 days</option>
-                <option value="30">Show for 30 days</option>
+                <option value="1">For 1 day</option>
+                <option value="3">For 3 days</option>
+                <option value="7" selected>For 7 days</option>
+                <option value="14">For 14 days</option>
+                <option value="30">For 30 days</option>
               </select>
             </div>
             <div class="u-sub" style="margin-top:4px;">Preview</div>
@@ -1984,7 +1992,7 @@ function renderAircraftTab() {
       }).join('')}</div></div>`;
   }).join('');
   const n = _acTab.list.length, h = _acTab.hidden.size;
-  document.getElementById('acCount').textContent = `${n - h} of ${n} shown${h === n ? ' · at least one must stay shown' : ''}${_acDirty() && h !== n ? ' · not saved yet' : ''}`;
+  document.getElementById('acCount').textContent = `${n - h} of ${n} shown${h === n ? ' · at least one must stay shown' : ''}`;
   const dirty = _acDirty();
   document.getElementById('acSaveBtn').disabled = !dirty || _acTab.saving || h === n;
   document.getElementById('acRevertBtn').disabled = !dirty || _acTab.saving;
@@ -2426,10 +2434,10 @@ async function rwRemove(icao) {
 // when expired or when GitHub rejects the token (can't be snoozed).
 const TOK_WARN_DAYS = 14, TOK_URGENT_DAYS = 3, TOK_SNOOZE_KEY = 'efb_admin_tok_snooze';
 let _tokLevel = null;
-const TOK_STEPS = `<ol class="tok-steps">
+const TOK_STEPS = `<details class="tok-how"><summary>How to renew it</summary><ol class="tok-steps">
   <li>GitHub → your picture → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> → open the token → <b>Regenerate token</b> (or make a new one: this repository only, <b>Contents: Read and write</b>). Copy it.</li>
   <li>Vercel → this project → <b>Settings → Environment Variables</b> → <code>AIRCRAFT_GITHUB_TOKEN</code> → <b>Edit</b>, paste, <b>Save</b>.</li>
-  <li>Vercel → <b>Deployments</b> → the latest → <b>Redeploy</b>. Reopen this console: the new date shows under ✈️ Aircraft → Add or delete aircraft.</li></ol>`;
+  <li>Vercel → <b>Deployments</b> → the latest → <b>Redeploy</b>. Reopen this console: the new date shows under ✈️ Aircraft → Add or delete aircraft.</li></ol></details>`;
 
 async function tokCheck() {
   try { renderTokenState(await adminCall({ action: 'aircraft_status' })); } catch (e) { /* the Aircraft page shows errors */ }
@@ -2454,15 +2462,15 @@ function renderTokenState(d) {
   const t = tokExpiry(d);
   const when = t ? (t.days === 0 ? 'today' : t.days === 1 ? 'tomorrow' : `in ${t.days} days`) : '';
   let level = null, msg = '';
-  if (d.token_ok === false) { level = 'urgent'; msg = `🔑 Aircraft uploads are not working: ${esc(d.token_error || 'GitHub rejected the token')}. Renew the GitHub token:`; }
-  else if (t && t.days < 0) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expired on ${t.text}. Renew it:`; }
-  else if (t && t.days <= TOK_URGENT_DAYS) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it now:`; }
-  else if (t && t.days <= TOK_WARN_DAYS) { level = 'warn'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it soon:`; }
+  if (d.token_ok === false) { level = 'urgent'; msg = `🔑 Aircraft uploads are not working: ${esc(d.token_error || 'GitHub rejected the token')}. Renew the GitHub token.`; }
+  else if (t && t.days < 0) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expired on ${t.text}. Renew it.`; }
+  else if (t && t.days <= TOK_URGENT_DAYS) { level = 'urgent'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it now.`; }
+  else if (t && t.days <= TOK_WARN_DAYS) { level = 'warn'; msg = `🔑 The GitHub token for aircraft uploads expires ${when} (${t.text}). Renew it soon.`; }
   _tokLevel = level; paintMenu();
   let snoozed = false;
   try { snoozed = level === 'warn' && Date.now() < (+localStorage.getItem(TOK_SNOOZE_KEY) || 0); } catch (e) { snoozed = false; }
   banner.className = 'tok-banner ' + (level === 'urgent' ? 'tok-urgent' : 'tok-warn');
-  banner.innerHTML = level ? msg + TOK_STEPS + (level === 'warn' ? '<button class="tok-snooze" onclick="tokSnooze()">Remind me tomorrow</button>' : '') : '';
+  banner.innerHTML = level ? `${msg}<div class="tok-row">${TOK_STEPS}${level === 'warn' ? '<button type="button" class="tok-snooze" onclick="tokSnooze()">Remind me tomorrow</button>' : ''}</div>` : '';
   banner.hidden = !level || snoozed;
 
   // Line under ✈️ Aircraft → Add or delete aircraft

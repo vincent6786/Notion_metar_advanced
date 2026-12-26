@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "72c28dc",
  "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
- "commits": 7,
+ "commits": 8,
  "items": [
   {
    "icon": "🛫",

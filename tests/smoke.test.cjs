@@ -6847,7 +6847,9 @@ test('admin: GitHub token renewal reminder (14-day banner with snooze, red at 3 
         await page.waitForSelector('#tokenBanner', { state: 'visible' });
         assert.match(await page.textContent('#tokenBanner'), /expires in 1[01] days/);
         assert.match(await page.getAttribute('#tokenBanner', 'class'), /tok-warn/);
-        assert.match(await page.textContent('#tokenBanner'), /AIRCRAFT_GITHUB_TOKEN/, 'renewal steps shown');
+        assert.equal(await page.isVisible('#tokenBanner .tok-steps'), false, 'the steps do not push the menu down');
+        await page.click('#tokenBanner summary');
+        assert.match(await page.innerText('#tokenBanner'), /AIRCRAFT_GITHUB_TOKEN/, 'renewal steps shown');
         await page.click('.tok-snooze');
         assert.equal(await page.isVisible('#tokenBanner'), false, 'snoozed');
         await page.evaluate(() => tokCheck());
