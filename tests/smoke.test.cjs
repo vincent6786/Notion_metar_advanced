@@ -57,7 +57,7 @@ function whoamiMock(route, u, secret) {
     return true;
 }
 
-function serve() {
+function serve(first) {   // first(path, file, res): true = it answers itself
     const server = http.createServer((req, res) => {
         let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
         if (p === '/') p = '/index.html';
@@ -66,6 +66,7 @@ function serve() {
             res.statusCode = 404; return res.end('not found');
         }
         res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');
+        if (first && first(p, file, res)) return;
         fs.createReadStream(file).pipe(res);
     });
     return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
@@ -9868,17 +9869,29 @@ test('DA40 without a connection (5.70.0): a numbers file or a lab that cannot be
 }));
 
 // The real service worker (it is off on every address but the live one). In WebKit a test context keeps no saved files (see filmApp); the worker is the same code.
-test('DA40 labs offline (5.70.0): a lab opened once is saved with its own version, and opens without a connection; so do the flight and the numbers', { timeout: 60000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
-    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [];
+test('DA40 labs offline (5.70.0): a lab opened once is saved with its own version and opens without a connection, so do the flight and the numbers; on a weak connection only the lab asked for last is loaded', { timeout: 60000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
+    let hold = false; const held = [], seen = [];   // a weak connection: the first part of a lab, and the rest when the test says so
+    const server = await serve((p, file, res) => {
+        if (!/^\/da40\/.*\.html$/.test(p)) return false;
+        const name = p.slice(6, -5), all = fs.readFileSync(file), rest = () => res.end(all.subarray(90000));
+        seen.push('asked ' + name); res.on('close', () => seen.push((res.writableFinished ? 'sent ' : 'stopped ') + name));
+        res.write(all.subarray(0, 90000)); if (hold) held.push(rest); else rest(); return true;
+    }), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [];
     try {
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), page = await ctx.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message));
         await ctx.addInitScript(() => { Object.defineProperty(window, '__EFB_SKIP_SW', { get: () => false, set: () => {} }); try { localStorage.setItem('efb_storage_mode', 'local'); localStorage.setItem('efb_access_code', 'TEST-01'); localStorage.setItem('efb_onboarded', '1'); } catch (e) {} });
         const start = async () => { await page.waitForFunction(() => { try { return typeof setDa40Page === 'function' && !!navigator.serviceWorker.controller; } catch (e) { return false; } }, null, { timeout: 30000 });
             await page.waitForSelector('#whatsNewModal.active'); await page.evaluate(() => { closeWhatsNew(); openToolsExtension(); openTool('da40'); }); }, ready = () => page.waitForFunction(() => { const f = document.getElementById('da40Frame'); return f && f.dataset.ready === '1'; });
-        const saved = () => page.evaluate(async () => { for (let i = 0; i < 100; i++) { for (const k of await caches.keys()) if (/^metar-go-da40-/.test(k)) { const n = (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname); if (n.length) return [k, ...n]; } await new Promise(r => setTimeout(r, 50)); } return []; });
+        const saved = n => page.evaluate(async n => { for (let i = 0; i < 100; i++) { for (const k of await caches.keys()) if (/^metar-go-da40-/.test(k)) { const u = (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname); if (u.length >= n) return [k, ...u]; } await new Promise(r => setTimeout(r, 50)); } return []; }, n);
         await page.goto(base + '/', { waitUntil: 'load' }); await start();
         await page.evaluate(() => setDa40Page('g1000-paths')); await ready();
-        assert.deepEqual(await saved(), ['metar-go-da40-' + /LAB_REV\s*= '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1], '/da40/g1000-paths.html']);
+        assert.deepEqual(await saved(1), ['metar-go-da40-' + /LAB_REV\s*= '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1], '/da40/g1000-paths.html']);
+        // tapped on to another lab, left it and opened it again: the first download has stopped, the second one goes on
+        const asked = async name => { for (let i = 0; i < 400 && !seen.includes('asked ' + name); i++) await page.waitForTimeout(25); };
+        hold = true; seen.length = 0; await page.evaluate(() => setDa40Page('electrical')); await asked('electrical'); await page.evaluate(() => setDa40Page('brakes')); await asked('brakes');
+        await page.click('#da40Back'); await page.evaluate(() => setDa40Page('brakes')); await page.waitForTimeout(300); held.forEach(f => f()); await ready();
+        assert.deepEqual((await saved(2)).slice(1), ['/da40/g1000-paths.html', '/da40/brakes.html'], 'a lab that was stopped halfway is not saved');
+        assert.deepEqual([...seen].sort(), ['asked brakes', 'asked electrical', 'sent brakes', 'stopped electrical']);
         server.close(); server.closeAllConnections(); await ctx.setOffline(true);
         await page.reload({ waitUntil: 'load' }); await start();
         await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details');

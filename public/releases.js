@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "72c28dc",
  "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
- "commits": 3,
+ "commits": 4,
  "items": [
   {
    "icon": "🛫",
@@ -41,7 +41,7 @@ window.RELEASES = [
   "DA40 has three pages now: Systems, Flight, Numbers. An open lab shows its numbers beside it (over it on a phone); a flight step stands left of the lab (above it on a phone). A screen reader hears the open step, and the keyboard stays on Next.",
   "Every page ends with a few lines for the app: say that the lab is there, open another view without a reload, and stop the guided tour at the view of a flight step. README, DA40 labs, says how to bring a new version over.",
   "Fix: a lab opened inside the app was never saved for offline use, because browsers keep the service worker away from a locked frame. The app now fetches the page itself and hands it to the frame from memory. If a browser shows nothing within three seconds, the frame gets the address as before.",
-  "sw.js: the saved labs have a cache of their own (metar-go-da40- and LAB_REV). It survives app updates and is replaced only when a lab has changed; the test DA40 files names the new value. Without a connection, a lab that is not saved says so and offers Try again.",
+  "sw.js: the saved labs have a cache of their own (metar-go-da40- and LAB_REV). It survives app updates and is replaced only when a lab has changed; the test DA40 files names the new value. Each window loads one lab at a time, so tapping on through the flight never waits for labs that were skipped. Without a connection, a lab that is not saved says so and offers Try again.",
   "No page needs allow-same-origin any more, so all labs run without access to the app (5.63.6 had an exception for the two G1000 pages).",
   "On a phone held upright a lab is at least 620 px high (Electrical 760 px); below that the labs squeeze their model. The row above a lab follows the look (light, night).",
   "Steps seen are kept in localStorage efb_da40_flight, on this device only; efb_da40_sheet remembers whether the numbers were open on a wide screen."
