@@ -261,30 +261,20 @@ async function networkFirstApi(request) {
 
 // ── Strategy: DA40 pages: the saved copy, else the network, which is then saved ──
 // Browsers keep a service worker away from the locked frame the labs run in, so the app fetches a lab itself and hands it over (5.70.0).
-// One lab at a time for each window: the download of a lab that was left goes on until another lab is opened, which then gets the whole
-// connection. Opening the same lab again waits for the download that is already running.
-const labLoads = new Map();   // window (client id) → { path, stop, over }
+// One lab at a time for each window: the download of a lab that was left goes on and is saved, until the window asks for a lab again.
+// Then it stops, and the new one gets the whole connection. This also helps when a download hangs: go back, open the lab again.
+const labStop = new Map();   // window (client id) → stops the download of its last lab
 async function da40Page(request, event) {
     const path = new URL(request.url).pathname, lab = path.endsWith('.html'), cache = await caches.open(lab ? LAB_CACHE : STATIC_CACHE);
-    const who = lab && request.mode !== 'navigate' ? event.clientId : '';
-    for (let waited = false; ; waited = true) {
-        const hit = await cache.match(path).catch(() => null), now = who && labLoads.get(who);
-        if (hit) return hit;
-        if (!now) break;
-        if (now.path === path) { await now.over; continue; }
-        if (waited) return Response.error();   // left again meanwhile, another lab is loading
-        now.stop.abort(); break;
-    }
-    let done; const load = { path, stop: new AbortController(), over: new Promise(r => { done = r; }) };
-    if (who) labLoads.set(who, load);
-    const over = () => { if (labLoads.get(who) === load) labLoads.delete(who); done(); };
+    const hit = await cache.match(path).catch(() => null);
+    if (hit) return hit;
+    const stop = new AbortController(), who = lab && request.mode !== 'navigate' ? event.clientId : '';   // a full screen tab loads undisturbed
+    if (who) { if (labStop.has(who)) labStop.get(who).abort(); labStop.set(who, stop); }
     try {
-        const res = await fetch(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin', signal: load.stop.signal }));
-        if (res.ok && res.type === 'basic') { const copy = res.clone(); event.waitUntil(cache.put(path, copy).catch(() => {}).then(over)); }   // no space, or stopped halfway: nothing is saved
-        else over();
+        const res = await fetch(new Request(request.url, { cache: 'no-cache', credentials: 'same-origin', signal: stop.signal }));
+        if (res.ok && res.type === 'basic') { const copy = res.clone(); event.waitUntil(cache.put(path, copy).catch(() => {})); }   // no space, or stopped halfway: nothing is saved
         return res;
     } catch (err) {
-        over();
         return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:48px 20px;background:#0b0f14;color:#9aa4b2;font:15px -apple-system,system-ui,sans-serif;text-align:center;">Offline. Open this DA40 page once while online and it will be saved for offline use.</body>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }

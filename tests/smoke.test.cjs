@@ -9886,12 +9886,13 @@ test('DA40 labs offline (5.70.0): a lab opened once is saved with its own versio
         await page.goto(base + '/', { waitUntil: 'load' }); await start();
         await page.evaluate(() => setDa40Page('g1000-paths')); await ready();
         assert.deepEqual(await saved(1), ['metar-go-da40-' + /LAB_REV\s*= '(\w+)'/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1], '/da40/g1000-paths.html']);
-        // tapped on to another lab, left it and opened it again: the first download has stopped, the second one goes on
+        // tapped on to another lab: the first download stops. Left, and nothing else opened: the download goes on and is saved. Opened again meanwhile: it starts afresh
         const asked = async name => { for (let i = 0; i < 400 && !seen.includes('asked ' + name); i++) await page.waitForTimeout(25); };
-        hold = true; seen.length = 0; await page.evaluate(() => setDa40Page('electrical')); await asked('electrical'); await page.evaluate(() => setDa40Page('brakes')); await asked('brakes');
-        await page.click('#da40Back'); await page.evaluate(() => setDa40Page('brakes')); await page.waitForTimeout(300); held.forEach(f => f()); await ready();
+        hold = true; seen.length = 0; await page.evaluate(() => setDa40Page('electrical')); await asked('electrical'); await page.evaluate(() => setDa40Page('brakes')); await asked('brakes'); held.splice(0).forEach(f => f()); await ready();
         assert.deepEqual((await saved(2)).slice(1), ['/da40/g1000-paths.html', '/da40/brakes.html'], 'a lab that was stopped halfway is not saved');
         assert.deepEqual([...seen].sort(), ['asked brakes', 'asked electrical', 'sent brakes', 'stopped electrical']);
+        seen.length = 0; await page.evaluate(() => setDa40Page('navigation')); await asked('navigation'); await page.click('#da40Back'); seen.length = 0; await page.evaluate(() => setDa40Page('navigation')); await asked('navigation'); await page.click('#da40Back');
+        held.splice(0).forEach(f => f()); assert.deepEqual((await saved(3)).slice(1), ['/da40/g1000-paths.html', '/da40/brakes.html', '/da40/navigation.html']); hold = false;
         server.close(); server.closeAllConnections(); await ctx.setOffline(true);
         await page.reload({ waitUntil: 'load' }); await start();
         await page.click('[data-da40-tab="flight"]'); await page.waitForSelector('#da40Fly'); await page.click('[data-da40-tab="numbers"]'); await page.waitForSelector('#da40List details');
