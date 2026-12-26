@@ -21,8 +21,8 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "core.js: syncDoReload() asked syncCanReload() before its 1.2 s wait only. A tap on the search field in that time was followed by the reload: the text was lost and the start screen played with the keyboard still open. It now asks again when the time is up and otherwise keeps the reload for later (syncDeferReload, every 30 s).",
-  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone). On pagehide the focused field is let go, so a reload does not carry the keyboard along."
+  "core.js: syncDoReload() asked syncCanReload() before its 1.2 s wait only. A tap on the search field in that time was followed by the reload: the text was lost and the start screen played again. It now asks again when the time is up and otherwise keeps the reload for later (syncDeferReload, every 30 s).",
+  "index.html: while #launchScreen covers the app, no field behind it takes the focus (the access code field is left alone)."
  ],
  "stats": null
 },

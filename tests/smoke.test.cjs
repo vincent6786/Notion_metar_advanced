@@ -9796,8 +9796,7 @@ test('start screen (5.69.2): no field takes the focus behind it, and a sync relo
         await p.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); await p.waitForTimeout(400);
         await p.evaluate(() => document.querySelectorAll('.modal-overlay.active, .whatsnew-overlay').forEach(m => m.classList.remove('active', 'show')));
         assert.deepEqual(await tryFocus('icao'), ['icao', false], 'after the start the field works');
-        // leaving the page lets go of the field
-        assert.equal(await p.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return document.activeElement.id; }), ''); await p.evaluate(() => findClose(true));
+        await p.evaluate(() => findClose(true));
         // the reload was allowed, then the user taps the field: it waits
         assert.equal(await p.evaluate(() => { window.__same = true; const can = syncCanReload(); syncDoReload(); return can; }), true);
         await p.waitForTimeout(300); await tryFocus('icao'); await p.keyboard.type('KL'); await p.waitForTimeout(1500);

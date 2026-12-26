@@ -114,8 +114,7 @@
     ================================================================ -->
     <div id="launchScreen">
         <script>
-        // No keyboard over the start screen (5.69.2): nothing behind it takes the focus while it covers the app, and a page that is left lets go
-        // of its field, so an iPhone does not carry the keyboard into the next start. The access code field is left alone.
+        // No keyboard over the start screen (5.69.2): no field behind it takes the focus while it covers the app. The access code field is left alone.
         (function () {
             function hold(e) {
                 var l = document.getElementById('launchScreen'), t = e.target;
@@ -124,7 +123,6 @@
                 e.stopImmediatePropagation(); t.blur();
             }
             document.addEventListener('focus', hold, true);
-            window.addEventListener('pagehide', function () { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); });
         })();
         // Startup films (5.66.0, Features in Testing "startfilms"; the films themselves are in /startfilm.js). Decided here, before
         // anything is painted, only from what this device has saved: the feature, the choices in Settings → Look & feel → Startup film,
