@@ -11136,3 +11136,26 @@ test('a METAR without any cloud group (sensor out) is nowhere called clear: comp
     assert.deepEqual(r.KCLR, { cmp: 'none', card: 'No ceiling', kept: 99999, unknowns: [], st: 'GO', brief: 'CLR (no ceiling)', print: 'CLR / SKC', x: r.KCLR.x }); assert.match(r.KCLR.x, /^Ceiling 4,500' SKC/);
     assert.deepEqual([r.KBKN.cmp, r.KBKN.card, r.KBKN.unknowns, r.KBKN.st, r.KBKN.brief, r.KBKN.print], ['height unknown', 'BKN ///', ['ceiling height not reported'], 'MARGINAL', 'BKN height not reported (ceiling)', 'BKN height not reported (ceiling)']);
 });
+
+test('nearby airport window: speeds converted to the unit of the app, gusts shown, only a real ceiling, station line readable in Light mode', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(async () => {
+        const item = { station: { icao: 'ZBAA', name: 'Beijing Capital', latitude: 40.07, longitude: 116.6, elevation_ft: 0 }, nautical_miles: 12, miles: 13.8 }, out = {}, answer = {};
+        window.secureFetch = async () => answer.m;
+        const show = async (k, m) => { answer.m = { station: 'ZBAA', time: { dt: new Date(Date.now() - 600000).toISOString() }, flight_rules: 'VFR', temperature: { value: 9 }, altimeter: { value: 1016 }, visibility: { value: 9999, repr: '9999' }, units: { wind_speed: 'm/s', visibility: 'm', altitude: 'ft', altimeter: 'hPa' }, ...m };
+            await openNearbyModal(item); out[k] = [...document.querySelectorAll('#nearModalWeather [style*="font-weight:700"]')].slice(0, 3).map(e => e.textContent.trim()); };
+        await show('ms', { raw: 'ZBAA 251200Z 32008G15MPS 9999 FEW030 BKN050 09/M05 Q1016', wind_direction: { value: 320, repr: '320' }, wind_speed: { value: 8 }, wind_gust: { value: 15 }, clouds: [{ type: 'FEW', altitude: 30 }, { type: 'BKN', altitude: 50 }] });
+        await show('few', { raw: 'ZBAA 251200Z VRB01MPS 9999 FEW030 09/M05 Q1016', wind_direction: { value: null, repr: 'VRB' }, wind_speed: { value: 1 }, wind_gust: null, clouds: [{ type: 'FEW', altitude: 30 }] });
+        await show('cavok', { raw: 'ZBAA 251200Z 00000MPS CAVOK 09/M05 Q1016', wind_direction: { value: 0, repr: '000' }, wind_speed: { value: 0 }, wind_gust: null, clouds: [] });
+        await show('none', { raw: 'ZBAA 251200Z AUTO 09/M05 Q1016', wind_direction: null, wind_speed: null, wind_gust: null, visibility: null, clouds: [] });
+        out.elev = document.getElementById('nearModalElev').textContent;
+        const lum = c => { const f = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }, head = lum([28, 58, 94]);      // the lighter end of the blue header
+        out.low = []; for (const look of ['light', 'dark']) { localStorage.setItem('efb_appearance', look); setTheme('default'); for (const id of ['nearModalIcao', 'nearModalName', 'nearModalDist', 'nearModalCoords']) { const k = (lum(getComputedStyle(document.getElementById(id)).color.match(/[\d.]+/g).slice(0, 3).map(Number)) + .05) / (head + .05); if (k < 4.5) out.low.push([look, id, +k.toFixed(2)]); } }
+        localStorage.setItem('efb_appearance', 'dark'); setTheme('default'); closeNearbyModal(); return out;
+    }, null, ['openNearbyModal', 'windFigure', 'visFigure', 'metarSky', 'setTheme']);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(r.ms, ['320° 16 G29 kt', '10 km+', '5,000 ft']);      // it said "320° / 8kt" and "FEW 3000'"
+    assert.deepEqual(r.few, ['VRB 2 kt', '10 km+', 'None (FEW 3,000 ft)']);
+    assert.deepEqual(r.cavok, ['Calm', '10 km+', 'None']);
+    assert.deepEqual(r.none, ['Not reported', 'Not reported', 'Not reported']);
+    assert.equal(r.elev, '0 ft'); assert.deepEqual(r.low, []);
+});

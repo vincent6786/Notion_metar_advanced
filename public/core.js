@@ -7620,7 +7620,7 @@
             document.getElementById('nearModalIcao').innerText  = icao;
             document.getElementById('nearModalName').innerText  = stn.name || stn.city || '--';
             document.getElementById('nearModalDist').innerText  = `${nm} nm`;
-            document.getElementById('nearModalElev').innerText  = stn.elevation_ft ? `${stn.elevation_ft} ft` : '--';
+            document.getElementById('nearModalElev').innerText  = stn.elevation_ft != null && isFinite(stn.elevation_ft) ? `${stn.elevation_ft} ft` : '--';   // 0 ft is an elevation, too
             document.getElementById('nearModalCoords').innerText =
                 (stn.latitude != null && stn.longitude != null)
                     ? `${stn.latitude.toFixed(2)}, ${stn.longitude.toFixed(2)}`
@@ -7643,11 +7643,14 @@
                     catEl.innerText = rules;
                     catEl.className = 'badge badge-cat ' + (cssMap[rules] || '');
 
-                    const wind = m.wind_direction?.repr === 'VRB'
-                        ? `VRB / ${m.wind_speed?.value || 0}kt`
-                        : `${String(m.wind_direction?.value ?? 0).padStart(3,'0')}° / ${m.wind_speed?.value || 0}kt`;
-                    const vis   = m.visibility ? formatVisDisplay(visToSM(m.visibility.value, m.units?.visibility), m.units?.visibility === 'sm' || !m.units?.visibility ? m.visibility : null) : '--';
-                    const ceil  = m.clouds?.[0] ? `${m.clouds[0].type} ${m.clouds[0].altitude == null ? 'height unknown' : m.clouds[0].altitude * 100 + "'"}` : 'CLR';
+                    // the same figures as on the METAR tab: speeds converted (m/s, km/h), gusts, and "not reported" where the report says nothing
+                    const w     = metarWind(m), wind = w ? windFigure(w.dir, w.spd, w.gust) : 'Not reported';
+                    const vis   = visFigure(m) || 'Not reported';
+                    const sky   = metarSky(m), ceilFt = getCeilingFt(m.clouds), low = sky.layers[0];
+                    const ceil  = ceilFt != null ? formatAltDisplay(ceilFt)
+                        : sky.st === 'none' ? 'Not reported'
+                        : sky.layers.some(c => ['BKN', 'OVC', 'VV'].includes(c.type)) ? 'Height unknown'
+                        : 'None' + (low && low.altitude != null ? ` (${low.type} ${formatAltDisplay(low.altitude * 100)})` : '');
                     const temp  = m.temperature?.value != null ? `${m.temperature.value}°C` : '--';
                     const alt   = m.altimeter?.value
                         ? (m.altimeter.value < 200 ? `A${m.altimeter.value.toFixed(2)}` : `Q${m.altimeter.value}`)

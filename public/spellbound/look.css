@@ -162,7 +162,7 @@ body.theme-spellbound :is(.mans-act button, .tool-btn, .modal-close, .metar-deco
 body.theme-spellbound :is(.mans-act button, .tool-btn, .copy-btn, .nearby-btn):active { transform: scale(.965) }
 body.theme-spellbound :is(.copy-btn, .nearby-btn) { border-radius: 16px; font-weight: 700 }
 body.theme-spellbound :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not(#icao) { border-radius: 5px }
-body.theme-spellbound input[type=range] { accent-color: var(--accent) } body.theme-spellbound input[type=checkbox] { accent-color: var(--accent) }
+body.theme-spellbound input[type=range] { accent-color: var(--accent); background: none !important; border: 0 !important } body.theme-spellbound input[type=checkbox] { accent-color: var(--accent) }
 body.theme-spellbound .toggle-slider { box-shadow: inset 0 0 0 1px var(--line) } body.theme-spellbound input:checked + .toggle-slider { background-color: var(--accent) } body.theme-spellbound.spell-moon input:not(:checked) + .toggle-slider { background-color: #34345E } body.theme-spellbound.spell-candle input:not(:checked) + .toggle-slider { background-color: #CDB78C }
 body.theme-spellbound .appearance-seg { border-radius: 6px; background: var(--wash) } body.theme-spellbound .appearance-seg button { border-radius: 4px } body.theme-spellbound .appearance-seg button.on { background: var(--accent); color: var(--th-on-accent) }
 
@@ -213,6 +213,9 @@ body.theme-spellbound .lr-calm b { background: rgba(39,76,156,.42); color: var(-
 /* written-in blue follows the accent in Light mode, and that is wine red here: it stays blue, so that MVFR never looks like IFR */
 body.theme-spellbound.theme-spellbound :is([style^="color:#0a84ff"], [style^="color: #0a84ff"], [style*=" color:#0a84ff"], [style*=" color: #0a84ff"], [style*=";color:#0a84ff"], [style*=";color: #0a84ff"], [style^="color: rgb(10, 132, 255)"], [style*=" color: rgb(10, 132, 255)"]) { color: var(--mvfr) !important }
 body.spell-moon :is([style^="color:#ff453a"], [style^="color: #ff453a"], [style*=" color:#ff453a"], [style*=" color: #ff453a"], [style*=";color:#ff453a"], [style*=";color: #ff453a"], [style^="color: rgb(255, 69, 58)"], [style*=" color: rgb(255, 69, 58)"]) { color: var(--danger) !important }
+/* the comparison of sources: its category labels have fixed colours in the app, here the colours of the wax */
+body.theme-spellbound :is(.cmp-VFR, .cmp-MVFR, .cmp-IFR, .cmp-LIFR) { color: #FFF1D2; border-radius: 3px } body.theme-spellbound .cmp-VFR { background: #1F6E3A } body.theme-spellbound .cmp-MVFR { background: #274B9F } body.theme-spellbound .cmp-IFR { background: #A3241F } body.theme-spellbound .cmp-LIFR { background: #8C2A78 }
+body.spell-candle .cmp-row.cmp-dis { border-left-color: #C98A16 } body.spell-candle .cmp-worse .cmp-c { box-shadow: 0 0 0 2px #F0C04A, 0 0 0 3px #7B3900 }
 /* labels filled with a status colour: cream letters on deep ink (Candlelight), and a deeper red under white letters (Moonlight) */
 body.spell-candle :is([style*="background:var(--success"], [style*="background: var(--success"], [style*="background-color: var(--success"], [style*="background:var(--warn"], [style*="background: var(--warn"], [style*="background-color: var(--warn"], [style*="background:var(--danger"], [style*="background: var(--danger"], [style*="background-color: var(--danger"], .gng-bad) { color: #FFF4DA !important }
 body.spell-moon :is([style*="background:var(--danger"], [style*="background: var(--danger"], [style*="background-color: var(--danger"], .gng-bad) { background: #A3241F !important; color: #FFF1DC !important }
@@ -333,6 +336,8 @@ body.theme-spellbound :is(.hub-backdrop, .modal-overlay, .whatsnew-overlay, #gui
 body.theme-spellbound :is(.hub, .whatsnew-card, .setup-card, .rp-sheet, .modal-content, .modal-overlay > .info-card, #guideModal > div, .find-panel, .atis-card.modal) { color: var(--text); background: var(--sheet), var(--bg) !important; box-shadow: 0 14px 50px rgba(0,0,0,.6) !important }
 body.theme-spellbound :is(.whatsnew-card, .setup-card, .modal-overlay > .info-card) { border: 1px solid rgba(94,58,18,.9) !important; outline: 1px solid var(--line); outline-offset: -7px; border-radius: 6px !important }
 body.theme-spellbound .modal-header { color: var(--text); border-color: rgba(94,58,18,.9); border-radius: 6px 6px 0 0; background: var(--sheet), var(--bg) }
+/* the large compass: its button sticks to the lower edge, so nothing has to be painted under it */
+body.theme-spellbound #windRoseModal .rose-modal-close { box-shadow: none; bottom: -16px; background: var(--pale) } body.spell-moon #windRoseModal .rose-modal-close { background: #1B1A3C } body.theme-spellbound #windRoseModal .rose-modal-close:focus-visible { outline-offset: -4px }
 body.theme-spellbound .hub-title, body.theme-spellbound .set-page-title, body.theme-spellbound .whatsnew-title, body.theme-spellbound .rose-modal-title, body.theme-spellbound #guideTitle, body.theme-spellbound .modal-header > :first-child { font: 400 24px/1.15 "Fell SC", serif !important; font-family: "Fell SC", serif !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--accent) }
 body.theme-spellbound .hub-title { font-size: 21px !important; line-height: 44px !important } body.theme-spellbound .set-page-title { font-size: 30px !important }
 body.theme-spellbound :is(.hub-title, .set-page-title):focus-visible { outline: 0 }
