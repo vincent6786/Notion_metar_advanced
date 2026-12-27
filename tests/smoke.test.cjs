@@ -11088,3 +11088,22 @@ test('24H trend chart: wind speeds, hours and NOW can be read in Light mode as w
     assert.deepEqual(errors, []);
     for (const look of ['light', 'dark']) { assert.ok(r[look].all > 12 && r[look].wind && r[look].gust && r[look].now, look + ' ' + JSON.stringify(r[look])); assert.deepEqual(r[look].low, [], look); }
 });
+
+test('dashboard map: pop-ups, the forecast slider and the verdicts can be read in every theme and in Light mode (they were dark on dark)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:380px;z-index:99999';
+        box.innerHTML = `<div class="leaflet-popup-content-wrapper"><div class="map-popup"><span class="map-popup-icao">KSMF</span><div class="map-popup-name">Sacramento Intl</div><div class="map-popup-raw">KSMF 250653Z 14014KT 10SM</div><div class="map-popup-age">19m ago</div><div class="map-popup-fc">10:00Z — TAF VFR</div></div><div class="map-haz-pop"><div class="mh-t">TFR</div><div class="mh-warn">Times vary</div></div></div>
+            <div class="map-timebar" style="position:static"><span class="map-time-label">10:00Z · +6 h</span><button class="map-legend-btn">Legend</button><button class="map-tb-btn">Play</button></div>
+            <div class="map-layers-panel" style="position:static"><div class="ml-note ml-warn">Next edition</div><div class="ml-note"><div class="ml-warn">Not loaded</div></div></div>
+            <div class="route-panel" style="position:static"><span class="route-row-v v-go">GO</span><span class="route-row-v v-marginal">MARGINAL</span><span class="route-row-v v-nogo">NO-GO</span></div>`;
+        document.body.append(box);
+        const lum = c => { const f = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }, num = s => { const m = s.match(/[\d.]+/g).map(Number); return /color\(srgb/.test(s) ? [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1] : [m[0], m[1], m[2], m[3] ?? 1]; }, over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3]));
+        const behind = e => { const L = []; for (let x = e; x && x !== document.body; x = x.parentElement) L.unshift(num(getComputedStyle(x).backgroundColor)); return L.reduce((c, a) => over(a, c), [14, 14, 14]); };      // the default map is nearly black
+        const low = [], names = Object.keys(THEME_CLASSES).filter(t => t !== 'spellbound'), looks = names.map(t => ['dark', t]).concat([['light', 'default']]); let n = 0;
+        for (const [look, theme] of looks) { localStorage.setItem('efb_appearance', look); setTheme(theme);
+            for (const e of box.querySelectorAll('.map-popup > *, .mh-t, .mh-warn, .map-time-label, .map-legend-btn, .map-tb-btn, .ml-warn, .route-row-v')) { const bg = behind(e), c = over(num(getComputedStyle(e).color), bg), a = lum(c), b = lum(bg), k = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); n++; if (k < 4) low.push(`${look} ${theme} ${e.className} ${k.toFixed(2)}`); } }
+        box.remove(); localStorage.setItem('efb_appearance', 'dark'); setTheme('default'); return { n, looks: looks.length, low };
+    }, null, ['setTheme']);
+    assert.deepEqual(errors, []); assert.ok(r.looks >= 13, r.looks + ' looks'); assert.ok(r.n >= 13 * r.looks, r.n + ' texts');
+    assert.deepEqual(r.low, []);      // 4 : 1, because the red cockpit theme is dim on purpose
+});

@@ -3526,6 +3526,13 @@
             border-radius: 10px !important;
         }
         .leaflet-popup-tip { background: #1c1c1e !important; }
+        /* Light mode: a light card, like everywhere else (5.71.0: the airport code was dark on dark) */
+        body.theme-daylight :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip) { background: var(--card-bg) !important; }
+        body.theme-daylight .map-popup-raw { background: #eef1f5; color: var(--text); }
+        body.theme-daylight .map-timebar { background: rgba(255,255,255,0.92); }   /* its time was dark on dark too */
+        body.theme-daylight .map-tb-btn { background: rgba(17,24,39,0.07); }
+        body.theme-daylight .v-go { color: var(--success); } body.theme-daylight .v-nogo { color: var(--danger); }
+        body.theme-daylight :is(.v-marginal, .v-nodata, .map-haz-pop .mh-warn, .map-layers-panel .ml-warn, .map-layers-panel .ml-note.ml-warn) { color: var(--warn); }
 
         /* Grouped-by-country layout */
         /* When grouped, the outer #multiGrid is a vertical stack of sections;
