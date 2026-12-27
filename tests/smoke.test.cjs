@@ -11369,7 +11369,7 @@ test('Spellbound start without a film (5.71.0): none on request, still picture, 
     const day = SP_DAY, code = spCode, one = spStart, d = new Date(), today = { efb_spell_day: String(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) };
     await Promise.all([
         one({ ls: { efb_spell_film: 'off' } }, async s => assert.deepEqual([s.film, s.said], [undefined, ''])),
-        one({ ls: { ...day, efb_spell_hall: 'still' } }, async (s, app) => { assert.deepEqual([s.film, s.hall, code(app.asked)], [undefined, 'still', ['spell.js']], 'a still picture needs no program for the hall'); assert.match(await app.page.evaluate(() => document.querySelector('#spellStage .poster').src), /still-rain\.webp$/); }),
+        one({ ls: { ...day, efb_spell_hall: 'still' } }, async (s, app) => { assert.deepEqual([s.film, s.hall, code(app.asked)], [undefined, 'still', ['spell.js']], 'a still picture needs no program for the hall'); assert.match(await app.page.evaluate(() => document.querySelector('#spellStage .poster').src), /still-rain\.webp$/); assert.equal(await app.page.evaluate(() => document.querySelector('#spellStage .poster').decoding), 'sync', 'the hall is painted in one go'); }),
         one({ ls: day, calm: true }, async (s, app) => { assert.deepEqual([s.film, s.hall, code(app.asked)], [undefined, 'still', ['spell.js']]); assert.equal(await app.page.evaluate(() => { setTab('taf'); setTab('metar'); return document.querySelectorAll('.sp-enter, .sp-draw, #spellFly').length; }), 0, 'Reduce Motion: nothing moves'); }),
         one({ ls: day, noGl: true }, async s => assert.deepEqual([s.film, s.hall], [undefined, 'still'])),
     ]);

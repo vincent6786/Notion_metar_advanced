@@ -59,8 +59,9 @@
   /* ================================================================ 3  THE HALL BEHIND THE APP */
   let stage, show = null, sky = null;
   function build() {
-    if (stage) return stage; stage = make('div', 'no-hall', '<img class="poster" alt="" draggable="false"><canvas class="hall"></canvas><div class="veil"></div>'); stage.id = 'spellStage'; stage.setAttribute('aria-hidden', 'true'); document.body.prepend(stage);
-    const p = $('.poster', stage); p.onload = () => p.classList.add('on'); addEventListener('resize', () => { if (on) poster(); }); return stage;
+    if (stage) return stage; stage = make('div', 'no-hall', '<img class="poster" alt="" draggable="false" decoding="sync"><canvas class="hall"></canvas><div class="veil"></div>'); stage.id = 'spellStage'; stage.setAttribute('aria-hidden', 'true'); document.body.prepend(stage);
+    const p = $('.poster', stage); p.onload = () => p.classList.add('on');      // decoding=sync: WebKit decodes large pictures on the side and paints them in later. In 1 of about 110 starts (WebKitGTK) the hall stayed dark below the shade of .veil::after
+    addEventListener('resize', () => { if (on) poster(); }); return stage;
   }
   function poster() { const n = `${IMG}still-${pic()}${sky ? skyName(sky) : 'clear'}.webp`, p = $('.poster', stage); if (stage.classList.contains('live') || p.dataset.n === n) return; p.dataset.n = n; p.src = n; }
   /* the sky of a reading on the ceiling, over s seconds */
@@ -470,7 +471,7 @@
     const s = first = saved(L.icao), age = s && ageOf(s.m); if (s && s.m && age != null && age < 180) s.r = { ...reading(s.m), phase: phaseAt(Date.now(), s.st) }; else if (s) s.m = null;      // an older report says nothing about the sky now
     shine(s && s.r || { wind: [0, 4], sm: 10, base: null, cover: 'FEW', wx: '', phase: phaseAt(Date.now(), s && s.st) }, 0);
     L.play = { ready() { if (show) show.release(); }, skip() { if (show) show.skip(); }, stop() { if (root.classList.contains('spell-film') && show) { show.release(); show.skip(); } } };
-    if (L.still) { const b = id('launchScreen'); if (b) b.prepend(make('div', 'sp-still', `<img src="${$('.poster', stage).src}" alt=""><img class="logo" src="${IMG}logo.webp" alt="METAR GO">`)); }
+    if (L.still) { const b = id('launchScreen'); if (b) b.prepend(make('div', 'sp-still', `<img src="${$('.poster', stage).src}" alt="" decoding="sync"><img class="logo" src="${IMG}logo.webp" alt="METAR GO" decoding="sync">`)); }
   }
   if (document.body && document.body.classList.contains('theme-spellbound')) S.wear(true);
 })();
