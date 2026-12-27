@@ -11430,6 +11430,28 @@ test('Spellbound colours (5.71.0): in both papers every ink is readable on the p
     });
 });
 
+test('Spellbound surfaces (5.71.0): clock, forecast and tools have no black or grey panel of the usual look left on either paper, also from the Home Screen with its glass style; the dials are night blue', { timeout: 90000 }, async () => {
+    await spellApp({ ls: { ...SP_CALM, efb_spell_small: 'off' } }, async ({ page, start }) => {
+        await start();
+        await page.evaluate(async () => { const st = document.createElement('style'); st.textContent = (await (await fetch('/styles.css')).text()).split('@media all and (display-mode: standalone)').join('@media all'); document.head.insertBefore(st, document.head.firstChild.nextSibling); const n = document.createElement('style'); n.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }'; document.head.append(n); });
+        for (const paper of ['candle', 'moon']) {
+            const r = await page.evaluate(async p => {
+                localStorage.setItem('efb_spell_paper', p); setTheme('spellbound', true); const wait = () => new Promise(ok => setTimeout(ok, 60)), bad = [], seen = [];
+                const look = (where, root) => { let n = 0; for (const e of document.querySelectorAll(root + ', ' + root + ' *')) {
+                    if (/^(IMG|CANVAS|IFRAME|OPTION|path)$/.test(e.tagName) || e.closest('svg')) continue; const b = e.getBoundingClientRect(); if (b.width < 24 || b.height < 14) continue; const c = getComputedStyle(e), m = (c.backgroundColor.match(/[\d.]+/g) || []).map(Number); if (c.visibility !== 'visible' || m.length < 3) continue; n++;
+                    if ((m[3] ?? 1) > .5 && Math.max(m[0], m[1], m[2]) - Math.min(m[0], m[1], m[2]) < 9 && (p === 'moon' || m[0] < 200)) bad.push(where + ' ' + (e.id ? '#' + e.id : e.tagName + '.' + e.className) + ' ' + c.backgroundColor); } seen.push(n); };
+                setTab('world'); await wait(); look('clock', '#tab-world'); setTab('taf'); await wait(); look('taf', '#tab-taf'); setTab('tools'); await wait(); look('tools', '#tab-tools');
+                const dial = {}; for (const t of ['unit-converter', 'great-circle', 'weather-terms', 'e6b-calculator', 'morse-trainer', 'airspace-mins', 'training-area', 'holding-entry', 'vor-trainer', 'crosswind']) { openTool(t); await wait(); look(t, '#tools-extension-panel');
+                    if (/holding|vor/.test(t)) dial[t] = getComputedStyle(document.querySelector('#tool-' + t + ' svg circle')).fill; }
+                await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))); const k = document.getElementById('cw-canvas'), d = k.getContext('2d').getImageData(k.width / 2, Math.round(k.height * .27), 1, 1).data; dial.crosswind = [...d].slice(0, 3); closeToolsExtension();
+                return { bad: [...new Set(bad)], few: seen.filter(n => n < 3).length, dial, clock: document.querySelectorAll('.clock-card').length };
+            }, paper);
+            assert.deepEqual(r.bad, [], paper); assert.equal(r.few, 0, paper + ': every page was looked at'); assert.ok(r.clock > 0, 'the clock has rows');
+            assert.deepEqual([r.dial['holding-entry'], r.dial['vor-trainer']], ['rgb(21, 20, 60)', 'rgb(21, 20, 60)'], paper); assert.ok(r.dial.crosswind[2] > r.dial.crosswind[0] + 25, paper + ': crosswind dial ' + r.dial.crosswind);
+        }
+    });
+});
+
 test('Spellbound hour candle (5.71.0): every group of the TAF at its hour with its own category, what BECMG leaves open in lighter ink; the flame shows the sky to come and goes back, by hand and by keyboard', { timeout: 90000 }, async () => {
     await spellApp({ ls: SP_CALM }, async ({ page, start }) => {
         await start(); await page.evaluate(() => setTab('taf')); await page.waitForSelector('#spellCandle .sp-block');

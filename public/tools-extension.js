@@ -2402,8 +2402,9 @@ function cwDraw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // safe to call repeatedly
 
     // 5.51.0: light dial in the Daylight theme (K = this dial's colours)
-    const DL = document.body.classList.contains('theme-daylight');
-    const K = DL ? { face: '#f5f7fa', rim: '#cfd6df', tMaj: '#7a8594', tMed: '#b5bec9', tMin: '#d5dbe3', lblCard: '#3b4a5e', lbl: '#8a94a3', ring: '#dfe4eb', rwy: '#e3e8ee', rwyEdge: '#b9c2cd', rwyNum: '#111827', inner: '#d5dbe3', mark: '#556070', knob: '#c5cdd7' }
+    const SP = document.body.classList.contains('theme-spellbound'), DL = !SP && document.body.classList.contains('theme-daylight');
+    const K = SP ? { face: '#15143c', rim: '#c8924a', tMaj: '#e3c583', tMed: '#a8905f', tMin: '#5c5480', lblCard: '#f0cf8e', lbl: '#c9be9f', ring: '#3a3566', rwy: '#2b2a3a', rwyEdge: '#8a86a8', rwyNum: '#f5efdf', inner: '#6a6788', mark: '#f5efdf', knob: '#c8924a' }   // 5.71.0, Spellbound: night blue and brass, like its compass
+            : DL ? { face: '#f5f7fa', rim: '#cfd6df', tMaj: '#7a8594', tMed: '#b5bec9', tMin: '#d5dbe3', lblCard: '#3b4a5e', lbl: '#8a94a3', ring: '#dfe4eb', rwy: '#e3e8ee', rwyEdge: '#b9c2cd', rwyNum: '#111827', inner: '#d5dbe3', mark: '#556070', knob: '#c5cdd7' }
                  : { face: '#0d0d12', rim: '#252525', tMaj: '#5a5a5a', tMed: '#333', tMin: '#222', lblCard: '#888', lbl: '#444', ring: '#1e1e1e', rwy: '#1c1c1e', rwyEdge: '#3a3a3a', rwyNum: 'rgba(255,255,255,0.85)', inner: '#2e2e2e', mark: '#ccc', knob: '#333' };
     const S  = _cw.canvasSize;
     const cx = S / 2, cy = S / 2;

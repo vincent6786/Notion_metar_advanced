@@ -64,6 +64,7 @@ body.theme-spellbound.spell-moon {
     --th-title: #F0CF8E; --th-glow: transparent; --th-card: transparent; --th-card-border: rgba(218,176,104,.36); --th-card-shadow: none; --th-line: none;
     --th-chip: rgba(224,184,110,.07); --th-chip-border: rgba(218,176,104,.46); --th-chip-text: #F0E2C2; --th-input: rgba(9,8,28,.55); --th-on-accent: #1A1430; --th-atmos: none; --th-pill: #F0CF8E;
     --ink2: #BDB8D8; --line: rgba(218,176,104,.42); --raw: #D6E4FF; --wet: #86AEFF; --wash: rgba(224,184,110,.09); --wash2: rgba(224,184,110,.16); --halo: #191933; --glow: rgba(240,190,100,.20); --land: #24244A; --sea: #14142C; --water: #8FB4E6;
+    --pale: #11102F; --pale2: #2A2857; --pale-ok: #12292E;
     color-scheme: dark;
 }
 body.theme-spellbound :focus-visible { outline: 2px solid #E9B95A; outline-offset: 2px }
@@ -227,6 +228,11 @@ body.spell-candle .wa-frame::after { background: linear-gradient(to right, rgba(
 body.spell-moon .wa-table :is(thead th, th.wa-alt) { background: #15153A } body.spell-moon .wa-table td { background: #1A1A42 } body.spell-moon .wa-table tbody tr:nth-child(even) td { background: #1E1E4A } body.spell-moon .wa-table :is(th, td) { border-color: rgba(218,176,104,.22) } body.spell-moon .wa-table tr.wa-frz td { background: #17294F !important }
 body.spell-moon :is(#windsAloftTable, #windsAloftTable2) > div { background: #1A1A42 !important; border-color: rgba(218,176,104,.24) !important } body.spell-moon :is(#windsAloftTable, #windsAloftTable2) > div:nth-child(-n+5) { background: #15153A !important }
 body.theme-spellbound .clock-del-btn { color: var(--danger); border-color: currentColor; opacity: .9 }
+/* Moonlight: what the app draws black or grey by class becomes ink on the night paper (the same by inline style: styles.css, DAYLIGHT OVERRIDES) */
+body.spell-moon .clock-card { background: var(--card-bg) !important; border-color: var(--line) } body.spell-moon :is(.clock-city, .clock-time) { color: var(--text) } body.spell-moon :is(.taf-bar, .fr-track-modern, .taf-sky-strip, #tdType, #tdType2) { background-color: var(--pale2) }
+body.theme-spellbound .taf-head { border-top-color: var(--line) !important }
+/* round instruments of the tools: night blue in a brass ring, like the compass (the crosswind dial is a canvas: cwDraw in tools-extension.js) */
+body.theme-spellbound #tools-extension-panel svg circle[fill="#0a0a0a"] { fill: #15143C; stroke: #C8924A; stroke-width: 2.5px } body.theme-spellbound #tools-extension-panel svg circle[fill="#0a0a0a"] ~ text:is([fill="#888"], [fill="#666"]) { fill: #C9BE9F } body.theme-spellbound #tools-extension-panel svg circle[fill="#0a0a0a"] ~ circle[stroke="#2a2a2a"] { stroke: #5C5480 }
 /* "ADVISORY only": a stamp in ink */
 body.theme-spellbound span[style^="background:var(--warn)"] { background: none !important; color: var(--warn) !important; box-shadow: inset 0 0 0 1.4px currentColor; white-space: nowrap }
 
