@@ -78,11 +78,17 @@
   const nice = n => { n = String(n || '').trim().replace(/\s*\/\s*/g, ' ').replace(/\s+/g, ' '); if (n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-'.(])([a-z])/g, (m, a, b) => a + b.toUpperCase()); n = n.replace(/\bInternational\b|\bIntl\b/i, 'Intl').replace(/\s+(Airport|Arpt|Aerodrome)$/i, ''); return n.replace(/-/g, '\u2060-\u2060'); };
   function title() {
     const box = id('content-scroll'); if (!box) return; if (!place) { place = make('div', '', '<div><h2></h2><p></p></div><button type="button" class="sp-seal"></button>'); place.id = 'spellPlace'; $('button', place).addEventListener('click', () => { if (typeof openCompare === 'function') openCompare(); }); }
-    if (place.parentElement !== box) box.prepend(place); const t = tabName(); place.hidden = !ON_TABS.includes(t); if (place.hidden) return;
+    if (place.parentElement !== box) box.prepend(place); const t = tabName(), away = place.hidden || !place.offsetWidth; place.hidden = !ON_TABS.includes(t); if (place.hidden) return; if (away && title.seen && !still()) { place.classList.add('come'); setTimeout(() => place.classList.remove('come'), 700); } title.seen = true;
     const m = metar(), st = station(), icao = (id('icao') && id('icao').value || '').trim().toUpperCase(), h = $('h2', place), p = $('p', place), cat = aheadOf ? aheadOf.cat : m && CAT.test(m.flight_rules) ? m.flight_rules : '';
     const name = st && st.icao && icao && st.icao !== icao ? icao : nice(st && st.name) || icao; if (h.textContent !== name) h.textContent = name; h.classList.toggle('long', name.length > 26);
     const age = ageOf(m); p.textContent = aheadOf ? aheadOf.text : !m ? '' : age == null ? 'Report' : `Report ${fmtHM(Date.parse(m.time.dt))}, ${old(age)}`; p.classList.toggle('old', !aheadOf && age > 60); setSeal($('.sp-seal', place), cat);
   }
+  /* the room the name needs above the sheet of a screen (app.js asks while the next page comes in under the finger) */
+  S.lead = tab => {
+    if (!on || !place || !ON_TABS.includes(tab)) return 0; const was = place.hidden, v = $('.view-section.active'), s = place.style;
+    if (was) { s.position = 'absolute'; s.visibility = 'hidden'; s.width = `${v ? v.offsetWidth : 333}px`; place.hidden = false; }      // measured out of the flow: else a page that is scrolled down would jump
+    const h = place.offsetHeight + (parseFloat(getComputedStyle(place).marginBottom) || 0); if (was) { place.hidden = true; s.position = s.visibility = s.width = ''; } return h;
+  };
   function setSeal(b, cat) { if ((b.dataset.c || '') === cat) return false; b.dataset.c = cat; b.innerHTML = cat ? seal(cat, true) : ''; b.setAttribute('aria-label', cat ? `${cat}. Compare airports` : 'Compare airports'); return true; }
 
   /* ================================================================ 5  THE FILM AND THE ARRIVAL
@@ -251,14 +257,102 @@
   /* a screen with a compass comes up: the needle has to find its mark again */
   function swing() { for (const n of ['windRose', 'windRose2', 'windRoseBig']) { const c = id(n), q = c && roses.get(c); if (q && q.d != null && c.offsetWidth) push(c, q, -100); } }
 
+  /* ================================================================ 8  THE HOUR CANDLE
+     The TAF as a candle that burns down: every hour has the same length, the flame stands at now. Pull it down and the hall shows the sky to come.
+     Figures, words, units and categories are the app's own (windFigure, wxWords, _tafOwn ...). A group that only says what changes (BECMG) shows
+     the rest in lighter ink; TEMPO and PROB are lines of their own in the block in which they begin. The raw TAF stays below, untouched. */
+  const MIN = 60000, HR = 3600000, TEMPS = /^(TEMPO|INTER|PROB)/i, CLOUDS = { FEW: 'Few clouds', SCT: 'Scattered', BKN: 'Broken', OVC: 'Overcast', VV: 'Sky hidden, VV' };
+  let box = null, fc = null, pulled = null;      // fc: the forecast that is drawn; pulled: the time the flame was pulled to (ms), null: it stands at now
+  const UTC = { mode: 'utc', suffix: 'Z' }, two = n => String(n).padStart(2, '0'), clock = (ms, eff) => { const p = tzParts(ms, eff); return two(p.h) + (p.mi ? two(p.mi) : '') + (eff.mode === 'utc' ? 'Z' : eff.mode === 'airport' ? 'L' : ''); };
+  /* the second time zone under each hour: the airport's own time beside UTC, else UTC. null: nothing to add */
+  const second = ms => { if (tzEffective().mode !== 'utc') return UTC; const a = { mode: 'airport', suffix: 'L', iana: stationTzName }; return meteoDataCache && tzOffsetMin(ms, a) ? a : null; };
+
+  /* what a group itself says, in the app's words. null: nothing about it; '': that there is none (NSW, CAVOK) */
+  function stated(x, U) {
+    const f = x.f, r = ` ${x.raw.toUpperCase().split(' RMK ')[0]} `, has = c => new RegExp(`\\s(${c})\\s`).test(r), o = { wind: null, vis: null, wx: null, sky: null }, km = get('efb_vis_unit'), dir = f.wind_direction || {}, high = a => a == null ? 'height not given' : formatAltDisplay(a * 100);
+    const all = !/^BECMG/i.test(f.type || '') || !x.raw, told = re => all || re.test(r);      // the Aviation Weather Center fills a BECMG group up with what held before: only what its text says is new
+    if (told(/(KT|MPS|KMH)\s/) && f.wind_speed && f.wind_speed.value != null) o.wind = windFigure(dir.repr === 'VRB' ? 'VRB' : dir.value, windToKt(f.wind_speed.value, U.wind_speed), windToKt(f.wind_gust ? f.wind_gust.value : null, U.wind_speed));
+    const more = /\sP(\d)SM\s/.exec(r), m = /\s(\d{4})(?:NDV)?\s/.exec(r), far = km === 'sm' ? '6+ SM' : '10 km+';
+    if (has('CAVOK')) { o.vis = far; o.sky = 'CAVOK'; } else if (more) o.vis = km === 'km' ? '10 km+' : `${more[1]}+ SM`; else if (m && !/SM\s/.test(r)) o.vis = +m[1] >= 9999 ? far : km === 'sm' ? formatVisDisplay(+m[1] / 1609.34) : `${(+m[1]).toLocaleString('en-US')} m`; else if (told(/\dSM\s/) && f.visibility && f.visibility.value != null) o.vis = visFigure({ visibility: f.visibility, units: U });
+    const wx = (f.wx_codes || []).map(w => w && w.repr).filter(c => c && c !== 'NSW' && (all || r.includes(` ${c} `))); if (wx.length) o.wx = wx.map(wxWords).join(', '); else if (has('NSW')) o.wx = 'no significant weather'; else if (has('CAVOK')) o.wx = '';
+    const cl = told(/\s(FEW|SCT|BKN|OVC|VV)[\d/]{3}/) ? (f.clouds || []).filter(c => c && CLOUDS[c.type]) : [], rank = ['FEW', 'SCT'], c = cl.find(q => rank.indexOf(q.type) < 0) || cl.reduce((a, q) => !a || rank.indexOf(q.type) > rank.indexOf(a.type) ? q : a, null), cb = q => q && /^(CB|TCU)$/.test(q.modifier || '') ? ' ' + q.modifier : '', tower = cl.find(q => q !== c && cb(q));
+    if (c) o.sky = `${CLOUDS[c.type]} ${high(c.altitude)}${cb(c)}${tower ? `,${cb(tower)} ${high(tower.altitude)}` : ''}`; else if (has('SKC|CLR')) o.sky = 'Clear sky'; else if (has('NSC|NCD')) o.sky = 'No significant cloud';
+    const ws = /\sWS(\d{3})\/(\d{3})(\d{2,3})KT\s/.exec(r); if (ws) o.ws = `Wind shear ${high(+ws[1])}: ${windFigure(+ws[2], +ws[3], null)}`; return o;
+  }
+  /* a number stays with its unit, a span of hours in one piece */
+  const tie = t => escHtml(t).replace(/([\d+\u00bc-\u00be\u215b-\u215e]) (?=(ft|SM|kt|m|km\+?|G\d+)\b)/g, '$1\u00a0').replace(/(\u00b0|VV|VRB) (?=\d)/g, '$1\u00a0').replace(/ft (?=CB|TCU)/g, 'ft\u00a0').replace(/\d{2,4}\u2013\d{2,4}[ZL]?/g, '<span class="nb">$&</span>');
+  const windy = t => /^(\d|VRB)/.test(t || '') ? `wind ${t}` : (t || '').toLowerCase();      // in a sentence
+  function forecast() {
+    let F, U, raw; try { F = tafDataCache; U = tafUnitsCache || {}; raw = String((window._lastTafObj || {}).raw || ''); } catch (e) { return null; } if (!Array.isArray(F) || !F.length) return null;
+    /* the text of each group: the raw TAF cut before every change word (the Aviation Weather Center's data has no text per group) */
+    const cut = raw.replace(/\b(PROB\d\d) TEMPO\b/g, '$1_TEMPO').split(/\s+(?=FM\d{6}\b|BECMG\b|TEMPO\b|INTER\b|PROB\d\d)/), ms = t => Date.parse(t && t.dt);
+    const all = F.map((f, i) => ({ f: f || {}, raw: cut.length === F.length ? cut[i] : String(f && (f.raw || f.sanitized) || ''), a: ms(f && f.start_time), b: ms(f && f.end_time) })).filter(x => isFinite(x.a) && isFinite(x.b) && x.b > x.a).sort((p, q) => p.a - q.a), temps = all.filter(x => TEMPS.test(x.f.type || '')), main = all.filter(x => !temps.includes(x)); if (!main.length) return null;
+    const from = all[0].a, to = Math.max(...all.map(x => x.b)), none = { wind: null, vis: null, ceil: null }; let was = null;
+    main.forEach((x, i) => {      // FROM starts afresh, BECMG takes over what it does not mention; each holds until the next one starts
+      const full = !was || !/^BECMG/i.test(x.f.type || ''), s = stated(x, U), f = x.f; if (!i) x.a = from; x.b = i + 1 < main.length ? main[i + 1].a : to; x.temps = []; x.ws = s.ws; x.w = {}; x.sum = full ? {} : { ...was.sum };
+      for (const k of ['wind', 'vis', 'wx', 'sky']) x.w[k] = s[k] != null ? { t: s[k], own: true } : full ? { t: k === 'wx' ? '' : k === 'sky' ? 'Clouds not given' : k === 'vis' ? 'visibility not given' : 'Wind not given', own: true } : { t: was.w[k].t, own: false };
+      if (s.wind != null) Object.assign(x.sum, { wind_direction: f.wind_direction, wind_speed: f.wind_speed }); if (s.vis != null) x.sum.visibility = f.visibility; if (s.wx != null) x.sum.wx_codes = f.wx_codes; if (s.sky != null) x.sum.clouds = f.clouds;
+      const bec = /^BECMG (\d\d)(\d\d)\/(\d\d)(\d\d)/.exec(x.raw), len = bec ? ((bec[3] - bec[1]) * 24 + (bec[4] - bec[2]) + 744) % 744 : 0; if (len) { const e = tzEffective(), first = was && was.b <= was.a ? ['sky', 'vis', 'wx', 'wind'].filter(k => x.w[k].own && was.w[k].t && was.w[k].t !== x.w[k].t).map(k => k === 'wind' ? windy(was.w[k].t) : was.w[k].t).join(', ') : ''; x.till = x.a + len * HR; x.bec = `BECMG ${clock(x.a, e).replace(/[ZL]$/, '')}\u2013${clock(x.till, e)}`; x.first = first ? `, at first ${first}` : ''; }
+      x.own = _tafMerge(full ? none : was.own, _tafOwn(f, full, U.visibility, U.wind_speed)); x.cat = x.own.vis == null && x.own.ceil == null && CAT.test(f.flight_rules) ? f.flight_rules : _catFrom(x.own.ceil, x.own.vis); was = x;
+    });
+    const rows = main.filter(x => x.b > x.a); if (!rows.length) return null;
+    for (const t of temps) { const s = stated(t, U), h = rows.filter(r => r.a <= t.a).pop() || rows[0], e = tzEffective(), o = _tafMerge(h.own, _tafOwn(t.f, false, U.visibility, U.wind_speed)); t.text = [windy(s.wind), s.vis, s.wx, s.sky, s.ws].filter(Boolean).join(', ') || t.raw; t.label = `${tafTypeLabel(t.f)} ${clock(t.a, e).replace(/[ZL]$/, '')}\u2013${clock(t.b, e)}`; t.cat = _catFrom(o.ceil, o.vis); h.temps.push(t); }
+    return { rows, temps, from, to, U };
+  }
+
+  const FLAME = '<svg viewBox="0 0 30 60" aria-hidden="true"><path fill="url(#spFl)" d="M15.6 1C17 13 27.4 24 27.4 39.5A12.4 15 0 0 1 2.6 39.5C2.6 29 13.4 17 15.6 1Z"/><path fill="url(#spFi)" d="M15.3 20C16 28 21.8 34 21.8 42.5A6.8 9.5 0 0 1 8.2 42.5C8.2 36 14 30 15.3 20Z"/><path fill="none" stroke="#2a1608" stroke-width="1.7" stroke-linecap="round" d="M15 60C15 55 14.6 51 15.8 47"/></svg>';
+  const DISH = '<svg class="dish" viewBox="0 0 92 34" aria-hidden="true"><defs><radialGradient id="spFl" cx=".5" cy=".72" r=".72"><stop offset="0" stop-color="#FFF3C4"/><stop offset=".34" stop-color="#FFD25E"/><stop offset=".68" stop-color="#FF9326"/><stop offset="1" stop-color="#E2500C" stop-opacity=".55"/></radialGradient><radialGradient id="spFi" cx=".5" cy=".62" r=".62"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#FFF5CF"/><stop offset="1" stop-color="#FFD970" stop-opacity=".3"/></radialGradient><linearGradient id="spBr" x1="0" x2="1"><stop offset="0" stop-color="#6E4414"/><stop offset=".3" stop-color="#FCE3A4"/><stop offset=".55" stop-color="#C48A3A"/><stop offset=".85" stop-color="#8A5A20"/><stop offset="1" stop-color="#5E3A12"/></linearGradient></defs><path d="M76 13c12-6 18 7 6 11" fill="none" stroke="url(#spBr)" stroke-width="4"/><ellipse cx="46" cy="16" rx="42" ry="8" fill="#5E3A12"/><path d="M4 15C8 29 28 32 46 32S84 29 88 15C80 23 64 25 46 25S12 23 4 15Z" fill="url(#spBr)"/><ellipse cx="46" cy="14" rx="42" ry="8" fill="url(#spBr)"/><ellipse cx="46" cy="14" rx="33" ry="5.5" fill="#8A5A20"/></svg>';
+
+  /* the candle stands in the forecast screen that is open; without a TAF it is taken away */
+  function candle() {
+    if (box && box.classList.contains('held') && box.offsetWidth) { candle.late = true; return; }      // not while the flame is in somebody's hand
+    const pane = on && ['tab-taf', 'weather-taf-pane'].map(id).find(e => e && e.offsetWidth); if (!pane) { back(); return; } const c = forecast(); if (!c) { back(); if (box) box.remove(); fc = null; return; }
+    const e = tzEffective(), named = (cat, t) => cat ? seal(cat).replace('alt=""', `alt="${t}${cat}"`) : '', say = w => w.t ? `<span${w.own ? '' : ' class="old"'}>${tie(w.t)}</span>` : '';
+    const html = `<div class="sp-col"><div class="gone"></div>${DISH}<div class="wax"><i class="ticks"></i></div><div class="drips"><i></i><i></i><i></i></div>${c.temps.map(t => `<i class="during" data-c="${t.cat}"></i>`).join('')}${c.rows.map(x => { const z = second(x.a); return `<div class="pin"><b>${clock(x.a, e)}</b><small>${z ? clock(x.a, z) : ''}</small></div>`; }).join('')}<div class="grip" role="slider" tabindex="0" aria-label="Look ahead in the forecast"><span class="flame">${FLAME}</span></div></div>
+      <svg class="joins" aria-hidden="true"><path/></svg><div class="spells">${c.rows.map((x, i) => `<div class="spell" data-i="${i}"><span class="sp-mini">${named(x.cat, '')}</span><small class="at">${clock(x.a, e)}</small><p class="n">${say(x.w.wind)}</p><p>${[say(x.w.vis), say(x.w.wx)].filter(Boolean).join(', ')}</p><p>${say(x.w.sky)}</p>${x.ws ? `<p class="ws">${tie(x.ws)}</p>` : ''}${x.bec ? `<p class="bec">${tie(x.bec + x.first)}</p>` : ''}${x.temps.map(t => `<p class="alt">${named(t.cat, '')}<b>${tie(t.label)}</b> ${tie(t.text)}</p>`).join('')}</div>`).join('')}</div>
+      <p class="sees" aria-live="polite"></p><p class="hint">Pull the flame down: the hall shows the sky to come.</p><button type="button" class="sp-back" hidden>Back to now</button>`;
+    const same = box && box.parentElement === pane && candle.html === html; fc = same ? Object.assign(fc, c) : c;
+    if (!same) {
+      if (!box) { box = make('div'); box.id = 'spellCandle'; if (window.ResizeObserver) new ResizeObserver(() => lay()).observe(box); else addEventListener('resize', () => lay()); if (document.fonts) document.fonts.ready.then(() => lay()); }
+      if (pulled != null) back(); candle.html = html; box.innerHTML = html; $('.hint', box).hidden = !!get('efb_spell_pulled'); pane.append(box); hands();
+    }
+    const m = id('weather-metar-pane'); box.classList.toggle('after', !(m && m.classList.contains('ans-first'))); box.classList.toggle('still', still()); lay();
+  }
+  /* heights: an hour keeps its length; a block starts at its hour, or below the block before it if that one is long. A line leads to its hour */
+  function lay() {
+    if (!box || !fc || !box.offsetWidth || !$('.spells', box)) return; const c = fc, B = $$('.spell', box), H = B.map(e => e.offsetHeight), hours = (c.to - c.from) / HR; c.hr = clamp(Math.max(372, H.reduce((a, b) => a + b, 0)) / hours, 11, 27); c.high = hours * c.hr;
+    const y = t => (t - c.from) / HR * c.hr, P = $$('.pin', box); let low = 0, d = '', free = -99;
+    B.forEach((e, i) => { const p = y(c.rows[i].a), t = Math.max(p, low); e.style.top = `${t}px`; low = t + H[i]; e.classList.toggle('far', t - p > 20); d += t - p > 1.5 ? `M0 ${p}C9 ${p} 8 ${t} 17 ${t}` : `M0 ${p}H17`; const next = i + 1 < c.rows.length ? y(c.rows[i + 1].a) - p : 99, one = next < 33, up = Math.max(0, free - (p - 9)); P[i].style.top = `${p}px`; P[i].classList.toggle('one', one); P[i].style.setProperty('--up', `${up}px`); free = p + up + (one ? 9 : 24); });
+    $$('.during', box).forEach((e, i) => { const t = c.temps[i]; e.style.top = `${y(t.a) + 2}px`; e.style.height = `${Math.max(4, y(t.b) - y(t.a) - 4)}px`; e.style.left = `${91 + 5 * c.temps.slice(0, i).filter(q => q.b > t.a).length}px`; });
+    const all = Math.max(c.high, low); $('.sp-col', box).style.height = `${c.high}px`; $('.spells', box).style.height = `${all}px`; box.style.setProperty('--hr', `${c.hr}px`); box.style.setProperty('--high', `${c.high}px`); const j = $('.joins', box); j.style.height = `${all + 2}px`; $('path', j).setAttribute('d', d); burn(pulled, true);
+  }
+  /* the flame stands at t (ms), or at now. quiet: only the drawing, the hall and the seal stay */
+  function burn(t, quiet) {
+    const c = fc; if (!box || !c || !c.hr) return; const n = Date.now(), ended = n >= c.to, low = clamp(n, c.from, c.to - MIN); let at = low; if (t != null && !ended) { at = Math.min(Math.round(t / (10 * MIN)) * 10 * MIN, c.to - 10 * MIN); if (at <= low + 5 * MIN) { at = low; t = null; } } else t = null; pulled = t == null ? null : at;
+    const y = ended ? c.high : (at - c.from) / HR * c.hr, G = $('.grip', box), i = ended ? -1 : c.rows.findIndex(x => at >= x.a && at < x.b), x = c.rows[i], z = second(at); $('.wax', box).style.height = `${Math.max(9, c.high - y)}px`; $('.gone', box).style.height = `${y}px`; G.style.top = $('.drips', box).style.top = `${Math.min(y, c.high - 9)}px`; $('.drips', box).hidden = c.high - y < 50; box.classList.toggle('out', ended); $('.sp-back', box).hidden = t == null;
+    const time = `${fmtHM(at)}${z ? `, ${clock(at, z)}` : ''}`, words = ended ? `This forecast ended at ${fmtHM(c.to)}.` : `${t != null ? time : n < c.from ? `From ${fmtHM(c.from)}` : `Now, ${fmtHM(n)}`}: ${[x.w.sky.t, x.w.vis.t, x.w.wx.t, windy(x.w.wind.t)].filter(Boolean).join(', ')}.${at < x.till ? ` ${x.bec}${x.first}.` : ''}${c.temps.filter(q => at >= q.a && at < q.b).map(q => ` ${tafTypeLabel(q.f)}: ${q.text}.`).join('')}`, S = $('.sees', box); if (S.dataset.t !== words) { S.dataset.t = words; S.innerHTML = tie(words); }
+    G.setAttribute('aria-valuemin', 0); G.setAttribute('aria-valuemax', Math.round((c.to - c.from) / HR)); G.setAttribute('aria-valuenow', ((at - c.from) / HR).toFixed(1)); G.setAttribute('aria-valuetext', words); $$('.spell', box).forEach((e, k) => e.classList.toggle('now', k === i));
+    const key = t == null ? 'now' : i + phaseAt(at, station()), was = burn.key; burn.key = key; if (quiet) return; aheadOf = t == null ? null : { cat: x.cat, text: `Forecast for ${time}` }; const b = place && $('.sp-seal', place), had = b && b.dataset.c; title(); if (key === was) return;
+    if (t == null) { const r = now(); if (r) shine(r, .9); } else { shine({ ...reading(x.sum, c.U), phase: phaseAt(at, station()) }, .8); if (parseInt(was, 10) !== i) press($('.sp-mini', $$('.spell', box)[i])); } if (b && b.dataset.c !== had) stamp(b, true);
+  }
+  /* the flame goes back to now (another screen, a new report) */
+  function back() { if (pulled == null && !aheadOf) return; pulled = null; aheadOf = null; burn.key = 'now'; const r = now(); if (r) shine(r, .9); title(); if (box && fc && box.offsetWidth) burn(null, true); }
+  function hands() {
+    const col = $('.sp-col', box), G = $('.grip', box), at = e => (e.clientY - col.getBoundingClientRect().top), move = y => { burn(fc.from + y / fc.hr * HR); if (pulled != null && !get('efb_spell_pulled')) { put('efb_spell_pulled', '1'); $('.hint', box).hidden = true; } }; let hold = null;
+    G.addEventListener('pointerdown', e => { if (e.button) return; hold = at(e) - parseFloat(G.style.top || 0); try { G.setPointerCapture(e.pointerId); } catch (x) { } box.classList.add('held', 'byhand'); e.preventDefault(); G.focus({ preventScroll: true }); }); G.addEventListener('pointermove', e => { if (hold != null) move(at(e) - hold); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) G.addEventListener(n, () => { hold = null; box.classList.remove('held'); if (candle.late) { candle.late = false; candle(); } }); for (const n of ['touchstart', 'touchmove']) G.addEventListener(n, e => e.stopPropagation(), { passive: true });      // (the app would take it for a swipe to the next screen)
+    col.addEventListener('click', e => { if (!e.target.closest('.grip')) move(at(e)); }); $('.spells', box).addEventListener('click', e => { const s = e.target.closest('.spell'), x = s && fc.rows[+s.dataset.i]; if (x) burn(Date.now() >= x.a ? null : x.a); }); $('.sp-back', box).addEventListener('click', () => { burn(null); G.focus({ preventScroll: true }); });
+    G.addEventListener('blur', () => box.classList.remove('byhand')); G.addEventListener('keydown', e => { box.classList.remove('byhand'); const n = Date.now(), t = pulled == null ? clamp(n, fc.from, fc.to) : pulled, go = { ArrowDown: t + HR, ArrowRight: t + HR, ArrowUp: t - HR, ArrowLeft: t - HR, PageDown: (fc.rows.find(x => x.a > t) || {}).a || t, PageUp: (fc.rows.filter(x => x.a < t - 10 * MIN).pop() || {}).a, Home: null, Escape: null, End: fc.to }; if (!(e.key in go) || e.key === 'Escape' && pulled == null) return; e.preventDefault(); e.stopPropagation(); burn(go[e.key]); });
+  }
+
   /* ================================================================ 9  WHAT THE APP TELLS (spellTell in app.js) */
   const TELL = {
     /* a report is on the screen (a new one, or the same again after the refresh button): the sky follows, the quill writes what is new, else the seal is pressed once more */
-    metar() {
-      const r = now(), b = place && $('.sp-seal', place), had = b && b.dataset.c, m = metar(), same = asked != null && m && m.raw === asked; asked = null; aheadOf = null; if (r) shine(r, 1.2); title(); if (said && said.classList.contains('say')) tells();
+    metar(icao) {
+      if (icao !== TELL.icao) { TELL.icao = icao; aheadOf = pulled = null; burn.key = 'now'; }      // a flame that was pulled down stays there while the same airport is refreshed
+      const r = now(), b = place && $('.sp-seal', place), had = b && b.dataset.c, m = metar(), same = asked != null && m && m.raw === asked; asked = null; if (r && pulled == null) shine(r, 1.2); title(); if (said && said.classList.contains('say')) tells();
       if (b && !place.hidden && (b.dataset.c !== had || same)) stamp(b, true); soon(380);
     },
-    tab() { title(); enter(); }, pane() { title(); enter(); }, figures() { signs(); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
+    taf() { candle(); }, zone() { candle(); }, tab() { candle(); title(); enter(); }, pane() { candle(); title(); enter(); }, figures() { signs(); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
   };
   let asked = null;      // the refresh button was tapped while this report was on the screen
   S.hear = (what, x) => { if (on && TELL[what]) TELL[what](x); };
@@ -274,8 +368,8 @@
   S.wear = want => {
     if (want && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') want = false;      // look.css is not there: leave the app in the base theme's own look
     if (want === on) { if (on) title(); return; } on = want; clearInterval(minute);
-    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); if (place) place.remove(); if (fly) fly.remove(); $$('.sp-sign').forEach(e => e.remove()); return; }
-    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); setTimeout(() => { if (on && !still()) air(); }, 5000); minute = setInterval(() => { if (!document.hidden) title(); }, 30000);
+    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); return; }
+    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); setTimeout(() => { if (on && !still()) air(); }, 5000); candle(); minute = setInterval(() => { if (document.hidden) return; title(); candle(); }, 30000);
   };
 
   /* ================================================================ 12  AT A START: index.html loads this file first, then hall-data.js and hall.js. The app itself is not there yet. */
