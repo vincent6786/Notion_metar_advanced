@@ -1720,11 +1720,10 @@
             const visSM = visKnown ? visRaw : 10;
             const ceilUnknown = !!(lastMetarObj?.clouds || []).some(c => ['BKN', 'OVC', 'VV'].includes(c.type) && (c.altitude == null || !isFinite(c.altitude)))
                 && getCeilingFt(lastMetarObj.clouds) == null;
-            const skyNone = !!lastMetarObj && metarSky(lastMetarObj).st === 'none';   // no cloud group at all: the sensor is out, not a clear sky (5.71.0)
             const steady = currentWind.spd || 0;
             const gust = currentWind.gust || 0;
             return {
-                rwyIdent, ceilFt, visSM, visKnown, ceilUnknown, skyNone, steady, gust,
+                rwyIdent, ceilFt, visSM, visKnown, ceilUnknown, steady, gust,
                 gustFactor: gust > 0 ? (gust - steady) : 0,
                 peak: Math.max(steady, gust),
                 cond: { ceilFt, visSM, steady, gust, dirTrue: currentWind.dir }
@@ -1811,8 +1810,8 @@
             const actualXW = ev.xw;
 
             // Notes that qualify the verdict: unknown elements and true-wind use
-            const xwNotes = (!cur.visKnown ? '<div style="color:var(--warn);margin-top:4px;">• Visibility not reported — not evaluated</div>' : '')
-                + (cur.ceilUnknown || cur.skyNone ? `<div style="color:var(--warn);margin-top:4px;">• Ceiling ${cur.skyNone ? '' : 'height '}not reported — not evaluated</div>` : '')
+            const gaps = metarGaps(lastMetarObj, currentWind.none), gap = w => gaps.find(g => g.startsWith(w));
+            const xwNotes = gaps.map(g => `<div style="color:var(--warn);margin-top:4px;">• ${g[0].toUpperCase() + g.slice(1)} — not evaluated</div>`).join('')
                 + _magVarNote(rwyIdent);
 
             // KMHR-specific note about AWOS
@@ -1842,20 +1841,21 @@
                     violations.map(v => `<div style="color:var(--danger);">• ${v}</div>`).join('') +
                     xwNotes + kmhrAwosNote;
             } else {
-                compactStatus.innerText = `GO ✅ (${activeMinsProfile.name})`;
-                compactStatus.style.backgroundColor = 'var(--success)';
+                const tone = gaps.length ? 'var(--warn)' : 'var(--success)';   // the same verdict as gngNow()
+                compactStatus.innerText = `${gaps.length ? 'MARGINAL ⚠️' : 'GO ✅'} (${activeMinsProfile.name})`;
+                compactStatus.style.backgroundColor = tone;
                 compactStatus.style.color = '#000';
-                card.style.borderLeftColor = 'var(--success)';
+                card.style.borderLeftColor = tone;
                 banner.className = 'hidden';
                 
                 detailsDiv.innerHTML = `
-                    <div style="color:var(--success); font-weight:700; margin-bottom:6px;">✅ ${rwyIdent && !ev.xwEvaluated ? 'ALL EVALUATED LIMITS MET' : 'ALL LIMITS MET'}</div>
-                    <div>• Ceiling: ${actualCeil}ft (min ${activeMinsProfile.minCeil}ft)</div>
-                    <div>• Visibility: ${+(+actualVis).toFixed(2)}SM (min ${activeMinsProfile.minVis}SM)</div>
-                    <div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
+                    <div style="color:${tone}; font-weight:700; margin-bottom:6px;">${gaps.length ? '⚠️' : '✅'} ${gaps.length || (rwyIdent && !ev.xwEvaluated) ? 'ALL EVALUATED LIMITS MET' : 'ALL LIMITS MET'}</div>
+                    ${gap('ceiling') ? '' : `<div>• Ceiling: ${actualCeil === 9999 ? 'none' : actualCeil + 'ft'} (min ${activeMinsProfile.minCeil}ft)</div>`}
+                    ${gap('visibility') ? '' : `<div>• Visibility: ${+(+actualVis).toFixed(2)}SM (min ${activeMinsProfile.minVis}SM)</div>`}
+                    ${gap('wind') ? '' : `<div>• Steady: ${Math.round(actualSteady)}kt (max ${activeMinsProfile.maxSteady}kt)</div>
                     <div>• Peak: ${Math.round(actualPeak)}kt (max ${activeMinsProfile.maxPeak}kt)</div>
                     <div>• Gust Factor: ${Math.round(actualGustFactor)}kt (max ${activeMinsProfile.maxGust}kt)</div>
-                    ${rwyIdent ? (ev.xwEvaluated ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : `<div style="color:var(--warn);">• Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'wind direction not reported'}) — not evaluated</div>`) : ''}
+                    ${rwyIdent ? (ev.xwEvaluated ? `<div>• Crosswind: ${Math.round(actualXW)}kt (max ${activeMinsProfile.maxXW}kt)</div>` : `<div style="color:var(--warn);">• Crosswind: n/a (${currentWind.dir === 'VRB' ? 'VRB' : 'wind direction not reported'}) — not evaluated</div>`) : ''}`}
                 ` + xwNotes + kmhrAwosNote;
             }
         }
@@ -1898,9 +1898,7 @@
         // METAR tab all read the verdict here, so they cannot disagree. null: no minimums set, or no report.
         function gngNow() {
             if (!activeMinsProfile || !lastMetarObj || !lastMetarObj.raw) return null;
-            const cur = currentMetarCond(), ev = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent), unknowns = [];
-            if (!cur.visKnown) unknowns.push('visibility not reported');
-            if (cur.ceilUnknown || cur.skyNone) unknowns.push(cur.skyNone ? 'ceiling not reported' : 'ceiling height not reported');
+            const cur = currentMetarCond(), ev = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent), unknowns = metarGaps(lastMetarObj, currentWind.none);
             return { cur, ev, unknowns, st: ev.violations.length ? 'NOGO' : unknowns.length ? 'MARGINAL' : 'GO' };
         }
 
@@ -2135,6 +2133,15 @@
             const body = String((m && m.raw) || '').split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0], c = /\b(CAVOK|CLR|SKC|NSC|NCD)\b/.exec(body);
             return c ? { st: 'clear', code: c[1], layers } : { st: 'none', layers };
         }
+        // What a report leaves out. A limit cannot be checked against something nobody measured, so a verdict with such a gap is MARGINAL, never GO (5.71.0).
+        function metarGaps(m, noWind = !metarWind(m)) {
+            const out = [], sky = metarSky(m), layers = (m && m.clouds) || [];
+            if (visToSM(m?.visibility?.value, m?.units?.visibility) == null) out.push('visibility not reported');
+            if (sky.st === 'none') out.push('ceiling not reported');
+            else if (getCeilingFt(layers) == null && layers.some(c => c && ['BKN', 'OVC', 'VV'].includes(c.type))) out.push('ceiling height not reported');
+            if (noWind) out.push('wind not reported');
+            return out;
+        }
         // Present weather in words: -RA light rain · +TSRA thunderstorm, heavy rain · VCSH showers nearby · FZFG freezing fog
         function wxWords(repr) {
             const s = String(repr || '').toUpperCase(), P = { DZ: 'drizzle', RA: 'rain', SN: 'snow', SG: 'snow grains', IC: 'ice crystals', PL: 'ice pellets', GR: 'hail', GS: 'small hail', UP: 'precipitation',
@@ -2175,7 +2182,6 @@
                 return btn('is-nogo', 'NO-GO', [...(why.length > 3 ? [...why.slice(0, 2), `and ${why.length - 2} more limits`] : why), ...old]);
             }
             const cap = t => t.charAt(0).toUpperCase() + t.slice(1), notes = r.unknowns.map(cap);
-            if (currentWind.none) notes.push('Wind not reported');
             if (r.cur.rwyIdent && !r.ev.xwEvaluated && r.cur.peak > 0) notes.push(currentWind.dir === 'VRB' ? 'Crosswind not checked: variable wind' : 'Crosswind not checked: no wind direction');
             return r.st === 'MARGINAL' ? btn('is-marg', 'MARGINAL', [...notes, ...old]) : btn('is-go', 'GO', [`Within your ${activeMinsProfile.name || ''} limits`.replace('  ', ' '), ...notes, ...old]);
         }
@@ -7617,7 +7623,8 @@
             if (!mins) return { verdict: 'MINS', reason: '', basis: res.source };
             const fromViol = v => v.length ? { verdict: 'NOGO', reason: v[0], basis: res.source } : { verdict: 'GO', reason: '', basis: res.source };
             if (res.source === 'METAR') {
-                return fromViol(evaluateAgainstMins(_metarCond(res.detail.metar), mins, null, { vrbConservative: true }).violations);
+                const v = fromViol(evaluateAgainstMins(_metarCond(res.detail.metar), mins, null, { vrbConservative: true }).violations), gaps = metarGaps(res.detail.metar);
+                return v.verdict === 'GO' && gaps.length ? { ...v, verdict: 'MARGINAL', reason: gaps.join(', ') } : v;
             }
             if (res.source === 'TAF') {
                 const taf = _mapTafFor(icao);

@@ -6394,7 +6394,7 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
         await page.waitForFunction(() => typeof renderMetarKeyRow === 'function');
         const r = await page.evaluate(() => {
             const now = Date.now();
-            const d = { station: 'RCTP', time: { dt: new Date(now).toISOString() }, wind_speed: { value: 15 }, wind_direction: { value: 240 }, visibility: { value: 10 },
+            const d = { station: 'RCTP', raw: 'RCTP 031200Z 24015KT 10SM CLR 20/10 Q1013', time: { dt: new Date(now).toISOString() }, wind_speed: { value: 15 }, wind_direction: { value: 240 }, visibility: { value: 10 },
                 units: { visibility: 'sm', wind_speed: 'kt', altimeter: 'hpa' }, clouds: [], temperature: { value: 20 }, dewpoint: { value: 10 }, altimeter: { value: 1013 } };
             const read = () => [...document.querySelectorAll('#metarKeyRow .mk-l')].map(l => l.textContent.trim() + (l.querySelector('.mk-tr') ? '|' + l.querySelector('.mk-tr').title : ''));
             obsHistoryIcao = 'RCTP';
@@ -6404,8 +6404,10 @@ test('METAR key row: better / worse arrows against the METAR about 1 h before (r
             obsHistoryIcao = 'VHHH';               // another airport's history is never used
             Object.keys(localStorage).filter(k => k.startsWith('metar_history_')).forEach(k => localStorage.removeItem(k));
             renderMetarKeyRow(d);
-            return { a, b: read() };
+            const b = read(), val = m => { renderMetarKeyRow({ ...d, ...m }); return [...document.querySelectorAll('#metarKeyRow .mk-v')].slice(0, 3).map(e => e.textContent); };
+            return { a, b, ms: val({ units: { ...d.units, wind_speed: 'm/s' }, wind_speed: { value: 8 }, wind_gust: { value: 15 } }), none: val({ raw: 'RCTP 031200Z AUTO 10SM 20/10 Q1013', wind_speed: null, wind_direction: null }), calm: val({ wind_speed: { value: 0 } }) };
         });
+        assert.deepEqual([r.ms, r.none, r.calm], [['240/16G29', '10SM', 'none'], ['--', '10SM', '--'], ['Calm', '10SM', 'none']]);      // 8 m/s was "240/8", a missing cloud group was "none"
         assert.deepEqual(r.a, ['Wind ↘|Worse than 1 h ago', 'Vis ↗|Better than 1 h ago', 'Ceil ↗|Better than 1 h ago', 'T/Td', 'Alt ↗|Better than 1 h ago']);
         assert.deepEqual(r.b, ['Wind', 'Vis', 'Ceil', 'T/Td', 'Alt']);
         assert.deepEqual(errors, []);
@@ -10572,6 +10574,7 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
             put('metres', '05018G30KT 3000 -RA BR BKN030 18/16 Q1021', 50, 18, 30, v(3000), [C('BKN', 30)], { units: si, wx_codes: [{ repr: '-RA' }, { repr: 'BR' }] });
             put('cavok', '23005KT CAVOK 02/M03 Q1030', 230, 5, 0, v(9999), [], { units: si });
             put('nothing', 'AUTO RMK AO2', null, null, 0, null, []);
+            put('noWind', '/////KT 10SM CLR 10/02 A3005', null, null, 0, v(10), []);
             put('old', '21005KT 10SM CLR 10/02 A3005', 210, 5, 0, v(10), [], { age: 200 });
             out.near = _ansReasons([{ k: 'xw', v: 10.4, lim: 10 }, { k: 'vis', v: 1.864, lim: 3 }, { k: 'ceil', v: 1900, lim: 2000 }]);
             out.wx = ['-RA', '+TSRA', 'VCTS', 'VCSH', 'SHSN', '-SHRA', 'FZFG', 'BCFG', 'MIFG', 'BLSN', 'TS', '+FC', '-RASN', 'HZ', 'XYZ', 'PL'].map(c => c + ' = ' + wxWords(c));
@@ -10581,7 +10584,8 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
     const c = r.cases;
     assert.deepEqual(c.clear, ['GO Within your SOLO limits', 'Wind 210° 5 kt no gusts', 'Crosswind 2 kt from left, runway 22R', 'Visibility 10 SM no weather reported', 'Ceiling None clear below 12,000 ft']);
     assert.equal(c.clearCA[4], 'Ceiling None clear', 'the 12,000 ft of CLR are the US rule');
-    assert.deepEqual([c.silent[0], c.silent[4]], ['GO Within your SOLO limits Ceiling not reported', 'Ceiling Not reported check ATIS or AWOS'], 'a report that says nothing about clouds is not called clear');
+    assert.deepEqual([c.silent[0], c.silent[4]], ['MARGINAL Ceiling not reported', 'Ceiling Not reported check ATIS or AWOS'], 'a report that says nothing about clouds is not called clear, and no GO (5.71.0)');
+    assert.deepEqual([c.noWind[0], c.noWind[1]], ['MARGINAL Wind not reported', 'Wind Not reported check ATIS or AWOS'], 'a wind nobody measured is not calm (5.71.0)');
     assert.deepEqual(c.gusts.slice(0, 2), ['NO-GO Crosswind 36 kt, your limit 10 Wind 23 kt, your limit 15 and 2 more limits', 'Wind 140° 23G36 kt gust factor 13 kt']); assert.match(c.gusts[2], /^Crosswind 23G36 kt from left/);
     assert.deepEqual(c.calm.slice(1), ['Wind Calm no wind', 'Crosswind None runway 22R', 'Visibility 1½ SM mist', 'Ceiling 3,000 ft broken, few at 400 ft']);
     assert.deepEqual([c.vrb[0], c.vrb[1], c.vrb[2], c.vrb[3], c.vrb[4]], ['GO Within your SOLO limits Crosswind not checked: variable wind', 'Wind VRB 4 kt no gusts', 'Crosswind Variable up to 4 kt, from any side', 'Visibility 6+ SM no weather reported', 'Ceiling None scattered at 5,000 ft']);
@@ -10589,7 +10593,7 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
     assert.deepEqual([c.fog[3], c.fog[4]], ['Visibility < ¼ SM freezing fog', 'Ceiling 100 ft sky obscured']);
     assert.equal(c.metres[3], 'Visibility 3,000 m 1.86 SM, light rain, mist'); assert.match(c.metres[2], /tailwind 18 kt$/);
     assert.deepEqual([c.cavok[3], c.cavok[4]], ['Visibility 10 km+ no weather reported', 'Ceiling None CAVOK']);
-    assert.equal(c.nothing[0], 'MARGINAL Visibility not reported Wind not reported Ceiling not reported');
+    assert.equal(c.nothing[0], 'MARGINAL Visibility not reported Ceiling not reported Wind not reported');
     assert.equal(c.old[0], 'GO Within your SOLO limits The report is 3 h 20 min old');
     for (const [name, bar, st, tool] of r.tool) assert.ok(bar === { GO: 'GO', MARGINAL: 'MARGINAL', NOGO: 'NO-GO' }[st] && tool === bar, `${name}: bar ${bar}, verdict ${st}, tool ${tool}`);
     assert.deepEqual(r.near, ['Ceiling 1,900 ft, your limit 2,000', 'Visibility 1.86 SM, your limit 3', 'Crosswind 10.4 kt, your limit 10'], 'never “10 kt, your limit 10”');
@@ -11121,19 +11125,20 @@ test('a METAR without any cloud group (sensor out) is nowhere called clear: comp
         for (const k of ['KNON', 'KCLR', 'KBKN']) {
             await load(k);
             out[k] = await page.evaluate(async k => {
-                activeMinsProfile = { name: 'TEST', maxCeil: 0, minCeil: 1000, ceil: 1000, vis: 3, steady: 30, gust: 40, peak: 40, maxXW: 40, xw: 40 };
+                activeMinsProfile = { name: 'TEST', minCeil: 1000, minVis: 3, maxSteady: 30, maxPeak: 40, maxGust: 40, maxXW: 40 }; checkMins(); const card2 = document.getElementById('minsStatusCompact').innerText, way = _routeVerdict(k, Date.now(), { source: 'METAR', detail: { metar: lastMetarObj } }, activeMinsProfile);
                 const text = [], g = gngNow(), q = t => (t || '').replace(/\s+/g, ' ').trim(), line = (t, n) => (t.split('\n').find(l => l.includes(n)) || '').replace(/^.*?:\s*/, '').trim();
                 Object.defineProperty(navigator, 'share', { configurable: true, value: async o => { text.push(o.text); } }); await shareBriefing(); showPrintPreview(); const print = q(document.getElementById('printPreviewContent')?.innerText || document.querySelector('[id*=rintPreview]').innerText); closePrintPreview();
                 localStorage.setItem('efb_crosscheck_open', 'true'); renderCrosscheck(); const x = [...document.querySelectorAll('#tafCrosscheck tr')].map(e => [...e.cells].map(c => q(c.textContent)).join(' ')).find(t => /^Ceiling/.test(t));
                 storeMetarForTrend('ZZZZ', lastMetarObj); const kept = JSON.parse(localStorage.getItem('metar_history_ZZZZ'))[0].ceil; localStorage.removeItem('metar_history_ZZZZ');
-                return { cmp: _cmpAt('metar', Date.now(), true).ceil, card: q(document.getElementById('mCeil').textContent), kept, unknowns: g.unknowns, st: g.ev.violations.length ? 'NOGO' : g.st, brief: line(text[0], 'Ceiling:'), print: (/(?:CLR \/ SKC|Not reported \(check ATIS or AWOS\)|BKN height not reported \(ceiling\))/.exec(print) || [''])[0], x };
+                return { mins: card2, way: way.verdict + (way.reason ? ': ' + way.reason : ''), cmp: _cmpAt('metar', Date.now(), true).ceil, card: q(document.getElementById('mCeil').textContent), kept, unknowns: g.unknowns, st: g.ev.violations.length ? 'NOGO' : g.st, brief: line(text[0], 'Ceiling:'), print: (/(?:CLR \/ SKC|Not reported \(check ATIS or AWOS\)|BKN height not reported \(ceiling\))/.exec(print) || [''])[0], x };
             }, k);
         }
         return out;
     });
     assert.deepEqual(errors, []);
-    assert.deepEqual(r.KNON, { cmp: 'not reported', card: 'Not reported', kept: null, unknowns: ['ceiling not reported'], st: 'MARGINAL', brief: 'Not reported (check ATIS or AWOS)', print: 'Not reported (check ATIS or AWOS)', x: "Ceiling 4,500' Not reported Unknown" });
-    assert.deepEqual(r.KCLR, { cmp: 'none', card: 'No ceiling', kept: 99999, unknowns: [], st: 'GO', brief: 'CLR (no ceiling)', print: 'CLR / SKC', x: r.KCLR.x }); assert.match(r.KCLR.x, /^Ceiling 4,500' SKC/);
+    assert.deepEqual(r.KNON, { mins: 'MARGINAL ⚠️ (TEST)', way: 'MARGINAL: ceiling not reported', cmp: 'not reported', card: 'Not reported', kept: null, unknowns: ['ceiling not reported'], st: 'MARGINAL', brief: 'Not reported (check ATIS or AWOS)', print: 'Not reported (check ATIS or AWOS)', x: "Ceiling 4,500' Not reported Unknown" });
+    assert.deepEqual(r.KCLR, { mins: 'GO ✅ (TEST)', way: 'GO', cmp: 'none', card: 'No ceiling', kept: 99999, unknowns: [], st: 'GO', brief: 'CLR (no ceiling)', print: 'CLR / SKC', x: r.KCLR.x }); assert.match(r.KCLR.x, /^Ceiling 4,500' SKC/);
+    assert.deepEqual([r.KBKN.mins, r.KBKN.way], ['MARGINAL ⚠️ (TEST)', 'MARGINAL: ceiling height not reported']);
     assert.deepEqual([r.KBKN.cmp, r.KBKN.card, r.KBKN.unknowns, r.KBKN.st, r.KBKN.brief, r.KBKN.print], ['height unknown', 'BKN ///', ['ceiling height not reported'], 'MARGINAL', 'BKN height not reported (ceiling)', 'BKN height not reported (ceiling)']);
 });
 

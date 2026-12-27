@@ -6516,16 +6516,11 @@
             const badges = ['metarCatBadge', 'metarCatBadge2'].map(id => document.getElementById(id)).filter(Boolean);
             const p2 = n => String(Math.abs(Math.round(n))).padStart(2, '0');
             const tmp = n => n == null ? '//' : (n < 0 ? 'M' : '') + p2(n);
-            let wind = '--';
-            const spd = d.wind_speed?.value, dirRepr = d.wind_direction?.repr, dir = d.wind_direction?.value, gust = d.wind_gust?.value;
-            if (spd != null) {
-                if (spd === 0) wind = 'Calm';
-                else wind = (dirRepr === 'VRB' || dir == null ? 'VRB' : String(dir).padStart(3, '0')) + '/' + spd + (gust ? 'G' + gust : '');
-            }
+            const w = metarWind(d), wind = w ? _windShort(w).replace('calm', 'Calm') : '--';   // in the chosen unit; a report in m/s showed its bare number here
             const vu = (d.units?.visibility || 'sm').toLowerCase(), vv = d.visibility?.value;
             const vis = vv == null ? '--' : vu === 'm' ? (vv >= 9999 ? '9999' : String(vv)) : vu === 'km' ? (vv >= 10 ? '10km+' : vv + 'km') : (vv >= 10 ? '10SM' : vv + 'SM');
             const c = d.clouds?.find(l => ['BKN', 'OVC', 'VV'].includes(l.type));
-            const ceil = c ? c.type + (c.altitude == null ? '///' : String(c.altitude).padStart(3, '0')) : 'none';
+            const ceil = c ? c.type + (c.altitude == null ? '///' : String(c.altitude).padStart(3, '0')) : metarSky(d).st === 'none' ? '--' : 'none';
             const t = d.temperature?.value, td = d.dewpoint?.value;
             const tt = t == null ? '--' : tmp(t) + '/' + tmp(td);
             const a = d.altimeter?.value, au = (d.units?.altimeter || '').toLowerCase();

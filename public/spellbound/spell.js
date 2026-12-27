@@ -43,12 +43,13 @@
   /* a METAR, or one line of a TAF, in the few numbers the hall needs */
   function reading(m, units) {
     const u = units || m.units || {}, cl = (m.clouds || []).filter(c => c && ['FEW', 'SCT', 'BKN', 'OVC', 'VV'].includes(c.type)), order = ['FEW', 'SCT', 'BKN', 'OVC', 'VV'], top = cl.reduce((a, c) => order.indexOf(c.type) > order.indexOf(a) ? c.type : a, ''), low = cl.filter(c => /BKN|OVC|VV/.test(c.type) && c.altitude != null).map(c => c.altitude * 100), dir = m.wind_direction && m.wind_direction.value;
-    return { wind: [typeof dir === 'number' ? dir : 0, Math.round(kt(m.wind_speed && m.wind_speed.value, u.wind_speed))], sm: miles(m.visibility && m.visibility.value, u.visibility), base: low.length ? Math.min(...low) : null, cover: top === 'VV' ? 'OVC' : top || 'CLR', wx: (m.wx_codes || []).map(w => (w && w.repr) || '').join(' ') };
+    return { wind: [typeof dir === 'number' ? dir : 0, Math.round(kt(m.wind_speed && m.wind_speed.value, u.wind_speed))], sm: miles(m.visibility && m.visibility.value, u.visibility), base: low.length ? Math.min(...low) : null, cover: top === 'VV' ? 'OVC' : top || 'CLR', blind: !cl.length && !!m.raw && !/\b(CLR|SKC|CAVOK|NSC|NCD)\b/.test(m.raw.split(/\s(?:RMK|TEMPO|BECMG|NOSIG)\b/)[0]), wx: (m.wx_codes || []).map(w => (w && w.repr) || '').join(' ') };
   }
+  /* blind: the report has no cloud group at all (sensor out). The ceiling of the hall stays clear then, but nothing may call it a clear sky */
   /* the picture that stands in for the living hall: storm, snow, fog, rain; by a clear or half clear sky the time of day */
   const skyName = r => /TS/.test(r.wx) ? 'storm' : /SN/.test(r.wx) ? 'snow' : r.sm < 3 && /FG|BR|HZ/.test(r.wx) ? 'fog' : /RA|DZ|SH/.test(r.wx) ? 'rain' : r.phase !== 'night' ? r.phase : r.cover === 'CLR' ? 'clear' : 'few';
   const station = () => { try { return stationData || null; } catch (e) { return null; } }, metar = () => { try { return lastMetarObj && lastMetarObj.raw ? lastMetarObj : null; } catch (e) { return null; } };
-  const say = r => r.wx ? wxWords(r.wx.split(' ')[0]) : { CLR: 'clear sky', FEW: 'a few clouds', SCT: 'scattered clouds', BKN: 'broken clouds', OVC: 'overcast' }[r.cover];
+  const say = r => r.wx ? wxWords(r.wx.split(' ')[0]) : r.blind ? '' : { CLR: 'clear sky', FEW: 'a few clouds', SCT: 'scattered clouds', BKN: 'broken clouds', OVC: 'overcast' }[r.cover];
   const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
   /* what this phone saved at the last start: {icao, st: station, m: METAR}, read before the app replaces it */
@@ -99,7 +100,7 @@
     if (was) { s.position = 'absolute'; s.visibility = 'hidden'; s.width = `${v ? v.offsetWidth : 333}px`; place.hidden = false; }      // measured out of the flow: else a page that is scrolled down would jump
     const h = place.offsetHeight + (parseFloat(getComputedStyle(place).marginBottom) || 0); if (was) { place.hidden = true; s.position = s.visibility = s.width = ''; } return h;
   };
-  function setSeal(b, cat) { if ((b.dataset.c || '') === cat) return false; b.dataset.c = cat; b.innerHTML = cat ? seal(cat, true) : ''; b.setAttribute('aria-label', cat ? `${cat}. Compare airports` : 'Compare airports'); return true; }
+  function setSeal(b, cat) { if ((b.dataset.c || '') === cat) return false; b.dataset.c = cat; b.innerHTML = cat ? seal(cat, true) : ''; b.setAttribute('aria-label', cat ? `${cat}. Compare sources` : 'Compare sources'); return true; }
 
   /* ================================================================ 5  THE FILM AND THE ARRIVAL
      A spark is struck, flies down the hall, lights the candles bay by bay and wakes the brass globe; the lettering is drawn in light, then
@@ -113,7 +114,7 @@
   function say4(t) { if (!said || t < window.Spell.FILM.dur - 1.75 || said.classList.contains('say')) return; tells(); said.classList.add('say'); }
   function tells() {
     const e = said && $('.tells', said), m = metar() || (first && first.m), st = metar() ? station() : first && first.st, r = metar() ? now() : first && first.r; if (!e) return; e.textContent = ''; if (!m || !r || typeof wxWords !== 'function') return;
-    e.append(nice(st && st.name) || m.station || first && first.icao || ''); e.append(make('br')); e.append(`${cap(say(r))}, ${r.wind[1] ? `wind ${r.wind[1]} knots` : 'no wind'}`); const a = ageOf(m); if (a > 60) { e.append(make('br')); e.append(`Report ${old(a)}`); }
+    e.append(nice(st && st.name) || m.station || first && first.icao || ''); e.append(make('br')); e.append(cap([say(r), !m.wind_speed || m.wind_speed.value == null ? '' : r.wind[1] ? `wind ${r.wind[1]} knots` : 'no wind'].filter(Boolean).join(', '))); const a = ageOf(m); if (a > 60) { e.append(make('br')); e.append(`Report ${old(a)}`); }
   }
   function arrive() { if (!root.classList.contains('spell-film')) return; root.classList.remove('spell-film'); if (said) said.classList.remove('say'); root.classList.add('spell-intro'); clearTimeout(arrive.t); arrive.t = setTimeout(() => root.classList.remove('spell-intro'), 1700); if (on) enter(260, true); }
   function over() { if (said) said.remove(); const f = done; done = null; if (f) f(); }
