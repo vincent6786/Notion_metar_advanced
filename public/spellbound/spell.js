@@ -66,20 +66,22 @@
   /* the sky of a reading on the ceiling, over s seconds */
   function shine(r, s) { sky = r; build(); stage.classList.toggle('bright', r.phase === 'day'); if (show && window.Spell) show.setLook(window.Spell.lookFor(r), s); poster(); }
   const now = () => { const m = metar(); return m ? { ...reading(m), phase: phaseAt(Date.now(), station()) } : null; };
+  const off = () => !on && !(L && L.on);      // nobody wears the theme, and no film of it is on its way
   /* hall.js is there (its last line calls this): build the living hall. At a start with a film it plays; else it stands behind the app straight away. */
   S.hall = () => {
-    if (show || !window.Spell || still() || (!on && !(L && L.on))) return; build(); const c = $('.hall', stage), H = window.Spell; show = new H.Show(stage, c); if (sky) show.look = show.from = show.to = H.lookFor(sky);
+    if (show || !window.Spell || still() || off()) return; build(); const c = $('.hall', stage), H = window.Spell; show = new H.Show(stage, c); if (sky) show.look = show.from = show.to = H.lookFor(sky);
     show.on = { time: t => say4(t), leave: () => arrive(), state: m => { if (m === 'app') { if (show.live) stage.classList.add('live'); over(); } }, fail: why => { stage.classList.remove('live'); stage.classList.add('no-hall'); poster(); failed(why); }, back: () => { stage.classList.add('live'); stage.classList.remove('no-hall'); } };
-    show.ready.then(ok => { if (!ok) return; if (still()) { show.pause(true); return; } stage.classList.remove('no-hall'); if (!(L && L.on && !L.shown)) { show.rest(); return; } L.shown = true; film(L.len !== 'full', L.ready, () => L.end()); });
+    show.ready.then(ok => { if (!ok) return; if (still() || off()) { show.pause(true); return; } stage.classList.remove('no-hall'); if (!(L && L.on && !L.shown)) { show.rest(); return; } L.shown = true; film(L.len !== 'full', L.ready, () => L.end()); });
   };
+  function onward() { show.pause(false); if (show.live) { stage.classList.remove('no-hall'); if (show.mode === 'wait') show.rest(); else stage.classList.add('live'); } }      // 'wait': it was stopped before its first picture
   /* the theme was picked in Settings: hall.js and its data come now */
-  function fetchHall() { if (show || still() || window.Spell || fetchHall.asked) { if (show) show.pause(false); else S.hall(); return; } fetchHall.asked = true; for (const n of ['hall-data.js', 'hall.js']) { const e = make('script'); e.async = false; e.src = '/spellbound/' + n + V; e.onerror = () => { fetchHall.asked = false; e.remove(); }; document.head.append(e); } }
+  function fetchHall() { if (show || still() || window.Spell || fetchHall.asked) { if (!show) S.hall(); else if (!still()) onward(); return; } fetchHall.asked = true; for (const n of ['hall-data.js', 'hall.js']) { const e = make('script'); e.async = false; e.src = '/spellbound/' + n + V; e.onerror = () => { fetchHall.asked = false; e.remove(); }; document.head.append(e); } }
 
   /* living or a picture, after a change in the options or of Reduce Motion */
   function hallNow() {
     if (!on || !stage) return; if (still()) { if (show) show.pause(true); stage.classList.remove('live'); stage.classList.add('no-hall'); poster(); return; }
     if (show && (show.why || show.lost > 3)) { const c = show.canvas, n = c.cloneNode(false); n.removeAttribute('style'); c.replaceWith(n); show = null; }      // it had given up: a new try
-    if (show && show.live) { show.pause(false); stage.classList.remove('no-hall'); stage.classList.add('live'); if (sky) shine(sky, 0); } else fetchHall();
+    if (show && show.live) { onward(); if (sky) shine(sky, 0); } else fetchHall();
   }
   try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { hallNow(); options(); }); } catch (e) { }
 
@@ -457,8 +459,9 @@
   function early() { const d = document.body.classList.contains('spell-moon') ? 'dark' : 'light'; early.p = ['sheet-' + d, 'strip-' + d].map(n => { const i = new Image(); i.src = IMG + n + '.webp'; if (i.decode) i.decode().catch(() => { }); return i; }); }
   S.wear = want => {
     if (want && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') want = false;      // look.css is not there: leave the app in the base theme's own look
+    if (!want && L && L.on) failed('off');      // taken away during a start (the server's list or another device says so), while the film plays or is still being prepared: the app opens the usual way
     if (want === on) { if (on) title(); return; } on = want; clearInterval(minute);
-    if (!on) { if (root.classList.contains('spell-film')) failed('off'); clearTimeout(arrive.t); root.classList.remove('spell-intro'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box, ink]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); options(); return; }
+    if (!on) { if (root.classList.contains('spell-film')) failed('off'); clearTimeout(arrive.t); root.classList.remove('spell-intro'); if (show) { if (show.mode === 'film') show.rest(); show.pause(true); } if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box, ink, $('.sp-still')]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); options(); return; }
     build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); options(); setTimeout(keep, 9000); setTimeout(() => { if (!calm()) air(); }, 5000); candle(); minute = setInterval(() => { if (document.hidden) return; title(); candle(); }, 30000);
   };
 

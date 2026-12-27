@@ -4601,7 +4601,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
 
         // iPad portrait (820–999 px, 5.27.0): same raw-first layout — key row, fold, raw METAR full width above the runway block
         await page.setViewportSize({ width: 900, height: 1100 });
-        await page.waitForTimeout(200);
+        await page.waitForFunction(([id, w]) => innerWidth === w && document.getElementById(id).classList.contains('decoded-open') === (w >= 1000), [viewId, 900]);   // the browser reports the new width a moment after the layout
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
         await page.waitForFunction(() => document.getElementById('metarKeyRow').textContent.length > 0);
@@ -4620,7 +4620,7 @@ test('METAR "raw first": key numbers row, decoded cards folded (remembered); iPa
         // Upright 12.9-inch iPad (≥1000 px): two columns — raw, key row and runway on the left, decoded cards always shown on the right
         await page.evaluate(() => toggleMetarDecoded());   // closed again: this layout shows the cards anyway
         await page.setViewportSize({ width: 1024, height: 1366 });
-        await page.waitForTimeout(300);
+        await page.waitForFunction(([id, w]) => innerWidth === w && document.getElementById(id).classList.contains('decoded-open') === (w >= 1000), [viewId, 1024]);   // the browser reports the new width a moment after the layout
         assert.equal(await vis(`${sel} > .metar-decode-toggle`), false, 'no fold button in two columns');
         assert.equal(await vis(`${sel} > .metar-grid`), true, 'decoded cards shown');
         // The cards slide in (slideUpFade); measure after it ends (WebKit was caught mid-animation: translateY 20px)
@@ -4724,7 +4724,7 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
 
         // iPad portrait (5.27.0): same fold, issued line and order as the phone
         await page.setViewportSize({ width: 900, height: 1100 });
-        await page.waitForTimeout(200);
+        await page.waitForFunction(([id, w]) => innerWidth === w && document.getElementById(id).classList.contains('decoded-open') === (w >= 1000), [viewId, 900]);   // the browser reports the new width a moment after the layout
         await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // the reload above dropped it
         await page.evaluate(() => { document.getElementById('icao').value = 'KSFO'; return loadData(true); });   // the reload above cleared the data
         await page.waitForFunction(() => /Issued/.test(document.getElementById('tafIssuedLine').textContent));
@@ -4735,7 +4735,7 @@ test('TAF "raw first": raw TAF + issued + GO/NO-GO on top, forecast chart folded
         assert.ok(await top(`${sel} > .raw-text`) < await top(gng) && await top(gng) < await top(`${sel} > .taf-decode-toggle`), 'raw TAF → GO/NO-GO → fold');
         // Upright 12.9-inch iPad (≥1000 px): chart always shown under GO/NO-GO, track record in the right column
         await page.setViewportSize({ width: 1024, height: 1366 });
-        await page.waitForTimeout(300);
+        await page.waitForFunction(([id, w]) => innerWidth === w && document.getElementById(id).classList.contains('decoded-open') === (w >= 1000), [viewId, 1024]);   // the browser reports the new width a moment after the layout
         assert.equal(await vis(`${sel} > .taf-decode-toggle`), false);
         assert.equal(await vis(`${sel} > .taf-viz-container`), true, 'forecast chart shown');
         const tb = await page.evaluate(([q, t, g]) => { const r = x => document.querySelector(x).getBoundingClientRect();
@@ -7951,7 +7951,7 @@ test('first start without an airport (5.71.0): the welcome page can be read in L
             const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height }, deviceScaleFactor: 1 }), page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
             await ctx.route(`${base}/api/**`, r => { const u = new URL(r.request().url()); return r.fulfill(u.pathname === '/api/access' ? { json: { valid: true, hidden_tools: [] } } : u.pathname === '/api/status' ? { json: { maintenance: false, env: 'test' } } : { status: 503, json: { error: 'test' } }); });
             await ctx.addInitScript(([look, v]) => { for (const [k, x] of Object.entries({ efb_storage_mode: 'local', efb_access_code: 'TEST-01', efb_onboarded: '1', efb_runway: 'off', efb_appearance: look, efb_seen_version: v })) localStorage.setItem(k, x); }, [look, LATEST]);
-            await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { const o = document.getElementById('welcomeOverlay'), l = document.getElementById('launchScreen'); return !o.classList.contains('hidden') && o.style.opacity === '1' && (!l || l.style.display === 'none'); }, null, { timeout: 30000 });
+            await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { const o = document.getElementById('welcomeOverlay'), l = document.getElementById('launchScreen'); return !o.classList.contains('hidden') && o.style.opacity === '1' && (!l || l.style.display === 'none') && !document.querySelector('.tabs').getAnimations().length; }, null, { timeout: 30000 });
             const r = await page.evaluate(light => {
                 const o = document.getElementById('welcomeOverlay'), t = document.querySelector('.tabs').getBoundingClientRect(), q = o.getBoundingClientRect(), num = c => c.match(/[\d.]+/g).map(Number), lum = c => c.slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
                 const b = num(getComputedStyle(o).backgroundColor), a = b[3] ?? 1, back = lum(b.slice(0, 3).map(v => v * a + (light ? 255 : 0) * (1 - a))), ratio = e => { const f = lum(num(getComputedStyle(e).color)); return (Math.max(f, back) + .05) / (Math.min(f, back) + .05); };
@@ -11216,9 +11216,10 @@ test('without a connection the last METAR and TAF stay (they were deleted before
 /* ── Theme "Spellbound" (5.71.0, Features in testing "spellbound"), all in public/spellbound/ ──
    HALL_JS: the program of the hall as these tests load it. It leaves its pictures out (a plain colour instead) and never counts as too slow: here the order of things
    matters, and without a graphics chip one picture can take a second. The real pictures: "Spellbound hall". { slow: true } = every film counts as too slow;
-   { weak: true } = the small picture the hall draws before a start takes too long. A browser without WebGL 2 shows the still picture instead: that is a pass, too. */
-const SPELL = path.join(ROOT, 'spellbound'), HALL_JS = o => { const src = fs.readFileSync(path.join(SPELL, 'hall.js'), 'utf8'), out = src.replace('    draw(S) {\n', '    draw(S) { if (1) { const g = this.gl; g.clearColor(.2, .13, .05, 1); g.clear(g.COLOR_BUFFER_BIT); return; }\n').replace('a > 110 && !this.patient', o.weak ? 'a >= 0' : 'false').replace(/!this\.patient/g, 'false').replace('if (this.judge(gap, film)) return;', o.slow ? "if (film && this.seen > 300) { this.fail('too slow'); return; }" : 'if (this.judge(gap, film)) return;');
-    assert.ok(/draw\(S\) \{ if \(1\)/.test(out) && (src.match(/!this\.patient/g) || []).length === 4 && (!o.weak || /if \(a >= 0\) no = true/.test(out)) && (!o.slow || /this\.seen > 300/.test(out)), 'the places these tests change are still there'); return out; };
+   { weak: true } = the small picture the hall draws before a start takes too long; { late: 'file' | 'hall' } = its program comes late, or it takes long to get ready. A browser without WebGL 2 shows the still picture instead: that is a pass, too. */
+const SPELL = path.join(ROOT, 'spellbound'), HALL_JS = o => { const src = fs.readFileSync(path.join(SPELL, 'hall.js'), 'utf8'), out = src.replace('    draw(S) {\n', '    draw(S) { if (1) { const g = this.gl; g.clearColor(.2, .13, .05, 1); g.clear(g.COLOR_BUFFER_BIT); return; }\n').replace('a > 110 && !this.patient', o.weak ? 'a >= 0' : 'false').replace(/!this\.patient/g, 'false').replace('if (this.judge(gap, film)) return;', o.slow ? "if (film && this.seen > 300) { this.fail('too slow'); return; }" : 'if (this.judge(gap, film)) return;')
+        .replace('this.beat = await this.rhythm();', o.late === 'hall' ? 'await new Promise(r => setTimeout(r, 2500)); this.beat = await this.rhythm();' : 'this.beat = await this.rhythm();');
+    assert.ok(/draw\(S\) \{ if \(1\)/.test(out) && (src.match(/!this\.patient/g) || []).length === 4 && (!o.weak || /if \(a >= 0\) no = true/.test(out)) && (!o.slow || /this\.seen > 300/.test(out)) && (o.late !== 'hall' || /r, 2500/.test(out)), 'the places these tests change are still there'); return out; };
 const SP_NOW = () => Math.floor(Date.now() / 3600000) * 3600000, SP_DH = ms => { const d = new Date(ms); return String(d.getUTCDate()).padStart(2, '0') + String(d.getUTCHours()).padStart(2, '0'); };
 const SP_METAR = (icao, body, rules, o) => ({ station: icao, raw: `${icao} ${SP_DH(Date.now() - 900e3)}55Z ${body}`, sanitized: '', type: 'METAR', flight_rules: rules, time: { dt: new Date(Date.now() - 900e3).toISOString() }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt', altitude: 'ft', temperature: 'C' }, wx_codes: [], wind_variable_direction: [], wind_gust: null, temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 }, ...o });
 /* a forecast with every kind of group: FROM, BECMG, TEMPO, INTER, PROB30, PROB30 TEMPO */
@@ -11249,7 +11250,7 @@ async function spellApp(o, run) {
             const j = u.pathname === '/api/weather' && (t === 'metar' ? M[k] : t === 'station' ? S[k] : t === 'taf' ? S[k] && SP_TAF(k) : null);
             return j ? route.fulfill({ json: j }) : route.fulfill({ status: 503, json: { error: 'test' } });
         });
-        await ctx.route('**/spellbound/hall.js*', r => r.fulfill({ contentType: 'application/javascript', body: HALL_JS(o) }));
+        await ctx.route('**/spellbound/hall.js*', async r => { if (o.late === 'file') await new Promise(ok => setTimeout(ok, 2500)); return r.fulfill({ contentType: 'application/javascript', body: HALL_JS(o) }); });
         let missed = 0; if (o.gone) await ctx.route(new RegExp('/spellbound/' + o.gone), r => o.times && ++missed > o.times ? r.continue() : r.fulfill({ status: 404, body: '' }));
         await ctx.addInitScript(({ ls, noGl }) => {
             for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
@@ -11353,6 +11354,15 @@ test('Spellbound hall (5.71.0): this browser draws rain, day and fog without a f
         const r = await page.evaluate(SP_PICTURES, ['rain', 'day', 'fog']); t.diagnostic(JSON.stringify(r)); if (!r) return;
         assert.deepEqual(Object.entries(r).map(([k, p]) => [k, p.bad, p.error]), [['rain', 0, 0], ['day', 0, 0], ['fog', 0, 0]]); assert.ok(r.rain.light > 30 && r.day.light > r.rain.light + 15 && r.day.light < 200, JSON.stringify(r));
     } finally { await browser.close(); server.close(); }
+});
+
+test('Spellbound taken away during a start (5.71.0): whether the film is still being prepared or plays, the app opens at once in its usual look, and the theme works when it is picked again', { timeout: 120000 }, async () => {
+    // the server's list (or the settings of another device) says so a moment after the start; the start screen used to stay when the film was not running yet
+    for (const o of [{ late: 'file' }, { late: 'hall' }, {}, { ls: { efb_spell_hall: 'still' } }]) await spellApp({ on: false, saved: true, ...o, ls: { ...SP_DAY, ...o.ls } }, async ({ page, start }) => {
+        const s = await start(), what = JSON.stringify([o, s]); assert.ok(s.gone < 9000, what); await page.waitForFunction(() => !document.body.classList.contains('theme-spellbound')); await page.waitForTimeout(o.late ? 3000 : 300);
+        assert.deepEqual(await page.evaluate(() => [document.documentElement.className.match(/spell[\w-]*/g), document.querySelectorAll('#spellWords, #spellStage, .sp-still').length, document.getElementById('launchScreen').style.display, !!document.elementFromPoint(195, 300)?.closest('#content-scroll')]), [null, 0, 'none', true], what);
+        await page.evaluate(() => { window._features = { spellbound: true }; localStorage.setItem('efb_features_last', '{"spellbound":true}'); applyThemeVisibility(); setTheme('spellbound', true); }); await page.waitForFunction(still => document.body.classList.contains('theme-spellbound') && document.getElementById('spellStage')?.classList.contains(still ? 'no-hall' : 'live'), !!(o.ls && o.ls.efb_spell_hall) || !await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), { timeout: 15000 });
+    });
 });
 
 test('Spellbound start without a film (5.71.0): none on request, still picture, Reduce Motion, no WebGL, files missing, no saved report: the app always opens', { timeout: 120000 }, async () => {

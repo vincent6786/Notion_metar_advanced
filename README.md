@@ -111,7 +111,7 @@ All paths are under `/api/`. Weather routes check the access code (when the gate
 
 | Path | What it does |
 |---|---|
-| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=pireps` (US pilot reports, shared 5-minute cache) and `type=tfrs` (US TFRs from tfr.faa.gov, shared 10-minute cache) feed the two extra map layers. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
+| `/api/weather` | Main weather proxy: METAR, TAF, NOTAM, station, nearby, search and batch METAR, with caching and key rotation. `type=hazards` (SIGMETs + G-AIRMETs) and `type=metar_area` (stations in 4°×4° tiles) come from aviationweather.gov for the dashboard map, shared 5-minute cache. `type=pireps` (US pilot reports, shared 5-minute cache) and `type=tfrs` (US TFRs from tfr.faa.gov, shared 10-minute cache) feed the two extra map layers. `type=dash&station=A,B&taf=A&info=B` answers METAR, TAF and airport data of up to 40 airports in one go (used with the feature `fastload`), with one request per kind to the AWC. `type=taf_history` returns the past 7 days of TAFs and METARs for one airport (AWC, shared cache, filled in over a few requests) |
 | `/api/mos` | MOS guidance for US airports, with a NOAA LAMP backup |
 | `/api/atis` | D-ATIS proxy for US airports |
 | `/api/obs-history` | Past METAR observations (about 7 hours) for the 24H trend chart; `?span=7d` returns 7 days of winds only (cached 6 h) for the most-used runway; `?warnings=1` returns the official warnings in force (Hong Kong Observatory, Taiwan CWA with full text, US NWS alerts by `lat`/`lon`; cached 5 min) |
@@ -207,6 +207,7 @@ public/               The static app, served as-is
   tools-extension.js  Flight tools
   startfilm.js        Startup films and their setting (in testing; loaded only for users who have the feature)
   startfilm/          Pictures and fonts of the startup films
+  spellbound/         Theme Spellbound with its own film (in testing; loaded only for users who have the feature and picked the theme)
   sw.js               Service worker
   manifest.json       PWA manifest
   releases.js         Release notes and version history
@@ -236,6 +237,26 @@ Five films can play in place of the launch screen: Your badge, First light, Shor
 - In the shaders, `pow()` of a negative number is undefined: use `sq()`, or `max(…, 0.)` inside `pow()`. One such pixel shows as a black dot with a glow on some graphics chips.
 - A new film needs an entry in `FILMS` (`startfilm.js`), the list in `index.html` (top of `#launchScreen`), a picture in the tile image, `PRESET_RULES` in `api/access.js` and `PS_FILMS` in `admin.html`. A test checks that the lists match.
 - The coastlines in `earth.webp` come from Natural Earth (public domain), the airport positions in `airports.bin` from airportsdata (MIT, see `public/startfilm/DATA-LICENSE.txt`). Land colours and clouds are invented.
+
+## Faster loading (in testing)
+
+The feature is `fastload` in Admin → Features in testing, on Testers with nobody ticked. It works from the second start after the tick.
+
+- A script at the top of `index.html` asks for what the start is going to need before the big scripts are read (`window.__fast`). `fastOn()` in `app.js` says whether the feature is on.
+- The dashboard asks for all its airports with one `type=dash` request instead of three requests per airport. The METAR is drawn before the TAF is there.
+- The login is not part of it: nothing is shown before the access code was checked.
+- To give it to all users, set it to Everyone in Admin → Features in testing.
+
+## Spellbound (in testing)
+
+A theme of a world of our own: parchment by day, midnight paper by night, wax seals, an hour candle for the TAF, a vaulted hall behind the app that shows the sky of the last METAR, and one more startup film. Nothing in it comes from a book or film: no names, crests, music or lettering; keep it that way. The feature is `spellbound` in Admin → Features in testing, on Testers with nobody ticked. A tester picks it in Settings → Look & feel → App Theme.
+
+- `look.css` is the look of every screen, `spell.js` everything that moves (its head lists the parts), `hall.js` the hall and the film (WebGL 2), `hall-data.js` the model with its baked light. `spellTell('metar')` in `app.js` tells the theme what happened. The theme only reads the app's data and never changes a figure or a word; a test compares every text with the usual look.
+- The theme keeps `theme-daylight` or `theme-graphite` on the body underneath, so a new screen without a rule in `look.css` still reads well. Check a new screen in both papers all the same.
+- A device keeps 1.4 MB, or up to 2.8 MB with the still pictures of the hall. These files stay through app updates. After changing a picture, a font or `hall-data.js`, run the test `Spellbound files`: it names the new value for `SPELL_REV` in `sw.js` and `REV` in `spell.js`.
+- A device that is too slow for the living hall gets a still picture. The hall draws one small picture before it shows anything, measures while it runs, and after two slow starts stays with the still picture (`efb_spell_slow`). Settings → Look & feel → 🪄 Spellbound options lets a user try again.
+- With Reduce Motion nothing moves. The hall behind the app rests after 45 seconds without a touch.
+- To give it to all users, set it to Everyone in Admin → Features in testing. Nobody gets the theme without picking it.
 
 ## Adding aircraft
 

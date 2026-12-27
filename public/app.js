@@ -3655,6 +3655,7 @@
             const overlay = document.getElementById('welcomeOverlay');
             if (!overlay) return;
             _placeWelcome(overlay);
+            document.querySelector('.tabs')?.addEventListener('animationend', () => _placeWelcome(overlay), { once: true });   // the tabs may still be sliding into their place
             overlay.classList.remove('hidden');
             overlay.style.opacity = '0';
             requestAnimationFrame(() => { overlay.style.opacity = '1'; });
