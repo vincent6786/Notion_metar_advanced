@@ -31,7 +31,7 @@ const TILE_TRIM     = 300;
 const API_MAX       = 300;
 const API_TRIM      = 50;
 // Lookups that are never kept offline (free-text search, GPS position)
-const API_NO_STORE_TYPES = ['search', 'near'];
+const API_NO_STORE_TYPES = ['search', 'near', 'metar_batch', 'dash'];   // the last two are bundles: the app keeps the reports in them one by one, with their age
 
 // Static assets to pre-cache on install
 const V = '?v=' + APP_VER;

@@ -2682,7 +2682,12 @@
                     }
                 }
 
-                if (!res.ok) throw new Error(`API Error: ${res.status}`);
+                if (!res.ok) {
+                    // No connection, and the service worker has no copy (after an app update, or when the report came in a bundle): it answers 503 itself.
+                    // That is no fault of the server, so the copy saved here counts (5.71.0). It used to say "METAR unavailable".
+                    const none = res.status === 503 && ((await res.json().catch(() => null)) || {})._offline === true;
+                    throw new Error(none ? 'Network unavailable' : `API Error: ${res.status}`);
+                }
                 const data = await res.json();
 
                 // Service worker may return status 200 with stale offline data when

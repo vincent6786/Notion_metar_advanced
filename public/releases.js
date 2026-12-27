@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "b8529e2",
  "summary": "v5.71.0: saved reports stay without a connection; GO only when everything is known; two features in testing",
- "commits": 23,
+ "commits": 24,
  "items": [
   {
    "icon": "📡",
@@ -43,7 +43,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "Fix: a forced load (the refresh button, a start or a return after more than an hour, the dashboard's button) deleted the saved METAR and TAF before asking for new ones, so without a connection nothing was left. core.js askAnew() only stops them from counting as fresh now (_sfAnew: key → since when a newer answer is wanted); a 404 removes the saved copy. Everything else, an ATIS for example, is still deleted first.",
+  "Fix: a forced load (the refresh button, a start or a return after more than an hour, the dashboard's button) deleted the saved METAR and TAF before asking for new ones, so without a connection nothing was left. core.js askAnew() only stops them from counting as fresh now (_sfAnew: key → since when a newer answer is wanted); a 404 removes the saved copy. Everything else, an ATIS for example, is still deleted first. When the service worker has no copy of a report (after every app update) it answers 503 itself; that now counts as no connection and the saved report is shown. It keeps no bundles (metar_batch, dash) any more.",
   "The dashboard says No connection or No new reports came instead of refreshed, and keeps the old time stamp, when nothing new arrived.",
   "app.js metarSky() and metarGaps(): one rule for the bar, the tool, the minimums card and the route. What a report leaves out (visibility, ceiling, ceiling height, wind) or an age of over 2 hours gives MARGINAL and is named. A missing wind used to count as calm and a missing cloud group as no ceiling, and both gave GO.",
   "A METAR without a cloud group (a sensor that is out) reads Not reported everywhere: figures, decoded view, comparison, trend, briefing, print, dashboard card, TAF check. A height in BKN/// is unknown instead of 0 ft. The VV height of a forecast from the AWC was read 100 times too high (VV002 as 20,000 ft).",

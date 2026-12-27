@@ -5275,6 +5275,7 @@
                 try {
                     const res = await answer; if (!res || !res.ok) return false;
                     const d = await res.json(), ts = Date.now();
+                    if (d._stale || d._offline) return false;   // an old bundle a service worker had kept: its reports must not count as new
                     for (const t of ['metar', 'taf', 'station']) for (const i in d[t] || {}) {
                         if (!d[t][i] || d[t][i].error) continue;
                         try { localStorage.setItem(`cache_/api/weather?type=${t}&station=${i}`, JSON.stringify({ ts, data: d[t][i] })); } catch (e) {}
