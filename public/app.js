@@ -2598,7 +2598,7 @@
         }
         window.setAppearance = setAppearance;
         window.appearanceIsLight = appearanceIsLight;
-        try { window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getAppearance() === 'auto') setTheme(_pickedTheme()); }); } catch (e) {}
+        try { window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getAppearance() === 'auto' || document.body.classList.contains('theme-spellbound')) setTheme(_pickedTheme()); }); } catch (e) {}
 
         // Spellbound (5.71.0, Features in testing): a theme with its own folder, /spellbound/ (look.css, spell.js, hall.js, pictures, lettering), downloaded only
         // when somebody picks it. It has two papers of its own, so Appearance leaves it alone: Candlelight stands on the Daylight colours, Moonlight on Graphite.
@@ -2608,6 +2608,7 @@
         let _spellPick = 0;   // counts theme changes: a download that comes back after another pick changes nothing
         function spellFetch(byUser) {
             const me = _spellPick, V = '?v=' + window.APP_VERSION, sel = document.getElementById('themeSelect'), was = _pickedTheme(), one = el => new Promise((ok, no) => { el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+            try { if (!localStorage.getItem('efb_spell_ready')) localStorage.setItem('efb_spell_ready', 'part'); } catch (e) {}   // files of the theme are on this device from now on (spellForget below)
             const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/spellbound/look.css' + V }), js = window.SPELL ? null : Object.assign(document.createElement('script'), { src: '/spellbound/spell.js' + V });
             if (typeof showToast === 'function' && byUser) showToast('Lighting the candles…');
             Promise.all([one(link), js && one(js)]).then(() => { link.id = 'spellLook'; if (me === _spellPick) setTheme('spellbound', byUser); }, () => {

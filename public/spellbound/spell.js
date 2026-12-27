@@ -12,7 +12,9 @@
   /* ================================================================ 1  HELPERS */
   const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)], id = n => document.getElementById(n), clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, wait = ms => new Promise(r => setTimeout(r, ms));
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
-  const media = q => !!(window.matchMedia && window.matchMedia(q).matches), reduced = () => media('(prefers-reduced-motion: reduce)'), still = () => reduced() || get('efb_spell_hall') === 'still';
+  const media = q => !!(window.matchMedia && window.matchMedia(q).matches), reduced = () => media('(prefers-reduced-motion: reduce)');
+  const still = () => reduced() || get('efb_spell_hall') === 'still' || +get('efb_spell_slow') >= 2;      // the hall is a picture: Reduce Motion, chosen in the options, or too slow twice on this device (same rule in index.html and hall.js)
+  const quiet = () => reduced() || get('efb_spell_small') === 'off';      // no small spells: quill, wand, owl, sparks, sheets that settle, the swinging needle
   const make = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const seal = (c, big) => `<img src="${IMG}seal${big ? '' : '-s'}-${c}.webp" alt="" draggable="false">`, CAT = /^(VFR|MVFR|IFR|LIFR)$/;
   const pic = (w = innerWidth, h = innerHeight) => w > h ? 'w-' : '';
@@ -67,10 +69,18 @@
   S.hall = () => {
     if (show || !window.Spell || still() || (!on && !(L && L.on))) return; build(); const c = $('.hall', stage), H = window.Spell; show = new H.Show(stage, c); if (sky) show.look = show.from = show.to = H.lookFor(sky);
     show.on = { time: t => say4(t), leave: () => arrive(), state: m => { if (m === 'app') { if (show.live) stage.classList.add('live'); over(); } }, fail: why => { stage.classList.remove('live'); stage.classList.add('no-hall'); poster(); failed(why); }, back: () => { stage.classList.add('live'); stage.classList.remove('no-hall'); } };
-    show.ready.then(ok => { if (!ok) return; stage.classList.remove('no-hall'); if (!(L && L.on && !L.shown)) { show.rest(); return; } L.shown = true; film(L.len !== 'full', L.ready, () => L.end()); });
+    show.ready.then(ok => { if (!ok) return; if (still()) { show.pause(true); return; } stage.classList.remove('no-hall'); if (!(L && L.on && !L.shown)) { show.rest(); return; } L.shown = true; film(L.len !== 'full', L.ready, () => L.end()); });
   };
   /* the theme was picked in Settings: hall.js and its data come now */
   function fetchHall() { if (show || still() || window.Spell || fetchHall.asked) { if (show) show.pause(false); else S.hall(); return; } fetchHall.asked = true; for (const n of ['hall-data.js', 'hall.js']) { const e = make('script'); e.async = false; e.src = '/spellbound/' + n + V; e.onerror = () => { fetchHall.asked = false; e.remove(); }; document.head.append(e); } }
+
+  /* living or a picture, after a change in the options or of Reduce Motion */
+  function hallNow() {
+    if (!on || !stage) return; if (still()) { if (show) show.pause(true); stage.classList.remove('live'); stage.classList.add('no-hall'); poster(); return; }
+    if (show && (show.why || show.lost > 3)) { const c = show.canvas, n = c.cloneNode(false); n.removeAttribute('style'); c.replaceWith(n); show = null; }      // it had given up: a new try
+    if (show && show.live) { show.pause(false); stage.classList.remove('no-hall'); stage.classList.add('live'); if (sky) shine(sky, 0); } else fetchHall();
+  }
+  try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { hallNow(); options(); }); } catch (e) { }
 
   /* ================================================================ 4  TITLE AND SEAL over the sheet: airport, report time, flight category */
   const ON_TABS = ['metar', 'taf', 'weather'], tabName = () => { const e = $('.view-section.active'); return e ? e.id.slice(4) : ''; };
@@ -78,7 +88,7 @@
   const nice = n => { n = String(n || '').trim().replace(/\s*\/\s*/g, ' ').replace(/\s+/g, ' '); if (n === n.toUpperCase()) n = n.toLowerCase().replace(/(^|[\s\-'.(])([a-z])/g, (m, a, b) => a + b.toUpperCase()); n = n.replace(/\bInternational\b|\bIntl\b/i, 'Intl').replace(/\s+(Airport|Arpt|Aerodrome)$/i, ''); return n.replace(/-/g, '\u2060-\u2060'); };
   function title() {
     const box = id('content-scroll'); if (!box) return; if (!place) { place = make('div', '', '<div><h2></h2><p></p></div><button type="button" class="sp-seal"></button>'); place.id = 'spellPlace'; $('button', place).addEventListener('click', () => { if (typeof openCompare === 'function') openCompare(); }); }
-    if (place.parentElement !== box) box.prepend(place); const t = tabName(), away = place.hidden || !place.offsetWidth; place.hidden = !ON_TABS.includes(t); if (place.hidden) return; if (away && title.seen && !still()) { place.classList.add('come'); setTimeout(() => place.classList.remove('come'), 700); } title.seen = true;
+    if (place.parentElement !== box) box.prepend(place); const t = tabName(), away = place.hidden || !place.offsetWidth; place.hidden = !ON_TABS.includes(t); if (place.hidden) return; if (away && title.seen && !quiet()) { place.classList.add('come'); setTimeout(() => place.classList.remove('come'), 700); } title.seen = true;
     const m = metar(), st = station(), icao = (id('icao') && id('icao').value || '').trim().toUpperCase(), h = $('h2', place), p = $('p', place), cat = aheadOf ? aheadOf.cat : m && CAT.test(m.flight_rules) ? m.flight_rules : '';
     const name = st && st.icao && icao && st.icao !== icao ? icao : nice(st && st.name) || icao; if (h.textContent !== name) h.textContent = name; h.classList.toggle('long', name.length > 26);
     const age = ageOf(m); p.textContent = aheadOf ? aheadOf.text : !m ? '' : age == null ? 'Report' : `Report ${fmtHM(Date.parse(m.time.dt))}, ${old(age)}`; p.classList.toggle('old', !aheadOf && age > 60); setSeal($('.sp-seal', place), cat);
@@ -96,7 +106,7 @@
      the hall opens onto the app: the header drops, the ribbons unroll, the sheet settles, the seal is stamped. */
   const L = window.__startFilm && window.__startFilm.id === 'spellbound' ? window.__startFilm : null, root = document.documentElement; let said = null, done = null, first = null;      // first: the saved report the film starts with
   function film(short, open, end) {
-    if (!said) { said = make('div', '', `<p class="tells" aria-hidden="true"></p><p class="ver">Version ${window.APP_VERSION}</p><button type="button" class="skip">Skip</button>`); said.id = 'spellWords'; said.addEventListener('click', () => show && show.skip()); }
+    if (!said) { said = make('div', '', `<p class="tells" aria-hidden="true"></p><p class="ver">Version ${window.APP_VERSION}</p><button type="button" class="skip">Skip</button>`); said.id = 'spellWords'; said.addEventListener('click', () => show && show.skip()); addEventListener('keydown', e => { if (show && e.key === 'Escape' && root.classList.contains('spell-film')) { e.stopPropagation(); show.skip(); } }, true); }
     document.body.append(said); said.classList.remove('say'); done = end; const b = id('launchScreen'); if (b) b.classList.add('lit'); root.classList.remove('spell-intro'); root.classList.add('spell-film'); stage.classList.add('live'); show.open = false; if (open) show.release(); show.play(short);
   }
   /* near the end: whose sky this is. The app's own word lists are there by now; without them the film stays silent. */
@@ -110,8 +120,8 @@
   function failed(why) { if (root.classList.contains('spell-film')) arrive(); over(); if (L && L.on) L.fail(why); }
 
   /* ================================================================ 6  THINGS THAT FLY: sparks, quill, wand, owl, letters
-     All on one layer over the app (#spellFly) that lets every touch through. calm(): nothing flies with Reduce Motion, the still hall or a hidden page. */
-  const calm = () => !on || still() || document.hidden; let fly = null, sparks = null;
+     All on one layer over the app (#spellFly) that lets every touch through. calm(): nothing flies with Reduce Motion, small spells off or a hidden page. */
+  const calm = () => !on || quiet() || document.hidden; let fly = null, sparks = null;
   function air() {
     if (!fly) { fly = make('div', '', '<canvas hidden></canvas><i class="sp-quill"></i><i class="sp-wand"></i><i class="sp-owl"></i>'); fly.id = 'spellFly'; fly.setAttribute('aria-hidden', 'true'); sparks = new Sparks($('canvas', fly)); }
     if (!fly.isConnected) document.body.append(fly); return fly;
@@ -137,7 +147,7 @@
 
   /* a screen comes up: its sheet settles, the signs are drawn, and the seal is pressed anew. delay in ms */
   function enter(delay = 0, big) {
-    const v = $('.view-section.active'), b = place && !place.hidden && $('.sp-seal', place); if (still() || !v) return; v.classList.remove('sp-enter', 'sp-draw'); void v.offsetWidth; v.classList.add('sp-enter', 'sp-draw'); clearTimeout(enter.t); enter.t = setTimeout(() => v.classList.remove('sp-enter', 'sp-draw'), 1900);
+    const v = $('.view-section.active'), b = place && !place.hidden && $('.sp-seal', place); if (quiet() || !v) return; v.classList.remove('sp-enter', 'sp-draw'); void v.offsetWidth; v.classList.add('sp-enter', 'sp-draw'); clearTimeout(enter.t); enter.t = setTimeout(() => v.classList.remove('sp-enter', 'sp-draw'), 1900);
     if (b && big) { b.classList.remove('stamp'); b.classList.add('await'); setTimeout(() => stamp(b, true), delay + 360); }
     swing(); soon(delay + 520);
   }
@@ -165,7 +175,7 @@
     during(Math.min(1700, 500 + N * 13), (k, t) => {
       const f = k * N, i = Math.min(N - 1, f | 0), [l, x0, w] = all[i], x = x0 + w * Math.min(1, f - i), y0 = l ? edge(l - 1) : -8, y1 = l === L.length - 1 ? 9999 : edge(l), b = el.getBoundingClientRect(); el.style.clipPath = `polygon(-9px -8px, 110% -8px, 110% ${y0}px, ${x}px ${y0}px, ${x}px ${y1}px, -9px ${y1}px)`; dry(Math.max(0, i - 20), i);
       Q.style.transform = `translate(${(b.left + x - 3.8).toFixed(1)}px,${(b.top + L[l].y + L[l].h * .74 + Math.sin(t * .055) * 2.6 - 49).toFixed(1)}px) rotate(${(-39 + Math.sin(t * .021) * 3).toFixed(1)}deg)`; Q.classList.add('on');
-    }, () => me.off || !on || rawBox() !== el).then(async full => {
+    }, () => me.off || !on || rawBox() !== el || !all[0][3].isConnected).then(async full => {
       el.style.clipPath = ''; Q.classList.remove('on'); removeEventListener('pointerdown', stop, true); removeEventListener('resize', stop); pen = null; if (full) { const a = Q.style.transform; Q.animate([{ transform: a, opacity: 1 }, { transform: a.replace(/translate\(([\d.-]+)px,([\d.-]+)px\) rotate\([\d.-]+deg\)/, (q, x, y) => `translate(${+x + 46}px,${+y - 104}px) rotate(-64deg)`), opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.4,0,.7,.4)' }); if (wet) await during(900, k => dry(Math.min(N - 1, Math.max(0, N - 20) + (k * 20 | 0)), N - 1)); }
       if (wet) CSS.highlights.delete('spell-wet');
     });
@@ -247,7 +257,7 @@
   };
   /* a spring with little damping takes the needle to its mark; from: degrees away from it */
   function push(c, q, from) {
-    if (still() || !c.offsetWidth || Math.abs(from) < 1) { q.x = q.v = 0; return; } q.x = from; q.v = q.v || 0; if (q.raf) return; let last = 0;
+    if (quiet() || !c.offsetWidth || Math.abs(from) < 1) { q.x = q.v = 0; return; } q.x = from; q.v = q.v || 0; if (q.raf) return; let last = 0;
     const f = t => {
       q.raf = 0; if (!on || !q.o || !c.offsetWidth) { q.x = q.v = 0; return; } const dt = last ? Math.min(.04, (t - last) / 1000) : .016; last = t;
       for (let i = 0; i < 4; i++) { q.v += (-34 * q.x - 3.1 * q.v) * dt / 4; q.x += q.v * dt / 4; } if (Math.abs(q.x) < .25 && Math.abs(q.v) < 1.5) q.x = q.v = 0;
@@ -285,7 +295,7 @@
   function forecast() {
     let F, U, raw; try { F = tafDataCache; U = tafUnitsCache || {}; raw = String((window._lastTafObj || {}).raw || ''); } catch (e) { return null; } if (!Array.isArray(F) || !F.length) return null;
     /* the text of each group: the raw TAF cut before every change word (the Aviation Weather Center's data has no text per group) */
-    const cut = raw.replace(/\b(PROB\d\d) TEMPO\b/g, '$1_TEMPO').split(/\s+(?=FM\d{6}\b|BECMG\b|TEMPO\b|INTER\b|PROB\d\d)/), ms = t => Date.parse(t && t.dt);
+    const cut = raw.replace(/\b(PROB\d\d) (TEMPO|INTER)\b/g, '$1_$2').split(/\s+(?=FM\d{6}\b|BECMG\b|TEMPO\b|INTER\b|PROB\d\d)/), ms = t => Date.parse(t && t.dt);
     const all = F.map((f, i) => ({ f: f || {}, raw: cut.length === F.length ? cut[i] : String(f && (f.raw || f.sanitized) || ''), a: ms(f && f.start_time), b: ms(f && f.end_time) })).filter(x => isFinite(x.a) && isFinite(x.b) && x.b > x.a).sort((p, q) => p.a - q.a), temps = all.filter(x => TEMPS.test(x.f.type || '')), main = all.filter(x => !temps.includes(x)); if (!main.length) return null;
     const from = all[0].a, to = Math.max(...all.map(x => x.b)), none = { wind: null, vis: null, ceil: null }; let was = null;
     main.forEach((x, i) => {      // FROM starts afresh, BECMG takes over what it does not mention; each holds until the next one starts
@@ -309,7 +319,7 @@
     const pane = on && ['tab-taf', 'weather-taf-pane'].map(id).find(e => e && e.offsetWidth); if (!pane) { back(); return; } const c = forecast(); if (!c) { back(); if (box) box.remove(); fc = null; return; }
     const e = tzEffective(), named = (cat, t) => cat ? seal(cat).replace('alt=""', `alt="${t}${cat}"`) : '', say = w => w.t ? `<span${w.own ? '' : ' class="old"'}>${tie(w.t)}</span>` : '';
     const html = `<div class="sp-col"><div class="gone"></div>${DISH}<div class="wax"><i class="ticks"></i></div><div class="drips"><i></i><i></i><i></i></div>${c.temps.map(t => `<i class="during" data-c="${t.cat}"></i>`).join('')}${c.rows.map(x => { const z = second(x.a); return `<div class="pin"><b>${clock(x.a, e)}</b><small>${z ? clock(x.a, z) : ''}</small></div>`; }).join('')}<div class="grip" role="slider" tabindex="0" aria-label="Look ahead in the forecast"><span class="flame">${FLAME}</span></div></div>
-      <svg class="joins" aria-hidden="true"><path/></svg><div class="spells">${c.rows.map((x, i) => `<div class="spell" data-i="${i}"><span class="sp-mini">${named(x.cat, '')}</span><small class="at">${clock(x.a, e)}</small><p class="n">${say(x.w.wind)}</p><p>${[say(x.w.vis), say(x.w.wx)].filter(Boolean).join(', ')}</p><p>${say(x.w.sky)}</p>${x.ws ? `<p class="ws">${tie(x.ws)}</p>` : ''}${x.bec ? `<p class="bec">${tie(x.bec + x.first)}</p>` : ''}${x.temps.map(t => `<p class="alt">${named(t.cat, '')}<b>${tie(t.label)}</b> ${tie(t.text)}</p>`).join('')}</div>`).join('')}</div>
+      <svg class="joins" aria-hidden="true"><path/></svg><div class="spells">${c.rows.map((x, i) => `<div class="sp-block" data-i="${i}"><span class="sp-mini">${named(x.cat, '')}</span><small class="at">${clock(x.a, e)}</small><p class="n">${say(x.w.wind)}</p><p>${[say(x.w.vis), say(x.w.wx)].filter(Boolean).join(', ')}</p><p>${say(x.w.sky)}</p>${x.ws ? `<p class="ws">${tie(x.ws)}</p>` : ''}${x.bec ? `<p class="bec">${tie(x.bec + x.first)}</p>` : ''}${x.temps.map(t => `<p class="alt">${named(t.cat, '')}<b>${tie(t.label)}</b> ${tie(t.text)}</p>`).join('')}</div>`).join('')}</div>
       <p class="sees" aria-live="polite"></p><p class="hint">Pull the flame down: the hall shows the sky to come.</p><button type="button" class="sp-back" hidden>Back to now</button>`;
     const same = box && box.parentElement === pane && candle.html === html; fc = same ? Object.assign(fc, c) : c;
     if (!same) {
@@ -320,7 +330,7 @@
   }
   /* heights: an hour keeps its length; a block starts at its hour, or below the block before it if that one is long. A line leads to its hour */
   function lay() {
-    if (!box || !fc || !box.offsetWidth || !$('.spells', box)) return; const c = fc, B = $$('.spell', box), H = B.map(e => e.offsetHeight), hours = (c.to - c.from) / HR; c.hr = clamp(Math.max(372, H.reduce((a, b) => a + b, 0)) / hours, 11, 27); c.high = hours * c.hr;
+    if (!box || !fc || !box.offsetWidth || !$('.spells', box)) return; const c = fc, B = $$('.sp-block', box), H = B.map(e => e.offsetHeight), hours = (c.to - c.from) / HR; c.hr = clamp(Math.max(372, H.reduce((a, b) => a + b, 0)) / hours, 11, 27); c.high = hours * c.hr;
     const y = t => (t - c.from) / HR * c.hr, P = $$('.pin', box); let low = 0, d = '', free = -99;
     B.forEach((e, i) => { const p = y(c.rows[i].a), t = Math.max(p, low); e.style.top = `${t}px`; low = t + H[i]; e.classList.toggle('far', t - p > 20); d += t - p > 1.5 ? `M0 ${p}C9 ${p} 8 ${t} 17 ${t}` : `M0 ${p}H17`; const next = i + 1 < c.rows.length ? y(c.rows[i + 1].a) - p : 99, one = next < 33, up = Math.max(0, free - (p - 9)); P[i].style.top = `${p}px`; P[i].classList.toggle('one', one); P[i].style.setProperty('--up', `${up}px`); free = p + up + (one ? 9 : 24); });
     $$('.during', box).forEach((e, i) => { const t = c.temps[i]; e.style.top = `${y(t.a) + 2}px`; e.style.height = `${Math.max(4, y(t.b) - y(t.a) - 4)}px`; e.style.left = `${91 + 5 * c.temps.slice(0, i).filter(q => q.b > t.a).length}px`; });
@@ -330,17 +340,17 @@
   function burn(t, quiet) {
     const c = fc; if (!box || !c || !c.hr) return; const n = Date.now(), ended = n >= c.to, low = clamp(n, c.from, c.to - MIN); let at = low; if (t != null && !ended) { at = Math.min(Math.round(t / (10 * MIN)) * 10 * MIN, c.to - 10 * MIN); if (at <= low + 5 * MIN) { at = low; t = null; } } else t = null; pulled = t == null ? null : at;
     const y = ended ? c.high : (at - c.from) / HR * c.hr, G = $('.grip', box), i = ended ? -1 : c.rows.findIndex(x => at >= x.a && at < x.b), x = c.rows[i], z = second(at); $('.wax', box).style.height = `${Math.max(9, c.high - y)}px`; $('.gone', box).style.height = `${y}px`; G.style.top = $('.drips', box).style.top = `${Math.min(y, c.high - 9)}px`; $('.drips', box).hidden = c.high - y < 50; box.classList.toggle('out', ended); $('.sp-back', box).hidden = t == null;
-    const time = `${fmtHM(at)}${z ? `, ${clock(at, z)}` : ''}`, words = ended ? `This forecast ended at ${fmtHM(c.to)}.` : `${t != null ? time : n < c.from ? `From ${fmtHM(c.from)}` : `Now, ${fmtHM(n)}`}: ${[x.w.sky.t, x.w.vis.t, x.w.wx.t, windy(x.w.wind.t)].filter(Boolean).join(', ')}.${at < x.till ? ` ${x.bec}${x.first}.` : ''}${c.temps.filter(q => at >= q.a && at < q.b).map(q => ` ${tafTypeLabel(q.f)}: ${q.text}.`).join('')}`, S = $('.sees', box); if (S.dataset.t !== words) { S.dataset.t = words; S.innerHTML = tie(words); }
-    G.setAttribute('aria-valuemin', 0); G.setAttribute('aria-valuemax', Math.round((c.to - c.from) / HR)); G.setAttribute('aria-valuenow', ((at - c.from) / HR).toFixed(1)); G.setAttribute('aria-valuetext', words); $$('.spell', box).forEach((e, k) => e.classList.toggle('now', k === i));
+    const time = `${fmtHM(at)}${z ? `, ${fmtHM(at, { eff: z })}` : ''}`, words = ended ? `This forecast ended at ${fmtHM(c.to)}.` : `${t != null ? time : n < c.from ? `From ${fmtHM(c.from)}` : `Now, ${fmtHM(n)}`}: ${[x.w.sky.t, x.w.vis.t, x.w.wx.t, windy(x.w.wind.t)].filter(Boolean).join(', ')}.${at < x.till ? ` ${x.bec}${x.first}.` : ''}${c.temps.filter(q => at >= q.a && at < q.b).map(q => ` ${tafTypeLabel(q.f)}: ${q.text}.`).join('')}`, S = $('.sees', box); if (S.dataset.t !== words) { S.dataset.t = words; S.innerHTML = tie(words); }
+    G.setAttribute('aria-valuemin', 0); G.setAttribute('aria-valuemax', Math.round((c.to - c.from) / HR)); G.setAttribute('aria-valuenow', ((at - c.from) / HR).toFixed(1)); G.setAttribute('aria-valuetext', words); $$('.sp-block', box).forEach((e, k) => e.classList.toggle('now', k === i));
     const key = t == null ? 'now' : i + phaseAt(at, station()), was = burn.key; burn.key = key; if (quiet) return; aheadOf = t == null ? null : { cat: x.cat, text: `Forecast for ${time}` }; const b = place && $('.sp-seal', place), had = b && b.dataset.c; title(); if (key === was) return;
-    if (t == null) { const r = now(); if (r) shine(r, .9); } else { shine({ ...reading(x.sum, c.U), phase: phaseAt(at, station()) }, .8); if (parseInt(was, 10) !== i) press($('.sp-mini', $$('.spell', box)[i])); } if (b && b.dataset.c !== had) stamp(b, true);
+    if (t == null) { const r = now(); if (r) shine(r, .9); } else { shine({ ...reading(x.sum, c.U), phase: phaseAt(at, station()) }, .8); if (parseInt(was, 10) !== i) press($('.sp-mini', $$('.sp-block', box)[i])); } if (b && b.dataset.c !== had) stamp(b, true);
   }
   /* the flame goes back to now (another screen, a new report) */
   function back() { if (pulled == null && !aheadOf) return; pulled = null; aheadOf = null; burn.key = 'now'; const r = now(); if (r) shine(r, .9); title(); if (box && fc && box.offsetWidth) burn(null, true); }
   function hands() {
     const col = $('.sp-col', box), G = $('.grip', box), at = e => (e.clientY - col.getBoundingClientRect().top), move = y => { burn(fc.from + y / fc.hr * HR); if (pulled != null && !get('efb_spell_pulled')) { put('efb_spell_pulled', '1'); $('.hint', box).hidden = true; } }; let hold = null;
     G.addEventListener('pointerdown', e => { if (e.button) return; hold = at(e) - parseFloat(G.style.top || 0); try { G.setPointerCapture(e.pointerId); } catch (x) { } box.classList.add('held', 'byhand'); e.preventDefault(); G.focus({ preventScroll: true }); }); G.addEventListener('pointermove', e => { if (hold != null) move(at(e) - hold); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) G.addEventListener(n, () => { hold = null; box.classList.remove('held'); if (candle.late) { candle.late = false; candle(); } }); for (const n of ['touchstart', 'touchmove']) G.addEventListener(n, e => e.stopPropagation(), { passive: true });      // (the app would take it for a swipe to the next screen)
-    col.addEventListener('click', e => { if (!e.target.closest('.grip')) move(at(e)); }); $('.spells', box).addEventListener('click', e => { const s = e.target.closest('.spell'), x = s && fc.rows[+s.dataset.i]; if (x) burn(Date.now() >= x.a ? null : x.a); }); $('.sp-back', box).addEventListener('click', () => { burn(null); G.focus({ preventScroll: true }); });
+    col.addEventListener('click', e => { if (!e.target.closest('.grip')) move(at(e)); }); $('.spells', box).addEventListener('click', e => { const s = e.target.closest('.sp-block'), x = s && fc.rows[+s.dataset.i]; if (x) burn(Date.now() >= x.a ? null : x.a); }); $('.sp-back', box).addEventListener('click', () => { burn(null); G.focus({ preventScroll: true }); });
     G.addEventListener('blur', () => box.classList.remove('byhand')); G.addEventListener('keydown', e => { box.classList.remove('byhand'); const n = Date.now(), t = pulled == null ? clamp(n, fc.from, fc.to) : pulled, go = { ArrowDown: t + HR, ArrowRight: t + HR, ArrowUp: t - HR, ArrowLeft: t - HR, PageDown: (fc.rows.find(x => x.a > t) || {}).a || t, PageUp: (fc.rows.filter(x => x.a < t - 10 * MIN).pop() || {}).a, Home: null, Escape: null, End: fc.to }; if (!(e.key in go) || e.key === 'Escape' && pulled == null) return; e.preventDefault(); e.stopPropagation(); burn(go[e.key]); });
   }
 
@@ -362,15 +372,51 @@
     const r = now(), wx = r && r.wx; for (const box of $$('.mans')) { const L = $$('.ma-tile .ma-l', box); if (L.length !== 4 || $('.sp-sign', box)) continue; const n = ['wind', 'plane', /TS/.test(wx) ? 'storm' : /SN/.test(wx) ? 'snow' : /RA|DZ|SH/.test(wx) ? 'rain' : 'fog', !r || r.cover !== 'CLR' || !/\b(CLR|SKC|CAVOK|NSC|NCD)\b/.test(metar().raw) ? 'cloud' : r.phase === 'night' ? 'moon' : 'sun']; L.forEach((l, i) => l.insertAdjacentHTML('afterbegin', sign(n[i]))); }
   }
 
+  /* ================================================================ 10  THE OPTIONS IN SETTINGS, under App Theme while the theme is worn. Kept on this device; the first choice of each is the default (nothing stored) */
+  const OPT = {
+    paper: ['Paper', [['candle', 'Candlelight'], ['moon', 'Moonlight'], ['auto', 'Follow phone']]], film: ['Startup film', [['day', 'Full once a day'], ['short', 'Always short'], ['off', 'None']]],
+    hall: ['The hall behind the app', [['live', 'It lives'], ['still', 'Still picture']]], small: ['Small spells: quill, wand, owl and sparks', [['on', 'On'], ['off', 'Off']]]
+  };
+  const chosen = k => { const v = get('efb_spell_' + k), L = OPT[k][1]; return L.some(x => x[0] === v) ? v : L[0][0]; };
+  function options() {
+    const e = id('spellOptions'); if (!e) return; e.hidden = !on; if (!on) { e.textContent = ''; return; }
+    if (!e.firstChild) {
+      e.innerHTML = `<details class="set-fold"><summary><span class="sf-title">🪄 Spellbound options</span><span class="sf-cur"></span><span class="sf-arrow" aria-hidden="true">▾</span></summary><div class="sf-body">${Object.keys(OPT).map(k => `<div class="so-l" id="so-${k}">${OPT[k][0]}</div><div class="appearance-seg" role="group" aria-labelledby="so-${k}">${OPT[k][1].map(o => `<button type="button" data-k="${k}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`).join('')}<button type="button" class="tool-btn so-play">Play the film</button><p class="so-n" aria-live="polite"></p></div></details>`;
+      $('details', e).addEventListener('toggle', options); $('.sf-body', e).addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) b.dataset.k ? choose(b.dataset.k, b.dataset.v) : playFilm(); });
+    }
+    for (const b of $$('button[data-k]', e)) { const y = chosen(b.dataset.k) === b.dataset.v && !(b.dataset.k === 'hall' && still() !== (b.dataset.v === 'still')); b.classList.toggle('on', y || (b.dataset.k === 'hall' && still() && b.dataset.v === 'still')); b.setAttribute('aria-pressed', b.classList.contains('on')); }
+    const slow = +get('efb_spell_slow') >= 2, no = !still() && show && show.why; $('.sf-cur', e).textContent = OPT.paper[1].find(o => o[0] === chosen('paper'))[1]; $('.so-play', e).hidden = !(show && show.live) || still();
+    $('.so-n', e).textContent = (reduced() ? 'Reduce Motion is on: nothing moves and the app opens without a film. ' : slow ? 'The moving hall was too slow on this device, so a picture stands in and the app opens without a film. Tap “It lives” for another try. ' : no ? 'This browser cannot draw the moving hall, so a picture stands in. '
+      : still() ? 'With the still picture the app opens without a film. ' : `The first film of the day takes about ${Math.round(window.Spell ? window.Spell.FILM.dur + 1 : 7)} seconds, the short one about 4; a tap ends it. The hall rests after 45 seconds without a touch. `) + 'The ceiling shows the sky of the report on the screen. Startup Aircraft and Startup film further down belong to the other themes.';
+  }
+  function choose(k, v) {
+    put('efb_spell_' + k, v === OPT[k][1][0][0] ? null : v); if (k === 'paper') { setTheme('spellbound'); early(); } if (k === 'hall') { put('efb_spell_slow', null); hallNow(); if (box) box.classList.toggle('still', still()); setTimeout(keep, 3000); } options(); setTimeout(options, 1500);
+  }
+  function playFilm() { if (!show || !show.live || still()) return; if (typeof closeSettingsHub === 'function') closeSettingsHub(); film(false, true, null); }
+
   /* ================================================================ 11  PUTTING THE THEME ON AND TAKING IT OFF */
+  /* The theme's big files on this device, once, in a cache of their own (sw.js gives them out): an app update does not fetch them again, and the theme starts without a connection.
+     Of the still pictures only what this device needs: all eight of its orientation with the still hall, else those that were shown. REV: see SPELL_REV in sw.js. */
+  const REV = 'f56e0fa8', FILES = ['alegreya-400', 'alegreya-700', 'alegreya-sans-500', 'alegreya-sans-700', 'fell', 'fell-sc', 'fondamento'].map(n => `font/${n}.woff2`).concat(['paper', 'night', 'sheet-light', 'sheet-dark', 'strip-light', 'strip-dark', 'bezel', 'pointer', 'quill', 'wand', 'owl', 'logo', ...['VFR', 'MVFR', 'IFR', 'LIFR'].flatMap(c => ['seal-' + c, 'seal-s-' + c])].map(n => `img/${n}.webp`));
+  async function keep() {
+    const c = navigator.connection; if (!on || keep.busy || !window.caches || window.__EFB_SKIP_SW || (c && c.saveData)) return; keep.busy = true;
+    try {
+      const name = 'metar-go-spell-' + REV, store = await caches.open(name);
+      for (const f of FILES.concat(still() ? ['clear', 'day', 'dusk', 'few', 'fog', 'rain', 'snow', 'storm'].map(n => `img/still-${pic()}${n}.webp`) : ['hall-data.js'])) {      // one after the other: never in the way of the weather
+        const u = '/spellbound/' + f; if (await store.match(u)) continue; const r = await fetch(u + (f === 'hall-data.js' ? V : ''), { cache: 'force-cache' }); if (!r.ok) throw new Error(u); await store.put(u, r);
+      }
+      put('efb_spell_ready', REV); for (const k of await caches.keys()) if (k.startsWith('metar-go-spell-') && k !== name) await caches.delete(k);
+    } catch (e) { }      // no connection or no room: at the next start
+    keep.busy = false;
+  }
   let minute = 0;
   /* the pictures of the sheet, before the first sheet comes up: else its torn edge would follow a moment after the paper */
   function early() { const d = document.body.classList.contains('spell-moon') ? 'dark' : 'light'; early.p = ['sheet-' + d, 'strip-' + d].map(n => { const i = new Image(); i.src = IMG + n + '.webp'; if (i.decode) i.decode().catch(() => { }); return i; }); }
   S.wear = want => {
     if (want && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') want = false;      // look.css is not there: leave the app in the base theme's own look
     if (want === on) { if (on) title(); return; } on = want; clearInterval(minute);
-    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); return; }
-    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); setTimeout(() => { if (on && !still()) air(); }, 5000); candle(); minute = setInterval(() => { if (document.hidden) return; title(); candle(); }, 30000);
+    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); options(); return; }
+    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); options(); setTimeout(keep, 9000); setTimeout(() => { if (!calm()) air(); }, 5000); candle(); minute = setInterval(() => { if (document.hidden) return; title(); candle(); }, 30000);
   };
 
   /* ================================================================ 12  AT A START: index.html loads this file first, then hall-data.js and hall.js. The app itself is not there yet. */

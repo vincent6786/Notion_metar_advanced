@@ -194,7 +194,7 @@
             // Spellbound (5.71.0, in testing) has a film of its own: a spark lights the candles in the hall and the ceiling opens to the sky of the last report.
             // Its files are in /spellbound/: spell.js drives the start, hall.js draws. Not there after 3.5 s: the app opens with the still picture behind it.
             if (window.__spell) {
-                var sf = g('efb_spell_film') || 'day', still = g('efb_spell_hall') === 'still' || media('(prefers-reduced-motion: reduce)');
+                var sf = g('efb_spell_film') || 'day', still = g('efb_spell_hall') === 'still' || +g('efb_spell_slow') >= 2 || media('(prefers-reduced-motion: reduce)');
                 F.id = 'spellbound'; F.len = sf === 'day' && g('efb_spell_day') !== String(ymd) ? 'full' : 'short'; F.still = still;
                 F.icao = j('efb_default_station') || g('efb_last_icao');
                 s('efb_spell_day', String(ymd));

@@ -487,7 +487,7 @@ void main(){vec3 s=textureLod(t,uv,0.).rgb,g=textureLod(b,uv,0.).rgb*Bl;vec2 q=(
   'use strict';
   const W = window.Spell, clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, FILM = W.FILM, LEAVE = .95;      // LEAVE: seconds the lettering needs to go while the app comes
   const media = q => !!(window.matchMedia && window.matchMedia(q).matches), get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
-  W.isStill = () => media('(prefers-reduced-motion: reduce)') || get('efb_spell_hall') === 'still';      // nothing moves: Reduce Motion, or "Still picture" in the theme's options
+  W.isStill = () => media('(prefers-reduced-motion: reduce)') || get('efb_spell_hall') === 'still' || +get('efb_spell_slow') >= 2;      // a picture instead: Reduce Motion, "Still picture" in the theme's options, or too slow twice on this device
 
   class Show {
     constructor(stage, canvas) {

@@ -16,6 +16,12 @@ const FILM_PREFIX   = 'metar-go-film-';
 // LAB_REV = the first 8 characters of a SHA-256 over all pages in public/da40/. The test "DA40 files" names the new value.
 const LAB_REV       = 'b44f84e0';
 const LAB_CACHE     = 'metar-go-da40-' + LAB_REV;
+// Spellbound (5.71.0, in testing): the theme's big files (public/spellbound/: pictures, lettering, hall-data.js), only on devices that use it. Kept across
+// versions until the files themselves change. SPELL_REV = first 8 characters of a SHA-256 over them, the same as REV in spell.js. The test "Spellbound files" names the new value.
+const SPELL_PREFIX  = 'metar-go-spell-';
+const SPELL_REV     = 'f56e0fa8';
+const SPELL_CACHE   = SPELL_PREFIX + SPELL_REV;
+const SPELL_CODE    = ['/spellbound/look.css', '/spellbound/spell.js', '/spellbound/hall.js'];   // these change with the app, like app.js
 // Versioned third-party libraries that are safe to cache (Leaflet etc.)
 const STATIC_CDN_HOSTS = ['cdnjs.cloudflare.com', 'unpkg.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const TILE_HOSTS    = ['basemaps.cartocdn.com'];   // 5.63.3: Esri tiles (keyed, static-map-tiles-api.arcgis.com) are never cached here: Esri's terms allow offline use only through its own packages
@@ -70,10 +76,11 @@ self.addEventListener('install', event => {
     event.waitUntil(
         caches.open(STATIC_CACHE).then(async cache => {
             // Phones that play startup films also need this version's film script at the next launch, offline too
-            const film = (await caches.keys()).some(k => k.startsWith(FILM_PREFIX)) ? ['/startfilm.js' + V] : [];
+            const has = await caches.keys(), film = has.some(k => k.startsWith(FILM_PREFIX)) ? ['/startfilm.js' + V] : [];
+            const spell = has.some(k => k.startsWith(SPELL_PREFIX)) ? SPELL_CODE.map(f => f + V) : [];   // the same for devices with the Spellbound theme
             // Cache each asset individually so one failure doesn't break all
             return Promise.allSettled(
-                [...STATIC_ASSETS, ...film].map(url =>
+                [...STATIC_ASSETS, ...film, ...spell].map(url =>
                     cache.add(url).catch(err =>
                         console.warn('[SW] Failed to cache:', url, err)
                     )
@@ -94,7 +101,7 @@ self.addEventListener('activate', event => {
         caches.keys().then(keys =>
             Promise.all(
                 keys
-                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE && k !== LAB_CACHE && !k.startsWith(FILM_PREFIX))
+                    .filter(k => k !== STATIC_CACHE && k !== API_CACHE && k !== TILE_CACHE && k !== LAB_CACHE && k !== SPELL_CACHE && !k.startsWith(FILM_PREFIX))
                     .map(k => caches.delete(k))
             )
         ).then(() => purgeEsriTiles()).then(() => self.clients.claim())
@@ -171,6 +178,12 @@ self.addEventListener('fetch', event => {
     // ── Startup films: the copy startfilm.js saved, else the network (never stored twice) ──
     if (url.pathname === '/startfilm.js' || url.pathname.startsWith('/startfilm/')) {
         event.respondWith(caches.match(request).then(hit => hit || fetch(request)));
+        return;
+    }
+
+    // ── Spellbound: pictures, lettering and the hall from their own cache (its three code files are versioned and handled at the end) ──
+    if (url.pathname.startsWith('/spellbound/') && !SPELL_CODE.includes(url.pathname)) {
+        event.respondWith(spellFile(request, event));
         return;
     }
 
@@ -287,6 +300,15 @@ async function da40Page(request, event) {
         return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:48px 20px;background:#0b0f14;color:#9aa4b2;font:15px -apple-system,system-ui,sans-serif;text-align:center;">Offline. Open this DA40 page once while online and it will be saved for offline use.</body>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
+}
+
+// ── Strategy: Spellbound's big files: the saved copy, else the network, which is then saved ──
+async function spellFile(request, event) {
+    const path = new URL(request.url).pathname, cache = await caches.open(SPELL_CACHE), hit = await cache.match(path).catch(() => null);
+    if (hit) return hit;
+    const res = await fetch(request);
+    if (res.ok && res.type === 'basic') { const copy = res.clone(); event.waitUntil(cache.put(path, copy).catch(() => {})); }   // no room: nothing is saved
+    return res;
 }
 
 // ── Strategy: Network-first for navigations (4 s timeout, offline fallback) ──
