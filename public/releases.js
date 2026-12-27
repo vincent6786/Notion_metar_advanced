@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "b8529e2",
  "summary": "v5.71.0: saved reports stay without a connection; GO only when everything is known; two features in testing",
- "commits": 22,
+ "commits": 23,
  "items": [
   {
    "icon": "📡",
@@ -51,6 +51,8 @@ window.RELEASES = [
   "api/weather.js awcTafToAvwx: every group keeps its own words, INTER stays INTER, CAVOK, NSC, SKC, CLR and NCD end the ceiling of the group before, and TEMPO and INTER start from the period they lie in. In the TAF view EXPIRED counts from the end of the whole forecast, and PROB30 TEMPO is one group.",
   "The nearby airport window and the key figures convert m/s; the window shows gusts and only a real ceiling. Its heading can be read in Light mode, so can map pop-ups, the times of the forecast slider, the route verdicts, wind speeds in the trend chart, two hints and the welcome page of a first start. On a wide screen that page stands beside the tabs; it began half-way down the screen. Frames whose style a script has touched (the back button of the tools) are light in Light mode, too.",
   "A swipe from the dashboard to Weather no longer brings in an empty page. The help said that the app refreshes every 5 minutes while it is open; it does so only when it is opened, or reopened after 15 minutes.",
+  "api/weather.js: when the database refuses every command (the free plan stops at 500,000 a month until the first of the next) or is down, reports come from the AWC, which needs no key; until now everybody was moved to AVWX. Each server then counts its own AWC calls.",
+  "Admin: a person's settings window that was opened in the moment another one closed could stay empty.",
   "Features in testing gains two entries, both on Testers with nobody ticked. An item with a feature is now left out of the Version History, too, for people who do not have it.",
   "fastload: a script at the top of index.html asks for what the start needs before the big scripts are read. type=dash in api/weather.js brings METAR, TAF and airport data of up to 40 airports in one answer, with one request per kind to the AWC. The METAR is drawn before the TAF is there. The settings backup no longer puts an older minimums profile back. The login is unchanged: nothing is shown before the access code was checked.",
   "The second entry is a theme in public/spellbound/ (look.css, spell.js, hall.js, pictures, fonts under the OFL). Only its testers load it. The pictures have a cache of their own (metar-go-spell- and SPELL_REV) that survives app updates; the test Spellbound files names the new value. A test compares every word and figure with the usual look. The dark paper uses the Light mode lists of styles.css as well (body:is(.theme-daylight, .spell-moon)); the test Spellbound surfaces walks through clock, forecast and tools as from the Home Screen."

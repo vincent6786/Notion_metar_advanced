@@ -1484,14 +1484,14 @@ test('awc converters: airport → AVWX station shape', async () => {
 });
 
 // ── AWC handler ───────────────────────────────────────────────────────────
-async function withAwc(fn, { awc, avwx } = {}) {
+async function withAwc(fn, { awc, avwx, noDb } = {}) {
     process.env.AVWX_KEY_1 = 'dummy';
     process.env.ACCESS_GATE_ENABLED = 'true';
     const origFetch = globalThis.fetch;
     const calls = { awc: [], avwx: 0 };
     globalThis.fetch = async (url, opts) => {
         const u = String(url);
-        if (u.startsWith(redis.url)) return origFetch(url, opts);
+        if (u.startsWith(redis.url)) return noDb ? new Response(JSON.stringify({ error: 'ERR max requests limit exceeded. Limit: 500000, Usage: 500000.' }), { status: 400 }) : origFetch(url, opts);
         if (u.startsWith('https://aviationweather.gov/api/data/')) {
             calls.awc.push({ url: u, ua: opts?.headers?.['User-Agent'] });
             if (awc) return awc(u);
@@ -1642,6 +1642,29 @@ test('weather awc: metar_batch AWC failure → 502 (client falls back to per-air
         const r = await wxq('AWCG-01', { station: 'KAAA,KBBB', type: 'metar_batch' }, '198.51.100.30');
         assert.equal(r.code, 502);
     }, { awc: () => new Response('x', { status: 503 }) });
+});
+
+test('weather: the database refuses every command (its monthly limit is used up): reports still come, from AWC; AVWX steps in only when AWC fails; one server alone keeps to the AWC limit', async () => {
+    const ask = (type, station, more) => wxq('FULL-01', { type, station, ...more }, '198.51.100.50');
+    await withAwc(async calls => {
+        const m = await ask('metar', 'RCTP'), t = await ask('taf', 'RCTP'), s = await ask('station', 'RCTP'), b = await ask('metar_batch', 'RCTP,EDDM'), d = await ask('dash', 'RCTP,EDDM', { taf: 'RCTP', info: 'RCTP' });
+        assert.deepEqual([m, t, s, b, d].map(r => r.code), [200, 200, 200, 200, 200]);
+        assert.equal(m.body.wind_direction.value, 150); assert.ok(t.body.forecast.length > 0); assert.equal(s.body.magnetic_variation, -4); assert.equal(b.body.EDDM.station, 'EDDM');
+        assert.deepEqual([Object.keys(d.body.metar).sort(), Object.keys(d.body.taf), Object.keys(d.body.station)], [['EDDM', 'RCTP'], ['RCTP'], ['RCTP']]);
+        assert.equal(calls.avwx, 0, 'no key is needed'); assert.equal(calls.awc.length, 7);
+    }, { noDb: true });
+    await withAwc(async calls => { const r = await ask('metar', 'RCTP'); assert.equal(r.code, 200); assert.equal(r.body.raw, 'AVWX-RAW'); assert.equal(calls.avwx, 1); }, { noDb: true, awc: () => new Response('x', { status: 503 }) });
+    process.env.AWC_MINUTE_LIMIT = '3';
+    try {
+        await withAwc(async calls => {
+            let minute; const now = () => Math.floor(Date.now() / 6e4);
+            do {
+                minute = now(); calls.awc.length = 0; calls.avwx = 0; const h = await load('weather');
+                for (let i = 0; i < 5; i++) { const res = mockRes(); await h({ method: 'GET', headers: { 'x-access-code': 'FULL-01' }, query: { type: 'metar', station: 'RCTP' }, socket: {} }, res); assert.equal(res.r.code, 200); }
+            } while (now() !== minute);
+            assert.deepEqual([calls.awc.length, calls.avwx], [3, 2], 'the fourth and fifth go to AVWX');
+        }, { noDb: true });
+    } finally { delete process.env.AWC_MINUTE_LIMIT; }
 });
 
 test('weather dash: AWC user gets METARs, forecasts and station data of every airport with one AWC call per kind', async () => {

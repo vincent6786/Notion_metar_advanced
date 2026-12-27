@@ -90,6 +90,7 @@ Access, admin and reports
 - Front end: static files in `public/`. No build step, vanilla JavaScript, no framework. It is a PWA: `public/sw.js` is the service worker (offline shell, caching, update flow) and `public/manifest.json` is the manifest.
 - Back end: serverless functions in `api/`, deployed on Vercel.
 - Storage: Upstash Redis (via `@upstash/redis`) for response caching, rate limits, cloud settings, access codes, reports and admin configuration.
+  - When it refuses (the free plan stops at 500,000 commands a month until the first of the next month) or is down, people who are signed in still get weather: from the AWC, without the shared copies. Signing in on a new device, settings sync, reports and the admin page wait until it is back; settings changed meanwhile stay on the device and are sent then.
 - External data sources, as used in `api/`:
   - AVWX (avwx.rest): METAR, TAF, NOTAM and station data, with several API keys rotated and a daily limit
   - aviationweather.gov (AWC): METAR / TAF for users set to the AWC data source, and past observations for the 24H trend

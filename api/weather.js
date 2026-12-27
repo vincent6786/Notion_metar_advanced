@@ -633,14 +633,18 @@ export function awcAirportToAvwx(o) {
 const AWC_CONVERT = { metar: awcMetarToAvwx, taf: awcTafToAvwx, station: awcAirportToAvwx };
 
 // Global (all users) per-minute budget for AWC calls; false -> use AVWX instead.
+let _awcAlone = { key: '', n: 0 };   // without the database each server counts its own calls
 async function awcBudgetOk(calls = 1) {
+    const d = new Date();
+    const key = `efb:awc:rl:${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
     try {
-        const d = new Date();
-        const key = `efb:awc:rl:${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
         const n = calls > 1 ? await kv.incrby(key, calls) : await kv.incr(key);
         if (n === calls) await kv.expire(key, 180);
         return n <= AWC_MINUTE_LIMIT;
-    } catch (e) { return true; }
+    } catch (e) {
+        if (_awcAlone.key !== key) _awcAlone = { key, n: 0 };
+        return (_awcAlone.n += calls) <= AWC_MINUTE_LIMIT;
+    }
 }
 
 // Fetch from AWC. Returns the JSON array ([] for 204 / empty); throws on any error.
@@ -1412,6 +1416,9 @@ export default async function handler(req, res) {
         if (type === 'tfrs') return handleTfrs(res, usageCode);
         return handleAwcMap(res, type, station, usageCode);
     }
+    // The database refuses (its monthly limit is used up) or is down: nobody's weather source is known then.
+    // AWC needs no key, so it is asked first; AVWX steps in when AWC fails, as always.
+    if (user && user._failOpen) user.data_source = 'awc';
     const awcUser  = !!(user && user.data_source === 'awc');
     // Activity for the admin console: airports for METAR / TAF / NOTAM / station / dashboard batch lookups
     const icaoTypes = ['metar', 'taf', 'notam', 'station', 'metar_batch', 'dash'];

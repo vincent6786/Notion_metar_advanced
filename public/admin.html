@@ -1157,10 +1157,12 @@ function toMenu() {
 const OVERS = [['presetModal', () => closePreset(true)], ['editDrawer', () => _closeDrawer(true)]];
 const overOpen = () => OVERS.filter(([id]) => document.getElementById(id).classList.contains('open'));
 function overPush() { const st = history.state || {}; history.pushState({ ...st, over: (st.over || 0) + 1 }, ''); }
-function overPop() { if ((history.state || {}).over) history.back(); }
+let _backAt = 0;   // when overPop() stepped back; the browser reports it a moment later
+function overPop() { if ((history.state || {}).over) { _backAt = Date.now(); history.back(); } }
 window.addEventListener('popstate', e => {
   if (!_me) return;
-  const st = e.state || { page: location.hash.slice(1) }, open = overOpen(), n = st.over || 0;
+  const st = e.state || { page: location.hash.slice(1) }, open = overOpen(), n = st.over || 0, own = Date.now() - _backAt < 1000; _backAt = 0;
+  if (own && open.length > n) { if (((history.state || {}).over || 0) < open.length) overPush(); return; }   // the next window was opened before that report came: it stays
   if (open.length > n) open.slice(0, open.length - n).forEach(o => o[1]());
   else if (open.length < n) return history.back();   // forward, to something that was closed
   const p = myPages().find(x => x.id === st.page);

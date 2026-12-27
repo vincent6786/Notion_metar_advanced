@@ -6762,11 +6762,15 @@ test('admin → 🎛 Settings: the startup film for one user, with notes when th
         });
         const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
         await page.goto(base + '/admin.html', { waitUntil: 'load' }); await page.fill('#loginPassword', SECRET); await page.click('#loginBtn');
-        await page.waitForFunction(() => /FLM-B1/.test(document.getElementById('userList').textContent));
+        await page.waitForFunction(() => /FLM-B1/.test(document.getElementById('userList').textContent)); await page.click('#tabBtnUsers');
         const open = async code => { await page.evaluate(c => openPreset(c), code); await page.waitForSelector('#psFilmPic', { state: 'attached' }); return page.evaluate(() => document.getElementById('psFilmPic').closest('.ps-sec').textContent); };
         assert.match(await open('FLM-B1'), /This user has no startup films yet[\s\S]*last seen on v5\.66\.0[\s\S]*plays from the start after the one that receives it/);
         assert.deepEqual(await page.evaluate(() => [...document.getElementById('ps_efb_start_film').options].map(o => o.textContent)), ['— don\'t change —', 'Your badge', 'First light', 'Short final', 'Spool-up', 'From orbit', 'Original (no film)']);
-        await page.evaluate(() => closePreset());
+        // closed, and the next person's opened in the same moment: that window stays and fills, and "back" closes it
+        await page.evaluate(() => { closePreset(); return openPreset('FLM-A1'); }); await page.waitForTimeout(300);
+        const now = () => page.evaluate(() => [document.getElementById('presetModal').classList.contains('open'), !!document.getElementById('psFilmPic'), /FLM-A1/.test(document.getElementById('psTitle').textContent), document.body.dataset.page]);
+        assert.deepEqual(await now(), [true, true, true, 'users']);
+        await page.evaluate(() => history.back()); await page.waitForFunction(() => !document.getElementById('presetModal').classList.contains('open')); assert.equal((await now())[3], 'users', 'back closed the window, not the page');
         const mine = await open('FLM-A1'); assert.doesNotMatch(mine, /no startup films yet|last seen/); assert.match(mine, /plays from the start after/);
         await page.selectOption('#ps_efb_start_film', 'orbit'); await page.selectOption('#ps_efb_start_film_later', 'off'); await page.selectOption('#ps_efb_start_film_wx', 'off');
         assert.deepEqual(await page.evaluate(() => { const i = document.getElementById('psFilmPic'), s = getComputedStyle(i), d = document.querySelector('#presetModal .drawer'); return [i.className, s.backgroundPosition, /tiles-6\.webp/.test(s.backgroundImage), d.scrollWidth - d.clientWidth]; }), ['on', '50% 100%', true, 0], 'the picture of the chosen film; nothing sticks out on a phone');
@@ -10192,6 +10196,9 @@ const FILM_CASES = [
     ['UUEE 251430Z 24005MPS 210V270 3000 -SN BKN011 OVC033 M07/M09 Q1008 NOSIG', '24005MPS|3000|-SN|BKN011'],
     ['YSSY 251430Z 16012KT CAVOK 25/14 Q1012 NOSIG', '16012KT|CAVOK'],
     ['EDDF 251450Z AUTO /////KT //// // BKN015/// 04/03 Q1021', 'BKN015']];
+// WebKit itself writes "Cache API operation failed: Context is stopped" as an error to its console when a page is left while it saves files, also when the page
+// catches the refusal (as FILM.save and the theme's keep() do). That page is gone, so it is no fault of the app; every other message counts.
+const leftWhileSaving = e => e.name === 'Cache API operation failed' && e.message === 'Context is stopped';
 async function filmApp(o, run) {
     const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, opts = { ...DEVICE, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block' };
     // WebKit gets a normal profile on disk: in its private-style test contexts the saved film files were gone after the next page load
@@ -10221,7 +10228,7 @@ async function filmApp(o, run) {
         }, { noGl: !!o.noGl, ls: { efb_features_last: JSON.stringify({ startfilms: on }), efb_access_code: 'FLM-T1', efb_storage_mode: 'local', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_theme: '"default"',
             'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: { station: 'KMHR', raw: FILM_CASES[0][0], flight_rules: 'VFR', time: { dt } } }), ...(o.ls || {}) } });
         const page = await ctx.newPage();
-        page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/^\[film\]/.test(m.text())) reasons.push(m.text()); }); page.on('request', r => { if (/startfilm/.test(r.url())) asked.push(new URL(r.url()).pathname); });
+        page.on('pageerror', e => { if (!leftWhileSaving(e)) errors.push(e.message); }); page.on('console', m => { if (/^\[film\]/.test(m.text())) reasons.push(m.text()); }); page.on('request', r => { if (/startfilm/.test(r.url())) asked.push(new URL(r.url()).pathname); });
         const app = { page, asked, reasons, ls: k => page.evaluate(k => localStorage.getItem(k), k),
             save: async () => { await page.goto(base + '/init.js'); await page.evaluate(async F => { const c = await caches.open('metar-go-film-1'); for (const f of F) await c.put('/startfilm/' + f, await fetch('/startfilm/' + f)); localStorage.setItem('efb_film_ready', '1'); }, FILM_FILES); asked.length = 0; },
             start: async () => { await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); return page.evaluate(() => ({ ...__T, cls: document.getElementById('launchScreen').className, stages: document.querySelectorAll('.film-stage').length })); } };
@@ -11262,7 +11269,7 @@ async function spellApp(o, run) {
                 if (l.style.display === 'none') mark('gone'); }, 5);
         }, { noGl: !!o.noGl, ls: { ...SP_LS, efb_theme: '"spellbound"', efb_features_last: JSON.stringify({ spellbound: o.saved ?? on }), 'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: M.KMHR }), 'cache_/api/weather?type=station&station=KMHR': JSON.stringify({ ts: Date.now(), data: S.KMHR }), ...(o.ls || {}) } });
         const page = await ctx.newPage(); page.setDefaultTimeout(20000);
-        page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/^\[spellbound\]/.test(m.text())) logs.push(m.text()); }); page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/spellbound/')) asked.push(u.pathname.slice(12)); });
+        page.on('pageerror', e => { if (!leftWhileSaving(e)) errors.push(e.message); }); page.on('console', m => { if (/^\[spellbound\]/.test(m.text())) logs.push(m.text()); }); page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/spellbound/')) asked.push(u.pathname.slice(12)); });
         const app = { page, asked, base, ctx, ls: k => page.evaluate(k => localStorage.getItem(k), k),
             /* opens the app and waits until the start screen is gone; then what is on the page */
             start: async () => { asked.length = 0; await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && __T.gone != null && !document.getElementById('spellWords'), null, { timeout: 45000 }); await page.waitForFunction(() => { try { return typeof loadData === 'function' && lastMetarObj && lastMetarObj.station === 'KMHR' && stationData; } catch (e) { return false; } });
