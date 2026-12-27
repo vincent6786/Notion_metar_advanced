@@ -1995,7 +1995,7 @@
         }
 
         // Fields one TAF period explicitly states (null = not stated). strictFrom: a complete FROM
-        // group with visibility but no cloud means clear sky, not "unchanged".
+        // group with visibility but no cloud means clear sky, not "unchanged". So does CAVOK, NSC or SKC in any group (5.71.0).
         function _tafOwn(p, strictFrom, unit, windUnit) {
             const r = { wind: null, vis: null, ceil: null };
             if (p.wind_speed && p.wind_speed.value != null) {
@@ -2007,7 +2007,7 @@
             if (cl.length) {
                 const lay = cl.find(c => ['BKN', 'OVC', 'VV'].includes(c.type) && c.altitude != null);
                 r.ceil = lay ? lay.altitude * 100 : 9999;
-            } else if (strictFrom && r.vis != null) {
+            } else if ((strictFrom && r.vis != null) || /(^|\s)(CAVOK|NSC|SKC|CLR|NCD)(\s|$)/.test(String(p.raw || p.sanitized || '').split(/\sRMK\s/)[0])) {
                 r.ceil = 9999;
             }
             return r;
@@ -4890,6 +4890,9 @@
             ctx.scale(dpr, dpr);
             const padding = { top: 40, bottom: 35, left: 15, right: 15 };
             ctx.clearRect(0, 0, W, H);
+            // Figures in the theme's text colours: white wind speeds could not be seen on the white card of Light mode. The other colours can be set by a theme (--mg-…).
+            const css = getComputedStyle(document.body), tone = (name, other) => css.getPropertyValue(name).trim() || other;
+            const INK = tone('--text', '#fff'), SOFT = tone('--sub-text', '#aeaeb2'), TEMP = tone('--mg-temp', '#ff453a'), DEWP = tone('--mg-dewp', '#0a84ff');
             const len = meteoLen(h) || 24; const now = new Date();
             const nowIndex = meteoIndexAt(h, now.getTime());
             let minT = 100, maxT = -100;
@@ -4902,7 +4905,7 @@
             const getY = (v) => H - padding.bottom - ((v - minT) / rangeT) * (H - padding.top - padding.bottom);
             const getWxIcon = meteoWxIcon;
             // Vertical grid
-            ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.beginPath();
+            ctx.strokeStyle = tone('--mg-grid', 'rgba(255,255,255,0.08)'); ctx.lineWidth = 1; ctx.beginPath();
             const lblStep = len > 26 ? 4 : 3;
             for (let i = 0; i < len; i += lblStep) { const x = getX(i); ctx.moveTo(x, padding.top); ctx.lineTo(x, H - padding.bottom); }
             ctx.stroke();
@@ -4919,7 +4922,7 @@
             // NOW line — nearest entry by absolute time
             const nowX = getX(nowIndex);
             // Past hours (before NOW) slightly darker
-            if (nowIndex > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(padding.left, padding.top, nowX - padding.left, H - padding.top - padding.bottom); }
+            if (nowIndex > 0) { ctx.fillStyle = tone('--mg-past', 'rgba(0,0,0,0.28)'); ctx.fillRect(padding.left, padding.top, nowX - padding.left, H - padding.top - padding.bottom); }
             ctx.save();
             const gradient = ctx.createLinearGradient(nowX - 12, 0, nowX + 12, 0);
             gradient.addColorStop(0, 'rgba(10,132,255,0)'); gradient.addColorStop(0.5, 'rgba(10,132,255,0.20)'); gradient.addColorStop(1, 'rgba(10,132,255,0)');
@@ -4927,7 +4930,7 @@
             ctx.strokeStyle = 'rgba(10,132,255,0.7)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
             ctx.beginPath(); ctx.moveTo(nowX, padding.top); ctx.lineTo(nowX, H - padding.bottom); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(10,132,255,0.2)'; ctx.fillRect(nowX - 14, padding.top - 18, 28, 14);
-            ctx.fillStyle = '#4aa3ff'; ctx.font = '700 12px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
+            ctx.fillStyle = tone('--mg-now', '#4aa3ff'); ctx.font = '700 12px "SF Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('NOW', nowX, padding.top - 7);
             ctx.restore();
             if (!window._meteoNowInterval) {
                 window._meteoNowInterval = setInterval(() => {
@@ -4943,11 +4946,11 @@
                 for (let i = 0; i < len; i++) { const x = getX(i), y = getY(arr[i]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
                 ctx.stroke();
             };
-            drawLine(h.dewpoint_2m, '#0a84ff', 2); drawLine(h.temperature_2m, '#ff453a', 2);
+            drawLine(h.dewpoint_2m, DEWP, 2); drawLine(h.temperature_2m, TEMP, 2);
             // Observed temp (red) / dew point (blue) from real METARs, at their actual times
             obsPts.forEach(o => {
                 const x = padding.left + ((o.ms - t0ms) / 3600000 / (len - 1)) * (W - padding.left - padding.right);
-                [[o.temp, '#ff453a'], [o.dewp, '#0a84ff']].forEach(([v, col]) => {
+                [[o.temp, TEMP], [o.dewp, DEWP]].forEach(([v, col]) => {
                     if (typeof v !== 'number') return;
                     ctx.beginPath(); ctx.arc(x, getY(v), 3, 0, Math.PI * 2);
                     ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
@@ -4964,13 +4967,13 @@
                 const windGust = Math.round(h.wind_gusts_10m[i]);
                 ctx.save(); ctx.translate(x, H - 25); ctx.rotate((windDir + 180) * Math.PI / 180);
                 ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-5, 5); ctx.lineTo(0, 2); ctx.lineTo(5, 5); ctx.closePath();
-                ctx.fillStyle = '#0a84ff'; ctx.fill(); ctx.restore();
+                ctx.fillStyle = DEWP; ctx.fill(); ctx.restore();
                 ctx.font = '700 12px "SF Mono",monospace';
                 let spdText = `${windSpeedNum(windSpd)}`;
                 if (windGust - windSpd >= 10) {   // same threshold as the trend strips / guide: gusts 10 kt or more above the steady wind
-                    spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = '#ff9f0a'; } else { ctx.fillStyle = '#fff'; }
+                    spdText += `G${windSpeedNum(windGust)}`; ctx.fillStyle = tone('--mg-gust', '#ff9f0a'); } else { ctx.fillStyle = INK; }
                 ctx.fillText(spdText, x, H - 10);
-                ctx.fillStyle = '#aeaeb2'; ctx.font = '12px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
+                ctx.fillStyle = SOFT; ctx.font = '12px sans-serif'; ctx.fillText(_meteoZLabel(h.time && h.time[i], i), x, H);
             }
         }
 

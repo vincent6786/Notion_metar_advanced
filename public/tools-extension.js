@@ -2072,7 +2072,7 @@ function wtDrawSvg(d) {
     if (!svg) return;
 
     if (!d) {
-        svg.innerHTML = `<text x="110" y="118" text-anchor="middle" fill="#2a2a2a"
+        svg.innerHTML = `<text x="110" y="118" text-anchor="middle" style="fill:var(--sub-text)"
             font-size="12" font-family="monospace">Enter values above</text>`;
         return;
     }
@@ -5703,7 +5703,7 @@ function asSectionSvg(sel) {
         + `<rect x="48" y="248" width="348" height="14" fill="#1b1610"/>`
         + [[B, 'Hub'], [C, 'Radar'], [D, 'Tower'], [362, 'No tower']].map(([x, t]) => `<rect x="${x - 9}" y="246" width="18" height="3" rx="1" fill="#ddd"/><text x="${x}" y="259" text-anchor="middle" font-size="7.5" font-weight="700" fill="#8a7a66">${t}</text>`).join('')
         + `<g class="as-fly" style="pointer-events:none;"><g transform="translate(0 ${y(5500).toFixed(1)})"><image href="${AS_DA40}" x="-21" y="-7" width="42" height="14"/></g></g>`
-        + `<text x="394" y="${y(2500) + 12}" text-anchor="end" font-size="7" fill="#555">not to scale</text></svg>`;
+        + `<text x="394" y="${y(2500) + 12}" text-anchor="end" font-size="7" fill="#a5a5ab">not to scale</text></svg>`;
 }
 
 function asDetailHtml(c) {

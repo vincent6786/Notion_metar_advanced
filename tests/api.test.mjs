@@ -1449,6 +1449,20 @@ test('awc converters: TAF → AVWX shape', async () => {
     const low = (vertVis, visib) => conv({ icaoId: 'KMYL', rawTAF: 'TAF KMYL', validTimeFrom: 1798329600, validTimeTo: 1798416000, fcsts: [{ fcstChange: null, timeFrom: 1798329600, timeTo: 1798416000, wdir: 'VRB', wspd: 3, visib, vertVis, wxString: 'FZFG', clouds: [{ cover: 'OVX', base: null, type: null }] }] }).forecast[0];
     assert.deepEqual(low(200, 0.5).clouds.map(c => [c.type, c.altitude, c.repr]), [['VV', 2, 'VV002']], '200 ft, not 20,000 ft');
     assert.equal(low(400, 4).flight_rules, 'LIFR', 'the category sees the low ceiling'); assert.equal(low(1000, 6).clouds[0].altitude, 10); assert.equal(low(0, 0).clouds[0].altitude, 0);
+
+    // Real forecast of Melbourne (262332Z): CAVOK ends the 1,000 ft ceiling before it, INTER is not TEMPO, and the TEMPO groups stand after a BECMG that begins later than they do
+    const H = 3600, t0 = 1798329600, g = (fcstChange, a, b, o) => ({ fcstChange, timeFrom: t0 + a * H, timeTo: t0 + b * H, ...o }), c = (cover, base = null) => ({ cover, base, type: null });
+    const melbourne = (more = '', extra = []) => conv({ icaoId: 'YMML', rawTAF: 'TAF AMD YMML 262332Z 2700/2806 33005KT 9999 FEW025 FM270200 19012KT 9999 -SHRA BKN040 FM271100 20008KT 9999 NSW SCT008 FM271400 20005KT 9999 BKN010 BECMG 2719/2720 03008KT CAVOK INTER 2703/2706 6000 SHRA FEW045TCU TEMPO 2711/2714 9999 BKN010 TEMPO 2714/2720 9999 BKN008' + more,
+        validTimeFrom: t0, validTimeTo: t0 + 30 * H, fcsts: [g(null, 0, 2, { wdir: 330, wspd: 5, visib: '6+', clouds: [c('FEW', 2500)] }), g('FM', 2, 11, { wdir: 190, wspd: 12, visib: '6+', wxString: '-SHRA', clouds: [c('BKN', 4000)] }), g('FM', 11, 14, { wdir: 200, wspd: 8, visib: '6+', wxString: 'NSW', clouds: [c('SCT', 800)] }),
+            g('FM', 14, 19, { wdir: 200, wspd: 5, visib: '6+', clouds: [c('BKN', 1000)] }), g('BECMG', 19, 30, { wdir: 30, wspd: 8, visib: '6+', wxString: 'NSW', clouds: [c('NSC')] }), g('TEMPO', 3, 6, { visib: 3.73, wxString: 'SHRA', clouds: [c('FEW', 4500)] }), g('TEMPO', 11, 14, { visib: '6+', clouds: [c('BKN', 1000)] }), g('TEMPO', 14, 20, { visib: '6+', clouds: [c('BKN', 800)] }), ...extra] });
+    const m = melbourne();
+    assert.deepEqual(m.forecast.map(f => [f.type, f.flight_rules]), [['FROM', 'VFR'], ['FROM', 'VFR'], ['FROM', 'VFR'], ['FROM', 'MVFR'], ['BECMG', 'VFR'], ['INTER', 'MVFR'], ['TEMPO', 'MVFR'], ['TEMPO', 'IFR']]);
+    assert.equal(m.forecast[4].raw, 'BECMG 2719/2720 03008KT CAVOK'); assert.equal(m.forecast[7].raw, 'TEMPO 2714/2720 9999 BKN008');
+    const mist = melbourne(' PROB30 TEMPO 2715/2717 6000 BR', [g('TEMPO', 15, 17, { probability: 30, visib: 3.73, wxString: 'BR', clouds: [] })]).forecast[8];
+    assert.equal(mist.raw, 'PROB30 TEMPO 2715/2717 6000 BR'); assert.equal(mist.flight_rules, 'MVFR');
+    const thick = conv({ icaoId: 'XXXX', rawTAF: 'TAF XXXX 270000Z 2700/2724 20005KT 9999 BKN004 BECMG 2719/2720 CAVOK TEMPO 2715/2717 6000 BR', validTimeFrom: t0, validTimeTo: t0 + 24 * H, fcsts: [g(null, 0, 19, { wdir: 200, wspd: 5, visib: '6+', clouds: [c('BKN', 400)] }), g('BECMG', 19, 24, { visib: '6+', clouds: [c('NSC')] }), g('TEMPO', 15, 17, { visib: 3.73, wxString: 'BR', clouds: [] })] });
+    assert.deepEqual(thick.forecast.map(f => f.flight_rules), ['LIFR', 'VFR', 'LIFR'], 'a TEMPO without clouds keeps the ceiling of its own hours, not that of a later BECMG');
+    assert.equal(melbourne(' TEMPO 2721/2723 3000 RA').forecast[4].raw, '', 'another number of groups than the text has: no words rather than wrong ones');
 });
 
 test('awc converters: airport → AVWX station shape', async () => {

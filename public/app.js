@@ -1023,7 +1023,7 @@
             const issuedEl = document.getElementById('tafIssued');
             if (d.time && d.forecast && d.forecast.length > 0) {
                 const issued = new Date(d.time.dt);
-                const expiry = new Date(d.forecast[d.forecast.length - 1].end_time.dt);
+                const expiry = new Date(Math.max(...d.forecast.map(f => Date.parse(f && f.end_time && f.end_time.dt)).filter(isFinite)));   // the last group may be a TEMPO that ends hours before the forecast
                 const now = new Date();
                 
                 const issuedStr = fmtDMHM(issued.getTime());
@@ -2418,7 +2418,7 @@
         // ================================================================
         /**
          * Format a raw TAF string for display:
-         *   • Inserts a newline before each TEMPO / BECMG / FM###### / PROB##
+         *   • Inserts a newline before each TEMPO / INTER / BECMG / FM###### / PROB## (PROB30 TEMPO is one group)
          *     change-group, so the forecast reads as one period per line.
          *   • Wraps the keyword in a .taf-grp span coloured by the matching
          *     period's flight rules (from AVWX d.forecast[i].flight_rules).
@@ -2427,7 +2427,7 @@
         function formatRawTaf(rawText, forecast) {
             if (!rawText) return 'No TAF Data';
             const escape = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-            const re = /\b(TEMPO|BECMG|FM\d{6}|PROB\d{2})\b/g;
+            const re = /\b(PROB\d{2}\s+(?:TEMPO|INTER)|TEMPO|INTER|BECMG|FM\d{6}|PROB\d{2})\b/g;   // PROB30 TEMPO counted as two until 5.70.0: every group after it had the colour of the next one
 
             // Walk forecasts in order. forecast[0] is the initial/header period;
             // each subsequent keyword maps to forecast[1], forecast[2], ...

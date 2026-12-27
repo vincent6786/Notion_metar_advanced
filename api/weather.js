@@ -530,10 +530,14 @@ export function awcTafToAvwx(o) {
         }
         return best;
     };
-    let base = { vis: null, ceil: null };
+    // Each group's own words, as AVWX gives them (5.71.0): the text cut where a group begins, when that gives as many groups as AWC lists.
+    // They tell INTER from TEMPO (AWC calls both TEMPO) and CAVOK / NSC / NSW from an element that is simply left out.
+    const cut = raw.split(/\sRMK\s/)[0].replace(/\b(PROB\d\d)\s+(TEMPO|INTER)\b/g, '$1_$2').split(/\s+(?=FM\d{6}\b|BECMG\b|TEMPO\b|INTER\b|PROB\d\d)/);
+    const own = i => cut.length === fcsts.length ? cut[i].replace('_', ' ') : '';
+    const bases = [];   // initial, FM and BECMG groups in the order of the text: what holds from when
     const forecast = fcsts.map((f, i) => {
         const ch = f.fcstChange == null ? null : String(f.fcstChange).toUpperCase();
-        const type = (ch == null || ch === 'FM') ? 'FROM' : ch;
+        const type = (ch == null || ch === 'FM') ? 'FROM' : /^(PROB\d\d )?INTER\b/.test(own(i)) ? 'INTER' : ch;
         const isTemp = type === 'TEMPO' || type === 'PROB' || type === 'INTER';
         let to = _num(f.timeTo);
         if (ch == null) { const nb = nextBase(i); if (nb != null) to = nb; }
@@ -544,13 +548,17 @@ export function awcTafToAvwx(o) {
         const vis = _awcVis(f.visib);
         const w = _awcWind(f.wdir, f.wspd, f.wgst);
         const p = _num(f.probability);
-        // Missing elements inherit from the running base (FROM/BECMG) state, as in a TAF.
+        // Missing elements inherit from the base (FROM/BECMG) state that holds when the group begins, as in a TAF. Australian forecasts name
+        // every FM / BECMG first and the TEMPO / INTER groups after them. "No clouds" (CAVOK, NSC, SKC ...) is said, not missing: it ends a ceiling.
+        const base = (isTemp && bases.filter(b => b.from <= _num(f.timeFrom)).pop()) || bases[bases.length - 1] || { vis: null, ceil: null };
+        const noCloud = (Array.isArray(f.clouds) ? f.clouds : []).some(c => /^(CAVOK|NSC|SKC|CLR|NCD)$/i.test(String(c && c.cover || '')));
         const st = {
             vis: vis != null ? vis : base.vis,
-            ceil: (clouds.length || type === 'FROM') ? _ceilingFt(clouds) : base.ceil,
+            ceil: (clouds.length || noCloud || type === 'FROM') ? _ceilingFt(clouds) : base.ceil,
         };
-        if (!isTemp) base = st;
+        if (!isTemp) bases.push({ from: _num(f.timeFrom), ...st });
         return {
+            raw: own(i),
             type,
             start_time: { repr: _ddhh(startIso), dt: startIso },
             end_time: { repr: _ddhh(endIso), dt: endIso },

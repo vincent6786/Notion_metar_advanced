@@ -969,6 +969,10 @@
             --th-input: #f7f9fc;
             --th-on-accent: #ffffff;
             --th-atmos: radial-gradient(ellipse 120% 45% at 50% -12%, rgba(120,170,235,0.22), transparent 65%);
+            --mg-grid:  rgba(17,24,39,0.10);   /* trend chart (drawMeteogram) */
+            --mg-now:   #0a62d0;
+            --mg-gust:  #b45309;
+            --mg-past:  rgba(17,24,39,0.16);
             color-scheme: light;
         }
 
@@ -5727,7 +5731,7 @@ body.theme-daylight :is(
             [style*="background-color: rgb(26, 26, 28)"],
             [style*="background-color:#1c1c1e"],
             [style*="background-color: #1c1c1e"],
-            [style*="background-color: rgb(28, 28, 30)"]) { background: #f5f7fa !important; }
+            [style*="background-color: rgb(28, 28, 30)"]) { background: var(--pale, #f5f7fa) !important; }
 body.theme-daylight :is(
             [style*="background:#222"],
             [style*="background: #222"],
@@ -5758,7 +5762,7 @@ body.theme-daylight :is(
             [style*="background-color: rgb(51, 51, 51)"],
             [style*="background-color:#444"],
             [style*="background-color: #444"],
-            [style*="background-color: rgb(68, 68, 68)"]) { background: #e8ecf1 !important; }
+            [style*="background-color: rgb(68, 68, 68)"]) { background: var(--pale2, #e8ecf1) !important; }
 body.theme-daylight :is(
             [style*="background:rgba(255,255,255,0.03)"],
             [style*="background: rgba(255,255,255,0.03)"],
@@ -5827,8 +5831,8 @@ body.theme-daylight :is([style^="color:#ffd60a"], [style^="color: #ffd60a"], [st
 /* white text written for a dark page, on what is now a light surface: ink. Not inside buttons, links, gradients or colour-filled chips. */
 body.theme-daylight :is([style^="color:#fff"], [style^="color: #fff"], [style*=" color:#fff"], [style*=" color: #fff"], [style*=";color:#fff"], [style*=";color: #fff"], [style^="color: rgb(255, 255, 255)"], [style*=" color: rgb(255, 255, 255)"], [style^="color:#ffffff"], [style^="color: #ffffff"], [style*=" color:#ffffff"], [style*=" color: #ffffff"], [style*=";color:#ffffff"], [style*=";color: #ffffff"], [style^="color: rgb(255, 255, 255)"], [style*=" color: rgb(255, 255, 255)"], [style^="color:white"], [style^="color: white"], [style*=" color:white"], [style*=" color: white"], [style*=";color:white"], [style*=";color: white"]):not([style*="background"]):not(button):not(a):not(:is(button, a, .badge-cat, .lr-h, [style*="gradient"], [style*="background:var(--accent"], [style*="background: var(--accent"], [style*="background:#0a84ff"], [style*="background:#34c759"], [style*="background:#ff453a"], [style*="background:var(--danger"], [style*="background:var(--success"], [style*="background:#e8a020"]) *) { color: var(--text) !important; }
 /* more dark inline panels (tools) */
-body.theme-daylight :is([style*="background:#2a2a2c"], [style*="background: #2a2a2c"]) { background: #e8ecf1 !important; }
-body.theme-daylight :is([style*="background:#0d1a0d"], [style*="background: #0d1a0d"]) { background: #eef7ef !important; }
+body.theme-daylight :is([style*="background:#2a2a2c"], [style*="background: #2a2a2c"]) { background: var(--pale2, #e8ecf1) !important; }
+body.theme-daylight :is([style*="background:#0d1a0d"], [style*="background: #0d1a0d"]) { background: var(--pale-ok, #eef7ef) !important; }
 body.theme-daylight :is([style*="background:#0a2a40"], [style*="background: #0a2a40"]) { background: rgba(10,98,208,0.08) !important; }
 body.theme-daylight :is([style*="solid #1a3a1a"], [style*="solid #1e1e1e"], [style*="solid #252525"]) { border-color: var(--border) !important; }
 /* specific base styles */

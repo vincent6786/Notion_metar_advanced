@@ -10960,6 +10960,7 @@ async function fastApp(o, run) {
     const station = i => ({ icao: i, iata: i.slice(1), name: 'Field ' + i, city: 'Town', country: 'US', latitude: 38.5, longitude: -121.3, elevation_ft: 90, magnetic_variation: 13, runways: [{ ident1: '04', ident2: '22', length_ft: 6000, width_ft: 100, bearing1: 50, bearing2: 230, true_heading1: 53, true_heading2: 233 }] });
     try {
         const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...(o.ctx || {}) });
+        for (const away of ['https://api.open-meteo.com/**', 'https://aviationweather.gov/**']) await ctx.route(away, r => r.fulfill({ status: 503, body: '' }));   // no live network (as in withApi)
         await ctx.route(`${base}/api/**`, async route => {
             const q = route.request(), u = new URL(q.url()), t = u.searchParams.get('type'), s = u.searchParams.get('station') || ''; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (e) {}
             log.push(u.pathname.slice(5) + (t ? ' ' + t + ' ' + s : b.action ? ' ' + b.action : q.method() === 'POST' ? ' save ' + Object.keys(b.items || {}).join() : ''));
@@ -11039,11 +11040,51 @@ test('faster loading (testers): the METAR is on screen while the TAF is still on
 test('faster loading: a user who is not a tester gets the same requests as before; the minimums profile chosen on another device stays chosen (testers)', { timeout: 90000 }, async () => {
     await fastApp({ on: false, ls: FAST_DASH }, async a => {
         await a.start(); await a.page.waitForFunction(l => typeof multiDataCache === 'object' && l.every(i => multiDataCache[i] && multiDataCache[i].metar), FAST_LIST, { timeout: 20000 });
-        assert.equal(await a.page.evaluate(() => typeof window.__fast), 'undefined'); assert.ok(a.log.indexOf('access validate') < a.log.findIndex(l => l.startsWith('weather'))); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 0); assert.deepEqual(a.weather().filter(l => / metar /.test(l)).sort(), FAST_LIST.map(i => 'weather metar ' + i).sort(), 'every METAR once: ' + a.log.join(' | '));
+        assert.equal(await a.page.evaluate(() => typeof window.__fast), 'undefined'); assert.ok(a.log.indexOf('access validate') < a.log.findIndex(l => l.startsWith('weather'))); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 0); const m = a.weather().filter(l => / metar /.test(l)), n = i => m.filter(l => l === 'weather metar ' + i).length;
+        for (const i of FAST_LIST) assert.ok(n(i) === 1 || i === 'KMHR' && n(i) === 2, 'every METAR once, ' + i + ' ' + n(i) + ': ' + a.log.join(' | '));   // the open airport can be asked twice: the start throws away what is stored for it, and on a slow machine the dashboard has just stored it (so since 5.x; "fastload" avoids it)
     });
     for (const on of [true, false]) await fastApp({ on, cloud: { efb_mins_active_profile: 'dual' }, ls: { efb_storage_mode: 'cloud', efb_cloud_pin: '246810', efb_mins_active_profile: '"solo"', efb_sync_seeded_v1: '1' } }, async a => {
         await a.start(); await a.shown('rawMetar', 'KMHR 270653Z'); await a.page.waitForTimeout(2500);
         assert.equal(a.cloud.efb_mins_active_profile, on ? 'dual' : 'solo', on ? 'the choice made on the other device stays in the backup' : 'unchanged for everybody else (the old fault: this phone writes its own profile back)');
         if (on) { assert.equal(await a.page.evaluate(() => window.__minsShown), 'dual', 'and this device shows it'); await a.page.evaluate(() => switchMinsProfile('kmhr')); await a.page.evaluate(() => flushSyncQueue()); assert.equal(a.cloud.efb_mins_active_profile, 'kmhr', 'a choice made here is saved'); }
     });
+});
+
+/* ── Forecast words and the trend chart (5.71.0) ── */
+test('forecast words: PROB30 TEMPO and INTER are one group each, so every later group keeps its own colour; the time left runs to the end of the forecast; CAVOK and NSC end the ceiling before them and are named in the card', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const H = 3600000, t0 = Math.floor(Date.now() / H) * H, T = h => ({ dt: new Date(t0 + h * H).toISOString() }), C = (type, altitude) => [{ type, altitude }];
+        const g = (type, a, b, raw, flight_rules, x = {}) => ({ type, raw, sanitized: raw, start_time: T(a), end_time: T(b), flight_rules, clouds: [], ...x });
+        const forecast = [
+            g('FROM', -5, 18, '2700/2723 27009KT 9999 BKN020', 'MVFR', { visibility: { value: 9999 }, clouds: C('BKN', 20), wind_speed: { value: 9 }, wind_direction: { value: 270 } }),
+            g('BECMG', 4, 5, 'BECMG 2709/2710 CAVOK', 'VFR'), g('BECMG', 8, 9, 'BECMG 2713/2714 BKN009', 'IFR', { clouds: C('BKN', 9) }), g('BECMG', 12, 13, 'BECMG 2717/2718 NSC', 'VFR'),
+            g('TEMPO', -4, -2, 'PROB30 TEMPO 2701/2703 1500 BR BKN004', 'LIFR', { probability: { value: 30 }, visibility: { value: 1500 }, clouds: C('BKN', 4) }), g('INTER', -5, -1, 'INTER 2700/2704 4000 SHRA BKN012', 'MVFR', { visibility: { value: 4000 }, clouds: C('BKN', 12) }),
+        ];
+        const raw = 'TAF YTST 270500Z ' + forecast.map(f => f.raw).join(' '), box = document.createElement('div'), out = {}; box.innerHTML = formatRawTaf(raw, forecast);
+        out.words = [...box.querySelectorAll('.taf-grp')].map(e => e.textContent + ' ' + (/taf-grp-(\w+)/.exec(e.className) || [])[1]); out.text = box.textContent.replace(/\s+/g, ' ').trim() === raw;
+        renderTaf({ raw, time: T(-6), units: { visibility: 'm', wind_speed: 'kt' }, forecast }); out.left = document.getElementById('tafIssued').innerText.replace(/\s+/g, ' ');
+        const card = i => { showTafDetail(i, 'red'); return ['tdType', 'tdVis', 'tdCloud'].map(k => document.getElementById(k).innerText).join(' | '); }; out.cards = [1, 3, 4].map(card);
+        const line = buildGoNoGoTimeline(forecast, { minCeil: 1500, minVis: 3, maxWind: 40, maxGust: 40, maxXW: 40, ceil: 1500, vis: 3 }, { from: new Date(t0), hours: 16, visUnits: 'm', windUnits: 'kt' });
+        out.at = h => 0; out.ceil = [2, 6, 10, 14].map(h => (tafStateAt(forecast, { visibility: 'm', wind_speed: 'kt' }, new Date(t0 + (h + .5) * H)) || {}).cat); out.slots = line.length;
+        delete out.at; return out;
+    }, null, ['formatRawTaf', 'renderTaf', 'showTafDetail', 'buildGoNoGoTimeline', 'tafStateAt']);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(r.words, ['BECMG VFR', 'BECMG IFR', 'BECMG VFR', 'PROB30 TEMPO LIFR', 'INTER MVFR']); assert.ok(r.text, 'not a letter of the forecast is lost');
+    assert.match(r.left, /1[78]h \d+m left/, 'the last group in the text ended long ago, the forecast has not'); assert.ok(!/EXPIRED/.test(r.left));
+    assert.deepEqual(r.cards, ['BECMG | CAVOK | CAVOK', 'BECMG | No change | NSC', r.cards[2]]); assert.match(r.cards[2], /^PROB30 TEMPO \| .+ \| BKN004$/);
+    assert.deepEqual(r.ceil, ['MVFR', 'VFR', 'IFR', 'VFR'], 'BKN020, then CAVOK, then BKN009, then NSC'); assert.equal(r.slots, 16);
+});
+
+test('24H trend chart: wind speeds, hours and NOW can be read in Light mode as well as at night (they were white on white)', { timeout: 60000 }, async () => {
+    const { out: r, errors } = await inApp(() => {
+        const n = 24, t0 = Math.floor(Date.now() / 3600000) * 3600000 - 6 * 3600000, fill = v => Array(n).fill(v), P = CanvasRenderingContext2D.prototype, real = P.fillText, out = {};
+        const h = { time: fill(0).map((_, i) => new Date(t0 + i * 3600000).toISOString().slice(0, 16)), temperature_2m: fill(12), dewpoint_2m: fill(6), wind_direction_10m: fill(200), wind_speed_10m: fill(11).map((v, i) => i % 2 ? v : 12), wind_gusts_10m: fill(12).map((v, i) => i > 11 ? 27 : v), weather_code: fill(1) };
+        const lum = c => { const f = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }, rgb = s => s[0] === '#' ? [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)) : s.match(/[\d.]+/g).slice(0, 3).map(Number);
+        for (const look of ['light', 'dark']) { localStorage.setItem('efb_appearance', look); setTheme('default'); const card = lum(rgb(getComputedStyle(document.body).getPropertyValue('--card-bg').trim())), L = [];
+            P.fillText = function (t) { if (/[\w]/.test(t)) { const c = lum(rgb(this.fillStyle)); L.push([String(t), +((Math.max(c, card) + .05) / (Math.min(c, card) + .05)).toFixed(1)]); } return real.apply(this, arguments); };
+            try { drawMeteogram(h, 'meteoCanvas'); } finally { P.fillText = real; } out[look] = { all: L.length, low: L.filter(x => x[1] < 4.5), wind: L.some(x => /^1[12]$/.test(x[0])), gust: L.some(x => /G27$/.test(x[0])), now: L.some(x => x[0] === 'NOW') }; }
+        return out;
+    }, null, ['drawMeteogram', 'setTheme']);
+    assert.deepEqual(errors, []);
+    for (const look of ['light', 'dark']) { assert.ok(r[look].all > 12 && r[look].wind && r[look].gust && r[look].now, look + ' ' + JSON.stringify(r[look])); assert.deepEqual(r[look].low, [], look); }
 });
