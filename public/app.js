@@ -4684,7 +4684,9 @@
                 if (cs.position === 'static') sc.style.position = 'relative';
                 nbEl = el; nbDir = dir;
                 el.style.display = 'block'; el.style.position = 'absolute'; el.style.pointerEvents = 'none'; el.style.zIndex = '1';
-                el.style.top = (sc.scrollTop + parseFloat(cs.paddingTop || 0)) + 'px';
+                el.classList.remove('hidden');   // 5.71.0: the Weather page keeps this mark until it is opened for the first time: an empty page came in under the finger
+                const lead = window.SPELL && SPELL.lead ? SPELL.lead(el.id.slice(4)) : 0;   // Spellbound: room for the airport's name above the sheet
+                el.style.top = (sc.scrollTop + parseFloat(cs.paddingTop || 0) + lead) + 'px';
                 el.style.left = dragEl.offsetLeft + 'px'; el.style.width = dragEl.offsetWidth + 'px';
                 el.style.transition = 'none'; el.style.opacity = '1'; el.style.willChange = 'transform';   // own layer: moving it each frame does not repaint
                 nbBaseY = restY(dragEl);

@@ -1444,6 +1444,11 @@ test('awc converters: TAF → AVWX shape', async () => {
     assert.equal(synth.forecast[1].flight_rules, 'IFR');
     assert.equal(synth.forecast[2].probability.value, 30);
     assert.equal(synth.forecast[2].flight_rules, 'LIFR');
+
+    // vertical visibility: AWC gives feet in a TAF (real group of KMYL, 262327Z: "TEMPO 2707/2709 1/2SM FZFG VV002"), hundreds of feet in a METAR
+    const low = (vertVis, visib) => conv({ icaoId: 'KMYL', rawTAF: 'TAF KMYL', validTimeFrom: 1798329600, validTimeTo: 1798416000, fcsts: [{ fcstChange: null, timeFrom: 1798329600, timeTo: 1798416000, wdir: 'VRB', wspd: 3, visib, vertVis, wxString: 'FZFG', clouds: [{ cover: 'OVX', base: null, type: null }] }] }).forecast[0];
+    assert.deepEqual(low(200, 0.5).clouds.map(c => [c.type, c.altitude, c.repr]), [['VV', 2, 'VV002']], '200 ft, not 20,000 ft');
+    assert.equal(low(400, 4).flight_rules, 'LIFR', 'the category sees the low ceiling'); assert.equal(low(1000, 6).clouds[0].altitude, 10); assert.equal(low(0, 0).clouds[0].altitude, 0);
 });
 
 test('awc converters: airport → AVWX station shape', async () => {

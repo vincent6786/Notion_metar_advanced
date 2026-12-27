@@ -538,7 +538,9 @@ export function awcTafToAvwx(o) {
         let to = _num(f.timeTo);
         if (ch == null) { const nb = nextBase(i); if (nb != null) to = nb; }
         const startIso = _iso(_num(f.timeFrom)), endIso = _iso(to);
-        const clouds = _awcClouds(f.clouds, f.vertVis);
+        // Vertical visibility comes in feet in a forecast (VV002 → 200) but in hundreds of feet in a METAR (VV002 → 2); seen in 11 real TAFs and
+        // 6 real METARs. Read as hundreds it made a ceiling of 20,000 ft out of 200 ft (fixed in 5.71.0).
+        const vv = _num(f.vertVis), clouds = _awcClouds(f.clouds, vv != null && vv >= 100 ? vv / 100 : vv);
         const vis = _awcVis(f.visib);
         const w = _awcWind(f.wdir, f.wspd, f.wgst);
         const p = _num(f.probability);

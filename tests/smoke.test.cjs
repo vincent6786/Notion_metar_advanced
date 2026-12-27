@@ -7671,11 +7671,13 @@ test('cloud layer without a height (BKN///): "height unknown", never 0 ft; skipp
         currentWind = { dir: 50, spd: 8, gust: 0 }; currentMetar = { temp: 20, alt: 1013, altUnit: 'hPa' };
         document.getElementById('icao').value = 'TEST';
         renderSkyVisuals(m); renderFlightRuleBar(m);
-        return { decode: decodeCloudLayer(clouds), sky: document.getElementById('skyLayersContainer').innerText, ceil: document.getElementById('labelCeilVal').innerText };
+        const seen = () => ({ sky: document.getElementById('skyLayersContainer').innerText, ceil: document.getElementById('labelCeilVal').innerText, bar: document.getElementById('gaugeCeil').style.width }), other = raw => { const x = { ...m, raw, clouds: [] }; renderSkyVisuals(x); renderFlightRuleBar(x); return seen(); };
+        return { decode: decodeCloudLayer(clouds), ...seen(), none: other('TEST 031200Z AUTO 05008KT 9999 -RA 20/10 Q1013'), clr: other('TEST 031200Z AUTO 05008KT 9999 CLR 20/10 Q1013') };
     }, null, ['decodeCloudLayer', 'renderFlightRuleBar']);
     assert.ok(/height unknown/.test(r.decode) && !/ 0 ft/.test(r.decode), r.decode);
     assert.ok(/height unknown/.test(r.sky) && !/\b0'/.test(r.sky), r.sky);
     assert.ok(!/^0 ft/.test(r.ceil) && /height unknown/.test(r.ceil), r.ceil);
+    assert.deepEqual(r.none, { sky: 'Not reported. Check ATIS or AWOS.', ceil: 'Not reported', bar: '0%' }, 'no cloud group is unknown, not clear'); assert.deepEqual([r.clr.sky, r.clr.ceil], ['Sky Clear (SKC/CLR)', 'Unlimited']);
     assert.deepEqual(errors, []);
 });
 
@@ -10957,7 +10959,7 @@ async function fastApp(o, run) {
     const T = h => ({ dt: new Date(Date.now() + h * 36e5).toISOString(), repr: '2706' }), taf = i => ({ station: i, raw: `TAF ${i} 270520Z 2706/2806 22008KT P6SM FEW045`, time: { dt: at }, start_time: T(-1), end_time: T(23), forecast: [{ type: 'FROM', raw: '2706/2806 22008KT P6SM FEW045', sanitized: '', start_time: T(-1), end_time: T(23), flight_rules: 'VFR', wind_direction: { value: 220 }, wind_speed: { value: 8 }, wind_gust: null, visibility: { value: 6 }, clouds: [], wx_codes: [] }], units: { visibility: 'sm', wind_speed: 'kt' } });
     const station = i => ({ icao: i, iata: i.slice(1), name: 'Field ' + i, city: 'Town', country: 'US', latitude: 38.5, longitude: -121.3, elevation_ft: 90, magnetic_variation: 13, runways: [{ ident1: '04', ident2: '22', length_ft: 6000, width_ft: 100, bearing1: 50, bearing2: 230, true_heading1: 53, true_heading2: 233 }] });
     try {
-        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...(o.ctx || {}) });
         await ctx.route(`${base}/api/**`, async route => {
             const q = route.request(), u = new URL(q.url()), t = u.searchParams.get('type'), s = u.searchParams.get('station') || ''; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (e) {}
             log.push(u.pathname.slice(5) + (t ? ' ' + t + ' ' + s : b.action ? ' ' + b.action : q.method() === 'POST' ? ' save ' + Object.keys(b.items || {}).join() : ''));
@@ -10992,6 +10994,20 @@ test('faster loading (testers): the start asks for the whole dashboard in one re
         // ↻ on the dashboard: one request again, and nothing at all while everything is fresh
         a.log.length = 0; await a.page.evaluate(() => forceRefreshDashboard()); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 1); assert.match(a.weather()[0], /^weather dash KSMF,KSAC,KMHR,KNOT$/);
         await a.start(); await a.page.waitForFunction(() => (document.getElementById('launchScreen') || { dataset: {} }).dataset.dismissed); await a.page.waitForTimeout(800); assert.deepEqual(a.weather(), [], 'a second start within ten minutes asks for nothing');
+    });
+});
+
+test('swipe from the dashboard to Weather before that page was ever opened: it is there under the finger, not empty', { timeout: 60000 }, async () => {
+    await fastApp({ on: false, ls: FAST_DASH, ctx: { hasTouch: true } }, async a => {
+        await a.start(); await a.shown('rawMetar2', 'KMHR 270653Z'); await a.page.waitForFunction(() => (document.getElementById('launchScreen') || { dataset: { dismissed: 1 } }).dataset.dismissed); await a.page.waitForTimeout(700);
+        const r = await a.page.evaluate(async () => {
+            const el = document.querySelector('.view-section.active'), w = document.getElementById('tab-weather'), was = getComputedStyle(w).display;
+            const fire = (type, x) => { const ev = new Event(type, { bubbles: true, cancelable: true }), t = [{ clientX: x, clientY: 600 }]; Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : t }); Object.defineProperty(ev, 'changedTouches', { value: t }); el.dispatchEvent(ev); };
+            fire('touchstart', 340); for (let i = 1; i <= 8; i++) { fire('touchmove', 340 - i * 25); await new Promise(q => setTimeout(q, 20)); } await new Promise(q => requestAnimationFrame(q));
+            const seen = [w.style.position, getComputedStyle(w).display, w.offsetWidth > 250, /KMHR 270653Z/.test(w.innerText)]; fire('touchend', 140); await new Promise(q => setTimeout(q, 900));
+            return { from: el.id, was, seen, end: document.querySelector('.view-section.active').id, left: w.style.position };
+        });
+        assert.deepEqual(r, { from: 'tab-dashboard', was: 'none', seen: ['absolute', 'block', true, true], end: 'tab-weather', left: '' });
     });
 });
 

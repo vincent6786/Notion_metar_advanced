@@ -3672,6 +3672,7 @@
                 el('tafDetail').classList?.add('hidden');
             });
             ['roseTimeRender', 'renderTrendStrips', 'renderLikelyRunway', 'renderCrosscheck', 'renderGoNoGo'].forEach(f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) { console.warn('[taf]', f, e); } });
+            if (typeof spellTell === 'function') spellTell('taf');
         }
 
         function showLoadingSkeletons() {
@@ -7402,7 +7403,8 @@
         function renderSkyVisuals(m) {
             const container = document.getElementById('skyLayersContainer');
             container.innerHTML = '';
-            if (!m.clouds || m.clouds.length === 0) { container.innerHTML = '<div class="sky-no-data">Sky Clear (SKC/CLR)</div>'; return; }
+            // no cloud group at all (an automatic station whose sensor is out) is unknown, not clear (5.71.0; the large figures on top knew it since 5.68.0)
+            if (!m.clouds || m.clouds.length === 0) { container.innerHTML = `<div class="sky-no-data">${metarSky(m).st === 'none' ? 'Not reported. Check ATIS or AWOS.' : 'Sky Clear (SKC/CLR)'}</div>`; return; }
             const sorted = [...m.clouds].sort((a, b) => (b.altitude == null ? -1 : b.altitude) - (a.altitude == null ? -1 : a.altitude));
             sorted.forEach(c => {
                 const count = { FEW: 2, SCT: 4, BKN: 7, OVC: 8, VV: 8 }[c.type] || 0;
@@ -7438,10 +7440,10 @@
                 return { width: Math.max(5, pct) + '%', color };
             };
 
-            const cStats = getStats(ceiling, 'ceil');
-            const vStats = getStats(vis, 'vis');
+            const cStats = metarSky(m).st === 'none' ? { width: '0%', color: 'var(--warn)' } : getStats(ceiling, 'ceil');
+            const vStats = m.visibility?.value == null ? { width: '0%', color: 'var(--sub-text)' } : getStats(vis, 'vis');
             const ceilBar = document.getElementById('gaugeCeil'); ceilBar.style.width = cStats.width; ceilBar.style.backgroundColor = cStats.color;
-            document.getElementById('labelCeilVal').innerText = ceiling === 99999 ? ((m.clouds || []).some(c => ['BKN','OVC','VV'].includes(c.type)) ? 'height unknown' : 'Unlimited') : `${ceiling} ft`;
+            document.getElementById('labelCeilVal').innerText = ceiling === 99999 ? ((m.clouds || []).some(c => ['BKN','OVC','VV'].includes(c.type)) ? 'height unknown' : metarSky(m).st === 'none' ? 'Not reported' : 'Unlimited') : `${ceiling} ft`;
             document.getElementById('labelCeilVal').style.color = cStats.color;
             const visBar  = document.getElementById('gaugeVis'); visBar.style.width  = vStats.width; visBar.style.backgroundColor = vStats.color;
             // Show raw METAR visibility value (same as the card above — no unit conversion)
