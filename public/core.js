@@ -78,7 +78,8 @@
         function addBaseTiles(map) {
             return getMapTileConfig().then(cfg => {
                 if (!cfg) return null;   // no base map available: the map still shows its pins and overlays
-                try { const l = L.tileLayer(cfg.url, cfg.opts).addTo(map); map._efbBase = l; return l; } catch (e) { console.warn('[Map] tile layer failed', e); return null; }
+                // the class lets a theme tint the default map, never a chart or satellite pictures
+                try { const l = L.tileLayer(cfg.url, Object.assign({ className: 'efb-base' }, cfg.opts)).addTo(map); map._efbBase = l; return l; } catch (e) { console.warn('[Map] tile layer failed', e); return null; }
             });
         }
 
@@ -2295,6 +2296,7 @@
             if (typeof mapBarToggle === 'function') mapBarToggle(view === 'map');
             if (view === 'map' && typeof renderMultiMap === 'function') {
                 renderMultiMap({ recenter: true });
+                if (typeof spellTell === 'function') spellTell('map');
             }
         }
 
