@@ -355,6 +355,7 @@
     taf() { candle(); }, zone() { candle(); }, tab() { candle(); title(); enter(); }, pane() { candle(); title(); enter(); }, figures() { signs(); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
   };
   let asked = null;      // the refresh button was tapped while this report was on the screen
+  addEventListener('click', e => { if (on && e.target.closest && e.target.closest('.top-bar [onclick="loadData(true)"]')) TELL.refresh(); }, true);      // before the app itself answers the tap
   S.hear = (what, x) => { if (on && TELL[what]) TELL[what](x); };
   /* a sign in front of each of the four large figures; the app draws them anew with every report */
   function signs() {

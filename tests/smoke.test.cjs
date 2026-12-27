@@ -10835,7 +10835,7 @@ test('small print (5.68.0): no text under 12 px in the app files or on the main 
         assert.ok(r.look.signs >= 3, 'hours worse than the TAF are marked'); assert.equal(r.look.sign, r.look.text, 'the ⚠ in the text colour when the model is off'); assert.equal(r.look.faded, '1', 'not faded with its row');
         assert.ok(r.look.halo && r.look.shadow !== 'none', 'figures wider than their hour keep their own colour around them');
         for (const n of r.look.n) assert.ok(n.w >= 1 && n.h >= 30 && !/, 0\)$|transparent/.test(n.bg), 'NOW line drawn: ' + JSON.stringify(n));
-        assert.equal(Object.keys(r.greys).length, 12); for (const [k, v] of Object.entries(r.greys)) assert.ok(v[0] >= 4.5 && v[1] >= 4.5, `${k}: small print ${v}`);
+        assert.equal(Object.keys(r.greys).length, 13); for (const [k, v] of Object.entries(r.greys)) assert.ok(v[0] >= 4.5 && v[1] >= 4.5, `${k}: small print ${v}`);
     }
 });
 
@@ -11039,7 +11039,7 @@ test('faster loading (testers): the METAR is on screen while the TAF is still on
 test('faster loading: a user who is not a tester gets the same requests as before; the minimums profile chosen on another device stays chosen (testers)', { timeout: 90000 }, async () => {
     await fastApp({ on: false, ls: FAST_DASH }, async a => {
         await a.start(); await a.page.waitForFunction(l => typeof multiDataCache === 'object' && l.every(i => multiDataCache[i] && multiDataCache[i].metar), FAST_LIST, { timeout: 20000 });
-        assert.equal(await a.page.evaluate(() => typeof window.__fast), 'undefined'); assert.ok(a.log.indexOf('access validate') < a.log.findIndex(l => l.startsWith('weather'))); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 0); assert.equal(a.weather().filter(l => / metar /.test(l)).length, 4);
+        assert.equal(await a.page.evaluate(() => typeof window.__fast), 'undefined'); assert.ok(a.log.indexOf('access validate') < a.log.findIndex(l => l.startsWith('weather'))); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 0); assert.deepEqual(a.weather().filter(l => / metar /.test(l)).sort(), FAST_LIST.map(i => 'weather metar ' + i).sort(), 'every METAR once: ' + a.log.join(' | '));
     });
     for (const on of [true, false]) await fastApp({ on, cloud: { efb_mins_active_profile: 'dual' }, ls: { efb_storage_mode: 'cloud', efb_cloud_pin: '246810', efb_mins_active_profile: '"solo"', efb_sync_seeded_v1: '1' } }, async a => {
         await a.start(); await a.shown('rawMetar', 'KMHR 270653Z'); await a.page.waitForTimeout(2500);
