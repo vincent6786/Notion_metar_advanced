@@ -23,7 +23,7 @@
         if (!on || on.fastload !== true || !code) return;
         var KEEP = { metar: 6e5, taf: 18e5, station: 6048e5 };   // how long a saved copy counts as fresh: the same as in secureFetch (core.js)
         var F = window.__fast = {
-            fresh: function (t, i) { var c = read('cache_/api/weather?type=' + t + '&station=' + i); return !!(c && c.data && Date.now() - c.ts < KEEP[t] && (t !== 'station' || 'magnetic_variation' in c.data)); },
+            fresh: function (t, i) { var k = 'cache_/api/weather?type=' + t + '&station=' + i, c = read(k); return !!(c && c.data && Date.now() - c.ts < KEEP[t] && !(window.__anew && c.ts < window.__anew.get(k)) && (t !== 'station' || 'magnetic_variation' in c.data)); },
             old: function (t, list) { return list.filter(function (i) { return !F.fresh(t, i); }); },
             url: function (list) { var m = F.old('metar', list); return m.length ? '/api/weather?type=dash&station=' + m.join(',') + '&taf=' + F.old('taf', list).join(',') + '&info=' + F.old('station', list).join(',') : null; },   // null: nothing to ask
             headers: function () { return { 'x-access-code': get('efb_access_code') || '', 'x-app-version': window.APP_VERSION || '', 'x-app-mode': navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'app' : 'browser' }; },
@@ -193,6 +193,9 @@
             };
             // Spellbound (5.71.0, in testing) has a film of its own: a spark lights the candles in the hall and the ceiling opens to the sky of the last report.
             // Its files are in /spellbound/: spell.js drives the start, hall.js draws. Not there after 3.5 s: the app opens with the still picture behind it.
+            if (window.__spell && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') {   // its style sheet did not come: the usual splash, and app.js (setTheme) asks for it once more
+                window.__spell = false; document.documentElement.classList.remove('spell'); document.getElementById('spellLook').remove();
+            }
             if (window.__spell) {
                 var sf = g('efb_spell_film') || 'day', still = g('efb_spell_hall') === 'still' || +g('efb_spell_slow') >= 2 || media('(prefers-reduced-motion: reduce)');
                 F.id = 'spellbound'; F.len = sf === 'day' && g('efb_spell_day') !== String(ymd) ? 'full' : 'short'; F.still = still;

@@ -801,7 +801,7 @@
         // Everything else is device-local and never leaves the device:
         // efb_storage_mode, efb_cloud_pin, efb_access_code, efb_seen_version, efb_last_load_ts,
         // efb_last_icao, efb_history, efb_tile_cfg, efb_awos_live_v1, efb_onboarded,
-        // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_dash_layout, efb_route_last, efb_coords_v1, efb_launch_next, efb_film_ready, efb_film_day, efb_film_slow, efb_film_all, efb_film_px, efb_film_last, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
+        // efb_worldclock_backup*, efb_wa_model, efb_xmas, efb_xmas_always_2026, efb_metar_decoded, efb_taf_decoded, efb_taftrack_open, efb_dash_tip, efb_dash_layout, efb_route_last, efb_coords_v1, efb_launch_next, efb_film_ready, efb_film_day, efb_film_slow, efb_film_all, efb_film_px, efb_film_last, efb_spell_* (theme Spellbound), efb_no_taf, efb_report_replies_seen, efb_announce_dismissed, efb_hidden_tools_last, efb_crosscheck_open, efb_map_forecast_open, efb_trendcmp_open, efb_mc_*, efb_hidden_aircraft, efb_pref_runways_admin, efb_dash_group_collapsed, efb_warn_seen, cache_* and efb_sync_*.
         const SYNC_KEYS = {
             efb_vis_unit: 'str', efb_temp_unit: 'str', efb_press_unit: 'str', efb_alt_unit: 'str', efb_wind_unit: 'str',
             efb_fuel_type: 'str', efb_gng_duration: 'str', efb_appearance: 'str',
@@ -2606,6 +2606,11 @@
             finally { clearTimeout(timer); }
         }
 
+        // ↻, and a start or a return after more than an hour, want new answers. The saved METAR and TAF stay until the new ones are there (5.71.0): they used
+        // to be deleted first, so without a connection the last report was gone just when it was needed. Everything else is deleted, as before (an old ATIS must not come back).
+        const _sfAnew = window.__anew = new Map();   // key of a saved answer → since when a newer one is wanted (index.html reads it, too)
+        function askAnew(key) { if (/^cache_\/api\/weather\?type=(metar|taf)&/.test(key)) _sfAnew.set(key, Date.now()); else localStorage.removeItem(key); }
+
         // One network request per endpoint at a time: when the weather page and
         // the dashboard ask for the same thing at once, they share the answer.
         const _sfInflight = new Map();
@@ -2636,7 +2641,7 @@
                           : 300000;
             // Station data saved before v5.9.5 has no magnetic variation: fetch it once more.
             const stale = /type=station(&|$)/.test(endpoint) && cachedObj && cachedObj.data && typeof cachedObj.data === 'object' && !('magnetic_variation' in cachedObj.data);
-            if (cachedObj && !stale && Date.now() - cachedObj.ts < freshMs) {
+            if (cachedObj && !stale && !(cachedObj.ts < _sfAnew.get(cacheKey)) && Date.now() - cachedObj.ts < freshMs) {
                 return cachedObj.data;
             }
 
@@ -2703,6 +2708,7 @@
                 // provider-down card. Only serve stale cache for genuine network
                 // failures (device offline / can't reach the server at all).
                 const isServerError = /^API Error: [45]\d\d$/.test(err.message || '');
+                if (/^API Error: 40[04]$/.test(err.message || '') && _sfAnew.has(cacheKey)) localStorage.removeItem(cacheKey);   // there is none any more
                 if (!isServerError && cachedObj) {
                     const ageMin = Math.round((Date.now() - cachedObj.ts) / 60000);
                     console.warn(`[Offline] Serving stale cache for ${endpoint} (${ageMin}m old)`);
@@ -3839,9 +3845,9 @@
                 const ic = icaoVal.trim().toUpperCase(), F = force === 'start' && fastOn() ? window.__fast : null;
                 Object.keys(localStorage).forEach(key => {
                     if (F) { const m = /type=(metar|taf)&/.exec(key); if (m && F.fresh(m[1], ic) && Date.now() - JSON.parse(localStorage.getItem(key)).ts < 60000) return; }   // this start has just brought it
-                    if (key.startsWith('cache_') && key.includes(ic) && !key.includes('type=station')) localStorage.removeItem(key);
+                    if (key.startsWith('cache_') && key.includes(ic) && !key.includes('type=station')) askAnew(key);
                 });
-                console.log(`[Force Refresh] Cleared live data for ${ic}`);
+                console.log(`[Force Refresh] New data wanted for ${ic}`);
             }
             // Reset meteogram interval so new airport gets a fresh timer
             if (window._meteoNowInterval) {

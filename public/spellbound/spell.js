@@ -118,7 +118,10 @@
   }
   function arrive() { if (!root.classList.contains('spell-film')) return; root.classList.remove('spell-film'); if (said) said.classList.remove('say'); root.classList.add('spell-intro'); clearTimeout(arrive.t); arrive.t = setTimeout(() => root.classList.remove('spell-intro'), 1700); if (on) enter(260, true); }
   function over() { if (said) said.remove(); const f = done; done = null; if (f) f(); }
-  function failed(why) { if (root.classList.contains('spell-film')) arrive(); over(); if (L && L.on) L.fail(why); }
+  /* the hall gave up. At a start: is the app not ready yet, the candle stands there again until it is; index.html then opens the app the usual way */
+  function failed(why) {
+    const start = L && L.on, b = id('launchScreen'); if (start) done = null; if (start && !L.ready) { root.classList.remove('spell-film'); if (b) b.classList.remove('lit'); } else if (root.classList.contains('spell-film')) arrive(); over(); if (start) L.fail(why);
+  }
 
   /* ================================================================ 6  THINGS THAT FLY: sparks, quill, wand, owl, letters
      All on one layer over the app (#spellFly) that lets every touch through. calm(): nothing flies with Reduce Motion, small spells off or a hidden page. */
@@ -440,8 +443,8 @@
   async function keep() {
     const c = navigator.connection; if (!on || keep.busy || !window.caches || window.__EFB_SKIP_SW || (c && c.saveData)) return; keep.busy = true;
     try {
-      const name = 'metar-go-spell-' + REV, store = await caches.open(name);
-      for (const f of FILES.concat(still() ? ['clear', 'day', 'dusk', 'few', 'fog', 'rain', 'snow', 'storm'].map(n => `img/still-${pic()}${n}.webp`) : ['hall-data.js'])) {      // one after the other: never in the way of the weather
+      const name = 'metar-go-spell-' + REV, store = await caches.open(name), shown = stage && $('.poster', stage).dataset.n;
+      for (const f of FILES.concat(still() ? ['clear', 'day', 'dusk', 'few', 'fog', 'rain', 'snow', 'storm'].map(n => `img/still-${pic()}${n}.webp`) : ['hall-data.js', ...(shown ? [shown.slice(12)] : [])])) {      // one after the other: never in the way of the weather
         const u = '/spellbound/' + f; if (await store.match(u)) continue; const r = await fetch(u + (f === 'hall-data.js' ? V : ''), { cache: 'force-cache' }); if (!r.ok) throw new Error(u); await store.put(u, r);
       }
       put('efb_spell_ready', REV); for (const k of await caches.keys()) if (k.startsWith('metar-go-spell-') && k !== name) await caches.delete(k);
@@ -454,7 +457,7 @@
   S.wear = want => {
     if (want && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') want = false;      // look.css is not there: leave the app in the base theme's own look
     if (want === on) { if (on) title(); return; } on = want; clearInterval(minute);
-    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box, ink]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); options(); return; }
+    if (!on) { if (root.classList.contains('spell-film')) failed('off'); clearTimeout(arrive.t); root.classList.remove('spell-intro'); if (show) show.pause(true); if (stage) stage.remove(); pulled = aheadOf = null; for (const e of [place, fly, box, ink]) if (e) e.remove(); $$('.sp-sign').forEach(e => e.remove()); options(); return; }
     build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); options(); setTimeout(keep, 9000); setTimeout(() => { if (!calm()) air(); }, 5000); candle(); minute = setInterval(() => { if (document.hidden) return; title(); candle(); }, 30000);
   };
 

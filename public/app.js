@@ -1811,7 +1811,7 @@
 
             // Notes that qualify the verdict: unknown elements and true-wind use
             const gaps = metarGaps(lastMetarObj, currentWind.none), gap = w => gaps.find(g => g.startsWith(w));
-            const xwNotes = gaps.map(g => `<div style="color:var(--warn);margin-top:4px;">• ${g[0].toUpperCase() + g.slice(1)} — not evaluated</div>`).join('')
+            const xwNotes = gaps.map(g => `<div style="color:var(--warn);margin-top:4px;">• ${g[0].toUpperCase() + g.slice(1)}${/ old$/.test(g) ? '' : ' — not evaluated'}</div>`).join('')
                 + _magVarNote(rwyIdent);
 
             // KMHR-specific note about AWOS
@@ -2140,6 +2140,7 @@
             if (sky.st === 'none') out.push('ceiling not reported');
             else if (getCeilingFt(layers) == null && layers.some(c => c && ['BKN', 'OVC', 'VV'].includes(c.type))) out.push('ceiling height not reported');
             if (noWind) out.push('wind not reported');
+            const age = Date.now() - Date.parse(m?.time?.dt); if (age > 72e5) out.push(`the report is ${_ansAge(Math.floor(age / 60000))} old`);   // over 2 h (the limit of the airport finder, too): no longer the weather of now
             return out;
         }
         // Present weather in words: -RA light rain · +TSRA thunderstorm, heavy rain · VCSH showers nearby · FZFG freezing fog
@@ -2183,7 +2184,7 @@
             }
             const cap = t => t.charAt(0).toUpperCase() + t.slice(1), notes = r.unknowns.map(cap);
             if (r.cur.rwyIdent && !r.ev.xwEvaluated && r.cur.peak > 0) notes.push(currentWind.dir === 'VRB' ? 'Crosswind not checked: variable wind' : 'Crosswind not checked: no wind direction');
-            return r.st === 'MARGINAL' ? btn('is-marg', 'MARGINAL', [...notes, ...old]) : btn('is-go', 'GO', [`Within your ${activeMinsProfile.name || ''} limits`.replace('  ', ' '), ...notes, ...old]);
+            return r.st === 'MARGINAL' ? btn('is-marg', 'MARGINAL', [...notes, ...(r.unknowns.some(u => / old$/.test(u)) ? [] : old)]) : btn('is-go', 'GO', [`Within your ${activeMinsProfile.name || ''} limits`.replace('  ', ' '), ...notes, ...old]);
         }
         function _ansTilesHTML(m, sky) {
             const r = gngNow(), limits = goNoGoOnTop(), bad = k => !!(limits && r && r.ev.over.some(o => k.includes(o.k))), W = currentWind, tr = typeof _metarKeyTrends === 'function' ? _metarKeyTrends(m) : {};
@@ -5205,21 +5206,22 @@
             }
         }
 
+        const _metarSavedAt = icao => { try { return JSON.parse(localStorage.getItem(`cache_/api/weather?type=metar&station=${icao}`)).ts || 0; } catch (e) { return 0; } };   // when it was saved here
         async function forceRefreshDashboard() {
             const btn = document.getElementById('multiRefreshBtn');
             if (btn) { btn.classList.add('is-busy'); btn.disabled = true; }
             
             spellTell('post', 'ask');
-            // Clear cached METAR data for all tracked airports
-            multiAirports.forEach(icao => {
-                localStorage.removeItem(`cache_/api/weather?type=metar&station=${icao}`);
-            });
+            // New METARs are wanted for all tracked airports; the saved ones stay until they are there
+            const since = Date.now();
+            multiAirports.forEach(icao => askAnew(`cache_/api/weather?type=metar&station=${icao}`));
             
             await refreshMultiData();
+            const got = !multiAirports.length || multiAirports.some(i => _metarSavedAt(i) >= since);
             
             if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
-            showToast('✅ Dashboard refreshed');
-            spellTell('post', 'here');
+            showToast(got ? '✅ Dashboard refreshed' : navigator.onLine === false ? '📡 No connection. The saved reports stay.' : '⚠️ No new reports came. The saved ones stay.');
+            spellTell('post', got ? 'here' : 'none');
         }
     
         // Pool runner: process `items` with at most `limit` in flight. Returns when
@@ -5299,11 +5301,11 @@
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
             await (fastOn() ? _prefetchDash() : _prefetchMetarBatch());
             await _runPooled(multiAirports, 2, fetchMultiAirportData);
-            // Update last-refreshed stamp
+            // Update last-refreshed stamp (without a connection the old one stays)
             const now = new Date();
             const timeStr = `${now.getUTCHours().toString().padStart(2,'0')}:${now.getUTCMinutes().toString().padStart(2,'0')}Z`;
             const el = document.getElementById('multiLastUpdated');
-            if (el) el.innerText = `Updated ${timeStr}`;
+            if (el && multiAirports.some(i => Date.now() - _metarSavedAt(i) < 600000)) el.innerText = `Updated ${timeStr}`;
 
             // If we're grouping by country/continent and a just-fetched airport's
             // country is now known (it wasn't at render time — e.g. an airport outside

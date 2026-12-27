@@ -57,16 +57,17 @@ function whoamiMock(route, u, secret) {
     return true;
 }
 
-function serve(first) {   // first(path, file, res): true = it answers itself
+function serve(first) {   // first(path, file, res, req): true = it answers itself (asked for every file, and for /api/, which this server does not have)
     const server = http.createServer((req, res) => {
         let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
         if (p === '/') p = '/index.html';
         const file = path.join(ROOT, p);
         if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+            if (first && p.startsWith('/api/') && first(p, file, res, req)) return;
             res.statusCode = 404; return res.end('not found');
         }
         res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');
-        if (first && first(p, file, res)) return;
+        if (first && first(p, file, res, req)) return;
         fs.createReadStream(file).pipe(res);
     });
     return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
@@ -1528,7 +1529,7 @@ test('AWC user: dashboard refresh makes one metar_batch request and no per-airpo
         await page.waitForTimeout(4000);
         await page.evaluate(() => { window._efbDataSource = 'awc'; multiAirports = ['RCTP', 'RCSS', 'KMHR']; });
 
-        // forced refresh: METAR cache entries removed, so only the batch can fill them
+        // forced refresh: new METARs are wanted although the saved ones are fresh, and the batch brings them all
         seen.batch.length = 0; seen.metar = 0;
         await page.evaluate(() => forceRefreshDashboard());
         assert.equal(seen.batch.length, 1, 'exactly one batch request');
@@ -10594,7 +10595,7 @@ test('METAR figures (5.68.0): gusts, variable and missing wind, fractions, metre
     assert.equal(c.metres[3], 'Visibility 3,000 m 1.86 SM, light rain, mist'); assert.match(c.metres[2], /tailwind 18 kt$/);
     assert.deepEqual([c.cavok[3], c.cavok[4]], ['Visibility 10 km+ no weather reported', 'Ceiling None CAVOK']);
     assert.equal(c.nothing[0], 'MARGINAL Visibility not reported Ceiling not reported Wind not reported');
-    assert.equal(c.old[0], 'GO Within your SOLO limits The report is 3 h 20 min old');
+    assert.equal(c.old[0], 'MARGINAL The report is 3 h 20 min old');      // over 2 h: no longer the weather of now (5.71.0)
     for (const [name, bar, st, tool] of r.tool) assert.ok(bar === { GO: 'GO', MARGINAL: 'MARGINAL', NOGO: 'NO-GO' }[st] && tool === bar, `${name}: bar ${bar}, verdict ${st}, tool ${tool}`);
     assert.deepEqual(r.near, ['Ceiling 1,900 ft, your limit 2,000', 'Visibility 1.86 SM, your limit 3', 'Crosswind 10.4 kt, your limit 10'], 'never “10 kt, your limit 10”');
     assert.deepEqual(r.wx, ['-RA = light rain', '+TSRA = thunderstorm, heavy rain', 'VCTS = thunderstorm nearby', 'VCSH = showers nearby', 'SHSN = snow showers', '-SHRA = light rain showers', 'FZFG = freezing fog', 'BCFG = patches of fog', 'MIFG = shallow fog', 'BLSN = blowing snow',
@@ -11163,4 +11164,304 @@ test('nearby airport window: speeds converted to the unit of the app, gusts show
     assert.deepEqual(r.cavok, ['Calm', '10 km+', 'None']);
     assert.deepEqual(r.none, ['Not reported', 'Not reported', 'Not reported']);
     assert.equal(r.elev, '0 ft'); assert.deepEqual(r.low, []);
+});
+
+test('without a connection the last METAR and TAF stay (they were deleted before the new ones were asked for): ↻, a start or a return after more than an hour, the dashboard; the verdict says how old the report is', { timeout: 60000 }, async () => {
+    const m = icao => _metar(icao, { ageMin: 185, raw: `${icao} 031200Z 05008KT 9999 FEW020 24/20 Q1014 ${icao}OLD` }), t0 = Date.now() - 4 * 3600000, taf = { station: 'KMHR', raw: 'TAF KMHR 031100Z 0312/0418 05010KT 9999 FEW020', units: { visibility: 'm', wind_speed: 'kt', altitude: 'ft' }, time: { dt: new Date(t0).toISOString() }, start_time: { dt: new Date(t0).toISOString() }, end_time: { dt: new Date(t0 + 30 * 3600000).toISOString() },
+        forecast: [{ type: 'FROM', start_time: { dt: new Date(t0).toISOString() }, end_time: { dt: new Date(t0 + 30 * 3600000).toISOString() }, raw: '05010KT 9999 FEW020', sanitized: '05010KT 9999 FEW020', wind_direction: { value: 50, repr: '050' }, wind_speed: { value: 10 }, visibility: { value: 9999, repr: '9999' }, clouds: [{ type: 'FEW', altitude: 20 }], wx_codes: [], flight_rules: 'VFR' }] };
+    const { result: r, errors } = await withApi({ stations: { KMHR: _stn('KMHR'), KSFO: _stn('KSFO') }, metars: { KMHR: m('KMHR'), KSFO: m('KSFO') }, tafs: { KMHR: taf } }, async (page, load) => {
+        let dead = false, noTaf = false; await page.route('**/api/**', r => dead ? r.abort('internetdisconnected') : noTaf && /type=taf&/.test(r.request().url()) ? r.fulfill({ status: 404, json: { error: 'none' } }) : r.fallback());
+        const see = () => page.evaluate(() => ({ metar: document.getElementById('rawMetar').textContent.trim().split('⚠️')[0], taf: /TAF KMHR/.test(document.getElementById('rawTaf').textContent), kept: ['metar', 'taf'].map(t => !!localStorage.getItem(`cache_/api/weather?type=${t}&station=KMHR`)), banner: !document.getElementById('offlineBanner').classList.contains('hidden') && /Showing cached data/.test(document.getElementById('offlineBanner').textContent), go: (document.querySelector('#mAns .ma-go') || { innerText: '' }).innerText.replace(/\s+/g, ' ').replace('›', '').trim(), card: !!document.querySelector('.load-err-banner') }));
+        const force = () => page.evaluate(async () => { const at = Date.now(); loadData(true); await new Promise(r => setTimeout(r, 1500)); return at; }), asked = []; page.on('request', q => { const u = new URL(q.url()); if (u.pathname === '/api/weather') asked.push(u.searchParams.get('type')); });
+        await page.evaluate(() => { localStorage.setItem('efb_no_go_banner_enabled', 'true'); activeMinsProfile = { name: 'SOLO', minCeil: 1500, minVis: 5, maxSteady: 20, maxPeak: 25, maxGust: 10, maxXW: 12 }; }); await load('KMHR'); await page.evaluate(() => localStorage.setItem('cache_/api/atis?station=KMHR', JSON.stringify({ ts: Date.now() - 6e5, data: { x: 1 } })));
+        const out = { on: await see() }; asked.length = 0; await force(); out.asked = ['metar', 'taf'].map(t => asked.filter(a => a === t).length);      // with a connection: asked anew although the saved ones are fresh
+        dead = true; await page.evaluate(() => localStorage.setItem('cache_/api/atis?station=KMHR', '{"ts":1,"data":{}}')); await force(); out.off = await see(); out.atis = await page.evaluate(() => localStorage.getItem('cache_/api/atis?station=KMHR'));
+        // the dashboard's ↻
+        dead = false; await page.evaluate(async () => { document.getElementById('toggleMultiDashboard').checked = true; multiAirports = ['KMHR', 'KSFO']; multiDataCache = {}; renderMultiDashboard(); await refreshMultiData(); document.getElementById('multiLastUpdated').innerText = 'Updated 01:02Z'; window.__say = []; const s = showToast; window.showToast = (t, ...a) => { window.__say.push(t); return s(t, ...a); }; });
+        const dash = () => page.evaluate(async () => { window.__say.length = 0; await forceRefreshDashboard(); return { raw: multiAirports.map(i => /OLD$/.test((multiDataCache[i] || { metar: { raw: '' } }).metar.raw)), err: /Fetch error|failed|Could not/i.test(document.getElementById('multiGrid').innerText), say: window.__say.filter(t => /reports|refreshed/.test(t)), stamp: document.getElementById('multiLastUpdated').innerText === 'Updated 01:02Z' }; });
+        dead = true; await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^cache_.*type=metar&/.test(k)) { const o = JSON.parse(localStorage.getItem(k)); o.ts = Date.now() - 72e5; localStorage.setItem(k, JSON.stringify(o)); } }); out.dashOff = await dash(); dead = false; out.dashOn = await dash();
+        // the provider says that there is no TAF any more: then the saved one goes
+        noTaf = true; await force(); out.none = await see();
+        return out;
+    });
+    assert.deepEqual(errors, []); const raw = 'KMHR 031200Z 05008KT 9999 FEW020 24/20 Q1014 KMHROLD', verdict = /^MARGINAL The report is 3 h 0[5-7] min old$/;
+    assert.deepEqual([r.on.metar, r.on.taf, r.on.kept, r.on.banner, r.on.card], [raw, true, [true, true], false, false]); assert.match(r.on.go, verdict); assert.deepEqual(r.asked, [1, 1], 'a forced refresh asks once each');
+    assert.deepEqual([r.off.metar, r.off.taf, r.off.kept, r.off.banner, r.off.card], [raw, true, [true, true], true, false]); assert.match(r.off.go, verdict); assert.equal(r.atis, null, 'an old ATIS is not kept');
+    assert.deepEqual(r.dashOff, { raw: [true, true], err: false, say: ['⚠️ No new reports came. The saved ones stay.'], stamp: true }); assert.deepEqual([r.dashOn.raw, r.dashOn.say, r.dashOn.stamp], [[true, true], ['✅ Dashboard refreshed'], false]);
+    assert.deepEqual([r.none.metar, r.none.taf, r.none.kept], [raw, false, [true, false]]);
+});
+
+/* ── Theme "Spellbound" (5.71.0, Features in testing "spellbound"), all in public/spellbound/ ──
+   HALL_JS: the hall is drawn very small and never counts as too slow, so a machine without a graphics chip can play the film; { slow: true } does the
+   opposite: every film counts as too slow. A browser without WebGL 2 shows the still picture instead: that is a pass, too. */
+const SPELL = path.join(ROOT, 'spellbound'), HALL_JS = o => { const src = fs.readFileSync(path.join(SPELL, 'hall.js'), 'utf8'), out = src.replace('d = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2', 'd = .2, w = Math.max(2').replace('Math.sqrt(1.15e6 / (w * h))', 'Math.sqrt(5e3 / (w * h))').replace(/!this\.patient/g, 'false').replace('if (this.judge(gap, film)) return;', o.slow ? "if (film && this.seen > 300) { this.fail('too slow'); return; }" : 'if (this.judge(gap, film)) return;');
+    assert.ok(/d = \.2, w/.test(out) && /sqrt\(5e3/.test(out) && (src.match(/!this\.patient/g) || []).length === 2 && (!o.slow || /this\.seen > 300/.test(out)), 'the limits these tests change are still there'); return out; };
+const SP_NOW = () => Math.floor(Date.now() / 3600000) * 3600000, SP_DH = ms => { const d = new Date(ms); return String(d.getUTCDate()).padStart(2, '0') + String(d.getUTCHours()).padStart(2, '0'); };
+const SP_METAR = (icao, body, rules, o) => ({ station: icao, raw: `${icao} ${SP_DH(Date.now() - 900e3)}55Z ${body}`, sanitized: '', type: 'METAR', flight_rules: rules, time: { dt: new Date(Date.now() - 900e3).toISOString() }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt', altitude: 'ft', temperature: 'C' }, wx_codes: [], wind_variable_direction: [], wind_gust: null, temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 }, ...o });
+/* a forecast with every kind of group: FROM, BECMG, TEMPO, INTER, PROB30, PROB30 TEMPO */
+function SP_TAF(icao) {
+    const t = SP_NOW(), H = 3600000, g = (type, a, b, text, o = {}) => ({ type, start_time: { dt: new Date(t + a * H).toISOString() }, end_time: { dt: new Date(t + b * H).toISOString() }, raw: text, sanitized: text, wind_direction: null, wind_speed: null, wind_gust: null, visibility: null, clouds: [], wx_codes: [], probability: null, flight_rules: 'VFR', ...o });
+    const w = (d, s, gust) => ({ wind_direction: { value: d, repr: String(d).padStart(3, '0') }, wind_speed: { value: s }, wind_gust: gust ? { value: gust } : null }), v = x => ({ visibility: { value: x, repr: x > 5 ? 'P6' : String(x) } }), c = (...l) => ({ clouds: l.map(([type, altitude, modifier]) => ({ type, altitude, modifier: modifier || null })) }), x = r => ({ wx_codes: r.split(' ').map(repr => ({ repr })) }), at = (a, b) => `${SP_DH(t + a * H)}/${SP_DH(t + b * H)}`, fm = a => `FM${SP_DH(t + a * H)}00`;
+    const F = [g('FROM', -3, 5, `${at(-3, 21)} 15012G20KT P6SM -RA OVC045`, { ...w(150, 12, 20), ...v(6), ...c(['OVC', 45]), ...x('-RA') }), g('TEMPO', -1, 3, `TEMPO ${at(-1, 3)} 3SM RA BKN020`, { ...v(3), ...c(['BKN', 20]), ...x('RA') }), g('BECMG', 5, 7, `BECMG ${at(5, 7)} BKN025`, c(['BKN', 25])), g('INTER', 6, 9, `INTER ${at(6, 9)} 2SM SHRA`, { ...v(2), ...x('SHRA') }),
+        g('FROM', 10, 16, `${fm(10)} 19014KT 1/2SM FG OVC004`, { ...w(190, 14), ...v(.5), ...c(['OVC', 4]), ...x('FG') }), g('PROB', 11, 13, `PROB30 ${at(11, 13)} 1/4SM FG VV002`, { ...v(.25), ...c(['VV', 2]), ...x('FG'), probability: { value: 30 } }), g('FROM', 16, 21, `${fm(16)} 28008KT P6SM SKC`, { ...w(280, 8), ...v(6) }), g('PROB30 TEMPO', 17, 19, `PROB30 TEMPO ${at(17, 19)} 5SM TSRA SCT030CB`, { ...v(5), ...c(['SCT', 30, 'CB']), ...x('TSRA'), probability: { value: 30 } })];
+    return { station: icao, raw: `TAF ${icao} ${SP_DH(t - 3 * H)}00Z ` + F.map(f => f.raw).join(' '), time: { dt: new Date(t - 3 * H).toISOString() }, start_time: { dt: new Date(t - 3 * H).toISOString() }, end_time: { dt: new Date(t + 21 * H).toISOString() }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt', altitude: 'ft' }, forecast: F };
+}
+const SP_LS = { efb_access_code: 'SPL-T1', efb_storage_mode: 'local', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_multi_dashboard_enabled: 'true', efb_multi_airports: '["KMHR","KSFO","KSMF"]' };
+/* o: on (the user has the feature, default yes), saved (what this device knew before, default = on), ls, slow, noGl, calm (Reduce Motion), gone (a file that is missing; times: only so many times), viewport */
+async function spellApp(o, run) {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, opts = { ...DEVICE, viewport: o.viewport || { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block', reducedMotion: o.calm ? 'reduce' : 'no-preference' };
+    const browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext(opts), on = o.on !== false, asked = [], errors = [], logs = [];
+        await ctx.route(/open-meteo\.com\/|aviationweather\.gov/, r => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":true}' }));
+        const rwy = [['04L', '22R', 55, 11301], ['04R', '22L', 55, 6081]].map(([ident1, ident2, b, length_ft]) => ({ ident1, ident2, bearing1: b, bearing2: b + 180, length_ft, width_ft: 150 })), one = (icao, name, latitude, longitude) => ({ icao, name, city: name, country: 'US', latitude, longitude, elevation_ft: 98, magnetic_variation: 13, runways: rwy });
+        const S = { KMHR: one('KMHR', 'Sacramento Mather', 38.5539, -121.2976), KSFO: one('KSFO', 'SAN FRANCISCO INTL', 37.6189, -122.3750), KSMF: one('KSMF', 'Sacramento International Airport', 38.6954, -121.5908) };
+        const M = { KMHR: SP_METAR('KMHR', '15016KT 9SM -RA BKN045 10/02 A3005 RMK AO2', 'VFR', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [{ type: 'BKN', altitude: 45 }], wx_codes: [{ repr: '-RA' }] }),
+            KSFO: SP_METAR('KSFO', '28018G26KT 2SM BR OVC008 12/11 A2970', 'IFR', { wind_direction: { value: 280, repr: '280' }, wind_speed: { value: 18 }, wind_gust: { value: 26 }, visibility: { value: 2, repr: '2' }, clouds: [{ type: 'OVC', altitude: 8 }], wx_codes: [{ repr: 'BR' }] }), KSMF: SP_METAR('KSMF', 'VRB03KT 5SM HZ BKN025 11/07 A3006', 'MVFR', { wind_direction: { value: null, repr: 'VRB' }, wind_speed: { value: 3 }, visibility: { value: 5, repr: '5' }, clouds: [{ type: 'BKN', altitude: 25 }], wx_codes: [{ repr: 'HZ' }] }) };
+        await ctx.route(`${base}/api/**`, async route => {
+            const u = new URL(route.request().url()), t = u.searchParams.get('type'), k = (u.searchParams.get('station') || '').toUpperCase(); let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false } });
+            if (u.pathname === '/api/access' && b.action === 'validate') return route.fulfill({ json: { valid: true, name: 'Test' } });
+            if (u.pathname === '/api/access' && b.action === 'get_config') return route.fulfill({ json: { hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { spellbound: on }, feature_modes: { spellbound: 'testers' } } });
+            const j = u.pathname === '/api/weather' && (t === 'metar' ? M[k] : t === 'station' ? S[k] : t === 'taf' ? S[k] && SP_TAF(k) : null);
+            return j ? route.fulfill({ json: j }) : route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('**/spellbound/hall.js*', r => r.fulfill({ contentType: 'application/javascript', body: HALL_JS(o) }));
+        let missed = 0; if (o.gone) await ctx.route(new RegExp('/spellbound/' + o.gone), r => o.times && ++missed > o.times ? r.continue() : r.fulfill({ status: 404, body: '' }));
+        await ctx.addInitScript(({ ls, noGl }) => {
+            for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]);
+            const later = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => later(f, ms === 3500 ? 30000 : ms, ...a);      // the limit for a start on a weak network
+            if (noGl) { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); }; }
+            const T = window.__T = { said: '', n: 0 }, t0 = performance.now(), mark = k => { if (T[k] == null) T[k] = Math.round(performance.now() - t0); };
+            const count = () => { if (document.documentElement && document.documentElement.classList.contains('spell-film')) T.n++; requestAnimationFrame(count); }; requestAnimationFrame(count);      // pictures of the film: a slow machine shows as many, only later
+            setInterval(() => { const l = document.getElementById('launchScreen'), c = document.documentElement.classList, w = document.querySelector('#spellWords .tells'); if (!l) return; if (c.contains('spell-film')) mark('film'); if (w && w.textContent) T.said = w.textContent; if (window.__startFilm && window.__startFilm.len) T.len = window.__startFilm.len; if (l.dataset.dismissed) mark('ready'); if (l.classList.contains('lit') && !c.contains('spell-film') && !l.dataset.dismissed) mark('bare');      // the app would be seen before it is ready
+                if (l.style.display === 'none') mark('gone'); }, 5);
+        }, { noGl: !!o.noGl, ls: { ...SP_LS, efb_theme: '"spellbound"', efb_features_last: JSON.stringify({ spellbound: o.saved ?? on }), 'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: M.KMHR }), 'cache_/api/weather?type=station&station=KMHR': JSON.stringify({ ts: Date.now(), data: S.KMHR }), ...(o.ls || {}) } });
+        const page = await ctx.newPage(); page.setDefaultTimeout(20000);
+        page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/^\[spellbound\]/.test(m.text())) logs.push(m.text()); }); page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/spellbound/')) asked.push(u.pathname.slice(12)); });
+        const app = { page, asked, base, ctx, ls: k => page.evaluate(k => localStorage.getItem(k), k),
+            /* opens the app and waits until the start screen is gone; then what is on the page */
+            start: async () => { asked.length = 0; await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && __T.gone != null && !document.getElementById('spellWords'), null, { timeout: 45000 }); await page.waitForFunction(() => { try { return typeof loadData === 'function' && lastMetarObj && lastMetarObj.station === 'KMHR' && stationData; } catch (e) { return false; } });
+                return page.evaluate(() => ({ ...__T, body: document.body.className.split(' ').filter(c => /^(theme|spell)-/.test(c)).sort().join(' '), html: document.documentElement.classList.contains('spell'), hall: (e => !e ? 'none' : e.classList.contains('live') ? 'live' : e.classList.contains('no-hall') ? 'still' : 'dark')(document.getElementById('spellStage')), words: !!document.getElementById('spellWords'), x: document.body.getBoundingClientRect().left })); } };
+        await run(app);
+        assert.deepEqual(errors, []); assert.deepEqual(logs, [], 'the theme reports no fault of its own');
+    } finally { await browser.close(); server.close(); }
+}
+
+test('Spellbound files (5.71.0): the saved set is complete and has the right mark, everything the style sheet and the program name exists, nothing Safari before 16.4 cannot read', () => {
+    const read = f => fs.readFileSync(path.join(SPELL, f), 'utf8'), js = read('spell.js'), hall = read('hall.js'), css = read('look.css'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), all = fs.readdirSync(SPELL, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\./.test(f)).sort();
+    const big = all.filter(f => /^(font\/.*\.woff2|hall-data\.js|img\/.*)$/.test(f)), h = require('node:crypto').createHash('sha256'); for (const f of big) h.update(f).update(fs.readFileSync(path.join(SPELL, f))); const rev = h.digest('hex').slice(0, 8);
+    assert.equal(/SPELL_REV\s*= '(\w+)'/.exec(sw)[1], rev, 'sw.js: SPELL_REV'); assert.equal(/const REV = '(\w+)'/.exec(js)[1], rev, 'spell.js: REV');
+    assert.deepEqual(all.filter(f => !big.includes(f)), ['font/OFL.txt', 'hall.js', 'look.css', 'spell.js']); assert.deepEqual(/SPELL_CODE\s*= \[(.*?)\]/.exec(sw)[1].match(/[\w.-]+\.(css|js)/g).sort(), ['hall.js', 'look.css', 'spell.js']);
+    const FILES = new Function('return ' + /FILES = (.*);$/m.exec(js)[1])(), skies = ['clear', 'day', 'dusk', 'few', 'fog', 'rain', 'snow', 'storm'], stills = ['', 'w-'].flatMap(p => skies.map(n => `img/still-${p}${n}.webp`));
+    assert.deepEqual([...FILES, ...stills, 'hall-data.js'].sort(), big, 'every big file belongs to the saved set, and nothing else is in it');
+    for (const m of css.matchAll(/url\(["']?(\/spellbound\/[^"')]+)["']?\)/g)) assert.ok(all.includes(m[1].slice(12)), 'look.css: ' + m[1]);
+    for (const m of js.matchAll(/\$\{IMG\}([\w-]+\.\w+)/g)) assert.ok(all.includes('img/' + m[1]), 'spell.js: ' + m[1]);
+    for (const [n, t] of [['spell.js', js], ['hall.js', hall]]) { assert.ok(!/\(\?<[=!]/.test(t), n + ': no lookbehind'); assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(t), n + ': asks no other server'); }
+    const MB = L => L.reduce((a, f) => a + fs.statSync(path.join(SPELL, f)).size, 0) / 1048576, live = MB([...FILES, 'hall-data.js']), still = Math.max(...[0, 8].map(i => MB([...FILES, ...stills.slice(i, i + 8)])));
+    assert.ok(live < 1.5 && still < 2.8, `what a device keeps: ${live.toFixed(1)} MB with the living hall, ${still.toFixed(1)} MB with the still pictures`);
+});
+
+test('Spellbound is for testers (5.71.0): others do not see it and load nothing of it; taken away, the usual look comes back and its files go; picked in Settings it comes without a reload', { timeout: 90000 }, async () => {
+    const names = page => page.evaluate(() => ({ opts: [...document.getElementById('themeSelect').options].map(o => o.value).includes('spellbound'), all: window._themeOptAll.map(o => o.textContent).find(t => /Spellbound/.test(t)), body: /spell/.test(document.body.className), html: document.documentElement.className.includes('spell'), ready: localStorage.getItem('efb_spell_ready'), theme: localStorage.getItem('efb_theme'), left: ['spellStage', 'spellPlace', 'spellFly', 'spellCandle'].filter(n => document.getElementById(n)) }));
+    // somebody without the feature, whose backup brought the theme along (a second device, or a tester who is none any more)
+    await spellApp({ on: false, ls: { efb_spell_ready: 'part' } }, async ({ page, start, asked }) => {
+        const s = await start(), n = await names(page); assert.deepEqual([asked, s.film, s.body, s.html, s.hall], [[], undefined, '', false, 'none']);
+        assert.deepEqual(n, { opts: false, all: n.all, body: false, html: false, ready: null, theme: '"default"', left: [] });
+        await page.evaluate(() => setTheme('spellbound', true)); assert.deepEqual([asked, (await names(page)).theme], [[], '"default"'], 'nor by any other way');
+    });
+    // this device still thinks he is a tester; the server says no a moment later
+    await spellApp({ on: false, saved: true, ls: { efb_spell_ready: 'x' } }, async ({ page, start }) => {
+        await start(); await page.waitForFunction(() => !document.body.classList.contains('theme-spellbound'));
+        const n = await names(page); assert.deepEqual([n.opts, n.body, n.html, n.ready, n.theme, n.left], [false, false, false, null, '"default"', []]);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-sign').length), 0);
+    });
+    // a tester picks it: files come once, the look changes when they are here, and back again without a trace
+    await spellApp({ ls: { efb_theme: '"default"', efb_appearance: 'light' } }, async ({ page, start, asked }) => {
+        const s = await start(); assert.deepEqual([asked, s.body, (await names(page)).opts], [[], 'theme-daylight', true]);
+        await page.evaluate(() => { openSettingsPage('look'); const e = document.getElementById('themeSelect'); e.value = 'spellbound'; e.dispatchEvent(new Event('change')); }); await page.waitForFunction(() => document.body.classList.contains('spell-candle') && !document.getElementById('spellOptions').hidden);
+        assert.equal(await page.evaluate(() => document.getElementById('appearanceNote')?.textContent || [...document.querySelectorAll('#settingsHub *')].map(e => e.childElementCount ? '' : e.textContent).find(t => /own light/.test(t))), 'Spellbound has its own light: choose its paper under Spellbound options.');
+        await page.evaluate(() => { document.getElementById('themeSelect').value = 'default'; setTheme('default', true); }); const n = await names(page); assert.deepEqual([n.body, n.html, n.left], [false, false, []]); assert.equal(await page.evaluate(() => document.body.classList.contains('theme-daylight') && document.getElementById('spellOptions').hidden), true);
+        const once = asked.length; await page.evaluate(() => setTheme('spellbound', true)); assert.ok(await page.evaluate(() => document.body.classList.contains('spell-candle') && !!document.getElementById('spellStage'))); assert.ok(!asked.slice(once).some(f => /css|\.js/.test(f)), 'its programs are loaded once');
+    });
+});
+
+const SP_DAY = { efb_spell_day: '0' }, spCode = l => l.filter(f => /\.js$/.test(f)).sort();
+async function spStart(o, check) { await spellApp(o, async app => { const s = await app.start(); assert.deepEqual([s.body, s.html, s.words, s.x, s.bare], ['spell-candle theme-daylight theme-spellbound', true, false, 0, undefined], JSON.stringify(s)); await check(s, app); }); }
+test('Spellbound film (5.71.0): it shows the sky of the last report, is short from the second time, a tap ends it, and a device that is too slow twice gets the picture', { timeout: 120000 }, async () => {
+    const day = SP_DAY, code = spCode, one = spStart;
+    // the films one after the other: each needs the machine for itself
+    await one({ ls: day }, async (s, app) => {      // the first start of the day
+        assert.equal(s.len, 'full'); if (s.film == null) { assert.equal(s.hall, 'still', 'no WebGL 2 in this browser'); return; }
+        assert.ok(s.gone - s.film > 6000, 'the whole film: ' + (s.gone - s.film)); assert.equal(s.said, 'Sacramento MatherLight rain, wind 16 knots'); assert.equal(s.hall, 'live'); assert.deepEqual(code(app.asked), ['hall-data.js', 'hall.js', 'spell.js']);
+        const t = await app.start(); assert.equal(t.len, 'short'); assert.ok(t.film != null && t.n < s.n * .8, `the short one: ${t.n} pictures after ${s.n}`);
+    });
+    await spellApp({ ls: day }, async ({ page, base }) => {      // a tap ends the film
+        await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && (__T.film != null || __T.gone != null), null, { timeout: 45000 }); if (await page.evaluate(() => __T.film == null)) return;
+        assert.match(await page.textContent('#spellWords .ver'), /^Version \d+\.\d+\.\d+$/); await page.waitForFunction(() => __T.ready != null, null, { timeout: 30000 }); const t = await page.evaluate(() => performance.now()); await page.click('#spellWords .skip'); await page.waitForFunction(() => __T.gone != null); assert.ok(await page.evaluate(() => performance.now()) - t < 4500);
+    });
+    await one({ ls: day, slow: true }, async (s, app) => { if (s.film != null) assert.deepEqual([s.hall, await app.ls('efb_spell_slow')], ['still', '1']); const t = await app.start(); if (t.film == null) return; const u = await app.start(); assert.equal(await app.ls('efb_spell_slow'), '2'); assert.deepEqual([u.film, u.hall, code(app.asked)], [undefined, 'still', ['spell.js']], 'too slow twice: the picture from now on'); });
+});
+
+test('Spellbound start without a film (5.71.0): none on request, still picture, Reduce Motion, no WebGL, files missing, no saved report: the app always opens', { timeout: 120000 }, async () => {
+    const day = SP_DAY, code = spCode, one = spStart, d = new Date(), today = { efb_spell_day: String(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) };
+    await Promise.all([
+        one({ ls: { efb_spell_film: 'off' } }, async s => assert.deepEqual([s.film, s.said], [undefined, ''])),
+        one({ ls: { ...day, efb_spell_hall: 'still' } }, async (s, app) => { assert.deepEqual([s.film, s.hall, code(app.asked)], [undefined, 'still', ['spell.js']], 'a still picture needs no program for the hall'); assert.match(await app.page.evaluate(() => document.querySelector('#spellStage .poster').src), /still-rain\.webp$/); }),
+        one({ ls: day, calm: true }, async (s, app) => { assert.deepEqual([s.film, s.hall, code(app.asked)], [undefined, 'still', ['spell.js']]); assert.equal(await app.page.evaluate(() => { setTab('taf'); setTab('metar'); return document.querySelectorAll('.sp-enter, .sp-draw, #spellFly').length; }), 0, 'Reduce Motion: nothing moves'); }),
+        one({ ls: day, noGl: true }, async s => assert.deepEqual([s.film, s.hall], [undefined, 'still'])),
+    ]);
+    await Promise.all([
+        one({ ls: day, gone: 'hall\\.js' }, async s => assert.deepEqual([s.film, s.hall], [undefined, 'still'])),
+        spellApp({ ls: day, gone: 'spell\\.js' }, async ({ start }) => { const s = await start(); assert.deepEqual([s.film, s.hall], [undefined, 'none']); }),
+        spellApp({ ls: day, gone: 'look\\.css' }, async ({ start, page, ls }) => { const s = await start(); assert.deepEqual([s.film, s.hall, s.body, s.html, s.x, await ls('efb_theme')], [undefined, 'none', '', false, 0, '"spellbound"'], 'without its style sheet the theme leaves the app alone; the choice stays for the next start'); }),
+        spellApp({ ls: day, gone: 'look\\.css', times: 1 }, async ({ start, page }) => { await start(); await page.waitForFunction(() => document.body.classList.contains('theme-spellbound') && document.getElementById('spellStage') && document.getElementById('spellPlace'), null, { timeout: 20000 }); }),      // it comes at the second try, without a film
+        spellApp({ ls: { ...today, efb_default_station: 'null', 'cache_/api/weather?type=metar&station=KMHR': '{"broken' } }, async ({ page, base }) => { await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && __T.gone != null, null, { timeout: 45000 }); assert.equal(await page.evaluate(() => __T.said), '', 'no saved report: the film says nothing'); }),
+    ]);
+});
+
+const SP_CALM = { efb_spell_hall: 'still', efb_spell_film: 'off' };      // no film and no hall: only the look
+test('Spellbound on the screens (5.71.0): the same words and figures as the usual look; at phone, iPad and computer size nothing sticks out, in both papers', { timeout: 120000 }, async () => {
+    await spellApp({ ls: { ...SP_CALM, efb_spell_small: 'off', efb_theme: '"graphite"' } }, async ({ page, start }) => {
+        await start(); const TABS = ['dashboard', 'metar', 'taf', 'weather', 'info', 'atc', 'tools', 'learn'];
+        const words = () => page.evaluate(async T => { const out = {}; for (const t of T) { setTab(t); await new Promise(r => setTimeout(r, 90)); const e = document.getElementById('tab-' + t).cloneNode(true); e.querySelectorAll('#spellCandle, style, script').forEach(x => x.remove()); out[t] = e.textContent.replace(/\d+ min\b/g, 'N min').replace(/\d\d:\d\d(:\d\d)?/g, 'hh:mm').replace(/\s+/g, ' ').trim(); } return out; }, TABS);
+        await words(); await page.waitForTimeout(600); const usual = await words(); assert.ok(usual.metar.includes('150° 16') && usual.dashboard.includes('KSFO'), usual.metar.slice(0, 200));
+        for (const paper of ['candle', 'moon']) {
+            await page.evaluate(p => { localStorage.setItem('efb_spell_paper', p); setTheme('spellbound', true); }, paper); await page.waitForFunction(p => document.body.classList.contains('spell-' + p) && document.getElementById('spellPlace'), paper); await page.evaluate(() => document.fonts.ready.then(() => 0));
+            const mine = await words(); for (const t of TABS) assert.equal(mine[t], usual[t], `${paper}, ${t}: the same text`);
+            for (const [w, h] of [[320, 568], [360, 740], [390, 844], [768, 1024], [1180, 820], [1440, 900]]) {
+                await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(120);
+                const bad = await page.evaluate(async T => { const out = []; for (const t of T) { setTab(t); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const D = document.documentElement, c = document.getElementById('content-scroll'), v = document.getElementById('tab-' + t).getBoundingClientRect(), i = document.getElementById('icao');
+                    if (D.scrollWidth > innerWidth || c.scrollWidth > c.clientWidth + 1) out.push([t, 'wide', D.scrollWidth, c.scrollWidth - c.clientWidth]); if (document.body.getBoundingClientRect().left !== 0 || v.left < -1 || v.right > innerWidth + 1) out.push([t, 'place', v.left, v.right]);
+                    if (innerWidth >= 346 && i.scrollWidth > i.clientWidth + 1) out.push([t, 'the airport code is cut', i.scrollWidth, i.clientWidth]); for (const e of document.querySelectorAll('.top-bar > *, .top-bar button')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 1 || r.left < -1)) out.push([t, 'top bar', e.id || e.className, r.right]); } } return out; }, TABS);
+                assert.deepEqual(bad, [], `${paper} ${w} x ${h}`);
+            }
+            await page.setViewportSize({ width: 390, height: 844 });
+        }
+        // the title and the seal belong to the report
+        assert.deepEqual(await page.evaluate(() => { setTab('metar'); const p = document.getElementById('spellPlace'); return [p.querySelector('h2').textContent, p.querySelector('p').textContent.replace(/\d+/g, '0'), p.querySelector('.sp-seal').dataset.c, p.querySelector('.sp-seal img').getAttribute('src')]; }), ['Sacramento Mather', 'Report 0:0Z, 0 min old', 'VFR', '/spellbound/img/seal-VFR.webp']);
+        await page.evaluate(async () => { document.getElementById('icao').value = 'KSFO'; loadData(); }); await page.waitForFunction(() => document.querySelector('#spellPlace .sp-seal').dataset.c === 'IFR'); assert.equal(await page.textContent('#spellPlace h2'), 'San Francisco Intl');
+        assert.match(await page.evaluate(() => document.querySelector('#spellStage .poster').dataset.n), /still-fog\.webp$/, 'mist at 2 SM: the hall in fog');
+    });
+});
+
+test('Spellbound colours (5.71.0): in both papers every ink is readable on the paper, and VFR green, MVFR blue, IFR red, LIFR violet stay apart, on the map as well', { timeout: 60000 }, async () => {
+    await spellApp({ ls: { ...SP_CALM, efb_spell_small: 'off' } }, async ({ page, start }) => {
+        await start();
+        for (const paper of ['candle', 'moon']) {
+            const r = await page.evaluate(async p => {
+                localStorage.setItem('efb_spell_paper', p); setTheme('spellbound', true); const c = getComputedStyle(document.body), num = s => { const e = document.createElement('i'); e.style.color = s; document.body.append(e); const m = getComputedStyle(e).color.match(/[\d.]+/g).map(Number); e.remove(); return m.slice(0, 3); }, v = n => num(c.getPropertyValue(n).trim());
+                const lum = a => { const f = a.map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }, k = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05), hue = ([r, g, b]) => { const M = Math.max(r, g, b), d = M - Math.min(r, g, b); return Math.round(60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4)); };
+                const low = []; for (const n of ['--text', '--sub-text', '--accent', '--danger', '--warn', '--success', '--mvfr', '--lifr', '--raw']) for (const g of ['--bg', '--card-bg']) { const x = k(v(n), v(g)); if (x < 4.5) low.push([n, g, +x.toFixed(2)]); }
+                const box = document.createElement('div'); box.innerHTML = [['#32d74b', 'VFR'], ['#0a84ff', 'MVFR'], ['#ff453a', 'IFR'], ['#bf5af2', 'LIFR']].map(([h, n]) => `<div class="leaflet-marker-icon map-pin-wrap"><div class="map-pin" style="background:${h};" data-icao="${n}"><div class="map-pin-label">KSMF</div></div></div><b class="cmp-c cmp-${n}">${n}</b><i class="map-popup-rules" style="background:${h}">${n}</i>`).join(''); document.body.append(box);
+                const pins = [...box.querySelectorAll('.map-pin')].map(e => (getComputedStyle(e).backgroundImage + getComputedStyle(e, '::before').backgroundImage + e.innerHTML + getComputedStyle(e).getPropertyValue('--seal')).match(/seal-s-(\w+)\.webp/)?.[1]), marks = [...box.querySelectorAll('.cmp-c, .map-popup-rules')].map(e => { const s = getComputedStyle(e); return [hue(num(s.backgroundColor)), +k(num(s.color), num(s.backgroundColor)).toFixed(1)]; }); box.remove();
+                return { low, hues: ['--success', '--mvfr', '--danger', '--lifr'].map(n => hue(v(n))), pins, marks };
+            }, paper);
+            assert.deepEqual(r.low, [], paper + ': contrast under 4.5'); assert.deepEqual(r.pins, ['VFR', 'MVFR', 'IFR', 'LIFR'], paper + ': a seal of its own for each category');
+            const near = (h, a, b) => a <= b ? h >= a && h <= b : h >= a || h <= b, zones = [[100, 165], [200, 240], [345, 12], [270, 325]]; r.hues.forEach((h, i) => assert.ok(near(h, ...zones[i]), `${paper}: ${['VFR', 'MVFR', 'IFR', 'LIFR'][i]} has hue ${h}`));
+            r.marks.forEach(([h, k], i) => { assert.ok(near(h, ...zones[i >> 1]) && k >= 4.5, `${paper}: label ${i}, hue ${h}, contrast ${k}`); });
+        }
+    });
+});
+
+test('Spellbound hour candle (5.71.0): every group of the TAF at its hour with its own category, what BECMG leaves open in lighter ink; the flame shows the sky to come and goes back, by hand and by keyboard', { timeout: 90000 }, async () => {
+    await spellApp({ ls: SP_CALM }, async ({ page, start }) => {
+        await start(); await page.evaluate(() => setTab('taf')); await page.waitForSelector('#spellCandle .sp-block');
+        const r = await page.evaluate(() => { const q = e => e ? e.textContent.replace(/[\s\u00a0]+/g, ' ').trim() : ''; return { blocks: [...document.querySelectorAll('#spellCandle .sp-block')].map(b => [b.querySelector('.sp-mini img').alt, ...[...b.querySelectorAll('p')].map(q).filter(Boolean)]), old: [...document.querySelectorAll('#spellCandle .old')].map(q), alts: [...document.querySelectorAll('#spellCandle .alt img')].map(e => e.alt), bars: document.querySelectorAll('#spellCandle .during').length, at: [...document.querySelectorAll('#spellCandle .at')].map(q) }; });
+        const t = SP_NOW(), z = h => String(new Date(t + h * 3600000).getUTCHours()).padStart(2, '0');
+        assert.deepEqual(r.at, [-3, 5, 10, 16].map(h => z(h) + 'Z'));
+        assert.deepEqual(r.blocks, [['VFR', '150° 12 G20 kt', '6+ SM, light rain', 'Overcast 4,500 ft', `TEMPO ${z(-1)}–${z(3)}Z 3 SM, rain, Broken 2,000 ft`],
+            ['MVFR', '150° 12 G20 kt', '6+ SM, light rain', 'Broken 2,500 ft', `BECMG ${z(5)}–${z(7)}Z`, `INTER ${z(6)}–${z(9)}Z 2 SM, rain showers`],
+            ['LIFR', '190° 14 kt', '½ SM, fog', 'Overcast 400 ft', `PROB30 ${z(11)}–${z(13)}Z ¼ SM, fog, Sky hidden, VV 200 ft`],
+            ['VFR', '280° 8 kt', '6+ SM', 'Clear sky', `PROB30 TEMPO ${z(17)}–${z(19)}Z 5 SM, thunderstorm, rain, Scattered 3,000 ft CB`]]);
+        assert.deepEqual(r.old, ['150° 12 G20 kt', '6+ SM', 'light rain']); assert.deepEqual([r.alts, r.bars], [['MVFR', 'IFR', 'LIFR', 'MVFR'], 4]);
+        const now = () => page.evaluate(() => ({ seal: document.querySelector('#spellPlace .sp-seal').dataset.c, says: document.querySelector('#spellPlace p').textContent, back: !document.querySelector('.sp-back').hidden, sky: document.querySelector('#spellStage .poster').dataset.n.match(/still-(?:w-)?(\w+)/)[1], words: document.querySelector('#spellCandle .grip').getAttribute('aria-valuetext'), tab: document.querySelector('.view-section.active').id, i: [...document.querySelectorAll('.sp-block')].findIndex(e => e.classList.contains('now')) }));
+        const a = await now(); assert.deepEqual([a.seal, a.back, a.sky, a.i], ['VFR', false, 'rain', 0]); assert.match(a.says, /^Report /); assert.match(a.words, /^Now, .*Overcast 4,500 ft, 6\+ SM, light rain, wind 150° 12 G20 kt\./);
+        // keyboard: next block, next block, an hour, the end, back
+        await page.focus('#spellCandle .grip'); await page.keyboard.press('PageDown'); let s = await now(); assert.deepEqual([s.seal, s.back, s.i], ['MVFR', true, 1]); assert.match(s.says, /^Forecast for /); assert.match(s.words, /BECMG/);
+        await page.keyboard.press('PageDown'); s = await now(); assert.deepEqual([s.seal, s.sky, s.i], ['LIFR', 'fog', 2]); await page.keyboard.press('ArrowDown'); assert.match((await now()).words, /PROB30: ¼ SM, fog/); await page.keyboard.press('End'); assert.deepEqual([(await now()).seal, (await now()).i], ['VFR', 3]);
+        await page.keyboard.press('Escape'); assert.deepEqual(await now(), { ...a, words: (await now()).words });
+        // by hand: pulled down to the third block; the page does not take it for a swipe; a new look at the same airport leaves the flame where it is, another airport takes it back
+        const g = await page.evaluate(() => { document.querySelector('#spellCandle .grip').scrollIntoView({ block: 'center' }); const r = document.querySelector('#spellCandle .grip').getBoundingClientRect(), y = document.querySelectorAll('.sp-col .pin')[2].getBoundingClientRect().top; return { x: r.left + r.width / 2, y: r.top + r.height / 2, to: y + 14 }; });
+        await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x + 30, (g.y + g.to) / 2, { steps: 4 }); await page.mouse.move(g.x + 60, g.to, { steps: 4 }); await page.mouse.up();
+        s = await now(); assert.ok(s.back && s.i >= 1, JSON.stringify(s)); assert.equal(s.tab, 'tab-taf'); assert.equal(await page.evaluate(() => localStorage.getItem('efb_spell_pulled')), '1'); assert.ok(await page.evaluate(() => document.querySelector('#spellCandle .hint').hidden), 'the hint goes after the first pull');
+        await page.click('.sp-back'); assert.deepEqual([(await now()).back, (await now()).i, (await now()).seal], [false, 0, 'VFR']);
+        await page.keyboard.press('End'); await page.evaluate(() => setTab('metar')); s = await page.evaluate(() => [document.querySelector('#spellPlace p').textContent, document.querySelector('#spellPlace .sp-seal').dataset.c]); assert.match(s[0], /^Report /); assert.equal(s[1], 'VFR', 'another screen: now again');
+    });
+});
+
+test('Spellbound options (5.71.0): only with the theme; paper, film, hall and small spells are kept on this device, the first choice of each stores nothing; “too slow” can be tried again', { timeout: 60000 }, async () => {
+    await spellApp({ ls: { ...SP_CALM, efb_spell_slow: '2' } }, async ({ page, start }) => {
+        await start(); await page.evaluate(() => openSettingsPage('look')); const e = '#spellOptions'; assert.equal(await page.textContent(e + ' .sf-cur'), 'Candlelight'); await page.click(e + ' summary');
+        assert.match(await page.textContent(e + ' .so-n'), /too slow on this device/); const tap = (k, v) => page.click(`${e} button[data-k="${k}"][data-v="${v}"]`), keys = () => page.evaluate(() => Object.fromEntries(['paper', 'film', 'hall', 'small', 'slow'].map(k => [k, localStorage.getItem('efb_spell_' + k)]))), on = () => page.evaluate(() => [...document.querySelectorAll('#spellOptions button[aria-pressed="true"]')].map(b => b.dataset.v).join(' '));
+        assert.equal(await on(), 'candle off still on');
+        await tap('paper', 'moon'); assert.ok(await page.evaluate(() => document.body.classList.contains('spell-moon') && document.body.classList.contains('theme-graphite') && !document.body.classList.contains('theme-daylight'))); assert.equal(await page.textContent(e + ' .sf-cur'), 'Moonlight');
+        await tap('paper', 'auto'); await page.emulateMedia({ colorScheme: 'light' }); await page.waitForFunction(() => document.body.classList.contains('spell-candle')); await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForFunction(() => document.body.classList.contains('spell-moon'));
+        await tap('small', 'off'); await tap('film', 'short'); await tap('hall', 'live'); assert.deepEqual(await keys(), { paper: 'auto', film: 'short', hall: null, small: 'off', slow: null });
+        await tap('small', 'on'); await tap('film', 'day'); await tap('paper', 'candle'); assert.deepEqual(await keys(), { paper: null, film: null, hall: null, small: null, slow: null }); assert.equal(await on(), 'candle day live on');
+        await page.evaluate(() => { document.getElementById('themeSelect').value = 'default'; setTheme('default', true); }); assert.ok(await page.evaluate(() => document.getElementById('spellOptions').hidden && !document.getElementById('spellOptions').textContent));
+        assert.deepEqual(await page.evaluate(() => Object.keys(SYNC_KEYS).filter(k => /spell/.test(k))), [], 'choices for one device never travel with the backup');
+    });
+});
+
+test('Spellbound small spells (5.71.0): the quill uncovers a new report and never changes it, the needle settles on the wind, the seal is pressed; with small spells off or Reduce Motion the report stands there at once', { timeout: 60000 }, async () => {
+    const read = page => page.evaluate(() => { const e = document.getElementById('rawMetar'); return [e.textContent.trim() === lastMetarObj.raw, e.style.clipPath]; });
+    await spellApp({ ls: SP_CALM }, async ({ page, start }) => {
+        await start(); await page.evaluate(() => { window.__clip = 0; const e = document.getElementById('rawMetar'); new MutationObserver(() => { if (/polygon/.test(e.style.clipPath)) window.__clip++; }).observe(e, { attributes: true }); setTab('metar'); });
+        await page.waitForFunction(() => window.__clip > 3); assert.equal((await read(page))[0], true, 'the text is whole while it is written'); await page.waitForFunction(() => !document.getElementById('rawMetar').style.clipPath && !document.querySelector('.sp-quill.on')); assert.deepEqual(await read(page), [true, '']);
+        const n = await page.evaluate(() => window.__clip); await page.evaluate(() => { setTab('taf'); setTab('metar'); }); await page.waitForTimeout(900); assert.equal(await page.evaluate(() => window.__clip), n, 'a report is written once');
+        // a tap uncovers the rest at once
+        await page.evaluate(() => { document.getElementById('icao').value = 'KSMF'; loadData(); window.__clip = 0; }); await page.waitForFunction(() => window.__clip > 2); await page.mouse.click(200, 300); await page.waitForFunction(() => !document.getElementById('rawMetar').style.clipPath, null, { timeout: 2000 }); assert.deepEqual(await read(page), [true, '']);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#spellFly').length), 1); assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('spellFly')).pointerEvents), 'none', 'nothing that flies takes a tap');
+        await page.evaluate(() => setTheme('default')); assert.equal(await page.evaluate(() => document.querySelectorAll('#spellFly, #spellPlace, #spellStage, .sp-sign').length), 0);
+    });
+    for (const o of [{ ls: { ...SP_CALM, efb_spell_small: 'off' } }, { ls: SP_CALM, calm: true }]) await spellApp(o, async ({ page, start }) => { await start(); await page.evaluate(() => { window.__clip = 0; const e = document.getElementById('rawMetar'); new MutationObserver(() => { if (e.style.clipPath) window.__clip++; }).observe(e, { attributes: true }); setTab('metar'); document.getElementById('icao').value = 'KSFO'; loadData(); }); await page.waitForFunction(() => lastMetarObj.station === 'KSFO'); await page.waitForTimeout(900);
+        assert.deepEqual([...await read(page), await page.evaluate(() => window.__clip)], [true, '', 0]); });
+});
+
+test('Spellbound map (5.71.0): blank paper, then the wind of each report at its own airport only, for a few seconds and again after a move; none with the forecast slider, a route, a chart, small spells off or Reduce Motion', { timeout: 60000 }, async () => {
+    // a map of our own with three airports (the map library comes from outside and is not there in the tests)
+    const lay = page => page.evaluate(() => {
+        const el = document.createElement('div'), panes = {}, h = {}; el.id = 'fakeMap'; el.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:600px;z-index:9'; document.body.append(el);
+        _multiMapInstance = { getContainer: () => el, getPane: n => panes[n], createPane: n => { const p = document.createElement('div'); el.append(p); return panes[n] = p; }, on(ev, f) { ev.split(' ').forEach(e => (h[e] = h[e] || []).push(f)); return this; }, fire: e => (h[e] || []).forEach(f => f()), containerPointToLayerPoint: () => ({ x: 0, y: 0 }), latLngToContainerPoint: p => p, _efbBase: { isLoading: () => false } };
+        _multiMapMarkers = [['KMHR', 110, 130], ['KSFO', 290, 300], ['KSMF', 110, 480]].map(([i, x, y]) => ({ _mapIcao: i, getLatLng: () => ({ x, y }) }));
+        /* what is drawn: share of the paper that is covered, and the strokes near each airport and far from all of them */
+        window.__see = () => { const c = document.querySelector('.sp-chart'); if (!c || !c.width) return { all: 0 }; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, k = c.width / 390, n = { all: 0, KMHR: 0, KSFO: 0, KSMF: 0, far: 0 }, A = { KMHR: [110, 130], KSFO: [290, 300], KSMF: [110, 480] }; let t = 0;
+            for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) { t++; if (d[(y * c.width + x) * 4 + 3] < 8) continue; n.all++; const q = Object.keys(A).filter(i => Math.hypot(x / k - A[i][0], y / k - A[i][1]) < 90); if (q.length) q.forEach(i => n[i]++); else n.far++; } n.all = +(n.all / t).toFixed(3); return n; };
+    });
+    await spellApp({ ls: SP_CALM }, async ({ page, start }) => {
+        await start(); await page.evaluate(async () => { for (const i of ['KMHR', 'KSFO', 'KSMF']) multiDataCache[i] = { metar: await secureFetch('/api/weather?type=metar&station=' + i) }; }); await lay(page);
+        await page.evaluate(() => spellTell('map')); assert.ok((await page.evaluate(() => __see())).all > .95, 'blank paper first'); assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.sp-chart').parentElement).pointerEvents), 'none');
+        const strokes = () => page.waitForFunction(() => { const s = __see(); return s.KMHR > 20 && s.KSFO > 20 && !s.far; }, null, { polling: 60 }).then(() => page.evaluate(async () => { const n = { far: 0, KSMF: 0 }; for (let i = 0; i < 12; i++) { const s = __see(); n.far += s.far; n.KSMF += s.KSMF; await new Promise(r => setTimeout(r, 60)); } return n; })), none = async (what, js) => { await page.evaluate(js); await page.evaluate(() => { _multiMapInstance.fire('movestart'); _multiMapInstance.fire('moveend'); }); await page.waitForTimeout(900); assert.equal((await page.evaluate(() => __see())).all, 0, what); };
+        assert.deepEqual(await strokes(), { far: 0, KSMF: 0 }, 'nothing between the airports, nothing for a variable wind');
+        await page.waitForTimeout(4300); await page.evaluate(() => _multiMapInstance.fire('movestart')); assert.equal((await page.evaluate(() => __see())).all, 0, 'gone while the map moves'); await page.evaluate(() => _multiMapInstance.fire('moveend')); assert.deepEqual(await strokes(), { far: 0, KSMF: 0 });
+        await none('forecast slider', () => { _mapStep = 3; }); await none('route', () => { _mapStep = 0; _routeMode = true; }); await none('FAA chart', () => { _routeMode = false; localStorage.setItem('efb_map_base', 'vfr'); });
+        await page.evaluate(() => { localStorage.removeItem('efb_map_base'); _multiMapInstance.fire('moveend'); }); await strokes(); await page.evaluate(() => setTheme('default')); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0); await page.evaluate(() => { _multiMapInstance.fire('movestart'); _multiMapInstance.fire('moveend'); spellTell('map'); }); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0, 'and no more without the theme');
+    });
+    for (const o of [{ ls: { ...SP_CALM, efb_spell_small: 'off' } }, { ls: SP_CALM, calm: true }]) await spellApp(o, async ({ page, start }) => { await start(); await page.evaluate(async () => { multiDataCache.KMHR = { metar: await secureFetch('/api/weather?type=metar&station=KMHR') }; }); await lay(page); await page.evaluate(() => spellTell('map')); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0); });
+});
+
+test('Spellbound offline (5.71.0): its files are saved once, a second start asks for none of them, and without a connection the film, the paper and the lettering are there', { timeout: 90000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
+    const seen = [], m = SP_METAR('KMHR', '15016KT 9SM -RA BKN045 10/02 A3005 RMK AO2', 'VFR', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [{ type: 'BKN', altitude: 45 }], wx_codes: [{ repr: '-RA' }] }), st = { icao: 'KMHR', name: 'Sacramento Mather', city: 'Sacramento', country: 'US', latitude: 38.5539, longitude: -121.2976, elevation_ft: 98, magnetic_variation: 13, runways: [{ ident1: '04L', ident2: '22R', bearing1: 55, bearing2: 235, length_ft: 11301, width_ft: 150 }] };
+    const server = await serve((p, file, res, req) => { const t = p === '/api/weather' && /type=(\w+)/.exec(req.url), j = t && { metar: m, station: st }[t[1]]; if (j) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(j)); return true; } if (!p.startsWith('/spellbound/')) return false; seen.push(p.slice(12)); if (p !== '/spellbound/hall.js') return false; res.end(HALL_JS({})); return true; }), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [], REV = /const REV = '(\w+)'/.exec(fs.readFileSync(path.join(SPELL, 'spell.js'), 'utf8'))[1];
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), page = await ctx.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => errors.push(e.message)); await ctx.route(/open-meteo\.com\/|cdnjs|cartocdn/, r => r.abort());
+        await ctx.addInitScript(ls => {
+            Object.defineProperty(window, '__EFB_SKIP_SW', { get: () => false, set: () => {} }); try { for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]); } catch (e) {}
+            const later = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => later(f, ms === 3500 ? 30000 : ms === 9000 ? 400 : ms, ...a);      // the files are saved 9 s after the start: here sooner
+        }, { ...SP_LS, efb_theme: '"spellbound"', efb_features_last: '{"spellbound":true}', efb_spell_film: 'off', 'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: m }) });
+        const up = () => page.waitForFunction(() => { const l = document.getElementById('launchScreen'); return l && l.style.display === 'none' && document.body.classList.contains('theme-spellbound') && document.getElementById('spellPlace'); });
+        await page.goto(base + '/', { waitUntil: 'load' }); await up(); await page.waitForFunction(r => localStorage.getItem('efb_spell_ready') === r && !!navigator.serviceWorker.controller, REV);
+        const kept = await page.evaluate(async r => [(await caches.keys()).filter(k => /spell/.test(k)), (await (await caches.open('metar-go-spell-' + r)).keys()).map(q => new URL(q.url).pathname.slice(12)).sort()], REV);
+        assert.deepEqual(kept[0], ['metar-go-spell-' + REV]); for (const f of ['font/fell.woff2', 'img/paper.webp', 'img/seal-VFR.webp', 'img/owl.webp']) assert.ok(kept[1].includes(f), f); assert.ok(kept[1].includes('hall-data.js') || kept[1].some(f => /still-/.test(f)));
+        // the second start: nothing big is asked for again
+        seen.length = 0; await page.evaluate(() => localStorage.setItem('efb_spell_film', 'short')); await page.reload({ waitUntil: 'load' }); await up(); await page.waitForTimeout(1200); assert.deepEqual(seen.filter(f => !/^(look\.css|spell\.js|hall\.js)$/.test(f)), []);
+        // no connection at all
+        server.close(); server.closeAllConnections(); await ctx.setOffline(true); 
+        await page.evaluate(() => localStorage.setItem('efb_last_load_ts', '1')); await page.reload({ waitUntil: 'commit' }); const film = await page.waitForFunction(() => document.documentElement.classList.contains('spell-film') || (document.getElementById('launchScreen') || { style: {} }).style.display === 'none').then(() => page.evaluate(() => document.documentElement.classList.contains('spell-film')));
+        await up(); await page.waitForFunction(() => !document.getElementById('spellWords')); assert.ok(film || await page.evaluate(() => document.getElementById('spellStage').classList.contains('no-hall')), 'the film, or the still picture where there is no WebGL 2');
+        await page.waitForFunction(() => lastMetarObj); await page.evaluate(() => setTab('metar')); await page.waitForSelector('#spellPlace .sp-seal img', { state: 'attached' });
+        assert.deepEqual(await page.evaluate(async () => { await document.fonts.ready; const i = document.querySelector('#spellPlace .sp-seal img'); await i.decode(); return [document.querySelector('#spellPlace h2').textContent === 'Sacramento Mather' && lastMetarObj.raw.includes('15016KT'), i.naturalWidth > 0, [...document.fonts].filter(f => f.status === 'error').length, [...document.fonts].filter(f => f.status === 'loaded').length > 2]; }), [true, true, 0, true]);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
 });
