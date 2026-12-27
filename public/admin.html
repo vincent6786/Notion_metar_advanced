@@ -1777,6 +1777,8 @@ let _hiddenTools = [], _hiddenThemes = [];
 const ADMIN_FEATURES = [
   { id: 'webcams', icon: '📷', name: 'Webcams on the map (Windy)', note: 'Windy webcams worldwide in the dashboard map\'s 📷 Webcams layer. Needs WINDY_WEBCAMS_KEY in Vercel.' },
   { id: 'aviationwx', icon: '🛩️', name: 'Airport cameras (AviationWX)', note: 'Aviation cameras at about 60 small airports, mostly in the US, in the same 📷 Webcams layer. Free, no key needed.' },
+  { id: 'fastload', icon: '⚡', name: 'Faster loading', note: 'The app asks for everything a start needs at once and for the whole dashboard in one request: less waiting and about half the server calls. It also keeps the minimums profile from jumping back between two devices. Works from the second start after you tick somebody.' },
+  { id: 'spellbound', icon: '🪄', name: 'Spellbound theme', note: 'A magic theme with its own startup film and animations: Settings → Look & feel → Theme. Its pictures are downloaded only when a user picks it.' },
   { id: 'startfilms', icon: '🎬', name: 'Startup films', note: 'Five films (Your badge, First light, Short final, Spool-up, From orbit) and the setting that picks one: Settings → Look & feel → Startup film. To pick one for a user: 👥 Access codes → 🎛 Settings.' },
 ];
 let _featureModes = {};

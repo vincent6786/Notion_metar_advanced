@@ -30,7 +30,7 @@ const DAILY_LIMIT         = parseInt(process.env.AVWX_DAILY_LIMIT     || '4000',
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT  || '1000', 10);
 const IP_HOURLY_LIMIT     = parseInt(process.env.IP_HOURLY_LIMIT      || '600',  10);
 
-const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area', 'taf_history', 'pireps', 'tfrs'];
+const ALLOWED_TYPES = ['station', 'metar', 'taf', 'notam', 'near', 'search', 'metar_batch', 'hazards', 'metar_area', 'taf_history', 'pireps', 'tfrs', 'dash'];
 
 // Shared response cache (seconds). Access checks and rate limits still run on
 // every request; a hit only skips the AVWX call, saving quota across users.
@@ -93,6 +93,18 @@ async function countUsage(code, ...fields) {
         await expireNew(await p.exec(), keys, HISTORY_TTL);
     } catch (e) { console.error('[Usage] count failed:', e.message); }
 }
+// The same counters for one request that stands for several calls: { calls: 3, awc: 3 }
+async function countUsageBy(code, amounts) {
+    const key = normaliseCode(code), fields = Object.keys(amounts).filter(f => amounts[f] > 0);
+    if (key.length < 4 || !fields.length) return;
+    const date = getTodayKey();
+    try {
+        const keys = fields.map(f => `efb:users:${key}:${f}:${date}`), p = kv.pipeline();
+        fields.forEach((f, i) => p.incrby(keys[i], amounts[f]));
+        const r = (await p.exec()) || [];
+        await expireNew(r.map((v, i) => Number(v) === amounts[fields[i]] ? 1 : v), keys, HISTORY_TTL);
+    } catch (e) { console.error('[Usage] count failed:', e.message); }
+}
 // After a pipeline of INCR/HINCRBY: set the TTL on the keys whose count just started
 // (value 1), plus every 100th count as a repair. Usually costs nothing.
 async function expireNew(results, keys, ttl) {
@@ -145,7 +157,7 @@ async function trackActivity(req, code, stations) {
 // default). A validated user is not subject to the per-IP backstop, so people
 // sharing a network don't block each other. Requests without a valid user
 // still get the IP backstop.
-async function checkRateLimit(accessCode, ip, user) {
+async function checkRateLimit(accessCode, ip, user, n = 1) {   // n: live calls this request stands for (type=dash)
     const hourKey = getHourKey();
     try {
         const code = normaliseCode(accessCode);
@@ -154,19 +166,20 @@ async function checkRateLimit(accessCode, ip, user) {
         const userLimit = (Number.isInteger(hl) && hl > 0) ? hl : ACCESS_HOURLY_LIMIT;
         if (code.length >= 4) {
             const userKey = `efb:ratelimit:user:${code}:${hourKey}`;
-            const userCount = await kv.incr(userKey);
-            if (userCount === 1) await kv.expire(userKey, 7200); // 2h TTL
+            const userCount = n > 1 ? await kv.incrby(userKey, n) : await kv.incr(userKey);
+            if (userCount === n) await kv.expire(userKey, 7200); // 2h TTL
             // Same count kept 91 days per hour of the day: the admin console compares each day's busiest hour with the limit
             const liveKey = `efb:users:${code}:live:${hourKey.slice(0, 10)}`;
-            await expireNew([await kv.hincrby(liveKey, hourKey.slice(11, 13), 1)], [liveKey], HISTORY_TTL);
+            const live = await kv.hincrby(liveKey, hourKey.slice(11, 13), n);
+            await expireNew([live === n ? 1 : live], [liveKey], HISTORY_TTL);
             if (userCount > userLimit) {
                 return { allowed: false, by: 'user', count: userCount, limit: userLimit };
             }
         }
         if (validUser) return { allowed: true, by: 'user', limit: userLimit };
         const ipKey = `efb:ratelimit:ip:${ip}:${hourKey}`;
-        const ipCount = await kv.incr(ipKey);
-        if (ipCount === 1) await kv.expire(ipKey, 7200);
+        const ipCount = n > 1 ? await kv.incrby(ipKey, n) : await kv.incr(ipKey);
+        if (ipCount === n) await kv.expire(ipKey, 7200);
         if (ipCount > IP_HOURLY_LIMIT) {
             return { allowed: false, by: 'ip', count: ipCount, limit: IP_HOURLY_LIMIT };
         }
@@ -610,12 +623,12 @@ export function awcAirportToAvwx(o) {
 const AWC_CONVERT = { metar: awcMetarToAvwx, taf: awcTafToAvwx, station: awcAirportToAvwx };
 
 // Global (all users) per-minute budget for AWC calls; false -> use AVWX instead.
-async function awcBudgetOk() {
+async function awcBudgetOk(calls = 1) {
     try {
         const d = new Date();
         const key = `efb:awc:rl:${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
-        const n = await kv.incr(key);
-        if (n === 1) await kv.expire(key, 180);
+        const n = calls > 1 ? await kv.incrby(key, calls) : await kv.incr(key);
+        if (n === calls) await kv.expire(key, 180);
         return n <= AWC_MINUTE_LIMIT;
     } catch (e) { return true; }
 }
@@ -1185,6 +1198,99 @@ async function handleAwcBatch(req, res, icaos, usageCode, accessCode, clientIp, 
     }
 }
 
+// ── Dashboard in one request: type=dash (5.71.0, Features in testing "fastload") ──────────
+// station=<airports whose METAR is needed>&taf=<airports>&info=<airports>  →  { metar: {ICAO: …}, taf: {…}, station: {…}, noTaf: [ICAO] }
+// The answers are the ones type=metar / taf / station give, from the same shared cache. An airport that is missing in the answer was not ready
+// in time or failed: the app asks for that one alone, like before. noTaf: airports that have no TAF at the moment (nothing to ask again).
+//   AWC users:  one AWC call per kind, however many airports.
+//   AVWX users: AVWX has no such call, so it stays one per airport, METARs first, DASH_AVWX_AT_ONCE at a time (what two cards at a time cost before).
+const DASH_AVWX_AT_ONCE = 6;
+const DASH_METAR_MS = 9000;      // the longest wait for the METARs …
+const DASH_LATE_MS  = 1200;      // … and once they are there, for forecasts and station data
+const NO_TAF_TTL    = 7200;      // "this airport has no TAF" is asked again after 2 hours
+function icaoList(raw) {         // null = not a list of up to 40 ICAO codes
+    if (raw != null && typeof raw !== 'string') return null;
+    const list = [...new Set((raw || '').toUpperCase().split(',').map(x => x.trim()).filter(Boolean))];
+    return list.length <= AWC_BATCH_MAX && list.every(c => /^[A-Z0-9]{4}$/.test(c)) ? list : null;
+}
+// A TAF from AVWX with one call. Most failures here are airports without a TAF, so the other keys are not tried: { data } | { none: true } | {}
+async function avwxTafOnce(icao) {
+    try {
+        const k = await selectBestKey();
+        if (k === -1) return {};
+        const data = await fetchWithKey(k, `https://avwx.rest/api/taf/${icao}`, icao);
+        await incrementKeyUsage(k);
+        return data && data.raw && !data.error ? { data } : { none: true };
+    } catch (e) { return isClientError(e) || /invalid JSON/.test(e.message) ? { none: true } : {}; }
+}
+async function handleDash(res, need, usageCode, accessCode, clientIp, user) {
+    const awc = !!(user && user.data_source === 'awc'), pre = awc ? 'efb:awc' : 'efb:wxcache', ttl = awc ? AWC_CACHE_TTL : WX_CACHE_TTL;
+    const out = { metar: {}, taf: {}, station: {} }, noTaf = new Set(), miss = { metar: [], taf: [], station: [] }, used = { awc: 0, avwx: 0 };
+    let sent = false;
+    const save = async (key, v, ex) => { try { await kv.set(key, v, { ex }); } catch (e) { console.error('[WxCache] write failed:', e.message); } };
+
+    // 1. One MGET for everything the shared cache may have
+    const asked = ['metar', 'taf', 'station'].flatMap(t => need[t].map(i => [t, i]));
+    let hits = [];
+    try { hits = await kv.mget(...asked.map(([t, i]) => `${pre}:${t}:${i}`), ...need.taf.map(i => `efb:notaf:${i}`)); }
+    catch (e) { console.error('[WxCache] mget failed:', e.message); }
+    asked.forEach(([t, i], k) => { const v = hits && hits[k]; if (v && typeof v === 'object') out[t][i] = v; else miss[t].push(i); });
+    need.taf.forEach((i, k) => { if (hits && hits[asked.length + k] && !out.taf[i]) noTaf.add(i); });
+
+    // 2. The rest live, inside the user's hourly limit and (AWC) the limit all users share
+    const tafMiss = miss.taf.filter(i => !noTaf.has(i)), kinds = [miss.metar, tafMiss, miss.station].filter(l => l.length).length;
+    const live = awc ? kinds : miss.metar.length + tafMiss.length + miss.station.length;
+    if (live) {
+        const rl = await checkRateLimit(accessCode, clientIp, user, awc ? 1 : live);
+        if (!rl.allowed) {
+            await countUsage(usageCode, 'blocked');
+            return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
+        }
+        if (awc && !(await awcBudgetOk(kinds))) return res.status(503).json({ error: 'Weather source busy, try again shortly' });
+        const put = async (t, i, data) => { if (!data || typeof data !== 'object' || data.error) return; out[t][i] = data; await save(`${pre}:${t}:${i}`, data, ttl[t]); };
+        const tafLast = async i => {   // no TAF at AWC (or an AVWX user): ask AVWX once, and remember a "no"
+            used.avwx++; const r = await avwxTafOnce(i);
+            if (r.data) { out.taf[i] = r.data; await save(`efb:wxcache:taf:${i}`, r.data, WX_CACHE_TTL.taf); }
+            else if (r.none) { noTaf.add(i); await save(`efb:notaf:${i}`, 1, NO_TAF_TTL); }
+        };
+        const soon = [], later = [], pool = (list, f) => Promise.all(Array.from({ length: DASH_AVWX_AT_ONCE }, async () => { while (list.length && !sent) await f(list.shift()); }));
+        if (awc) {
+            const batch = async (t, ids) => {
+                const t0 = Date.now(); used.awc++;
+                try {
+                    const arr = await awcFetch(t, ids), left = [];
+                    await Promise.all(ids.map(i => { const rec = _awcPick(arr, i), data = rec ? AWC_CONVERT[t](rec) : null; if (!data) { left.push(i); return null; } noTaf.delete(i); return put(t, i, data); }));
+                    if (t === 'taf') await pool(left.filter(i => !noTaf.has(i)), tafLast);
+                } catch (e) { console.error(`[AWC] dash ${t} failed:`, e.message); await logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`); }
+            };
+            if (miss.metar.length) soon.push(batch('metar', miss.metar));
+            if (tafMiss.length) later.push(batch('taf', miss.taf));   // the airports known to have none come along: it costs nothing extra
+            if (miss.station.length) later.push(batch('station', miss.station));
+        } else {
+            const queue = [...miss.metar.map(i => ['metar', i]), ...tafMiss.map(i => ['taf', i]), ...miss.station.map(i => ['station', i])], done = {};
+            const one = async (t, i) => {
+                if (t === 'taf') return tafLast(i);
+                used.avwx++;
+                try { const d = await fetchWithRotation(`https://avwx.rest/api/${t}/${i}`, i); await put(t, i, t === 'station' ? await addMagVar(d, i) : d); }
+                catch (e) { console.error(`[AVWX] dash ${t} ${i}:`, e.message); }
+            };
+            const all = queue.map(([t, i]) => new Promise(ok => { done[t + i] = ok; }));
+            pool(queue, async ([t, i]) => { await one(t, i); done[t + i](); });
+            soon.push(...all.slice(0, miss.metar.length)); later.push(...all.slice(miss.metar.length));
+        }
+        const within = (jobs, ms) => { let t; return Promise.race([Promise.all(jobs), new Promise(ok => { t = setTimeout(ok, ms); })]).finally(() => clearTimeout(t)); };
+        const rest = Promise.all(later);
+        await within(soon, DASH_METAR_MS);
+        await within([rest], DASH_LATE_MS);
+    }
+    sent = true;
+    await countUsageBy(usageCode, live ? { calls: Math.max(1, used.awc + used.avwx), awc: used.awc, avwx: used.avwx } : { calls: 1, cached: 1 });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Wx-Cache', live ? 'MISS' : 'HIT');
+    res.setHeader('X-Wx-Source', awc ? 'awc' : 'avwx');
+    return res.status(200).json({ ...out, noTaf: [...noTaf] });
+}
+
 // ── Main Handler ──────────────────────────────────────────────────────────
 // Wrong access codes sent to a data endpoint are counted per IP per hour (own counter, separate from the
 // launch-time validate budget so one revoked phone cannot use that up for a whole shared network); true = over the limit.
@@ -1215,7 +1321,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Invalid type parameter' });
     }
     // Validate per type; the value is interpolated into the upstream URL.
-    let station = rawStation.trim();
+    let station = rawStation.trim(), dashNeed = null;
     if (type === 'near') {
         // "lat,lon"
         if (!/^-?\d{1,3}(\.\d{1,15})?,-?\d{1,3}(\.\d{1,15})?$/.test(station)) {
@@ -1228,6 +1334,10 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Invalid station' });
         }
         station = list.join(',');
+    } else if (type === 'dash') {
+        dashNeed = { metar: icaoList(station), taf: icaoList(req.query.taf), station: icaoList(req.query.info) };
+        if (!dashNeed.metar || !dashNeed.metar.length || !dashNeed.taf || !dashNeed.station) return res.status(400).json({ error: 'Invalid station' });
+        station = dashNeed.metar.join(',');
     } else if (type === 'hazards' || type === 'pireps' || type === 'tfrs') {
         station = 'ALL';
     } else if (type === 'metar_area') {
@@ -1294,9 +1404,10 @@ export default async function handler(req, res) {
     }
     const awcUser  = !!(user && user.data_source === 'awc');
     // Activity for the admin console: airports for METAR / TAF / NOTAM / station / dashboard batch lookups
-    const icaoTypes = ['metar', 'taf', 'notam', 'station', 'metar_batch'];
+    const icaoTypes = ['metar', 'taf', 'notam', 'station', 'metar_batch', 'dash'];
     if (usageCode) await trackActivity(req, usageCode, icaoTypes.includes(type) ? station.split(',') : []);
 
+    if (type === 'dash') return handleDash(res, dashNeed, usageCode, accessCode, clientIp, user);
     // ── AWC users: batch (dashboard) and single METAR / TAF / station ─────
     if (type === 'metar_batch') {
         if (!awcUser) return res.status(400).json({ error: 'Batch METAR requires the AWC data source' });

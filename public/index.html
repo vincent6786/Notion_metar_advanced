@@ -12,10 +12,37 @@
          the screen, leaving an empty strip at the bottom. The bar takes the theme colour below (updated by setTheme). -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
-    <link rel="stylesheet" href="/styles.css?v=5.70.0">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <!-- Single version source of truth — bump this on every release -->
     <script>window.APP_VERSION = "5.70.0";</script><!-- keep the double quotes: apps up to 5.69.2 look for single ones and would show their blue update bar without asking -->
+    <script>
+    // Features in testing "fastload" (5.71.0): what this start is going to need is asked for now, before the big scripts are read. The answers wait in
+    // window.__fast until the app asks for the same thing. The login is not part of it: the app still checks the access code first and shows nothing before.
+    (function () {
+        var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, read = function (k) { try { return JSON.parse(get(k)); } catch (e) { return null; } };
+        var on = read('efb_features_last'), code = get('efb_access_code'), box = {};
+        if (!on || on.fastload !== true || !code) return;
+        var KEEP = { metar: 6e5, taf: 18e5, station: 6048e5 };   // how long a saved copy counts as fresh: the same as in secureFetch (core.js)
+        var F = window.__fast = {
+            fresh: function (t, i) { var c = read('cache_/api/weather?type=' + t + '&station=' + i); return !!(c && c.data && Date.now() - c.ts < KEEP[t] && (t !== 'station' || 'magnetic_variation' in c.data)); },
+            old: function (t, list) { return list.filter(function (i) { return !F.fresh(t, i); }); },
+            url: function (list) { var m = F.old('metar', list); return m.length ? '/api/weather?type=dash&station=' + m.join(',') + '&taf=' + F.old('taf', list).join(',') + '&info=' + F.old('station', list).join(',') : null; },   // null: nothing to ask
+            headers: function () { return { 'x-access-code': get('efb_access_code') || '', 'x-app-version': window.APP_VERSION || '', 'x-app-mode': navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'app' : 'browser' }; },
+            ask: function (k, u, o, ms) { var p = Promise.race([fetch(u, o), new Promise(function (ok) { setTimeout(ok, ms, null); })]).then(function (r) { return r && r.ok ? r : null; }, function () { return null; }); box[k] = { p: p, at: Date.now(), code: get('efb_access_code') }; },
+            // The answer (a promise: the response, or null when it failed, so the caller asks again the normal way), or null when it was not asked for. Once only.
+            take: function (k) { var e = box[k]; delete box[k]; return e && Date.now() - e.at < 6e4 && e.code === get('efb_access_code') ? e.p : null; },
+            run: null, list: []      // the dashboard request that is under way and its airports (app.js)
+        };
+        if (navigator.onLine === false) return;
+        F.ask('/api/status', '/api/status', {}, 6000);
+        var home = read('efb_default_station'), dash = read('efb_multi_dashboard_enabled') === true && read('efb_multi_airports'), o = { headers: F.headers(), cache: 'no-store' }, icao = /^[A-Z0-9]{4}$/;
+        home = icao.test(home || '') ? home : null;
+        dash = Array.isArray(dash) ? dash.filter(function (i, n) { return icao.test(i) && dash.indexOf(i) === n; }).slice(0, 40) : [];
+        if (dash.length) { if (home && dash.indexOf(home) < 0 && dash.length < 40) dash.unshift(home); var u = F.url(dash); if (u) { F.list = dash; F.ask('dash', u, o, 12000); } }
+        if (home && dash.indexOf(home) < 0) ['metar', 'taf', 'station'].forEach(function (t) { var e = '/api/weather?type=' + t + '&station=' + home; if (!F.fresh(t, home)) F.ask(e, e, o, 12000); });
+    })();
+    </script>
+    <link rel="stylesheet" href="/styles.css?v=5.70.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';

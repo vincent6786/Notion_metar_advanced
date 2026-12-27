@@ -2531,6 +2531,7 @@
                 if (!sessionStorage.getItem('_efb_just_restored')) await cloudRestoreAll();
             }
             sessionStorage.removeItem('_efb_just_restored');
+            if (fastOn()) { const mp = (await Storage.get('efb_mins_active_profile')) || 'solo'; if (window.__minsShown && mp !== window.__minsShown) await switchMinsProfile(mp, true); }   // another device chose a different minimums profile
 
             renderStorageModeUI();
             updateApiQuickStats();
@@ -2567,7 +2568,7 @@
                 const isStale = (Date.now() - lastLoad) > 3600000; // 1 hour
                 if (isStale) {
                     console.log('[Init] Last data > 1 hour old — force refreshing');
-                    loadData(true);
+                    loadData('start');
                 } else {
                     loadData();
                 }
@@ -2612,6 +2613,8 @@
         }
 
         async function _secureFetchOnce(endpoint) {
+            const F = window.__fast;   // Features in testing "fastload": index.html
+            if (F && F.run && /type=(metar|taf|station)&/.test(endpoint) && F.list.includes(endpoint.slice(-4))) await F.run;   // the dashboard request under way brings it along
             const cacheKey = `cache_${endpoint}`;
             const cached   = localStorage.getItem(cacheKey);
             const cachedObj = cached ? (() => { try { return JSON.parse(cached); } catch(e) { return null; } })() : null;
@@ -2642,7 +2645,8 @@
             headers['x-app-mode'] = (window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) ? 'app' : 'browser';
 
             try {
-                const res = await fetchWithTimeout(endpoint, { headers, cache: 'no-store' }, 12000);
+                const early = F && F.take(endpoint), got = early && await early;   // asked for when the page opened
+                const res = got || await fetchWithTimeout(endpoint, { headers, cache: 'no-store' }, 12000);
 
                 // Access revoked — clear code and show gate. A 429 marked access:'invalid' is the same answer
                 // (wrong code, but this network has sent too many wrong codes this hour), not the usage quota.
@@ -3807,8 +3811,9 @@
             if (force) {
                 // Only this airport's live data. Station info and other airports'
                 // caches stay, so a forced refresh costs 2-3 calls, not dozens.
-                const ic = icaoVal.trim().toUpperCase();
+                const ic = icaoVal.trim().toUpperCase(), F = force === 'start' && fastOn() ? window.__fast : null;
                 Object.keys(localStorage).forEach(key => {
+                    if (F) { const m = /type=(metar|taf)&/.exec(key); if (m && F.fresh(m[1], ic) && Date.now() - JSON.parse(localStorage.getItem(key)).ts < 60000) return; }   // this start has just brought it
                     if (key.startsWith('cache_') && key.includes(ic) && !key.includes('type=station')) localStorage.removeItem(key);
                 });
                 console.log(`[Force Refresh] Cleared live data for ${ic}`);
@@ -3845,6 +3850,11 @@
                     const early = (typeof getAirportCoords === 'function') ? getAirportCoords(icao) : null;
                     if (early && early.lat != null && early.lon != null) { _meteoStartedFor = icao; fetchMeteogram(early.lat, early.lon, icao); }
                 } catch (e) { _meteoStartedFor = null; }
+
+                // "fastload": METAR and TAF are asked for together with the station data when the code is known to exist, and each is shown when it is there
+                const fast = fastOn(), ask = t => { const p = secureFetch(`/api/weather?type=${t}&station=${icao}`); p.catch(() => {}); return p; };
+                const known = fast && !!((typeof lookupAirport === 'function' && lookupAirport(icao)) || (typeof lookupFrequencies === 'function' && (lookupFrequencies(icao) || []).length) || localStorage.getItem(`cache_/api/weather?type=station&station=${icao}`));
+                const pMetar = known ? ask('metar') : null, pTaf = known ? ask('taf') : null;
 
                 // ── PHASE 1: Station data (fastest, ~100ms) ──
                 stationData = await secureFetch(`/api/weather?type=station&station=${icao}`);
@@ -3904,15 +3914,7 @@
                 fetchMos(icao);   // MOS guidance (US airports only; no card elsewhere)
 
                 // ── PHASE 3: Weather data in parallel - render each as it completes ──
-                const weatherPromises = Promise.allSettled([
-                    secureFetch(`/api/weather?type=metar&station=${icao}`),
-                    secureFetch(`/api/weather?type=taf&station=${icao}`)
-                ]);
-                
-                // Process results as they arrive
-                weatherPromises.then(([metarRes, tafRes]) => {
-                    try {
-                    // METAR
+                const showMetar = metarRes => {
                     if (metarRes.status === 'fulfilled' && !metarRes.value.error) {
                         const m = metarRes.value;
                         if (m._meta) console.log(`%c[AVWX] METAR - Key #${m._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
@@ -3966,8 +3968,8 @@
                         const why = metarRes.status === 'rejected' ? String(metarRes.reason?.message || '') : String(metarRes.value?.error || '');
                         showStationFailure(icao, /API Error: 40[04]|not found/i.test(why) ? 'nometar' : 'metardown');
                     }
-                    
-                    // TAF
+                };
+                const showTaf = tafRes => {
                     if (tafRes.status === 'fulfilled') {
                         const tafData = tafRes.value;
                         if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
@@ -3977,7 +3979,16 @@
                         document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
                         try { tafTrackStation(null); } catch (e) {}
                     }
-                    
+                };
+                const jobs = [pMetar || ask('metar'), pTaf || ask('taf')], settled = p => Promise.allSettled([p]).then(r => r[0]);
+                const still = () => document.getElementById('icao').value.trim().toUpperCase() === icao || localStorage.getItem('efb_last_icao') === icao;   // another airport was opened meanwhile
+                const drawn = f => r => { if (!still()) return; try { f(r); mirrorToWeatherTab(); } catch (e) { console.error('[loadData] Render error:', e); showToast('⚠️ Data loaded but render failed — check console'); } };
+                const eachDrawn = fast ? Promise.all([settled(jobs[0]).then(drawn(showMetar)), settled(jobs[1]).then(drawn(showTaf))]) : null;   // "fastload": the METAR does not wait for the TAF
+
+                (eachDrawn || Promise.allSettled(jobs)).then(([metarRes, tafRes]) => {
+                    if (fast && !still()) return;
+                    try {
+                    if (!fast) { showMetar(metarRes); showTaf(tafRes); }
                     showSourceFooters();   
                     updateUSAirportLinks(icao);
                     updateLocalWxAuthorityButtons(icao);

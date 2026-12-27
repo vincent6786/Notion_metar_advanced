@@ -10946,3 +10946,71 @@ test('notes at the bottom (5.68.0): centred and on screen from the first frame o
         for (const [k, v] of Object.entries(r)) { assert.ok(v.n > 0, 'it slides in'); assert.deepEqual(v.frames.filter(f => f.off > 1 || !f.in), [], `${k} at ${viewport.width} px`); assert.ok(v.hit && !v.cut, `${k}: not covered, not cut`); }
     }
 });
+
+/* ── Faster loading (5.71.0, Features in testing "fastload") ── */
+async function fastApp(o, run) {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [], log = [], cloud = { efb_mins_active_profile: 'solo', ...(o.cloud || {}) };
+    const at = new Date(Date.now() - 9 * 60e3).toISOString(), wait = ms => new Promise(r => setTimeout(r, ms || 0));
+    const metar = i => ({ station: i, raw: `${i} 270653Z 22008KT 10SM FEW045 15/08 A2998`, flight_rules: 'VFR', time: { dt: at, repr: '270653Z' }, wind_direction: { repr: '220', value: 220 }, wind_speed: { repr: '08', value: 8 }, wind_gust: null, wind_variable_direction: [], visibility: { repr: '10', value: 10 }, clouds: [{ type: 'FEW', altitude: 45, repr: 'FEW045' }], temperature: { value: 15 }, dewpoint: { value: 8 }, altimeter: { value: 29.98, repr: 'A2998' }, units: { altimeter: 'inHg', visibility: 'sm', wind_speed: 'kt' }, wx_codes: [], other: [] });
+    const T = h => ({ dt: new Date(Date.now() + h * 36e5).toISOString(), repr: '2706' }), taf = i => ({ station: i, raw: `TAF ${i} 270520Z 2706/2806 22008KT P6SM FEW045`, time: { dt: at }, start_time: T(-1), end_time: T(23), forecast: [{ type: 'FROM', raw: '2706/2806 22008KT P6SM FEW045', sanitized: '', start_time: T(-1), end_time: T(23), flight_rules: 'VFR', wind_direction: { value: 220 }, wind_speed: { value: 8 }, wind_gust: null, visibility: { value: 6 }, clouds: [], wx_codes: [] }], units: { visibility: 'sm', wind_speed: 'kt' } });
+    const station = i => ({ icao: i, iata: i.slice(1), name: 'Field ' + i, city: 'Town', country: 'US', latitude: 38.5, longitude: -121.3, elevation_ft: 90, magnetic_variation: 13, runways: [{ ident1: '04', ident2: '22', length_ft: 6000, width_ft: 100, bearing1: 50, bearing2: 230, true_heading1: 53, true_heading2: 233 }] });
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+        await ctx.route(`${base}/api/**`, async route => {
+            const q = route.request(), u = new URL(q.url()), t = u.searchParams.get('type'), s = u.searchParams.get('station') || ''; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (e) {}
+            log.push(u.pathname.slice(5) + (t ? ' ' + t + ' ' + s : b.action ? ' ' + b.action : q.method() === 'POST' ? ' save ' + Object.keys(b.items || {}).join() : ''));
+            const send = async (json, status = 200) => { try { await route.fulfill({ status, json }); } catch (e) {} };
+            if (u.pathname === '/api/status') return send({ maintenance: false, env: 'test' });
+            if (u.pathname === '/api/access') return b.action === 'validate' ? send(o.revoked ? { valid: false } : { valid: true, name: 'Test' }, o.revoked ? 403 : 200) : send({ hidden_tools: [], hidden_themes: [], hidden_aircraft: [], pref_runways: {}, features: { fastload: o.on !== false }, feature_modes: { fastload: 'testers' } });
+            if (u.pathname === '/api/settings') { if (q.method() === 'POST') { Object.assign(cloud, b.items); return send({ success: true, lastUpdated: at }); } const k = u.searchParams.get('key'); return send(k ? { value: k === '_lastUpdated' ? at : cloud[k] ?? null } : { found: true, settings: cloud, lastUpdated: at }); }
+            if (u.pathname === '/api/weather') {
+                if (o.revoked) return send({ error: 'Invalid or missing access code' }, 403);
+                if (t === 'dash') { if (o.dash === 503) return send({ error: 'x' }, 503); const l = k => (u.searchParams.get(k) || '').split(',').filter(Boolean), of = (list, f) => Object.fromEntries(list.filter(i => !(o.miss || []).includes(i)).map(i => [i, f(i)])); await wait(o.dashMs); return send({ metar: of(l('station'), metar), taf: of(l('taf').filter(i => i !== 'KNOT'), taf), station: of(l('info'), station), noTaf: l('taf').filter(i => i === 'KNOT') }); }
+                if (t === 'metar') return send(metar(s)); if (t === 'station') return send(station(s)); if (t === 'taf') { await wait(o.tafMs); return s === 'KNOT' ? send({ error: 'x' }, 400) : send(taf(s)); }
+            }
+            return send({ error: 'test' }, 503);
+        });
+        await ctx.addInitScript(ls => { for (const k in ls) if (localStorage.getItem(k) === null) localStorage.setItem(k, ls[k]); }, { efb_features_last: JSON.stringify({ fastload: o.on !== false }), efb_access_code: 'FST-T1', efb_storage_mode: 'local', efb_onboarded: '1', efb_seen_version: LATEST, efb_default_station: '"KMHR"', efb_xmas_switch_2026: '1', efb_ny_switch_2027: '1', efb_theme: '"default"', ...(o.ls || {}) });
+        const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
+        const start = async () => { log.length = 0; await page.goto(base + '/', { waitUntil: 'commit' }); }, shown = (id, re, ms = 20000) => page.waitForFunction(([i, r]) => new RegExp(r).test((document.getElementById(i) || {}).textContent || ''), [id, re], { timeout: ms });
+        await run({ page, log, cloud, start, shown, weather: () => log.filter(l => l.startsWith('weather ') && !/ near /.test(l)) });
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+}
+const FAST_LIST = ['KSMF', 'KSAC', 'KMHR', 'KNOT'], FAST_DASH = { efb_multi_dashboard_enabled: 'true', efb_multi_airports: JSON.stringify(FAST_LIST) };
+
+test('faster loading (testers): the start asks for the whole dashboard in one request before the scripts have run; an airport that is missing in the answer is asked for alone', { timeout: 60000 }, async () => {
+    await fastApp({ ls: FAST_DASH, miss: ['KSAC'] }, async a => {
+        await a.start(); await a.page.waitForFunction(l => typeof multiDataCache === 'object' && l.every(i => multiDataCache[i] && multiDataCache[i].metar), FAST_LIST, { timeout: 20000 }); await a.shown('rawMetar2', 'KMHR 270653Z'); await a.page.waitForTimeout(600);
+        assert.ok(a.log.indexOf('weather dash ' + FAST_LIST.join()) < a.log.indexOf('access validate'), 'asked before the app starts: ' + a.log.slice(0, 4));
+        assert.deepEqual(a.weather(), ['weather dash ' + FAST_LIST.join(), 'weather taf KSAC', 'weather metar KSAC', 'weather station KSAC'], 'nothing twice; KNOT has no TAF and is not asked again');
+        assert.equal(a.log.filter(l => l === 'status').length, 2, 'the start uses the early answer; the second one fills the usage line in Settings');
+        assert.deepEqual(await a.page.evaluate(() => [multiDataCache.KSMF.hasTaf, multiDataCache.KNOT.hasTaf, multiDataCache.KSAC.hasTaf]), [true, false, true]);
+        // ↻ on the dashboard: one request again, and nothing at all while everything is fresh
+        a.log.length = 0; await a.page.evaluate(() => forceRefreshDashboard()); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 1); assert.match(a.weather()[0], /^weather dash KSMF,KSAC,KMHR,KNOT$/);
+        await a.start(); await a.page.waitForFunction(() => (document.getElementById('launchScreen') || { dataset: {} }).dataset.dismissed); await a.page.waitForTimeout(800); assert.deepEqual(a.weather(), [], 'a second start within ten minutes asks for nothing');
+    });
+});
+
+test('faster loading (testers): the METAR is on screen while the TAF is still on its way; if the dashboard request fails, every airport comes on its own; the access code decides as before', { timeout: 90000 }, async () => {
+    await fastApp({ tafMs: 4000 }, async a => {
+        await a.start(); await a.shown('rawMetar', 'KMHR 270653Z', 3900); assert.ok(!/TAF KMHR/.test(await a.page.textContent('#rawTaf')), 'the TAF is not there yet'); assert.match(await a.page.textContent('#mAns'), /220° 8 kt/);
+        await a.shown('rawTaf', 'TAF KMHR'); assert.deepEqual(a.weather().sort(), ['weather metar KMHR', 'weather station KMHR', 'weather taf KMHR']); assert.match(await a.page.textContent('#rawMetar'), /KMHR 270653Z/);
+        // another airport before the first one has finished: only the second one stays on screen
+        await a.page.evaluate(() => { const f = document.getElementById('icao'); f.value = 'KSMF'; loadData(); f.value = 'KSAC'; loadData(); }); await a.shown('rawTaf', 'TAF KSAC'); await a.page.waitForTimeout(300); assert.match(await a.page.textContent('#rawMetar'), /KSAC/); assert.match(await a.page.textContent('#rawTaf'), /KSAC/);
+    });
+    await fastApp({ ls: FAST_DASH, dash: 503 }, async a => { await a.start(); await a.page.waitForFunction(l => typeof multiDataCache === 'object' && l.every(i => multiDataCache[i] && multiDataCache[i].metar), FAST_LIST, { timeout: 20000 }); assert.equal(a.weather().filter(l => / metar /.test(l)).length, 4); });
+    await fastApp({ ls: FAST_DASH, revoked: true }, async a => { await a.start(); await a.page.waitForFunction(() => (document.getElementById('accessGate') || { style: {} }).style.display === 'flex', null, { timeout: 20000 }); assert.equal(await a.page.evaluate(() => localStorage.getItem('efb_access_code')), null); assert.ok(!/\d{6}Z/.test(await a.page.textContent('#multiGrid'))); });
+});
+
+test('faster loading: a user who is not a tester gets the same requests as before; the minimums profile chosen on another device stays chosen (testers)', { timeout: 90000 }, async () => {
+    await fastApp({ on: false, ls: FAST_DASH }, async a => {
+        await a.start(); await a.page.waitForFunction(l => typeof multiDataCache === 'object' && l.every(i => multiDataCache[i] && multiDataCache[i].metar), FAST_LIST, { timeout: 20000 });
+        assert.equal(await a.page.evaluate(() => typeof window.__fast), 'undefined'); assert.ok(a.log.indexOf('access validate') < a.log.findIndex(l => l.startsWith('weather'))); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 0); assert.equal(a.weather().filter(l => / metar /.test(l)).length, 4);
+    });
+    for (const on of [true, false]) await fastApp({ on, cloud: { efb_mins_active_profile: 'dual' }, ls: { efb_storage_mode: 'cloud', efb_cloud_pin: '246810', efb_mins_active_profile: '"solo"', efb_sync_seeded_v1: '1' } }, async a => {
+        await a.start(); await a.shown('rawMetar', 'KMHR 270653Z'); await a.page.waitForTimeout(2500);
+        assert.equal(a.cloud.efb_mins_active_profile, on ? 'dual' : 'solo', on ? 'the choice made on the other device stays in the backup' : 'unchanged for everybody else (the old fault: this phone writes its own profile back)');
+        if (on) { assert.equal(await a.page.evaluate(() => window.__minsShown), 'dual', 'and this device shows it'); await a.page.evaluate(() => switchMinsProfile('kmhr')); await a.page.evaluate(() => flushSyncQueue()); assert.equal(a.cloud.efb_mins_active_profile, 'kmhr', 'a choice made here is saved'); }
+    });
+});

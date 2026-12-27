@@ -1578,7 +1578,7 @@
             }
         }
 
-        async function switchMinsProfile(profile) {
+        async function switchMinsProfile(profile, showOnly) {   // showOnly: the start shows the saved profile (see the end of this function)
             // Safety check - prevent crashes if profile is undefined/null
             if (!profile || typeof profile !== 'string') {
                 profile = 'solo';
@@ -1631,7 +1631,9 @@
                 activeMinsProfile = MINS_PROFILES[profile];
             }
 
-            await Storage.set('efb_mins_active_profile', profile);
+            // Saving it again at every start sent it to the cloud and undid the choice made on another device (fixed for "fastload", 5.71.0)
+            if (!(showOnly && fastOn())) await Storage.set('efb_mins_active_profile', profile);
+            window.__minsShown = profile;
             updateMinsDisplay();
             checkMins();
         }
@@ -2245,7 +2247,7 @@
         // Initialize on load
         window.addEventListener('DOMContentLoaded', async () => {
             const savedProfile = (await Storage.get('efb_mins_active_profile')) || 'solo';
-            switchMinsProfile(savedProfile);
+            switchMinsProfile(savedProfile, true);
         });
 
         function calcE6B() {
@@ -4155,7 +4157,8 @@
 
             // Fetch status immediately in parallel with everything else
             try {
-                const res = await fetchWithTimeout('/api/status', {}, 6000);   // a captive portal must not hang startup; timeout → offline-tolerant catch
+                const early = window.__fast && window.__fast.take('/api/status');   // "fastload": asked for when the page opened
+                const res = (early && await early) || await fetchWithTimeout('/api/status', {}, 6000);   // a captive portal must not hang startup; timeout → offline-tolerant catch
                 const data = await res.json();
                 if (data.env === 'preview' || data.env === 'development') {
                     window.__EFB_STAGING = true;
@@ -5086,7 +5089,8 @@
                 // TAF always goes through secureFetch: it serves the cached copy only
                 // while fresh (< 30 min) and refetches otherwise — never trust a raw
                 // localStorage entry of unknown age for a forecast.
-                const tafPromise = secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
+                const fast = fastOn();
+                const tafPromise = fast && Date.now() - _dashNoTaf[icao] < 72e5 ? Promise.resolve(null) : secureFetch(`/api/weather?type=taf&station=${icao}`).catch(() => null);
 
                 // Fetch METAR + Station in parallel
                 const [metarRes, stationRes] = await Promise.allSettled([
@@ -5094,9 +5098,11 @@
                     secureFetch(`/api/weather?type=station&station=${icao}`)
                 ]);
 
-                // Resolve TAF
-                const taf = await tafPromise;
-                const hasTaf = !!(taf?.raw && !taf?.error);
+                // Resolve TAF ("fastload": the card does not wait for a slow one; its Forecast button comes when it is there)
+                const has = t => !!(t?.raw && !t?.error);
+                const taf = await (fast ? Promise.race([tafPromise, new Promise(ok => setTimeout(ok, 30))]) : tafPromise);   // undefined: not there yet
+                const hasTaf = taf === undefined ? !!(multiDataCache[icao] && multiDataCache[icao].hasTaf) : has(taf);
+                if (taf === undefined) tafPromise.then(t => { const c = multiDataCache[icao]; if (c && c.hasTaf !== has(t)) { c.hasTaf = has(t); renderMultiCard(icao); } });
 
                 if (metarRes.status === 'fulfilled' && metarRes.value && !metarRes.value.error) {
                     const station = stationRes.status === 'fulfilled' ? stationRes.value : null;
@@ -5187,9 +5193,40 @@
             } catch (e) { console.warn('[Multi] batch METAR skipped:', e && e.message); }
         }
 
+        // "fastload": one request for everything the dashboard needs (type=dash). The answers go into the normal per-airport saved copies, so the
+        // per-airport code below finds them there; an airport that is missing in the answer is asked for alone, as before.
+        // Airports that have no TAF at the moment: not asked for alone for two hours (kept on the device, efb_no_taf)
+        const _dashNoTaf = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('efb_no_taf') || '{}') || {}; } catch (e) {} for (const i in o) if (!(Date.now() - o[i] < 72e5)) delete o[i]; return o; })();
+        async function _prefetchDash() {
+            const F = window.__fast, list = [...new Set(multiAirports.map(c => String(c || '').toUpperCase()))].filter(c => /^[A-Z0-9]{4}$/.test(c));
+            const keep = async answer => {
+                try {
+                    const res = await answer; if (!res || !res.ok) return false;
+                    const d = await res.json(), ts = Date.now();
+                    for (const t of ['metar', 'taf', 'station']) for (const i in d[t] || {}) {
+                        if (!d[t][i] || d[t][i].error) continue;
+                        try { localStorage.setItem(`cache_/api/weather?type=${t}&station=${i}`, JSON.stringify({ ts, data: d[t][i] })); } catch (e) {}
+                        if (t === 'taf') delete _dashNoTaf[i];
+                    }
+                    (d.noTaf || []).forEach(i => { if (!(ts - _dashNoTaf[i] < 72e5)) _dashNoTaf[i] = ts; });
+                    try { localStorage.setItem('efb_no_taf', JSON.stringify(_dashNoTaf)); } catch (e) {}
+                    if (typeof hideOfflineBanner === 'function') hideOfflineBanner();
+                    return true;
+                } catch (e) { console.warn('[Multi] dashboard request skipped:', e && e.message); return false; }
+            };
+            const run = (async () => {
+                const asked = F.list, early = F.take('dash');   // asked for when the page opened
+                const rest = early && await keep(early) ? list.filter(i => !asked.includes(i)) : list, jobs = [];
+                for (let i = 0; i < rest.length; i += 40) { const u = F.url(rest.slice(i, i + 40)); if (u) jobs.push(keep(fetchWithTimeout(u, { headers: F.headers(), cache: 'no-store' }, 12000))); }
+                await Promise.all(jobs);
+            })();
+            const mine = F.run = Promise.race([run, new Promise(ok => setTimeout(ok, 6000))]); F.list = list;   // secureFetch waits for it, but never long
+            await mine; if (F.run === mine) F.run = null;
+        }
+
         async function refreshMultiData() {
             console.log(`[Multi] Refreshing ${multiAirports.length} airports (concurrency 2)...`);
-            await _prefetchMetarBatch();
+            await (fastOn() ? _prefetchDash() : _prefetchMetarBatch());
             await _runPooled(multiAirports, 2, fetchMultiAirportData);
             // Update last-refreshed stamp
             const now = new Date();
@@ -6341,6 +6378,9 @@
             return !!(f && f[id] === true);
         }
         window.featureOn = featureOn;
+        // "fastload" (5.71.0): on from the start after the admin has switched it on for this user (index.html asks for the data before anything else)
+        function fastOn() { return !!window.__fast && featureOn('fastload'); }
+        window.fastOn = fastOn;
         const camsAllowed = () => featureOn('webcams') || featureOn('aviationwx');   // 5.55.0: Windy and/or AviationWX
         function mapLayerOn(k) { try { const v = localStorage.getItem(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards); return k === 'webcams' ? v === 'on' : v !== 'off'; } catch (e) { return k !== 'webcams'; } }
         function mapLayerSet(k, on) {

@@ -132,8 +132,8 @@ const VALIDATE_HOURLY_LIMIT = parseInt(process.env.VALIDATE_HOURLY_LIMIT || '60'
 
 // Features in testing (5.54.3): admin → Visibility sets each to 'off' (nobody), 'testers' (only users ticked as testers
 // in their page) or 'all'. Stored in efb:config:features { id: mode }; testers in the user record's features: [id]. Unset = off (see FEATURE_UNSET).
-const FEATURE_IDS = ['webcams', 'aviationwx', 'startfilms'];   // 5.55.0: aviationwx = AviationWX.org airport webcams; 5.66.0: startfilms = startup films
-const FEATURE_UNSET = { startfilms: 'testers' };   // a feature the admin has never set is off, unless listed here
+const FEATURE_IDS = ['webcams', 'aviationwx', 'startfilms', 'fastload', 'spellbound'];   // 5.55.0: aviationwx = AviationWX.org airport webcams; 5.66.0: startfilms = startup films; 5.71.0: fastload = faster loading, spellbound = the Spellbound theme
+const FEATURE_UNSET = { startfilms: 'testers', fastload: 'testers', spellbound: 'testers' };   // a feature the admin has never set is off, unless listed here
 const FEATURE_MODES = ['off', 'testers', 'all'];
 function featureModes(raw) {
     const out = {};

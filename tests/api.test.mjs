@@ -568,7 +568,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
     try {
         addUser('FEA-T1', {}); addUser('FEA-N1', {});
         let r = await cfg('FEA-T1');
-        assert.deepEqual(r.body.features, { webcams: false, aviationwx: false, startfilms: false }, 'nothing for a user who is not a tester'); assert.deepEqual(r.body.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'testers' }, 'off unless set; startup films start on Testers (5.66.0)');
+        assert.deepEqual(r.body.features, { webcams: false, aviationwx: false, startfilms: false, fastload: false, spellbound: false }, 'nothing for a user who is not a tester'); assert.deepEqual(r.body.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'testers', fastload: 'testers', spellbound: 'testers' }, 'off unless set; startup films start on Testers (5.66.0)');
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'all' } }, 'wrong')).code, 401, 'needs the admin password');
         assert.equal((await admin({ action: 'set_features', features: { webcams: 'maybe' } })).code, 400);
         assert.equal((await admin({ action: 'set_features', features: { radar: 'all' } })).code, 400, 'unknown feature');
@@ -578,7 +578,7 @@ test('admin: features in testing (5.54.3): off / testers / everyone, tester tick
         assert.deepEqual((await admin({ action: 'user_detail', code: 'FEA-T1' })).body.features, ['webcams']);
         assert.equal((await cfg('FEA-T1')).body.features.webcams, false, 'a tester still sees nothing while it is off');
         r = await admin({ action: 'set_features', features: { webcams: 'testers' } });
-        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers', aviationwx: 'off', startfilms: 'testers' }, 'other features keep their mode');
+        assert.equal(r.code, 200); assert.deepEqual(r.body.feature_modes, { webcams: 'testers', aviationwx: 'off', startfilms: 'testers', fastload: 'testers', spellbound: 'testers' }, 'other features keep their mode');
         assert.equal((await cfg('FEA-T1')).body.features.webcams, true, 'tester');
         assert.equal((await cfg('FEA-N1')).body.features.webcams, false, 'not a tester');
         assert.equal((await cfg()).body.features.webcams, false, 'no code');
@@ -624,7 +624,7 @@ test('admin: the release window of the startup films (5.69.0) goes to users who 
         const a = await set({ on: true, title: 'Hello', text: 'One\nTwo' }); assert.match(a.id, /^f[a-z0-9]{6,}$/);
         assert.deepEqual([await gets('FLW-T1'), await gets('FLW-N1'), await gets()], [{ id: a.id, title: 'Hello', text: 'One\nTwo' }, null, null], 'films on Testers: a test round');
         assert.equal((await set({ on: true, title: 'Hello 2', text: '' })).id, a.id, 'a new text is not a new round');
-        const modes = (await admin({ action: 'set_features', features: { startfilms: 'all' } })).body; assert.deepEqual(modes.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'all' });
+        const modes = (await admin({ action: 'set_features', features: { startfilms: 'all' } })).body; assert.deepEqual(modes.feature_modes, { webcams: 'off', aviationwx: 'off', startfilms: 'all', fastload: 'testers', spellbound: 'testers' });
         assert.deepEqual([await gets('FLW-T1'), await gets('FLW-N1')], [{ id: a.id, title: 'Hello 2', text: '' }, { id: a.id, title: 'Hello 2', text: '' }], 'Everyone releases it, and changing a switch keeps the window');
         await set({ on: false, title: 'Hello 2', text: '' }); assert.equal(await gets('FLW-N1'), null);
         assert.equal((await call('access', { method: 'POST', headers: ip(721), body: { action: 'get_config' } })).body.features.startfilms, true, 'saving the window keeps the switches');
@@ -1622,6 +1622,64 @@ test('weather awc: metar_batch AWC failure → 502 (client falls back to per-air
         addUser('AWCG-01', { data_source: 'awc' });
         const r = await wxq('AWCG-01', { station: 'KAAA,KBBB', type: 'metar_batch' }, '198.51.100.30');
         assert.equal(r.code, 502);
+    }, { awc: () => new Response('x', { status: 503 }) });
+});
+
+test('weather dash: AWC user gets METARs, forecasts and station data of every airport with one AWC call per kind', async () => {
+    await withAwc(async calls => {
+        for (const k of [...redis.store.keys()]) if (/^efb:(awc|wxcache|notaf):/.test(k)) redis.store.delete(k);
+        addUser('DASH-01', { data_source: 'awc' });
+        let r = await wxq('DASH-01', { station: 'RCTP,EDDM,rcss,ZZZZ', taf: 'RCTP,ZZZZ', info: 'RCTP', type: 'dash' }, '198.51.100.40');
+        assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'awc'); assert.equal(r.headers['cache-control'], 'no-store');
+        assert.deepEqual(Object.keys(r.body.metar).sort(), ['EDDM', 'RCSS', 'RCTP'], 'an airport AWC does not know is left out: the app asks for it alone');
+        assert.equal(r.body.metar.RCTP.wind_direction.value, 150); assert.ok(r.body.taf.RCTP.forecast.length > 0); assert.equal(r.body.station.RCTP.magnetic_variation, -4);
+        assert.deepEqual(r.body.noTaf, ['ZZZZ']);
+        assert.deepEqual(calls.awc.map(c => /data\/(\w+)\?/.exec(c.url)[1]).sort(), ['airport', 'metar', 'taf'], 'one call per kind'); assert.equal(calls.avwx, 1, 'AVWX is asked once whether it has a TAF for ZZZZ');
+        const d = today(), k = rlKeys('efb:ratelimit:user:DASH-01:');
+        assert.equal(val(k[0]), 1, 'one unit of the hourly limit'); assert.ok(redis.store.get(k[0]).exp, 'and it runs out');
+        assert.equal(val(`efb:users:DASH-01:calls:${d}`), 4); assert.equal(val(`efb:users:DASH-01:awc:${d}`), 3); assert.equal(val(`efb:users:DASH-01:avwx:${d}`), 1);
+        for (const f of ['calls', 'awc', 'avwx']) assert.ok(redis.store.get(`efb:users:DASH-01:${f}:${d}`).exp > Date.now() + 90 * 864e5, f + ' is kept 91 days, not for ever');
+        assert.ok(redis.store.get('efb:notaf:ZZZZ').exp - Date.now() <= 7200e3, 'asked again after two hours');
+        // the same single answers as before: the shared copies are the ones type=metar and type=taf use
+        r = await wxq('DASH-01', { station: 'RCTP', type: 'taf' }, '198.51.100.40'); assert.equal(r.headers['x-wx-cache'], 'HIT');
+        // again: nothing goes out, nothing counts against the limit
+        r = await wxq('DASH-01', { station: 'RCTP,EDDM', taf: 'RCTP,ZZZZ', info: 'RCTP', type: 'dash' }, '198.51.100.40');
+        assert.equal(r.headers['x-wx-cache'], 'HIT'); assert.equal(r.body.metar.EDDM.station, 'EDDM'); assert.deepEqual(r.body.noTaf, ['ZZZZ']);
+        assert.equal(calls.awc.length, 3); assert.equal(calls.avwx, 1); assert.equal(val(k[0]), 1); assert.equal(val(`efb:users:DASH-01:cached:${d}`), 2);
+    }, { avwx: u => u.includes('/taf/') ? new Response(null, { status: 204 }) : new Response('{"error":"x"}', { status: 400 }) });
+});
+
+test('weather dash: AVWX user: one AVWX call per airport and kind, at most six at a time, each counts; a slow TAF does not hold the METARs back', async () => {
+    let now = 0, most = 0;
+    await withAwc(async calls => {
+        for (const k of [...redis.store.keys()]) if (/^efb:(awc|wxcache|notaf):/.test(k)) redis.store.delete(k);
+        addUser('DASH-02');
+        const ten = Array.from({ length: 10 }, (_, i) => 'KDA' + i), t0 = Date.now();
+        const r = await wxq('DASH-02', { station: ten.join(','), taf: 'KDA0,KDA1', type: 'dash' }, '198.51.100.41');
+        assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'avwx'); assert.equal(Object.keys(r.body.metar).length, 10);
+        assert.equal(r.body.metar.KDA3.raw, 'M KDA3'); assert.deepEqual(r.body.taf.KDA0, { raw: 'T KDA0' }); assert.equal(r.body.taf.KDA1, undefined, 'KDA1 takes four seconds: left out'); assert.deepEqual(r.body.noTaf, []);
+        assert.ok(Date.now() - t0 < 2600, 'answered without waiting for it: ' + (Date.now() - t0)); assert.ok(most <= 6, 'at the same time: ' + most);
+        assert.equal(calls.avwx, 12); assert.equal(val(rlKeys('efb:ratelimit:user:DASH-02:')[0]), 12, 'every AVWX call counts, as when they were asked one by one');
+        assert.equal(val(`efb:users:DASH-02:avwx:${today()}`), 12); assert.equal(val(`efb:users:DASH-02:calls:${today()}`), 12);
+    }, { avwx: async u => {
+        now++; most = Math.max(most, now); const id = u.slice(-4), taf = u.includes('/taf/');
+        await new Promise(ok => setTimeout(ok, taf && id === 'KDA1' ? 4000 : 60)); now--;
+        return new Response(JSON.stringify({ raw: (taf ? 'T ' : 'M ') + id }), { status: 200 });
+    } });
+});
+
+test('weather dash: bad lists 400, wrong code 403, limit 429, AWC down: an empty answer, so the app asks airport by airport', async () => {
+    await withAwc(async calls => {
+        addUser('DASH-03', { data_source: 'awc', hourly_limit: 1 }); addUser('DASH-04', { hourly_limit: 3 });
+        const many = Array.from({ length: 41 }, (_, i) => 'K' + String(i).padStart(3, '0')).join(',');
+        for (const q of [{ station: 'KMHR,BAD' }, { station: many }, { station: ',' }, { station: 'KMHR', taf: '../x' }, { station: 'KMHR', info: many }, { station: 'KMHR', taf: ['KMHR', 'KSFO'] }])
+            assert.equal((await wxq('DASH-03', { ...q, type: 'dash' }, '198.51.100.42')).code, 400, JSON.stringify(q).slice(0, 60));
+        assert.equal((await wxq('NOPE-77', { station: 'KMHR', type: 'dash' }, '198.51.100.43')).code, 403);
+        assert.equal(calls.awc.length + calls.avwx, 0);
+        let r = await wxq('DASH-03', { station: 'KDB1,KDB2', taf: 'KDB1', type: 'dash' }, '198.51.100.42');
+        assert.equal(r.code, 200); assert.deepEqual(r.body, { metar: {}, taf: {}, station: {}, noTaf: [] }, 'AWC did not answer: nothing is said about TAFs either');
+        assert.equal((await wxq('DASH-03', { station: 'KDB1', type: 'dash' }, '198.51.100.42')).code, 429);
+        r = await wxq('DASH-04', { station: 'KDB1,KDB2,KDB3,KDB4', type: 'dash' }, '198.51.100.42'); assert.equal(r.code, 429, 'four calls do not fit into a limit of three'); assert.equal(calls.avwx, 0);
     }, { awc: () => new Response('x', { status: 503 }) });
 });
 
