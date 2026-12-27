@@ -69,7 +69,9 @@
         //   size (CSS px), dir (deg TRUE, or 'VRB' / null), spd, gust (kt), varFrom, varTo (deg TRUE, from a dddVddd group),
         //   magVar (deg, east +), rwyHdg (selected runway, deg MAGNETIC), rwyIdent, oppIdent, maxXW (kt, personal limit),
         //   arcs (boolean, default false: draw the red crosswind-limit warning arcs on the bezel),
-        //   none (true = wind not reported), pal: {bg, card, text, sub, border, accent, danger, warn, success, north} }
+        //   none (true = wind not reported), pal: {bg, card, text, sub, border, accent, danger, warn, success, north},
+        //   skin (optional, a theme with a compass of its own): {pal (+ font), ring (inner edge of its bezel, part of the radius), rwyW, face(), gem(), needle(), seen(),
+        //     off (deg, while its needle still swings; everything else is in place at once)}. The skin only draws: what is shown, and where, is decided here. }
         // The card is magnetic (like the runway numbers): wind and the variable sector are turned by magVar.
         (function () {
             const D2R = Math.PI / 180;
@@ -96,7 +98,7 @@
                 ctx.closePath(); ctx.fillStyle = color; ctx.fill();
             }
             function pill(ctx, x, y, text, color, pal, fs) {
-                ctx.font = `700 ${fs}px -apple-system,"SF Pro Text",system-ui,sans-serif`;
+                ctx.font = `700 ${fs}px ${pal.font || '-apple-system,"SF Pro Text",system-ui,sans-serif'}`;
                 const w = ctx.measureText(text).width + fs * 0.9, h = fs * 1.45;
                 ctx.beginPath();
                 if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); else ctx.rect(x - w / 2, y - h / 2, w, h);
@@ -111,7 +113,8 @@
             }
 
             function draw(canvas, o) {
-                const pal = o.pal, S = o.size || 160;
+                const sk = o.skin || null, pal = (sk && sk.pal) || o.pal, S = o.size || 160;
+                if (sk && sk.seen) sk.seen(canvas, o);
                 const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
                 if (canvas.width !== Math.round(S * dpr)) { canvas.width = Math.round(S * dpr); canvas.height = Math.round(S * dpr); }
                 canvas.style.width = S + 'px'; canvas.style.height = S + 'px';
@@ -121,9 +124,9 @@
                 const k = S / 160;                       // everything below is tuned at 160 px and scales with it
                 const cx = S / 2, cy = S / 2;
                 const R = S / 2 - 1.5 * k;               // bezel outer edge
-                const Ri = R - 15 * k;                   // bezel inner edge (ticks live in the bezel)
+                const Ri = sk ? R * sk.ring : R - 15 * k;   // bezel inner edge (ticks live in the bezel)
                 const Rl = R - 21.5 * k;                 // label radius
-                const Rd = R - 29 * k;                   // inner disc
+                const Rd = sk ? Ri - 2 * k : R - 29 * k;   // inner disc
                 const mv = Number(o.magVar) || 0;
                 const numericDir = typeof o.dir === 'number' && isFinite(o.dir);
                 const wm = numericDir ? norm(o.dir - mv) : null;
@@ -133,15 +136,18 @@
                 // 5.49.0: other winds to show as dashed arrows (TEMPO / PROB groups in the large view), at most two
                 const alts = (Array.isArray(o.alt) ? o.alt : []).filter(a => a && typeof a.dir === 'number' && isFinite(a.dir) && Math.max(Number(a.spd) || 0, Number(a.gust) || 0) > 0).slice(0, 2);
                 const scaleKt = Math.max(peak, ...alts.map(a => Math.max(Number(a.spd) || 0, Number(a.gust) || 0)));
-                const sans = '-apple-system,"SF Pro Text",system-ui,sans-serif';
+                const sans = pal.font || '-apple-system,"SF Pro Text",system-ui,sans-serif';
                 const T = (base, min) => Math.max(min, base * k);   // text grows with the dial but never gets too small to read
 
-                // ── bezel ──
-                const bez = ctx.createRadialGradient(cx, cy - R * 0.4, R * 0.2, cx, cy, R);
-                bez.addColorStop(0, mix(pal.card, pal.text, 0.10));
-                bez.addColorStop(1, mix(pal.card, pal.bg, 0.25));
-                ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = bez; ctx.fill();
-                ctx.lineWidth = 1.2 * k; ctx.strokeStyle = hexA(pal.accent, 0.55); ctx.stroke();
+                // ── bezel ── (a skin draws its whole face here: bezel, ticks, labels, inner disc)
+                if (sk) sk.face(ctx, cx, cy, R, dpr);
+                else {
+                    const bez = ctx.createRadialGradient(cx, cy - R * 0.4, R * 0.2, cx, cy, R);
+                    bez.addColorStop(0, mix(pal.card, pal.text, 0.10));
+                    bez.addColorStop(1, mix(pal.card, pal.bg, 0.25));
+                    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = bez; ctx.fill();
+                    ctx.lineWidth = 1.2 * k; ctx.strokeStyle = hexA(pal.accent, 0.55); ctx.stroke();
+                }
 
                 // crosswind-limit warning arcs: wind from these bearings would exceed the limit at today's peak speed
                 if (o.arcs === true && hasRwy && numericDir && peak > 0 && o.maxXW > 0 && o.maxXW < peak) {
@@ -157,7 +163,7 @@
 
                 // ticks every 5°, longer every 10° and 30°
                 ctx.lineCap = 'round';
-                for (let b = 0; b < 360; b += (S < 150 ? 10 : 5)) {   // small dials: skip the 5° ticks
+                if (!sk) for (let b = 0; b < 360; b += (S < 150 ? 10 : 5)) {   // small dials: skip the 5° ticks
                     const big = b % 30 === 0, mid = b % 10 === 0;
                     const len = (big ? 7.5 : mid ? 5 : 2.8) * k;
                     const [x1, y1] = pt(cx, cy, Ri + 9.5 * k, b), [x2, y2] = pt(cx, cy, Ri + 9.5 * k - len, b);
@@ -166,7 +172,7 @@
                     ctx.strokeStyle = big ? hexA(pal.text, 0.9) : hexA(pal.text, mid ? 0.55 : 0.32);
                     ctx.stroke();
                 }
-                ctx.beginPath(); ctx.arc(cx, cy, Ri, 0, 2 * Math.PI); ctx.lineWidth = 1 * k; ctx.strokeStyle = hexA(pal.border, 0.9); ctx.stroke();
+                if (!sk) { ctx.beginPath(); ctx.arc(cx, cy, Ri, 0, 2 * Math.PI); ctx.lineWidth = 1 * k; ctx.strokeStyle = hexA(pal.border, 0.9); ctx.stroke(); }
 
                 // variable sector (dddVddd) as a band just inside the bezel
                 if (typeof o.varFrom === 'number' && typeof o.varTo === 'number') {
@@ -177,7 +183,7 @@
 
                 // labels: cardinals + 3, 6, 12 … (tens of degrees, like a compass card)
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                for (let b = 0; b < 360; b += 30) {
+                if (!sk) for (let b = 0; b < 360; b += 30) {
                     const card = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[b];
                     const [x, y] = pt(cx, cy, Rl, b);
                     const fmin = S >= 130 ? 12 : 10;   // 12 px where the ring has room (5.68.0)
@@ -187,15 +193,17 @@
                 }
 
                 // inner disc
-                const disc = ctx.createRadialGradient(cx, cy, 0, cx, cy, Rd);
-                disc.addColorStop(0, mix(pal.bg, pal.card, 0.55));
-                disc.addColorStop(1, pal.bg);
-                ctx.beginPath(); ctx.arc(cx, cy, Rd, 0, 2 * Math.PI); ctx.fillStyle = disc; ctx.fill();
-                ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.border, 0.7); ctx.stroke();
+                if (!sk) {
+                    const disc = ctx.createRadialGradient(cx, cy, 0, cx, cy, Rd);
+                    disc.addColorStop(0, mix(pal.bg, pal.card, 0.55));
+                    disc.addColorStop(1, pal.bg);
+                    ctx.beginPath(); ctx.arc(cx, cy, Rd, 0, 2 * Math.PI); ctx.fillStyle = disc; ctx.fill();
+                    ctx.lineWidth = 0.8 * k; ctx.strokeStyle = hexA(pal.border, 0.7); ctx.stroke();
+                }
 
                 // ── runway (selected end's threshold at the bottom of the rotated frame: you fly "up" the page) ──
                 if (hasRwy) {
-                    const L = Rd * 1.6, W = 15 * k;
+                    const L = Rd * 1.6, W = (sk ? sk.rwyW : 15) * k, fN = sk ? 9.5 : 7.5;
                     ctx.save(); ctx.translate(cx, cy); ctx.rotate(o.rwyHdg * D2R);
                     const asphalt = ctx.createLinearGradient(-W / 2, 0, W / 2, 0);
                     asphalt.addColorStop(0, mix(pal.bg, pal.text, 0.10)); asphalt.addColorStop(0.5, mix(pal.bg, pal.text, 0.16)); asphalt.addColorStop(1, mix(pal.bg, pal.text, 0.10));
@@ -212,7 +220,7 @@
                     const dz = L / 2 - 20 * k;
                     for (let y = -dz; y < dz; y += 8 * k) ctx.fillRect(-0.6 * k, y, 1.2 * k, 4.5 * k);
                     // runway numbers, each upright for a pilot landing on it
-                    const num = (txt, y, rot, col, wt) => { if (!txt) return; ctx.save(); ctx.translate(0, y); ctx.rotate(rot); ctx.font = `${wt} ${T(7.5, 7.5)}px ${sans}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 0); ctx.restore(); };
+                    const num = (txt, y, rot, col, wt) => { if (!txt) return; ctx.save(); ctx.translate(0, y); ctx.rotate(rot); ctx.font = `${wt} ${T(fN, fN)}px ${sans}`; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 0); ctx.restore(); };
                     num(o.rwyIdent, L / 2 - 14 * k, 0, pal.text, 800);
                     num(o.oppIdent, -(L / 2 - 14 * k), Math.PI, hexA(pal.text, 0.55), 700);
                     // approach chevrons below the selected threshold
@@ -235,9 +243,12 @@
                     ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx - vx * 8 * k, cy - vy * 8 * k);
                     ctx.setLineDash([4 * k, 3 * k]); ctx.lineWidth = 2 * k; ctx.lineCap = 'round'; ctx.strokeStyle = hexA(col, 0.9); ctx.stroke(); ctx.setLineDash([]);
                     arrowHead(ctx, tx, ty, cx - vx * 1 * k, cy - vy * 1 * k, 8 * k, 4 * k, hexA(col, 0.9));
-                    const [ix, iy] = pt(cx, cy, Ri - 1 * k, am), [ox1, oy1] = pt(cx, cy, R + 1 * k, am - 4.5), [ox2, oy2] = pt(cx, cy, R + 1 * k, am + 4.5);
-                    ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox1, oy1); ctx.lineTo(ox2, oy2); ctx.closePath();
-                    ctx.fillStyle = hexA(pal.bg, 0.7); ctx.fill(); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = col; ctx.stroke();
+                    if (sk) sk.gem(ctx, cx, cy, R, am, col);   // an empty setting in the colour of the arrow
+                    else {
+                        const [ix, iy] = pt(cx, cy, Ri - 1 * k, am), [ox1, oy1] = pt(cx, cy, R + 1 * k, am - 4.5), [ox2, oy2] = pt(cx, cy, R + 1 * k, am + 4.5);
+                        ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox1, oy1); ctx.lineTo(ox2, oy2); ctx.closePath();
+                        ctx.fillStyle = hexA(pal.bg, 0.7); ctx.fill(); ctx.lineWidth = 1.4 * k; ctx.strokeStyle = col; ctx.stroke();
+                    }
                     ctx.restore();
                     altDrawn.push({ tx, ty, col, label: String(a.label || 'TEMPO') });
                 }
@@ -265,7 +276,8 @@
                 }
 
                 // source marker on the bezel, pointing in
-                {
+                if (sk) sk.gem(ctx, cx, cy, R, wm);
+                else {
                     const [ix, iy] = pt(cx, cy, Ri - 1 * k, wm);
                     const [ox1, oy1] = pt(cx, cy, R + 1 * k, wm - 4.5), [ox2, oy2] = pt(cx, cy, R + 1 * k, wm + 4.5);
                     ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ox1, oy1); ctx.lineTo(ox2, oy2); ctx.closePath();
@@ -315,22 +327,25 @@
                     o._labels = { xw: [ (ax + bxp) / 2, (ay + byp) / 2, xwCol ], hw: [ (bxp + cx) / 2, (byp + cy) / 2, hwCol ], bx: bxp, by: byp };
                 }
                 // the wind arrow itself, on top
-                ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx - ux * 7 * k, cy - uy * 7 * k);
-                ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.strokeStyle = pal.accent; ctx.stroke();
-                arrowHead(ctx, ax, ay, cx, cy, 9 * k, 4.6 * k, pal.accent);
-                ctx.beginPath(); ctx.arc(ax, ay, 2.4 * k, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
+                if (sk) sk.needle(ctx, cx, cy, wm + (sk.off || 0), Ls, k);
+                else {
+                    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx - ux * 7 * k, cy - uy * 7 * k);
+                    ctx.lineWidth = 3 * k; ctx.lineCap = 'round'; ctx.strokeStyle = pal.accent; ctx.stroke();
+                    arrowHead(ctx, ax, ay, cx, cy, 9 * k, 4.6 * k, pal.accent);
+                    ctx.beginPath(); ctx.arc(ax, ay, 2.4 * k, 0, 2 * Math.PI); ctx.fillStyle = pal.accent; ctx.fill();
+                }
 
                 // number pills: crosswind / head-tail wind. Each label tries spots around its leg and takes the nearest
                 // one that touches nothing drawn (runway, wind arrow, legs, gust tail, the other label) and stays on the
                 // inner disc (5.45.3: in light wind the fixed offsets put labels on the runway or the arrow tail)
                 if (o._labels) {
                     const L = o._labels, fsP = T(8, 8.5);
-                    ctx.font = `700 ${fsP}px -apple-system,"SF Pro Text",system-ui,sans-serif`;
+                    ctx.font = `700 ${fsP}px ${sans}`;
                     const box = text => [ctx.measureText(text).width + fsP * 0.9, fsP * 1.45];
-                    const hx = Math.sin(o.rwyHdg * D2R), hy = -Math.cos(o.rwyHdg * D2R), RL = Rd * 0.8, RW = 7.5 * k;
+                    const hx = Math.sin(o.rwyHdg * D2R), hy = -Math.cos(o.rwyHdg * D2R), RL = Rd * 0.8, RW = (sk ? sk.rwyW / 2 : 7.5) * k, far = sk ? -1 : 0;   // a skin's needle reaches as far beyond the centre
                     // obstacles as thick segments [x1, y1, x2, y2, half-width]
                     const segs = [ [cx - hx * RL, cy - hy * RL, cx + hx * RL, cy + hy * RL, RW + 1 * k],   // runway
-                                   [ax, ay, cx, cy, 2.5 * k], [ax, ay, L.bx, L.by, 2 * k], [L.bx, L.by, cx, cy, 2 * k],
+                                   [ax, ay, cx + far * (ax - cx), cy + far * (ay - cy), (sk ? 4 : 2.5) * k], [ax, ay, L.bx, L.by, 2 * k], [L.bx, L.by, cx, cy, 2 * k],
                                    [ax, ay, ax, ay, 3.5 * k] ];                                            // tail dot
                     if (gust > spd) segs.push([cx - ux * Lmax, cy - uy * Lmax, ax, ay, 3.5 * k]);
                     altDrawn.forEach(a => segs.push([a.tx, a.ty, cx, cy, 2.5 * k]));
@@ -503,6 +518,7 @@
                 varFrom: vg ? vg.from : undefined, varTo: vg ? vg.to : undefined,
                 magVar: mv, rwyHdg: rwyHdg, rwyIdent: ident || undefined, oppIdent: ident ? _roseOppIdent(ident) : undefined,
                 maxXW: mx, arcs: _roseArcsOn(), pal: _rosePalette(),
+                skin: window.SPELL && SPELL.compass ? SPELL.compass(canvas, S) || undefined : undefined,
                 alt: W.fc ? W.fc.temps.filter(t => t.wind && typeof t.wind.dir === 'number').map(t => ({ dir: t.wind.dir, spd: t.wind.spd, gust: t.wind.gust, label: _roseTempLabel(t) })) : undefined
             });
             if (!sized) { canvas.style.width = ''; canvas.style.height = ''; }   // the stylesheet owns the on-screen size
@@ -3957,6 +3973,7 @@
             if (navigator.share) {
                 try {
                     await navigator.share({ title, text: briefing });
+                    spellTell('sent');
                     return; // share sheet handled it
                 } catch(e) {
                     if (e.name === 'AbortError') return; // user cancelled — don't fall through to copy
@@ -3967,6 +3984,7 @@
             try {
                 await navigator.clipboard.writeText(briefing);
                 showToast('📋 Briefing copied to clipboard');
+                spellTell('sent');
             } catch(e) {
                 const ta = document.createElement('textarea');
                 ta.value = briefing;
@@ -3976,6 +3994,7 @@
                 document.execCommand('copy');
                 document.body.removeChild(ta);
                 showToast('📋 Briefing copied to clipboard');
+                spellTell('sent');
             }
         }
     
@@ -5178,6 +5197,7 @@
             const btn = document.getElementById('multiRefreshBtn');
             if (btn) { btn.classList.add('is-busy'); btn.disabled = true; }
             
+            spellTell('post', 'ask');
             // Clear cached METAR data for all tracked airports
             multiAirports.forEach(icao => {
                 localStorage.removeItem(`cache_/api/weather?type=metar&station=${icao}`);
@@ -5187,6 +5207,7 @@
             
             if (btn) { btn.classList.remove('is-busy'); btn.disabled = false; }
             showToast('✅ Dashboard refreshed');
+            spellTell('post', 'here');
         }
     
         // Pool runner: process `items` with at most `limit` in flight. Returns when

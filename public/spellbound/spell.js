@@ -4,7 +4,7 @@
    It only reads the app's own data (lastMetarObj, stationData, currentWind ...) and never changes a figure: a drawing may fail, the numbers stay.
 
    1 Helpers   2 Reading the reports   3 The hall behind the app   4 Title and seal   5 The film and the arrival   6 Things that fly
-   7 What the app tells   8 Putting the theme on and taking it off   9 At a start */
+   7 The compass   8 The hour candle   9 What the app tells   10 The options in Settings   11 Putting the theme on and taking it off   12 At a start */
 (() => {
   'use strict';
   const S = window.SPELL = {}, IMG = '/spellbound/img/', V = '?v=' + window.APP_VERSION;
@@ -103,35 +103,182 @@
   function over() { if (said) said.remove(); const f = done; done = null; if (f) f(); }
   function failed(why) { if (root.classList.contains('spell-film')) arrive(); over(); if (L && L.on) L.fail(why); }
 
-  /* ================================================================ 6  THINGS THAT FLY: sparks, wand, quill, owl */
-  /* a screen comes up: its sheet settles, and the seal is pressed anew. delay in ms */
-  function enter(delay = 0, big) {
-    const v = $('.view-section.active'), b = place && !place.hidden && $('.sp-seal', place); if (still() || !v) return; v.classList.remove('sp-enter'); void v.offsetWidth; v.classList.add('sp-enter'); setTimeout(() => v.classList.remove('sp-enter'), 900);
-    if (b && big) { b.classList.remove('stamp'); b.classList.add('await'); setTimeout(() => stamp(b), delay + 360); }
+  /* ================================================================ 6  THINGS THAT FLY: sparks, quill, wand, owl, letters
+     All on one layer over the app (#spellFly) that lets every touch through. calm(): nothing flies with Reduce Motion, the still hall or a hidden page. */
+  const calm = () => !on || still() || document.hidden; let fly = null, sparks = null;
+  function air() {
+    if (!fly) { fly = make('div', '', '<canvas hidden></canvas><i class="sp-quill"></i><i class="sp-wand"></i><i class="sp-owl"></i>'); fly.id = 'spellFly'; fly.setAttribute('aria-hidden', 'true'); sparks = new Sparks($('canvas', fly)); }
+    if (!fly.isConnected) document.body.append(fly); return fly;
   }
-  function stamp(b) { if (!b || !b.firstElementChild) return; b.classList.remove('stamp', 'await'); void b.offsetWidth; b.classList.add('stamp'); }
+  const at = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height, r.left, r.top]; };
+  const inView = (e, top = 70) => { if (!e || !e.offsetWidth) return false; const r = e.getBoundingClientRect(); return r.bottom > top + 20 && r.top < innerHeight - 24; };
+  class Sparks {
+    constructor(c) { this.c = c; this.x = c.getContext('2d'); this.p = []; this.f = []; const e = this.dot = make('canvas'); e.width = e.height = 48; const x = e.getContext('2d'), g = x.createRadialGradient(24, 24, 0, 24, 24, 24); for (const [o, k] of [[0, 'rgba(255,250,228,1)'], [.16, 'rgba(255,226,140,1)'], [.34, 'rgba(250,164,48,.62)'], [.62, 'rgba(214,92,16,.18)'], [1, 'rgba(200,70,10,0)']]) g.addColorStop(o, k); x.fillStyle = g; x.fillRect(0, 0, 48, 48); }
+    /* n sparks from (x, y); o: v speed, up lift, life, r size, g gravity, spread start radius */
+    burst(x, y, n, o = {}) { const { v = 90, up = 0, life = .8, r = 5, g = 160, spread = 2 } = o; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = v * (.25 + .9 * Math.random()), s = Math.random() * spread, b = Math.random() * 6.28; this.p.push({ x: x + Math.cos(b) * s, y: y + Math.sin(b) * s, vx: Math.cos(a) * q, vy: Math.sin(a) * q - up, t: 0, L: life * (.55 + .8 * Math.random()), r: r * (.45 + .8 * Math.random()), g, tw: Math.random() * 6.28 }); } if (this.p.length > 700) this.p.splice(0, this.p.length - 700); this.go(); }
+    /* one light that travels from a to b in an arc and leaves a tail */
+    fly(ax, ay, bx, by, ms, done, bow = 40) { this.f.push({ ax, ay, bx, by, cx: (ax + bx) / 2 + bow, cy: (ay + by) / 2 - 30, ms, t: 0, done }); this.go(); }
+    go() { if (this.raf) return; const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); this.d = d; if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; } this.c.hidden = false; this.last = 0; this.raf = requestAnimationFrame(t => this.tick(t)); }
+    tick(now) {
+      const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : .016, x = this.x, d = this.d; this.last = now; x.clearRect(0, 0, this.c.width, this.c.height);
+      this.f = this.f.filter(q => { q.t += dt * 1000; const k = Math.min(1, q.t / q.ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, u = 1 - e, X = u * u * q.ax + 2 * u * e * q.cx + e * e * q.bx, Y = u * u * q.ay + 2 * u * e * q.cy + e * e * q.by, R = 11 * d; this.raf = 1; this.burst(X, Y, 2, { v: 16, life: .5, r: 3.4, g: 60 }); x.globalAlpha = 1; x.drawImage(this.dot, X * d - R, Y * d - R, R * 2, R * 2); if (k >= 1) { if (q.done) q.done(); return false; } return true; });
+      const f = Math.exp(-1.6 * dt); this.p = this.p.filter(p => { p.t += dt; if (p.t >= p.L) return false; const k = p.t / p.L; p.vx *= f; p.vy = p.vy * f + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; const R = p.r * (1 - .45 * k) * d * 1.7; x.globalAlpha = Math.max(0, (1 - k) * (.62 + .38 * Math.sin(p.t * 34 + p.tw))); x.drawImage(this.dot, p.x * d - R, p.y * d - R, R * 2, R * 2); return true; }); x.globalAlpha = 1;
+      if (this.p.length || this.f.length) this.raf = requestAnimationFrame(t => this.tick(t)); else { this.raf = 0; this.c.hidden = true; }
+    }
+  }
+  /* a movement over ms: f(0..1) with every picture; resolves at the end. stop() may end it early */
+  const during = (ms, f, stop) => new Promise(ok => { let t0 = 0; const g = t => { if (!t0) t0 = t; const k = clamp((t - t0) / ms); if (stop && stop()) return ok(false); f(k, t); if (k < 1) requestAnimationFrame(g); else ok(true); }; requestAnimationFrame(g); });
 
-  /* ================================================================ 7  WHAT THE APP TELLS (spellTell in app.js) */
-  const TELL = {
-    metar() { const r = now(), b = place && $('.sp-seal', place), was = b && b.dataset.c; aheadOf = null; if (r) shine(r, 1.2); title(); if (said && said.classList.contains('say')) tells(); if (b && place && !place.hidden && b.dataset.c !== was && !still()) stamp(b); },      // a new report is on the screen
-    tab() { title(); enter(); }, pane() { title(); enter(); }, figures() { signs(); }
+  /* a screen comes up: its sheet settles, the signs are drawn, and the seal is pressed anew. delay in ms */
+  function enter(delay = 0, big) {
+    const v = $('.view-section.active'), b = place && !place.hidden && $('.sp-seal', place); if (still() || !v) return; v.classList.remove('sp-enter', 'sp-draw'); void v.offsetWidth; v.classList.add('sp-enter', 'sp-draw'); clearTimeout(enter.t); enter.t = setTimeout(() => v.classList.remove('sp-enter', 'sp-draw'), 1900);
+    if (b && big) { b.classList.remove('stamp'); b.classList.add('await'); setTimeout(() => stamp(b, true), delay + 360); }
+    swing(); soon(delay + 520);
+  }
+  /* the seal falls, and sparks fly from under it */
+  function stamp(b, big) { if (!b || !b.firstElementChild) return; b.classList.remove('stamp', 'await'); void b.offsetWidth; b.classList.add('stamp'); shower(b, big); }
+  function press(e, wait = 0) { if (!e) return; e.style.animationDelay = `${wait}ms`; e.classList.remove('sp-press'); void e.offsetWidth; e.classList.add('sp-press'); setTimeout(() => { e.classList.remove('sp-press'); e.style.animationDelay = ''; }, wait + 900); shower(e, false, wait); }      // the small seals of the dashboard
+  function shower(e, big, wait = 0) { if (!calm()) setTimeout(() => { if (calm() || !inView(e, 0)) return; air(); const [x, y, w] = at(e); sparks.burst(x, y, big ? 34 : 14, { v: big ? 150 : 90, spread: w * .42, life: .7, r: big ? 5 : 3.6, g: 220 }); }, wait + 300); }
+
+  /* ── the quill writes a new report. The text itself is never touched: it is uncovered letter by letter, and one tap uncovers the rest ── */
+  const written = new Set(); let pen = null;
+  const rawBox = () => ['rawMetar2', 'rawMetar'].map(id).find(e => e && e.offsetWidth);
+  /* the places of all letters, line by line: {y, h, c: [[left, width, text node, index], ...]} */
+  function letters(el) {
+    const box = el.getBoundingClientRect(), L = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), g = document.createRange(); let n;
+    while ((n = walk.nextNode())) for (let i = 0; i < n.length; i++) { g.setStart(n, i); g.setEnd(n, i + 1); const r = g.getClientRects()[0]; if (!r || !r.width) continue; const y = r.top - box.top; if (!L.length || Math.abs(y - L[L.length - 1].y) > r.height * .6) L.push({ y, h: r.height, c: [] }); L[L.length - 1].c.push([r.left - box.left, r.width, n, i]); } return L;
+  }
+  const unwritten = () => { const el = rawBox(), m = metar(); return !pen && !calm() && el && m && !written.has(m.raw) && inView(el, 120) && el.textContent.trim() === String(m.raw).trim() ? el : null; };
+  const bare = el => { if (el) el.style.clipPath = ''; };
+  /* in ms the quill comes; until then the paper stays empty (and never longer than a moment, whatever happens) */
+  function soon(ms) { clearTimeout(soon.t); clearTimeout(soon.x); bare(soon.el); soon.el = null; const el = unwritten(); if (!el) return; soon.el = el; el.style.clipPath = 'inset(0 0 100% 0)'; soon.t = setTimeout(() => { if (!write()) bare(el); }, ms); soon.x = setTimeout(() => { if (!pen) bare(el); }, ms + 900); }
+  function write() {
+    const el = unwritten(); if (!el) return false; const L = letters(el), m = metar(); written.add(m.raw);
+    const all = L.reduce((a, l, i) => (l.c.forEach(c => a.push([i, ...c])), a), []), N = all.length; if (N < 8) return false; const Q = $('.sp-quill', air()), wet = window.Highlight && window.CSS && CSS.highlights ? document.createRange() : null; if (wet) CSS.highlights.set('spell-wet', new Highlight(wet));
+    const edge = l => (L[l].y + L[l].h + L[l + 1].y) / 2, me = pen = { off: false }, stop = () => { me.off = true; }, dry = (a, b) => { if (wet) { try { wet.setStart(all[a][3], all[a][4]); wet.setEnd(all[b][3], all[b][4] + 1); } catch (e) { } } }; addEventListener('pointerdown', stop, { once: true, capture: true }); addEventListener('resize', stop, { once: true });
+    during(Math.min(1700, 500 + N * 13), (k, t) => {
+      const f = k * N, i = Math.min(N - 1, f | 0), [l, x0, w] = all[i], x = x0 + w * Math.min(1, f - i), y0 = l ? edge(l - 1) : -8, y1 = l === L.length - 1 ? 9999 : edge(l), b = el.getBoundingClientRect(); el.style.clipPath = `polygon(-9px -8px, 110% -8px, 110% ${y0}px, ${x}px ${y0}px, ${x}px ${y1}px, -9px ${y1}px)`; dry(Math.max(0, i - 20), i);
+      Q.style.transform = `translate(${(b.left + x - 3.8).toFixed(1)}px,${(b.top + L[l].y + L[l].h * .74 + Math.sin(t * .055) * 2.6 - 49).toFixed(1)}px) rotate(${(-39 + Math.sin(t * .021) * 3).toFixed(1)}deg)`; Q.classList.add('on');
+    }, () => me.off || !on || rawBox() !== el).then(async full => {
+      el.style.clipPath = ''; Q.classList.remove('on'); removeEventListener('pointerdown', stop, true); removeEventListener('resize', stop); pen = null; if (full) { const a = Q.style.transform; Q.animate([{ transform: a, opacity: 1 }, { transform: a.replace(/translate\(([\d.-]+)px,([\d.-]+)px\) rotate\([\d.-]+deg\)/, (q, x, y) => `translate(${+x + 46}px,${+y - 104}px) rotate(-64deg)`), opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.4,0,.7,.4)' }); if (wet) await during(900, k => dry(Math.min(N - 1, Math.max(0, N - 20) + (k * 20 | 0)), N - 1)); }
+      if (wet) CSS.highlights.delete('spell-wet');
+    });
+    return true;
+  }
+
+  /* ── ↻: the wand calls for the newest reports ── */
+  function cast() {
+    if (calm() || cast.busy) return; cast.busy = true; const V = $('.sp-wand', air()), w = Math.min(innerWidth, 480), h = Math.min(innerHeight, 844), ox = (innerWidth - w) / 2, tip = 222; V.style.opacity = 1;
+    during(820, k => { const e = k * k * (3 - 2 * k), x = ox + w * (.50 + .13 * e), y = h * (.80 - .06 * Math.sin(e * Math.PI)), r = (-152 + 92 * e) * Math.PI / 180; V.style.transform = `translate(${x.toFixed(1)}px,${(y - 9.5).toFixed(1)}px) rotate(${r.toFixed(3)}rad)`; sparks.burst(x + Math.cos(r) * tip, y + Math.sin(r) * tip, 7, { v: 46, life: 1.05, r: 4.4, g: 120, spread: 4 }); }).then(() => { V.animate([{ opacity: 1 }, { opacity: 0 }], 260); V.style.opacity = 0; cast.busy = false; });
+  }
+
+  /* ── the owl: comes in, drops or takes a letter at `to`, and leaves. act() at that moment ── */
+  function owl(to, act, o = {}) {
+    const O = $('.sp-owl', air()), A = o.from || [innerWidth + 60, 40], B = [to[0] - 85, to[1] - 124], C = o.away || [-230, 30], me = owl.run = (owl.run || 0) + 1, D = 1250, E = 1150; let hit = false; O.style.opacity = 1;
+    return during(D + E, (k, now) => {
+      const t = k * (D + E); let x, y, s, r; if (t < D) { const q = t / D, e = 1 - Math.pow(1 - q, 2.2); x = A[0] + (B[0] - A[0]) * e; y = A[1] + (B[1] - A[1]) * e * e - Math.sin(q * Math.PI) * 46; s = .55 + .45 * e; r = -9 * Math.sin(q * Math.PI); }
+      else { if (!hit) { hit = true; act(); } const q = Math.min(1, (t - D) / E), e = q * q * (1.6 - .6 * q); x = B[0] + (C[0] - B[0]) * e; y = B[1] + (C[1] - B[1]) * (1 - Math.pow(1 - q, 1.7)) + Math.sin(q * 9) * 5; s = 1 - .3 * e; r = -13 * Math.min(1, q * 3); }
+      O.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(3)}) rotate(${r.toFixed(1)}deg)`; O.style.backgroundPosition = `${-170 * (Math.floor(t / 1000 * 21) % 10)}px ${hit === !o.fetch ? -145 : 0}px`;
+    }, () => owl.run !== me).then(full => { if (!hit) act(); if (full) O.style.opacity = 0; });
+  }
+  function letter(cat) { const e = make('div', 'sp-letter', `<svg viewBox="0 0 64 38"><path d="M2 2L32 21 62 2M2 36L25 17M62 36L39 17"/></svg>${cat ? seal(cat) : ''}`); air().append(e); return e; }
+  /* the dashboard was refreshed: a letter for the first airport whose report is new, and a fresh seal on all of them */
+  const rawOf = k => { try { return multiDataCache[k].metar.raw || ''; } catch (e) { return ''; } }; let was = null;
+  function post(step) {
+    if (step === 'ask') { was = Object.fromEntries(multiAirports.map(k => [k, rawOf(k)])); cast(); return; }
+    const w = was, box = id('multiGrid'); was = null; if (!w || calm() || !box || !box.offsetWidth) return; const badge = r => $('.dl-cat', r) || $('.multi-header [style*="font-weight:900"]', r), rows = multiAirports.filter(k => w[k] && rawOf(k) && rawOf(k) !== w[k]).map(k => $(`[data-icao="${k}"]`, box)).filter(r => r && badge(r)); if (!rows.length) return;
+    const first = rows.find(r => inView(r, 150)); const all = () => { let n = 0; for (const r of rows) { const d = r === first ? 0 : inView(r, 0) ? ++n * 75 : 0; press(badge(r), d); r.classList.add('sp-fresh'); setTimeout(() => r.classList.remove('sp-fresh'), 1500); } }; if (!first) { all(); return; }
+    const k = first.dataset.icao, [x, y] = at(badge(first)); owl([x + 6, y - 20], () => {
+      if (calm()) { all(); return; } const L = letter(CAT.test(multiDataCache[k].metar.flight_rules) ? multiDataCache[k].metar.flight_rules : ''), sx = x + 4, sy = Math.max(20, y - 24); L.animate([{ transform: `translate(${sx - 37}px,${sy - 23}px) rotate(-6deg)`, opacity: 1 }, { transform: `translate(${sx - 26}px,${sy + 6}px) rotate(13deg)`, opacity: 1, offset: .38 }, { transform: `translate(${sx - 44}px,${y - 28}px) rotate(-9deg)`, opacity: 1, offset: .72 }, { transform: `translate(${x - 37}px,${y - 23}px) rotate(0) scale(1.06)`, opacity: 1, offset: .9 }, { transform: `translate(${x + 60}px,${y - 23}px) scale(3.6,1.5)`, opacity: 0 }], { duration: 820, easing: 'ease-in-out' }).onfinish = () => L.remove(); setTimeout(all, 640);
+    });
+  }
+  /* a briefing was sent: a page folds into a letter, is sealed, and the owl takes it */
+  async function send() {
+    const m = metar(); if (calm() || !m || send.busy) return; send.busy = true; const w = Math.min(330, innerWidth - 40), h = 210, x = innerWidth / 2, y = innerHeight * .46, g = make('div', 'sp-page'), st = station(), cat = CAT.test(m.flight_rules) ? m.flight_rules : ''; g.append(make('b')); g.firstChild.textContent = nice(st && st.name) || m.station || ''; const p = make('p'); p.textContent = m.raw; g.append(p); Object.assign(g.style, { width: `${w}px`, height: `${h}px` }); air().append(g); const L = letter(cat); L.style.opacity = 0; L.style.transform = `translate(${x - 37}px,${y - 23}px)`;
+    const to = (a, b, r = 0) => `translate(${x - w / 2}px,${y - h / 2}px) rotate(${r}deg) scale(${a},${b})`; g.animate([{ transform: to(.9, .9), opacity: 0 }, { transform: to(1, 1), opacity: 1, offset: .22 }, { transform: to(1, 1), opacity: 1, offset: .42 }, { transform: to(.62, .42, -2), opacity: 1, offset: .74 }, { transform: to(74 / w, 46 / h), opacity: .2 }], { duration: 1250, easing: 'ease-in-out' }).onfinish = () => g.remove();
+    await wait(1130); L.style.opacity = 1; const im = $('img', L); if (im) { im.classList.add('sp-press'); shower(im); } await wait(560); await owl([x, y - 20], () => { L.remove(); if (!calm()) sparks.burst(x, y, 16, { v: 80, life: .6, r: 3.6 }); }, { from: [-200, 60], away: [innerWidth + 70, -120], fetch: true }); L.remove(); send.busy = false;
+  }
+
+  /* ── Decoded view: every code group sends a spark to its card, and the cards come up one by one (the cards appear by CSS alone, whatever happens here) ── */
+  const GROUP = [[/^WIND/, /\b(?:\d{3}|VRB|\/{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS)\b(?: \d{3}V\d{3})?/], [/^VISIB/, /\bCAVOK\b|(?:\b\d )?\bM?P?\d+(?:\/\d+)?SM\b|\s\d{4}(?=\s)/], [/^CEIL/, /\b(?:BKN|OVC|VV|SCT|FEW)\d{3}\w*|\b(?:CLR|SKC|NSC|NCD|CAVOK)\b/], [/^ALTI|^QNH/, /\b[AQ]\d{4}\b/], [/^PRESENT/, /\s(?:[+-]|VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ)?(?:DZ|RA|SN|SG|PL|GR|GS|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS|UP)+(?=\s)/], [/^TEMP/, /\bM?\d{2}\/M?\d{2}\b/]];
+  function decoded(open) {
+    const el = rawBox(), box = el && el.closest('#weather-metar-pane, #tab-metar'), grid = box && $('.metar-grid', box); if (!open || !grid || calm()) return; const cards = [...grid.children].filter(e => e.offsetWidth); grid.classList.remove('sp-deal'); void grid.offsetWidth; cards.forEach((c, i) => c.style.setProperty('--k', i)); grid.classList.add('sp-deal'); setTimeout(() => grid.classList.remove('sp-deal'), 500 + cards.length * 110 + 900);
+    const txt = el.textContent, L = letters(el).flatMap(l => l.c.map(c => ({ x: c[0], y: l.y + l.h / 2, w: c[1], n: c[2], i: c[3] }))), b = el.getBoundingClientRect(); let n = 0; const offs = new Map(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t, o = 0; while ((t = walk.nextNode())) { offs.set(t, o); o += t.length; }
+    cards.forEach((c, i) => { const lab = ($('.m-label', c) || {}).textContent || '', g = GROUP.find(g => g[0].test(lab.trim().toUpperCase())), q = g && g[1].exec(txt.split(' RMK')[0] + ' '); if (!q) return; const p = L.find(c => offs.get(c.n) + c.i === q.index + (q[0].length >> 1)); if (!p) return; air(); const bow = n++ % 2 ? 60 : -50; setTimeout(() => { if (calm() || !inView(c, 0)) return; const [x, y, , , lx] = at(c); sparks.fly(b.left + p.x, Math.max(-20, el.getBoundingClientRect().top + p.y), Math.min(lx + 40, x), y, 420, () => sparks.burst(Math.min(lx + 40, x), y, 8, { v: 60, life: .5, r: 3 }), bow); }, 60 + i * 110); });
+  }
+
+  /* ================================================================ 7  THE COMPASS
+     WindRose2 in app.js decides what is shown and where; this is the face it draws on: a brass ring around night-blue enamel, a gem where
+     the wind comes from, a feather for a needle. The needle swings like a real one; everything else stands in its place at once. */
+  const NIGHT = { bg: '#0B1030', card: '#2A3673', text: '#FBEBC6', sub: '#D9C79B', border: '#C8924A', accent: '#F7D98E', danger: '#FF7E6B', warn: '#FFC557', success: '#83E3A4', north: '#F7D98E', font: '"Alegreya Sans",system-ui,sans-serif' };
+  const pics = {}, dials = new Map(), roses = new WeakMap();
+  const picture = n => pics[n] || (pics[n] = Object.assign(new Image(), { onload() { this.ok = true; if (on && pics.bezel && pics.bezel.ok && pics.pointer && pics.pointer.ok) redrawWindRoses(); }, src: IMG + n + '.webp' }));
+  /* enamel, stars and ring, drawn once per size */
+  function dial(px) {
+    let e = dials.get(px); if (e) return e; e = make('canvas'); e.width = e.height = px * 2 + 2; const x = e.getContext('2d'), m = px + 1, r = px, g = x.createRadialGradient(m, m - r * .16, 0, m, m, r * .76), dot = (a, q, s) => { x.beginPath(); x.arc(m + Math.cos(a) * q, m + Math.sin(a) * q, s, 0, 7); x.fill(); };
+    g.addColorStop(0, '#36459A'); g.addColorStop(.55, '#1D2768'); g.addColorStop(1, '#0B1036'); x.fillStyle = g; x.beginPath(); x.arc(m, m, r * .75, 0, 7); x.fill();
+    x.fillStyle = '#F6DFA6'; for (let i = 0; i < 46; i++) { x.globalAlpha = .28 + .55 * (i * .618 % 1); dot(i * 2.399, Math.sqrt((i + .6) / 46) * .69 * r, Math.max(.5, r * (.0035 + .0065 * (i * .382 % 1)))); }
+    x.globalAlpha = .38; x.strokeStyle = '#E3B463'; x.lineWidth = Math.max(1, r * .008); x.beginPath(); x.arc(m, m, r * .62, 0, 7); x.stroke(); x.globalAlpha = 1;
+    const s = r / 349.5 * 720; x.drawImage(pics.bezel, m - s / 2, m - s / 2, s, s); if (dials.size > 5) dials.clear(); dials.set(px, e); return e;
+  }
+  const FACE = {
+    pal: NIGHT, ring: .735, rwyW: 18,
+    face(x, cx, cy, R, d) { const px = Math.round(R * d); x.drawImage(dial(px), cx - R - 1 / d, cy - R - 1 / d, (px * 2 + 2) / d, (px * 2 + 2) / d); },
+    /* the ruby: the wind comes from here. With a colour: the empty setting of another wind (TEMPO, PROB) */
+    gem(x, cx, cy, R, b, col) {
+      const a = b * Math.PI / 180, X = cx + Math.sin(a) * R * .925, Y = cy - Math.cos(a) * R * .925, r = Math.max(4.8, R * .062), c = (q, f) => { x.beginPath(); x.arc(X, Y, q, 0, 7); x.fillStyle = f; x.fill(); }; if (col) { c(r, 'rgba(11,16,48,.88)'); x.lineWidth = r * .36; x.strokeStyle = col; x.stroke(); return; }
+      let g = x.createRadialGradient(X, Y, r * .6, X, Y, r * 2.5); g.addColorStop(0, 'rgba(255,72,60,.6)'); g.addColorStop(1, 'rgba(255,72,60,0)'); c(r * 2.5, g); c(r * 1.28, '#5E3A12'); c(r * 1.12, '#F4CF82'); g = x.createRadialGradient(X - r * .3, Y - r * .42, r * .06, X, Y, r); g.addColorStop(0, '#FFE0DA'); g.addColorStop(.3, '#F0404A'); g.addColorStop(1, '#6E0714'); c(r * .94, g);
+    },
+    needle(x, cx, cy, b, L, k) {
+      const h = L * 2, w = h * 90 / 420; x.save(); x.translate(cx, cy); x.rotate((b + 180) * Math.PI / 180); const d = x.getTransform ? Math.hypot(x.getTransform().a, x.getTransform().b) : 1; x.shadowColor = 'rgba(0,0,10,.6)'; x.shadowBlur = 4 * k * d; x.shadowOffsetY = 2.4 * k * d; x.drawImage(pics.pointer, -w / 2, -h / 2, w, h); x.restore();
+      const r = 5.4 * k, g = x.createRadialGradient(cx - r * .3, cy - r * .4, r * .1, cx, cy, r); g.addColorStop(0, '#FFF3CB'); g.addColorStop(.45, '#D79A42'); g.addColorStop(1, '#69400F'); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = g; x.fill();
+    }
   };
+  /* app.js asks for the face before it draws a rose. null: draw the usual one (theme off, pictures not there yet, very small) */
+  S.compass = (c, size) => {
+    if (!on || size < 110) return null; picture('bezel'); picture('pointer'); if (!pics.bezel.ok || !pics.pointer.ok) return null; const q = roses.get(c) || {}; roses.set(c, q);
+    return { ...FACE, off: q.x || 0, seen(e, o) { q.o = o; const d = typeof o.dir === 'number' && !o.none && (o.spd > 0 || o.gust > 0) ? o.dir : null; if (q.self) return; if (d != null && d !== q.d) push(c, q, q.d == null ? -110 : ((q.d - d + 540) % 360 - 180) + (q.x || 0)); q.d = d; o.skin.off = q.x; } };
+  };
+  /* a spring with little damping takes the needle to its mark; from: degrees away from it */
+  function push(c, q, from) {
+    if (still() || !c.offsetWidth || Math.abs(from) < 1) { q.x = q.v = 0; return; } q.x = from; q.v = q.v || 0; if (q.raf) return; let last = 0;
+    const f = t => {
+      q.raf = 0; if (!on || !q.o || !c.offsetWidth) { q.x = q.v = 0; return; } const dt = last ? Math.min(.04, (t - last) / 1000) : .016; last = t;
+      for (let i = 0; i < 4; i++) { q.v += (-34 * q.x - 3.1 * q.v) * dt / 4; q.x += q.v * dt / 4; } if (Math.abs(q.x) < .25 && Math.abs(q.v) < 1.5) q.x = q.v = 0;
+      q.self = true; try { WindRose2.draw(c, { ...q.o, skin: { ...q.o.skin, off: q.x } }); } finally { q.self = false; if (c.id !== 'windRoseBig') c.style.width = c.style.height = ''; } if (q.x || q.v) q.raf = requestAnimationFrame(f);
+    }; q.raf = requestAnimationFrame(f);
+  }
+  /* a screen with a compass comes up: the needle has to find its mark again */
+  function swing() { for (const n of ['windRose', 'windRose2', 'windRoseBig']) { const c = id(n), q = c && roses.get(c); if (q && q.d != null && c.offsetWidth) push(c, q, -100); } }
+
+  /* ================================================================ 9  WHAT THE APP TELLS (spellTell in app.js) */
+  const TELL = {
+    /* a report is on the screen (a new one, or the same again after the refresh button): the sky follows, the quill writes what is new, else the seal is pressed once more */
+    metar() {
+      const r = now(), b = place && $('.sp-seal', place), had = b && b.dataset.c, m = metar(), same = asked != null && m && m.raw === asked; asked = null; aheadOf = null; if (r) shine(r, 1.2); title(); if (said && said.classList.contains('say')) tells();
+      if (b && !place.hidden && (b.dataset.c !== had || same)) stamp(b, true); soon(380);
+    },
+    tab() { title(); enter(); }, pane() { title(); enter(); }, figures() { signs(); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
+  };
+  let asked = null;      // the refresh button was tapped while this report was on the screen
   S.hear = (what, x) => { if (on && TELL[what]) TELL[what](x); };
   /* a sign in front of each of the four large figures; the app draws them anew with every report */
   function signs() {
     const r = now(), wx = r && r.wx; for (const box of $$('.mans')) { const L = $$('.ma-tile .ma-l', box); if (L.length !== 4 || $('.sp-sign', box)) continue; const n = ['wind', 'plane', /TS/.test(wx) ? 'storm' : /SN/.test(wx) ? 'snow' : /RA|DZ|SH/.test(wx) ? 'rain' : 'fog', !r || r.cover !== 'CLR' || !/\b(CLR|SKC|CAVOK|NSC|NCD)\b/.test(metar().raw) ? 'cloud' : r.phase === 'night' ? 'moon' : 'sun']; L.forEach((l, i) => l.insertAdjacentHTML('afterbegin', sign(n[i]))); }
   }
 
-  /* ================================================================ 8  PUTTING THE THEME ON AND TAKING IT OFF */
+  /* ================================================================ 11  PUTTING THE THEME ON AND TAKING IT OFF */
   let minute = 0;
+  /* the pictures of the sheet, before the first sheet comes up: else its torn edge would follow a moment after the paper */
+  function early() { const d = document.body.classList.contains('spell-moon') ? 'dark' : 'light'; early.p = ['sheet-' + d, 'strip-' + d].map(n => { const i = new Image(); i.src = IMG + n + '.webp'; if (i.decode) i.decode().catch(() => { }); return i; }); }
   S.wear = want => {
     if (want && getComputedStyle(document.documentElement).getPropertyValue('--spell').trim() !== '1') want = false;      // look.css is not there: leave the app in the base theme's own look
     if (want === on) { if (on) title(); return; } on = want; clearInterval(minute);
-    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); if (place) place.remove(); $$('.sp-sign').forEach(e => e.remove()); return; }
-    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); minute = setInterval(() => { if (!document.hidden) title(); }, 30000);
+    if (!on) { if (root.classList.contains('spell-film')) failed('off'); if (show) show.pause(true); if (stage) stage.remove(); if (place) place.remove(); if (fly) fly.remove(); $$('.sp-sign').forEach(e => e.remove()); return; }
+    build(); if (!stage.isConnected) document.body.prepend(stage); const r = now(); if (r) shine(r, 0); else poster(); title(); signs(); fetchHall(); early(); setTimeout(() => { if (on && !still()) air(); }, 5000); minute = setInterval(() => { if (!document.hidden) title(); }, 30000);
   };
 
-  /* ================================================================ 9  AT A START: index.html loads this file first, then hall-data.js and hall.js. The app itself is not there yet. */
+  /* ================================================================ 12  AT A START: index.html loads this file first, then hall-data.js and hall.js. The app itself is not there yet. */
   if (L) {
     const s = first = saved(L.icao), age = s && ageOf(s.m); if (s && s.m && age != null && age < 180) s.r = { ...reading(s.m), phase: phaseAt(Date.now(), s.st) }; else if (s) s.m = null;      // an older report says nothing about the sky now
     shine(s && s.r || { wind: [0, 4], sm: 10, base: null, cover: 'FEW', wx: '', phase: phaseAt(Date.now(), s && s.st) }, 0);

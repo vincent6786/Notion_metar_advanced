@@ -6532,6 +6532,7 @@
             let open = false; try { open = localStorage.getItem('efb_metar_decoded') === '1'; } catch (e) {}
             try { localStorage.setItem('efb_metar_decoded', open ? '0' : '1'); } catch (e) {}
             _applyMetarDecoded();
+            if (typeof spellTell === 'function') spellTell('decoded', !open);
          }
          _applyMetarDecoded();
          // TAF "raw first" on phones (5.14.1): forecast chart folded behind "Decoded view" (efb_taf_decoded).

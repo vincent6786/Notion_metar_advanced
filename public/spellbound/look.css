@@ -143,6 +143,8 @@ body.theme-spellbound .view-section::after { content: ""; position: absolute; z-
 body.theme-spellbound :is(#tab-dashboard, #tab-map, .wx-pair > #tab-weather, #tab-weather.wx-pair)::before, body.theme-spellbound :is(#tab-dashboard, #tab-map, #tab-weather.wx-pair)::after { display: none }
 body.theme-spellbound :is(#tab-dashboard, #tab-map).active { padding: 14px 8px 0 }
 @keyframes sp-settle { 0% { opacity: 0; transform: translateY(46px) rotate(var(--r, -1.1deg)) scale(.978) } 55% { opacity: 1 } 78% { transform: translateY(-3px) rotate(calc(var(--r, -1.1deg) * -.16)) } 100% { opacity: 1; transform: none } }
+/* (the app's own fade of a screen is off here: it would start again when the class sp-enter is taken away) */
+body.theme-spellbound .view-section.active { opacity: 1; transform: none; animation: none }
 body.theme-spellbound .view-section.active.sp-enter { animation: sp-settle .62s cubic-bezier(.18, .82, .25, 1) both; transform-origin: 50% 200px }
 
 /* headings on a sheet */
@@ -182,6 +184,17 @@ body.theme-spellbound .raw-text :is(span, b, i, div) { font-family: inherit !imp
 body.theme-spellbound .ans-first > .mans-act { gap: 9px; margin-top: 13px } body.theme-spellbound .mans-act .ma-main { color: var(--accent) !important }
 body.theme-spellbound .metar-cat-badge { position: relative; display: inline-block; width: 34px; height: 34px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: center / 100% no-repeat !important; background-image: var(--seal, none) !important }
 body.theme-spellbound .wind-vis-container { border: 0 !important; background: none !important; padding: 8px 0 0 }
+/* the compass (its face is drawn in spell.js): on a phone it is the large one of the design, with the runway and the two parts of the wind below */
+body.theme-spellbound :is(#windRose, #windRose2, #windRoseBig) { border-radius: 50%; box-shadow: 0 5px 13px rgba(20,8,0,.45) }
+@media (max-width: 599px) {
+    body.theme-spellbound :is(#windRose, #windRose2) { width: min(66vw, 268px); height: min(66vw, 268px) }
+    body.theme-spellbound :is(#tab-metar, #weather-metar-pane) > .wind-vis-container { flex-direction: column; align-items: center; gap: 16px; padding-top: 20px }
+    body.theme-spellbound .wind-vis-container .wind-controls { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 16px }
+    body.theme-spellbound .wind-vis-container .wind-controls > :is(.m-label, select) { margin: 0 }
+    body.theme-spellbound .wind-vis-container .wind-stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px }
+    body.theme-spellbound .wind-vis-container .stat-row { display: block; padding: 2px 6px; border: 0; text-align: center } body.theme-spellbound .wind-vis-container .stat-row + .stat-row { border-left: 1px solid var(--line) }
+    body.theme-spellbound .wind-vis-container .stat-row > span { display: block; white-space: nowrap } body.theme-spellbound .wind-vis-container .stat-row > span:last-child { font-size: 25px; line-height: 1.15 }
+}
 body.theme-spellbound .stat-row { border-color: var(--line) !important; font-size: 16px }
 
 /* ================================================================ 10  TAF AND THE HOUR CANDLE */
@@ -259,6 +272,23 @@ html.spell-intro body > :is(.top-bar, .app-brand) { animation: sp-drop .7s cubic
 html.spell-intro .tab { animation: sp-unroll .6s calc(.18s + var(--n, 0) * .06s) cubic-bezier(.25, 1.45, .5, 1) both; transform-origin: 50% 0 } @keyframes sp-unroll { from { transform: scaleY(0) } }
 html.spell-intro .tab:nth-child(2) { --n: 1 } html.spell-intro .tab:nth-child(3) { --n: 2 } html.spell-intro .tab:nth-child(4) { --n: 3 } html.spell-intro .tab:nth-child(n + 5) { --n: 4 }
 html.spell-intro #spellPlace { animation: sp-drop .7s .12s cubic-bezier(.2, .8, .2, 1) both }
+
+/* ================================================================ 15  THINGS THAT FLY: one layer over the app, under its windows; touches go through (spell.js, part 6) */
+#spellFly { position: fixed; inset: 0; z-index: 1150; pointer-events: none; overflow: hidden }
+#spellFly > * { position: absolute; left: 0; top: 0 } #spellFly > canvas { width: 100%; height: 100% }
+.sp-quill { width: 236px; height: 57px; background: url(/spellbound/img/quill.webp) 0 0 / 100% 100%; transform-origin: 3.8px 48px; opacity: 0; filter: drop-shadow(3px 9px 5px rgba(20,8,0,.35)) } .sp-quill.on { opacity: 1; transition: opacity .16s }
+.sp-wand { width: 230px; height: 19px; background: url(/spellbound/img/wand.webp) 0 0 / 100% 100%; transform-origin: 0 50%; opacity: 0 }
+.sp-owl { width: 170px; height: 145px; background: url(/spellbound/img/owl.webp) 0 0 / 1700px 290px; opacity: 0 }
+.sp-letter { width: 74px; height: 46px; background: url(/spellbound/img/paper.webp) 0 0 / 256px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(96,56,24,.5), inset 0 0 9px rgba(120,72,30,.42), 0 5px 9px rgba(0,0,0,.45) }
+.sp-letter svg { position: absolute; left: 5px; top: 4px; width: 64px; height: 38px; fill: none; stroke: rgba(96,56,24,.62); stroke-width: 1.4 } .sp-letter img { position: absolute; left: 50%; top: 50%; width: 25px; height: 25px; margin: -11px 0 0 -12.5px }
+.sp-page { padding: 26px 28px; color: #2B1A0E; background: url(/spellbound/img/paper.webp) 0 0 / 256px; box-shadow: inset 0 0 0 1px rgba(96,56,24,.5), inset 0 0 26px rgba(120,72,30,.42), 0 14px 34px rgba(0,0,0,.5); border-radius: 3px; overflow: hidden }
+.sp-page b { display: block; font: 400 25px/1.05 "Fell SC", serif; font-family: "Fell SC", serif !important } .sp-page p { margin: 12px 0 0; font: 400 17px/1.4 "Quill", serif; font-family: "Quill", "Alegreya", serif !important; color: #1C2B66 }
+/* fresh ink behind the quill's nib */
+::highlight(spell-wet) { color: var(--wet) }
+.sp-press { animation: sp-stamp .56s cubic-bezier(.35, 0, .3, 1) both; will-change: transform }
+body.theme-spellbound .sp-fresh :is(.dl-wd, .dl-wx, .dl-xw, .dl-rw, .raw-text) { animation: sp-soak 1.3s both } @keyframes sp-soak { 0% { opacity: 0; color: var(--wet) } 45% { opacity: 1 } 100% { opacity: 1 } }
+.sp-deal > * { animation: sp-card .5s calc(300ms + var(--k, 0) * 110ms) cubic-bezier(.2, .9, .3, 1.15) both } @keyframes sp-card { from { opacity: 0; transform: translateY(14px) scale(.96) } }
+.sp-draw .sp-sign path { stroke-dasharray: 1; animation: sp-line 1.25s .1s cubic-bezier(.4, 0, .3, 1) both } @keyframes sp-line { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 
 /* ================================================================ 16  IPAD UPRIGHT, IPAD LYING, COMPUTER (from 820 px: tabs stand in a column on the left) */
 @media (min-width: 820px) {

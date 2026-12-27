@@ -961,7 +961,7 @@
                         style="border:none; background:transparent; width:30px; font-size:16px;">📍</button>
             </div>
         </div>
-        <button class="icon-btn" onclick="loadData(true)" title="Force Refresh">↻</button>
+        <button class="icon-btn" onclick="if(window.spellTell)spellTell('refresh');loadData(true)" title="Force Refresh">↻</button>
         <div id="headerCat" class="badge badge-cat" onclick="openCompare()" role="button"
              style="cursor:pointer;" title="Tap to compare METAR, TAF, MOS and model">--</div>
         <div id="zuluTime" class="badge badge-time" onclick="toggleTimeDisplay()">
