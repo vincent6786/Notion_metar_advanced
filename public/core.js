@@ -1865,6 +1865,7 @@
             const call = f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) { console.warn('[tz]', f, e); } };
             ['updateClock', 'renderTimeZonePicker', 'updateSunDisplay', 'renderLikelyRunway', 'renderGoNoGo', 'renderMos', '_routeRenderPanel', '_mapUpdateBar', 'renderOfficialWarnings'].forEach(call);
             try { if (window._lastTafObj && typeof renderTaf === 'function') renderTaf(window._lastTafObj); } catch (e) { console.warn('[tz] taf', e); }
+            if (typeof spellTell === 'function') spellTell('taf');
             try { if (typeof meteoDataCache !== 'undefined' && meteoDataCache) { drawMeteogram(meteoDataCache); drawMeteogram2(meteoDataCache); } } catch (e) { console.warn('[tz] trend', e); }
             try { if (typeof lastMetarObj !== 'undefined' && lastMetarObj && typeof renderMetar === 'function') renderMetar(lastMetarObj); } catch (e) { console.warn('[tz] metar', e); }
         }
@@ -3657,6 +3658,22 @@
         // ================================================================
         // 11b. LOADING SKELETONS
         // ================================================================
+        // The forecast in memory belongs to one airport (_tafIcao). It goes, with everything drawn from it, as soon as another airport is opened
+        // (loading = true) or when this one has no TAF. Before 5.71.0 the shared briefing, GO / NO-GO, the wind rose slider, the runway strip and the
+        // forecast chart went on with the TAF of the airport before.
+        let _tafIcao = '', _tafLoading = false;
+        function forgetTaf(loading) {
+            tafDataCache = null; tafUnitsCache = {}; window._lastTafObj = null; _tafIcao = ''; _tafLoading = !!loading;
+            ['', '2'].forEach(s => {
+                const el = id => document.getElementById(id + s) || {};
+                ['tafBar', 'tafAxis', 'tafIssuedLine'].forEach(id => { el(id).innerHTML = ''; });
+                el('tafIssued').innerText = '--';
+                ['tafNeedle', 'tafSkyStrip'].forEach(id => { const x = el(id).style; if (x) { if (id === 'tafNeedle') x.display = 'none'; else x.background = ''; } });
+                el('tafDetail').classList?.add('hidden');
+            });
+            ['roseTimeRender', 'renderTrendStrips', 'renderLikelyRunway', 'renderCrosscheck', 'renderGoNoGo'].forEach(f => { try { if (typeof window[f] === 'function') window[f](); } catch (e) { console.warn('[taf]', f, e); } });
+        }
+
         function showLoadingSkeletons() {
             // Reset freq container so renderInfo repopulates on next load
             const fc = document.getElementById('freqContainer');
@@ -3765,6 +3782,7 @@
             if (metarOnly) return;
 
             ['nearList', 'nearList2'].forEach(id => set(id, '<span style="color:var(--sub-text);font-size:12px;">No nearby stations.</span>'));
+            forgetTaf();
             ['rawTaf', 'rawTaf2'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = 'No TAF.'; });
             ['tafBar', 'tafBar2'].forEach(id => set(id, ''));
             // 24H trend: keep it only if it was started for THIS airport (known coordinates)
@@ -3797,6 +3815,9 @@
 // ================================================================
         // 12. MAIN DATA LOADER
         // ================================================================
+        // The airport opened last: only its answers may be shown (5.71.0). On a slow network the first one's could come after the second one's and
+        // stood there under the second one's name, with the second one's runways.
+        let _loadIcao = '';
         async function loadData(force = false) {
             if (typeof findCommit === 'function' && !findCommit()) return;   // the airport list is open: take what Enter would take
             const icaoVal = document.getElementById('icao').value;
@@ -3825,6 +3846,8 @@
             }
             
             const icao = icaoVal.toUpperCase();
+            _loadIcao = icao;
+            const mine = () => _loadIcao === icao;   // false: another airport was opened meanwhile
             const prevLastIcao = localStorage.getItem('efb_last_icao');
             addToHistory(icao);
             localStorage.setItem('efb_last_icao', icao);
@@ -3837,6 +3860,7 @@
             currentWind  = { dir: null, spd: 0, gust: 0, none: true };
             currentMetar = { temp: null, alt: null, altUnit: 'hPa' };
             lastMetarObj = null;
+            if (_tafIcao !== icao) forgetTaf(true);
             
             // Show skeletons immediately for instant feedback
             showLoadingSkeletons();
@@ -3857,7 +3881,9 @@
                 const pMetar = known ? ask('metar') : null, pTaf = known ? ask('taf') : null;
 
                 // ── PHASE 1: Station data (fastest, ~100ms) ──
-                stationData = await secureFetch(`/api/weather?type=station&station=${icao}`);
+                const st = await secureFetch(`/api/weather?type=station&station=${icao}`);
+                if (!mine()) return;
+                stationData = st;
 
                 // Guard: AVWX may return {error: "..."} on key exhaustion / 500
                 if (!stationData || stationData.error) {
@@ -3971,24 +3997,26 @@
                     }
                 };
                 const showTaf = tafRes => {
+                    _tafLoading = false;
                     if (tafRes.status === 'fulfilled') {
+                        _tafIcao = icao;
                         const tafData = tafRes.value;
                         if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
-                        spellTell('taf', icao);
                         try { tafTrackStation(tafData && Array.isArray(tafData.forecast) && tafData.forecast.length ? icao : null); } catch (e) {}
                     } else {
+                        forgetTaf();
                         document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
                         try { tafTrackStation(null); } catch (e) {}
                     }
+                    spellTell('taf', icao);
                 };
                 const jobs = [pMetar || ask('metar'), pTaf || ask('taf')], settled = p => Promise.allSettled([p]).then(r => r[0]);
-                const still = () => document.getElementById('icao').value.trim().toUpperCase() === icao || localStorage.getItem('efb_last_icao') === icao;   // another airport was opened meanwhile
-                const drawn = f => r => { if (!still()) return; try { f(r); mirrorToWeatherTab(); } catch (e) { console.error('[loadData] Render error:', e); showToast('⚠️ Data loaded but render failed — check console'); } };
+                const drawn = f => r => { if (!mine()) return; try { f(r); mirrorToWeatherTab(); } catch (e) { console.error('[loadData] Render error:', e); showToast('⚠️ Data loaded but render failed — check console'); } };
                 const eachDrawn = fast ? Promise.all([settled(jobs[0]).then(drawn(showMetar)), settled(jobs[1]).then(drawn(showTaf))]) : null;   // "fastload": the METAR does not wait for the TAF
 
                 (eachDrawn || Promise.allSettled(jobs)).then(([metarRes, tafRes]) => {
-                    if (fast && !still()) return;
+                    if (!mine()) return;
                     try {
                     if (!fast) { showMetar(metarRes); showTaf(tafRes); }
                     showSourceFooters();   
@@ -4005,6 +4033,7 @@
 
             } catch(e) {
                 console.error('[loadData] Error:', e);
+                if (!mine()) return;
                 updateHeaderCat('N/A', 'cat-ifr');
                 const ic = icao;
                 const msg = e?.message?.toLowerCase() || '';
@@ -4687,6 +4716,7 @@
             if (!data.hourly) return false;
             meteoDataCache = data.hourly;
             setDataAge('trendAge', ts || Date.now(), 'Model data · downloaded ', 60, 180);
+            if (typeof spellTell === 'function') spellTell('zone');   // the airport's own time is known now
             const l1 = document.getElementById('meteoLoading'), l2 = document.getElementById('meteoLoading2');
             if (l1) l1.style.display = 'none';
             if (l2) l2.style.display = 'none';
@@ -7463,7 +7493,9 @@
 
         let _nearbyModalData = null;
 
+        let _nearReq = 0;
         async function findNearbyStations(lat, lon) {
+            const my = ++_nearReq;
             console.log(`[Nearby] 🔍 Called with lat=${lat}, lon=${lon}`);
         
             const list  = document.getElementById('nearList');
@@ -7483,6 +7515,7 @@
                 console.log(`[Nearby] 📡 Fetching: ${url}`);
         
                 const data = await secureFetch(url);
+                if (my !== _nearReq) return;   // another airport was opened meanwhile
                 console.log('[Nearby] 📦 Raw API response:', data);
         
                 // AVWX returns {0:{...}, 1:{...}, _meta:{...}} — convert to array
@@ -7560,6 +7593,7 @@
                 console.log('[Nearby] ✅ Rendered successfully in both lists');
         
             } catch(e) {
+                if (my !== _nearReq) return;
                 console.error('[Nearby] ❌ Error:', e);
                 const errHTML = '<span style="color:var(--sub-text);font-size:12px;">Failed to load nearby stations.</span>';
                 list.innerHTML  = errHTML;

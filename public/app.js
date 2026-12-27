@@ -793,7 +793,7 @@
 
             // Guard: need both TAF periods and current METAR
             if (!tafDataCache || !lastMetarObj) {
-                const msg = `<div style="color:var(--sub-text);font-size:12px;text-align:center;padding:12px;">${!tafDataCache ? 'Load an airport to see the TAF crosscheck.' : 'No METAR data loaded.'}</div>`;
+                const msg = `<div style="color:var(--sub-text);font-size:12px;text-align:center;padding:12px;">${tafDataCache ? 'No METAR data loaded.' : _tafLoading ? 'Loading the forecast…' : _tafIcao || lastMetarObj ? 'No TAF for this station.' : 'Load an airport to see the TAF crosscheck.'}</div>`;
                 panel.innerHTML = msg;
                 if (panel2) panel2.innerHTML = msg;
                 return;
@@ -1957,12 +1957,12 @@
                     <div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;word-break:break-word;margin-bottom:6px;">${buildHighlightedMetarHtml(lastMetarObj.raw, nowEv.violations, cur)}</div>
                     ${chip}${why ? `<div style="margin-top:6px;">${why}</div>` : ''}</div>`;
             } else {
-                nowBlock = '<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): load an airport to check current conditions.</div>';
+                nowBlock = `<div style="font-size:12px;color:var(--sub-text);margin-bottom:10px;">NOW (METAR): ${_tafLoading ? 'loading…' : 'load an airport to check current conditions.'}</div>`;
             }
             const nowSt = nowR ? nowR.st : null;
             const noTafLab = { now: nowSt, text: nowEv ? 'no TAF' : 'no METAR/TAF' };
             if (!Array.isArray(tafDataCache) || tafDataCache.length === 0) {
-                return put(wrap('<div style="font-size:12px;color:var(--sub-text);">No TAF for this station</div>'), noTafLab);
+                return put(wrap(`<div style="font-size:12px;color:var(--sub-text);">${_tafLoading ? 'Loading the forecast…' : 'No TAF for this station'}</div>`), noTafLab);
             }
 
             const HOUR = 3600000;

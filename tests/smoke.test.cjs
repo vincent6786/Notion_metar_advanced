@@ -10967,6 +10967,7 @@ async function fastApp(o, run) {
             if (u.pathname === '/api/settings') { if (q.method() === 'POST') { Object.assign(cloud, b.items); return send({ success: true, lastUpdated: at }); } const k = u.searchParams.get('key'); return send(k ? { value: k === '_lastUpdated' ? at : cloud[k] ?? null } : { found: true, settings: cloud, lastUpdated: at }); }
             if (u.pathname === '/api/weather') {
                 if (o.revoked) return send({ error: 'Invalid or missing access code' }, 403);
+                if (o.late) await wait(o.late(t, s));
                 if (t === 'dash') { if (o.dash === 503) return send({ error: 'x' }, 503); const l = k => (u.searchParams.get(k) || '').split(',').filter(Boolean), of = (list, f) => Object.fromEntries(list.filter(i => !(o.miss || []).includes(i)).map(i => [i, f(i)])); await wait(o.dashMs); return send({ metar: of(l('station'), metar), taf: of(l('taf').filter(i => i !== 'KNOT'), taf), station: of(l('info'), station), noTaf: l('taf').filter(i => i === 'KNOT') }); }
                 if (t === 'metar') return send(metar(s)); if (t === 'station') return send(station(s)); if (t === 'taf') { await wait(o.tafMs); return s === 'KNOT' ? send({ error: 'x' }, 400) : send(taf(s)); }
             }
@@ -10991,6 +10992,20 @@ test('faster loading (testers): the start asks for the whole dashboard in one re
         // ↻ on the dashboard: one request again, and nothing at all while everything is fresh
         a.log.length = 0; await a.page.evaluate(() => forceRefreshDashboard()); assert.equal(a.weather().filter(l => / dash /.test(l)).length, 1); assert.match(a.weather()[0], /^weather dash KSMF,KSAC,KMHR,KNOT$/);
         await a.start(); await a.page.waitForFunction(() => (document.getElementById('launchScreen') || { dataset: {} }).dataset.dismissed); await a.page.waitForTimeout(800); assert.deepEqual(a.weather(), [], 'a second start within ten minutes asks for nothing');
+    });
+});
+
+test('another airport: the TAF of the airport before is forgotten at once, and answers that come late are not shown under the new name', { timeout: 90000 }, async () => {
+    for (const on of [true, false]) await fastApp({ on, late: (t, s) => s === 'KSMF' && /metar|taf/.test(t) ? 1200 : s === 'KSAC' && t === 'station' ? 900 : 0 }, async a => {
+        const open = i => a.page.evaluate(i => { document.getElementById('icao').value = i; loadData(); return [tafDataCache, window._lastTafObj, document.getElementById('rawTaf').innerText, document.querySelectorAll('#tafBar .taf-block').length, document.getElementById('tafIssuedLine').innerText]; }, i);
+        const seen = () => a.page.evaluate(() => [lastMetarObj && lastMetarObj.station, stationData && stationData.icao, window._lastTafObj && window._lastTafObj.station, document.getElementById('rawMetar').innerText.slice(0, 4), document.getElementById('rawTaf').innerText.slice(0, 8)]);
+        await a.start(); await a.shown('rawTaf', 'TAF KMHR'); await a.page.waitForTimeout(400);
+        assert.deepEqual(await open('KNOT'), [null, null, 'Loading forecast...', 0, ''], 'the old forecast is gone before the new airport has answered');
+        await a.shown('rawTaf', 'No TAF available'); await a.shown('rawMetar', 'KNOT 270653Z');
+        const r = await a.page.evaluate(async () => { let t = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: x => { t = x; return Promise.resolve(); } }, configurable: true }); await shareBriefing(); return [t, _roseHMax(), document.getElementById('tafBar').children.length]; });
+        assert.match(r[0], /KNOT — Flight Briefing[\s\S]*📅 TAF\nNo TAF available/, 'the briefing does not carry the TAF of the airport before'); assert.deepEqual(r.slice(1), [0, 0]);
+        await open('KSMF'); await a.page.waitForTimeout(250); await open('KMHR'); await a.shown('rawTaf', 'TAF KMHR'); await a.page.waitForTimeout(1700); assert.deepEqual(await seen(), ['KMHR', 'KMHR', 'KMHR', 'KMHR', 'TAF KMHR'], 'late METAR and TAF of KSMF');
+        await open('KSAC'); await a.page.waitForTimeout(150); await open('KMHR'); await a.shown('rawTaf', 'TAF KMHR'); await a.page.waitForTimeout(1300); assert.deepEqual(await seen(), ['KMHR', 'KMHR', 'KMHR', 'KMHR', 'TAF KMHR'], 'late station data of KSAC');
     });
 });
 
