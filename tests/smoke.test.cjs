@@ -11452,6 +11452,18 @@ test('Spellbound surfaces (5.71.0): clock, forecast and tools have no black or g
     });
 });
 
+test('Spellbound on a phone held sideways (5.71.0): wind and crosswind stand on the first screen, the title is on one line, and all ribbons fit once the page is scrolled', { timeout: 60000 }, async () => {
+    await spellApp({ ls: { ...SP_CALM, efb_spell_small: 'off' }, viewport: { width: 852, height: 393 } }, async ({ page, start }) => {
+        await start(); await page.evaluate(() => { const n = document.createElement('style'); n.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }'; document.head.append(n); setTab('weather'); });
+        await page.waitForSelector('#mAns2 .ma-v'); const r = await page.evaluate(async () => {
+            const box = s => { const b = [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect()).filter(b => b.height); return { top: Math.min(...b.map(x => x.top)), bottom: Math.max(...b.map(x => x.bottom)) }; };
+            const wind = document.querySelector('#mAns2 .ma-v').getBoundingClientRect().bottom, h2 = box('#spellPlace h2'), seal = box('#spellPlace .sp-seal'); scrollTo(0, 400); await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+            return { wind, title: h2.bottom - h2.top, seal: seal.bottom - seal.top, tabs: box('#mainTabs .tab'), h: innerHeight, scrolled: scrollY };
+        });
+        assert.ok(r.wind < r.h - 40, 'the wind ends at ' + r.wind + ' of ' + r.h); assert.ok(r.title < 40 && r.seal < 60, JSON.stringify(r)); assert.ok(r.scrolled > 150 && r.tabs.top >= 0 && r.tabs.bottom <= r.h, 'ribbons and gear: ' + JSON.stringify(r));
+    });
+});
+
 test('Spellbound hour candle (5.71.0): every group of the TAF at its hour with its own category, what BECMG leaves open in lighter ink; the flame shows the sky to come and goes back, by hand and by keyboard', { timeout: 90000 }, async () => {
     await spellApp({ ls: SP_CALM }, async ({ page, start }) => {
         await start(); await page.evaluate(() => setTab('taf')); await page.waitForSelector('#spellCandle .sp-block');

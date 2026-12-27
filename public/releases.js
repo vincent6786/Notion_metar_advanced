@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "b8529e2",
  "summary": "v5.71.0: saved reports stay without a connection; GO only when everything is known; two features in testing",
- "commits": 21,
+ "commits": 22,
  "items": [
   {
    "icon": "📡",

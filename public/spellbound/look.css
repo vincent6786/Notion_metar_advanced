@@ -441,6 +441,13 @@ body.theme-spellbound .sp-fresh :is(.dl-wd, .dl-wx, .dl-xw, .dl-rw, .raw-text) {
 }
 
 /* ================================================================ 17  VERY SMALL PHONES, REDUCE MOTION */
+/* a phone held sideways is wide but not high: title and age on one line, a small seal, slimmer ribbons, so that the report shows at once */
+@media (max-height: 500px) {
+    #spellPlace { min-height: 54px; margin-bottom: 0 } #spellPlace > div { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px } #spellPlace :is(h2, h2.long) { max-width: 100%; font-size: 27px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } #spellPlace p { margin: 0; font-size: 15px } .sp-seal { width: 54px; height: 54px }
+}
+@media (min-width: 820px) and (max-height: 500px) {
+    body.theme-spellbound .view-section { padding-top: 20px } body.theme-spellbound .tabs { gap: 4px; padding-bottom: 4px } body.theme-spellbound .tab { height: 35px; font-size: 15px; line-height: 35px } body.theme-spellbound .tab-gear { margin-top: 2px }
+}
 @media (max-width: 374px) { body.theme-spellbound .top-bar { gap: 5px } body.theme-spellbound .search-box > span:first-child { display: none } body.theme-spellbound #icao { padding: 6px 0 6px 11px; font-size: 16px; letter-spacing: 0 } body.theme-spellbound .search-box .icon-btn { width: 26px !important; padding: 0 } }
 @media (max-width: 345px) { body.theme-spellbound .view-section { padding-left: 15px; padding-right: 15px } #spellPlace h2 { font-size: 26px } .sp-seal { width: 88px; height: 88px } }
 @media (prefers-reduced-motion: reduce) { html.spell :is(.tab, .pill-btn::after, #launchScreen, #launchScreen::after, .sp-seal, .sp-seal img) { animation: none !important; transition: none !important } }
