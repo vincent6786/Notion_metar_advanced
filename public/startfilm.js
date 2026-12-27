@@ -1105,7 +1105,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
 
   /* At launch. index.html has already decided which film plays, and shows today's splash if this does not start in time. */
   const L = window.__startFilm;
-  if (L && L.on) {
+  if (L && L.on && L.id !== 'spellbound') {   // Spellbound's own film (/spellbound/) may still be running when this file arrives
     L.at = performance.now();
     L.play = play(document.getElementById('launchScreen'), { id: L.id, len: L.len, still: L.still, icao: L.icao, weather: savedWeather(L.wx, L.icao), onStart: () => { L.shown = true; }, onEnd: () => L.end(), onFail: (why, e) => L.fail(why, e), report: r => put('efb_film_last', JSON.stringify(r)) });
     if (L.ready) L.play.ready();
@@ -1184,6 +1184,7 @@ void main(){int i=gl_InstanceID,k=gl_VertexID>>1;float s=gl_VertexID%2==0?-1.:1.
     else if (+slow > 1) out.push(`The film started slowly on this device, so ${+slow > 3 ? 'the original start screen' : 'a still picture'} shows instead.`);
     else if (reduced()) out.push('Reduce Motion is on, so you get a still picture and a fade.');
     if (theme === 'cockpit') out.push('Cockpit Night keeps its own dim red start screen.');
+    if (theme === 'spellbound') out.push('Spellbound plays its own film: see its options under App Theme.');
     return out;
   }
 

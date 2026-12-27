@@ -2226,6 +2226,7 @@
             if (html === _ansLast) return;
             _ansLast = html;
             boxes.forEach(b => { b.innerHTML = html; b.setAttribute('aria-busy', state === 'load' ? 'true' : 'false'); });
+            spellTell('figures');
         }
 
         // Share (the row under the raw METAR): briefing, print and copy on one sheet
@@ -2461,6 +2462,7 @@
             daylight:   'theme-daylight',   // used by the Light appearance; not in the theme menu
             christmas:  'theme-christmas',
             newyear:    'theme-newyear',
+            spellbound: 'theme-spellbound', // in testing (5.71.0): its files are in /spellbound/, see "Spellbound" below
         };
 
         const THEME_SWATCH_COLORS = {
@@ -2475,6 +2477,7 @@
             graphite:  '#ededef',
             christmas: '#d9b45a',
             newyear:   '#d4af37',
+            spellbound: 'linear-gradient(135deg, #f3d59a, #c8924a 45%, #35285e)',
         };
 
         // Admin-hidden themes (5.42.0): 'default' can never be hidden; admins still see every theme.
@@ -2482,6 +2485,7 @@
         const THEME_HIDDEN_FROM = 'efb_theme_hidden_from';
         function themeHidden(name) {
             if (name === 'default' || window._isAdminSession) return false;
+            if (name === 'spellbound' && !featureOn('spellbound')) return true;   // in testing: only for the access codes ticked in admin → Features in testing
             let list = window._hiddenThemes;
             if (!Array.isArray(list)) {
                 try { list = JSON.parse(localStorage.getItem('efb_hidden_themes_last') || '[]'); } catch (e) { list = []; }
@@ -2505,10 +2509,10 @@
                 window._themeOptAll.forEach(opt => {
                     if (opt.dataset.label === undefined) opt.dataset.label = opt.textContent;
                     const unreleased = opt.value === 'newyear' && !admin && !(window.NY && window.NY.released());   // stays out of sight until 31 Dec
-                    const isHidden = opt.value !== 'default' && (hiddenList.includes(opt.value) || unreleased);
+                    const isHidden = opt.value !== 'default' && (hiddenList.includes(opt.value) || unreleased || (opt.value === 'spellbound' && !featureOn('spellbound')));
                     opt.hidden = false; opt.disabled = false;
                     if (isHidden && !admin) { opt.textContent = opt.dataset.label; return; }
-                    opt.textContent = opt.dataset.label + (isHidden ? ' (hidden)' : '');
+                    opt.textContent = opt.dataset.label + (isHidden ? (opt.value === 'spellbound' ? ' (testers only)' : ' (hidden)') : '');
                     keep.push(opt);
                 });
                 const now = [...sel.options];
@@ -2519,6 +2523,7 @@
                 }
             }
             try { window.NY && window.NY.reveal(); } catch (e) {}
+            if (!admin && !featureOn('spellbound')) spellForget();
             let cur = null;
             try { cur = JSON.parse(localStorage.getItem('efb_theme')); } catch (e) {}
             if (typeof cur === 'string' && themeHidden(cur)) {
@@ -2568,10 +2573,10 @@
             setTheme(_pickedTheme());
         }
         function renderAppearance() {
-            const a = getAppearance(), light = appearanceIsLight(), seasonal = SEASONAL_THEMES.includes(_pickedTheme());
+            const a = getAppearance(), light = appearanceIsLight(), seasonal = SEASONAL_THEMES.includes(_pickedTheme()), spell = document.body.classList.contains('theme-spellbound');
             document.querySelectorAll('#appearanceSeg button').forEach(b => { const on = b.dataset.a === a; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
             const note = document.getElementById('appearanceNote');
-            if (note) note.textContent = a === 'dark' ? 'Dark uses the theme you pick below.'
+            if (note) note.textContent = spell ? 'Spellbound has its own light: choose its paper under Spellbound options.' : a === 'dark' ? 'Dark uses the theme you pick below.'
                 : (a === 'auto' ? 'Auto follows your phone\'s light or dark setting (now ' + (light ? 'light' : 'dark') + '). ' : '')
                   + (light ? (seasonal ? 'Seasonal themes keep their own look.' : 'Light mode shows the Daylight look; the theme below is used in Dark.') : 'Dark uses the theme you pick below.');
         }
@@ -2579,12 +2584,40 @@
         window.appearanceIsLight = appearanceIsLight;
         try { window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getAppearance() === 'auto') setTheme(_pickedTheme()); }); } catch (e) {}
 
+        // Spellbound (5.71.0, Features in testing): a theme with its own folder, /spellbound/ (look.css, spell.js, hall.js, pictures, lettering), downloaded only
+        // when somebody picks it. It has two papers of its own, so Appearance leaves it alone: Candlelight stands on the Daylight colours, Moonlight on Graphite.
+        const SPELL_PAPER = 'efb_spell_paper';   // 'candle' (default) | 'moon' | 'auto' (follows the phone's light or dark setting)
+        function spellMoon() { let p = null; try { p = localStorage.getItem(SPELL_PAPER); } catch (e) {} return p === 'moon' || (p === 'auto' && !_systemLight()); }
+        const spellClasses = () => spellMoon() ? ['theme-graphite', 'theme-spellbound', 'spell-moon'] : ['theme-daylight', 'theme-spellbound', 'spell-candle'];
+        let _spellPick = 0;   // counts theme changes: a download that comes back after another pick changes nothing
+        function spellFetch(byUser) {
+            const me = _spellPick, V = '?v=' + window.APP_VERSION, sel = document.getElementById('themeSelect'), was = _pickedTheme(), one = el => new Promise((ok, no) => { el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+            const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/spellbound/look.css' + V }), js = window.SPELL ? null : Object.assign(document.createElement('script'), { src: '/spellbound/spell.js' + V });
+            if (typeof showToast === 'function' && byUser) showToast('Lighting the candles…');
+            Promise.all([one(link), js && one(js)]).then(() => { link.id = 'spellLook'; if (me === _spellPick) setTheme('spellbound', byUser); }, () => {
+                link.remove(); if (js) js.remove(); if (sel && me === _spellPick) sel.value = was;
+                if (typeof showToast === 'function' && byUser) showToast('Spellbound could not be loaded. Check your connection and pick it again.');
+            });
+        }
+        /* The app tells the theme what happens ('metar', 'taf', 'tab', 'pane', 'figures' ...); /spellbound/spell.js answers. Does nothing without the theme. */
+        function spellTell(what, x) { if (window.SPELL) { try { window.SPELL.hear(what, x); } catch (e) { console.warn('[spellbound] ' + what, e); } } }
+        /* The feature was taken away from this user: free the space its files take. */
+        function spellForget() {
+            try {
+                if (!localStorage.getItem('efb_spell_ready')) return;
+                localStorage.removeItem('efb_spell_ready');
+                if (window.caches) caches.keys().then(ks => ks.filter(k => k.startsWith('metar-go-spell-')).forEach(k => caches.delete(k))).catch(() => {});
+            } catch (e) {}
+        }
+
         function setTheme(name, byUser) {
             if (name === 'daylight') {   // Daylight is the Light appearance, not a theme (an older choice or a synced value)
                 if (typeof syncPref === 'function') syncPref(APPEARANCE_KEY, 'light'); else { try { localStorage.setItem(APPEARANCE_KEY, 'light'); } catch (e) {} }
                 name = 'default';
             }
             if (!THEME_CLASSES.hasOwnProperty(name) || themeHidden(name)) name = 'default';
+            _spellPick++;
+            if (name === 'spellbound' && !document.getElementById('spellLook')) { spellFetch(byUser); return; }   // its files first; the look changes when they are here
             if (byUser) { try { localStorage.removeItem(THEME_HIDDEN_FROM); } catch (e) {} }   // the user picked a theme: forget the hidden one
             // A seasonal theme picked from the menu is the user's own choice: the end-of-season switch leaves it alone
             if (byUser && typeof syncPref === 'function') syncPref(SEASONAL_PICK_KEY, SEASONAL_THEMES.includes(name) ? name : '');
@@ -2593,10 +2626,13 @@
             Object.values(THEME_CLASSES).forEach(cls => {
                 if (cls) document.body.classList.remove(cls);
             });
+            document.body.classList.remove('spell-candle', 'spell-moon');
 
             // Apply the theme class (the Daylight look instead while the appearance is Light, except for seasonal themes)
             const cls = (appearanceIsLight() && !SEASONAL_THEMES.includes(name)) ? THEME_CLASSES.daylight : THEME_CLASSES[name];
-            if (cls) document.body.classList.add(cls);
+            if (name === 'spellbound') document.body.classList.add(...spellClasses()); else if (cls) document.body.classList.add(cls);
+            document.documentElement.classList.toggle('spell', name === 'spellbound');
+            if (window.SPELL) { try { window.SPELL.wear(name === 'spellbound'); } catch (e) { console.warn('[spellbound]', e); } }   // still loading at a start: it dresses the app itself when it is there
 
             // Update dropdown & swatch
             const sel = document.getElementById('themeSelect');
@@ -2838,6 +2874,7 @@
                         if (name === 'dashboard') startUsageChipPolling();
                         else                      stopUsageChipPolling();
                     }
+                    spellTell('tab', name);
                 }
 
         async function checkMultiDashboardEnabled() {
@@ -2991,6 +3028,7 @@
             if (pane === 'trend' && meteoDataCache) setTimeout(() => drawMeteogram(meteoDataCache, 'meteoCanvas2'), 120);
             if (pane === 'trend' && !meteoDataCache && typeof ensureMeteogram === 'function') ensureMeteogram();
             if (pane === 'winds' && typeof ensureWindsGrid === 'function') ensureWindsGrid();
+            spellTell('pane', pane);
         }
 
         // D-ATIS pane removed (v5.7.13); the Weather tab now shows 24H TREND in its place.

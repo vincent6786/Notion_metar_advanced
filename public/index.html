@@ -44,6 +44,20 @@
     <link rel="stylesheet" href="/styles.css?v=5.70.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <script>
+    // Theme "Spellbound" (5.71.0, Features in testing "spellbound"; everything it needs is in /spellbound/). Its paper and lettering have to be there before
+    // the first picture is painted, so the style sheet is written into the page here: only for users who have the feature and picked the theme.
+    (function () {
+        function g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+        function j(k) { try { return JSON.parse(g(k)); } catch (e) { return null; } }
+        if (j('efb_theme') !== 'spellbound' || (j('efb_features_last') || {}).spellbound !== true) return;
+        var d = new Date(), ymd = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), hid = j('efb_hidden_themes_last') || [];
+        if (ymd < 20270115 && ((g('efb_xmas_switch_2026') === null && hid.indexOf('christmas') < 0) || (ymd >= 20261231 && g('efb_ny_switch_2027') === null && hid.indexOf('newyear') < 0))) return;   // the season's own theme takes over at this start
+        window.__spell = true;
+        document.documentElement.classList.add('spell');
+        document.write('<link rel="stylesheet" id="spellLook" href="/spellbound/look.css?v=' + window.APP_VERSION + '">');
+    })();
+    </script>
+    <script>
     (function () {
         var PROD_HOST = 'metar-advanced.vercel.app';
         var isStaging = window.location.hostname !== PROD_HOST
@@ -163,6 +177,38 @@
             function media(q) { return !!(window.matchMedia && matchMedia(q).matches); }
             var d = new Date(), h = d.getHours(), ymd = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
             var id = g('efb_start_film') || (g('efb_film_all') ? 'classic' : 'badge'), slow = g('efb_film_slow'), hid = j('efb_hidden_themes_last') || [], ap = g('efb_appearance');
+            // dismissSplash() in app.js calls open() when the app is ready: done = the usual clean-up, fade = the usual fade-out
+            F.open = function (done, fade) { F.ready = true; F.done = done; F.fade = fade; if (F.play) F.play.ready(); setTimeout(F.end, 9000); };
+            F.end = function () { if (!F.on) return; F.on = false; if (F.play) F.play.stop(); F.done(); ls.classList.remove('film', 'film-open'); };
+            F.fail = function (why, e) {
+                if (!F.on) return;
+                F.on = false;
+                if (F.id !== 'spellbound') {   // Spellbound keeps its own count
+                    s('efb_film_last', JSON.stringify({ why: why, e: e && e.message ? String(e.message).slice(0, 160) : undefined }));   // shown in the setting
+                    if (why === 'gl') s('efb_film_slow', 'no'); else if (why === 'slow' && !document.hidden) s('efb_film_slow', (+slow || 0) + 1);
+                }
+                ls.classList.remove('film', 'film-open');
+                if (F.play) F.play.stop();
+                if (F.ready) F.fade();
+            };
+            // Spellbound (5.71.0, in testing) has a film of its own: a spark lights the candles in the hall and the ceiling opens to the sky of the last report.
+            // Its files are in /spellbound/: spell.js drives the start, hall.js draws. Not there after 3.5 s: the app opens with the still picture behind it.
+            if (window.__spell) {
+                var sf = g('efb_spell_film') || 'day', still = g('efb_spell_hall') === 'still' || media('(prefers-reduced-motion: reduce)');
+                F.id = 'spellbound'; F.len = sf === 'day' && g('efb_spell_day') !== String(ymd) ? 'full' : 'short'; F.still = still;
+                F.icao = j('efb_default_station') || g('efb_last_icao');
+                s('efb_spell_day', String(ymd));
+                if (sf === 'off') F.off = true;   // no film: a candle, only as long as the checks take
+                else if (!still) { F.on = true; setTimeout(function () { if (!F.shown) F.fail('late'); }, 3500); }
+                (still ? ['spell.js'] : ['spell.js', 'hall-data.js', 'hall.js']).forEach(function (n) {
+                    var el = document.createElement('script');
+                    el.async = false;   // in this order
+                    el.src = '/spellbound/' + n + '?v=' + window.APP_VERSION;
+                    el.onerror = function () { F.fail('script'); };
+                    document.head.appendChild(el);
+                });
+                return;
+            }
             if ((j('efb_features_last') || {}).startfilms !== true || !/^(badge|light|final|fan|orbit)$/.test(id)) return;
             if (!g('efb_film_ready') || slow === 'no' || +slow > 3) return;   // files not on this device yet, or films do not run here
             // A seasonal start screen still gets its first showing, and Cockpit Night keeps its own dim red one
@@ -174,18 +220,6 @@
             F.on = true; F.id = id; F.len = len; F.still = +slow > 1 || media('(prefers-reduced-motion: reduce)');
             F.icao = j('efb_default_station') || g('efb_last_icao');
             F.wx = F.icao && g('efb_start_film_wx') !== 'off' ? g('cache_/api/weather?type=metar&station=' + F.icao) : null;   // read now: the app replaces it while it starts
-            // dismissSplash() in app.js calls open() when the app is ready: done = the usual clean-up, fade = the usual fade-out
-            F.open = function (done, fade) { F.ready = true; F.done = done; F.fade = fade; if (F.play) F.play.ready(); setTimeout(F.end, 9000); };
-            F.end = function () { if (!F.on) return; F.on = false; if (F.play) F.play.stop(); F.done(); ls.classList.remove('film', 'film-open'); };
-            F.fail = function (why, e) {
-                if (!F.on) return;
-                F.on = false;
-                s('efb_film_last', JSON.stringify({ why: why, e: e && e.message ? String(e.message).slice(0, 160) : undefined }));   // shown in the setting
-                if (why === 'gl') s('efb_film_slow', 'no'); else if (why === 'slow' && !document.hidden) s('efb_film_slow', (+slow || 0) + 1);
-                ls.classList.remove('film', 'film-open');
-                if (F.play) F.play.stop();
-                if (F.ready) F.fade();
-            };
             // 'slow' counts against this device only when the film script had time to work (F.at); a script that came late over the network does not
             setTimeout(function () { if (!F.shown) F.fail(F.at && performance.now() - F.at > 1200 ? 'slow' : 'late'); }, 1800);
             ls.classList.add('film');
@@ -2543,10 +2577,12 @@
                     <option value="graphite">◼️ Graphite</option>
                     <option value="christmas">🎄 Christmas (Winter)</option>
                     <option value="newyear" data-ny>🎆 New Year 2027</option>
+                    <option value="spellbound">🪄 Spellbound</option>
                 </select>
             </div>
             <div id="xmasOptions" class="xm-options" hidden></div>
             <div id="nyOptions" class="ny-options" hidden></div>
+            <div id="spellOptions" class="spell-options" hidden></div>   <!-- Spellbound (5.71.0, in testing): filled by /spellbound/spell.js -->
             <div style="font-size:12px;color:var(--sub-text);margin-top:8px;line-height:1.5;">
                 Cockpit Night uses dim reds to preserve night vision. Sectional and IFR Enroute take their colours from the charts. Phosphor emulates a vintage CRT terminal. Aurora Glass, Golden Hour and Graphite are design themes. Christmas adds snow; flight-category colours are unchanged.<span data-ny> 🎆 New Year 2027 adds fireworks and gold confetti (options appear below the theme); flight-category colours are unchanged.</span>
             </div>

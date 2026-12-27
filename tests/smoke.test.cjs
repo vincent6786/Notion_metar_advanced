@@ -6373,7 +6373,9 @@ test('themes: the app theme list, the Settings menu and the admin console list n
     const swatchIds = [...swatch.matchAll(/^\s*([a-z0-9_-]+)\s*:/gm)].map(m => m[1]).sort();
     assert.ok(appIds.length >= 7, 'parsed the theme list');
     assert.deepEqual(menuIds, appIds, 'Settings → App Theme menu (index.html) matches THEME_CLASSES (app.js)');
-    assert.deepEqual(adminIds, appIds, 'admin console ADMIN_THEMES (admin.html) + default matches THEME_CLASSES (app.js)');
+    // 'spellbound' is a feature in testing (admin → Features in testing), not a theme the admin page can hide or preset for everyone
+    assert.deepEqual(adminIds, appIds.filter(id => id !== 'spellbound'), 'admin console ADMIN_THEMES (admin.html) + default matches THEME_CLASSES (app.js)');
+    assert.match(read('admin.html'), /id:\s*'spellbound'/, 'Spellbound is on the list of features in testing');
     assert.deepEqual(swatchIds, appIds, 'THEME_SWATCH_COLORS has every theme');
     for (const id of appIds) assert.match(id, /^[a-z0-9_-]{1,30}$/, 'theme id the server accepts');
 });

@@ -1,0 +1,291 @@
+/* METAR GO, theme "Spellbound" (5.71.0): paper, ribbons, seals and lettering on the app's own screens.
+   Loaded only for users who have the feature "spellbound" and picked the theme. Every rule starts with html.spell or body.theme-spellbound.
+
+   Body classes (set by setTheme in app.js):
+     Candlelight  theme-daylight  theme-spellbound  spell-candle      parchment, dark ink
+     Moonlight    theme-graphite  theme-spellbound  spell-moon        midnight paper, pale ink
+   The two base themes stay on underneath: whatever has no rule here still reads well.
+
+   1 Lettering   2 The two papers   3 The hall behind the app   4 Top bar   5 Ribbons   6 Title and seal   7 Sheets
+   8 Cards, buttons, fields   9 METAR   10 TAF and the hour candle   11 Dashboard   12 Other screens   13 Windows
+   14 Start: the lit candle, the film's words   15 Things that fly   16 iPad and computer   17 Very small phones, Reduce Motion */
+
+/* ================================================================ 1  LETTERING (SIL Open Font License, see font/OFL.txt) */
+@font-face { font-family: "Fell SC"; src: url(/spellbound/font/fell-sc.woff2) format("woff2"); font-display: swap }
+@font-face { font-family: "Fell"; src: url(/spellbound/font/fell.woff2) format("woff2"); font-display: swap }
+@font-face { font-family: "Alegreya"; font-weight: 400; src: url(/spellbound/font/alegreya-400.woff2) format("woff2"); font-display: swap; size-adjust: 106% }
+@font-face { font-family: "Alegreya"; font-weight: 700; src: url(/spellbound/font/alegreya-700.woff2) format("woff2"); font-display: swap; size-adjust: 106% }
+@font-face { font-family: "Alegreya Sans"; font-weight: 500; src: url(/spellbound/font/alegreya-sans-500.woff2) format("woff2"); font-display: swap; size-adjust: 112% }
+@font-face { font-family: "Alegreya Sans"; font-weight: 700; src: url(/spellbound/font/alegreya-sans-700.woff2) format("woff2"); font-display: swap; size-adjust: 112% }
+/* the quill writes letters in the font "Quill" and digits in Alegreya, so that 0 and O can be told apart */
+@font-face { font-family: "Quill"; src: url(/spellbound/font/fondamento.woff2) format("woff2"); font-display: swap; unicode-range: U+20-2F, U+3A-7E }
+
+body.theme-spellbound { font-family: "Alegreya Sans", system-ui, -apple-system, sans-serif; font-weight: 500; -webkit-font-smoothing: antialiased }
+body.theme-spellbound * { font-family: inherit !important; font-variant-numeric: lining-nums tabular-nums !important }
+body.theme-spellbound .sp-num, body.theme-spellbound :is(.ma-v, .ma-c, .m-value, .info-value, .lr-val, .dl-wd, .dl-xw, .clock-time, .freq-val, .rc-id-v, .badge-time-main, .mk-v, .stat-row > span:last-child) { font-family: "Alegreya", Georgia, serif !important; font-weight: 700; letter-spacing: 0 }
+
+/* ================================================================ 2  THE TWO PAPERS */
+html.spell { --spell: 1; background: #0B0A18 !important }
+body.theme-spellbound {
+    --gold: #F3D59A; --brass: #C8924A; --cream: #FBEBC6; --night: #0B0A18;
+    --bar-ring: inset 0 0 0 1.5px var(--brass), inset 0 0 0 3px rgba(9,7,22,.9), inset 0 0 0 3.6px rgba(233,185,90,.32), 0 3px 10px rgba(0,0,0,.45);
+    --pill: linear-gradient(180deg, rgba(20,15,40,.94), rgba(34,26,62,.90));
+    --knob: radial-gradient(circle at 42% 30%, rgba(122,100,190,.55), transparent 42%), radial-gradient(circle closest-side, #221A46 0, #150F2C calc(100% - 5px), rgba(21,15,44,0) calc(100% - 4px)), radial-gradient(circle at 38% 30%, #F9DC97, #C48A3A 34%, #7C4F1B 66%, #C99A4C 86%, #5E3A12);
+    /* line drawings, used as masks */
+    --i-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='6'/%3E%3Cpath d='M13 13l5 5'/%3E%3C/svg%3E");
+    --i-here: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linejoin='round'%3E%3Cpath d='M12 2.500c4 0 6.800 3 6.800 6.700 0 4.600-4.300 8.300-6.800 12.300-2.500-4-6.800-7.700-6.800-12.300 0-3.700 2.800-6.700 6.800-6.700z'/%3E%3Cpath fill='%23000' stroke='none' d='M12 5.800l1.100 2.500 2.500 1.100-2.500 1.100L12 13l-1.100-2.500-2.500-1.100 2.500-1.100z'/%3E%3C/svg%3E");
+    --i-cast: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23000' stroke-width='6.400' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M84 44A35 35 0 1 0 78 71'/%3E%3Cpath d='M86 22V45H63'/%3E%3Cpath fill='%23000' stroke-width='2' d='M50 29L55 45 71 50 55 55 50 71 45 55 29 50 45 45Z'/%3E%3C/svg%3E");
+    --i-chart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23000' stroke-width='6.400' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 26L38 16 62 26 86 16V74L62 84 38 74 14 84Z M38 16V74 M62 26V84'/%3E%3C/svg%3E");
+    --i-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23000' stroke-width='6.400' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='50' cy='50' r='12'/%3E%3Cpath d='M43 12h14l3 12 9 4 11-6 9 10-6 11 4 9 0 0 0 0-4 9 6 11-9 10-11-6-9 4-3 12H43l-3-12-9-4-11 6-9-10 6-11-4-9 4-9-6-11 9-10 11 6 9-4Z'/%3E%3C/svg%3E");
+    --i-curl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 112 14' fill='none' stroke='%23000' stroke-width='2.100' stroke-linecap='round'%3E%3Cpath d='M10 6.500C6 2 1.500 5 3 9 5 13 12 11 16 8 30-1 42 10 56 7 70 4 82-1 96 8 100 11 107 13 109 9 110.500 5 106 2 102 6.500'/%3E%3C/svg%3E");
+    --i-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 6L58 42 94 50 58 58 50 94 42 58 6 50 42 42Z'/%3E%3C/svg%3E");
+    --i-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l5 5 5-5'/%3E%3C/svg%3E");
+    background: transparent !important; background-image: none !important; color: var(--text);
+}
+body.theme-spellbound.spell-candle {
+    --paper: url(/spellbound/img/paper.webp); --frame: url(/spellbound/img/sheet-light.webp); --strip: url(/spellbound/img/strip-light.webp);
+    --sheet: radial-gradient(closest-side, rgba(150,98,40,.15), transparent) -90px 40px / 420px 560px, radial-gradient(closest-side, rgba(168,116,52,.11), transparent) 130px 260px / 610px 470px, radial-gradient(closest-side, rgba(255,250,226,.34), transparent) 40px 90px / 510px 690px, var(--paper) 0 0 / 256px;
+    --bg: #EFDFBA; --card-bg: #F6EACB; --text: #2B190F; --sub-text: #65432A; --border: rgba(96,56,24,.40);
+    --accent: #7A1420; --danger: #B91017; --warn: #8E4300; --success: #1B6330; --mvfr: #1C4CB4; --lifr: #8A1F86;
+    --sky-bg: rgba(126,74,22,.10); --strip-bg: rgba(126,74,22,.18);
+    --th-title: #7A1420; --th-glow: transparent; --th-card: transparent; --th-card-border: rgba(96,56,24,.40); --th-card-shadow: none; --th-line: none;
+    --th-chip: rgba(255,248,224,.38); --th-chip-border: rgba(96,56,24,.46); --th-chip-text: #4A2A16; --th-input: rgba(255,250,232,.58); --th-on-accent: #FBEFD2; --th-atmos: none; --th-pill: #7A1420;
+    --ink2: #65432A; --line: rgba(96,56,24,.42); --raw: #1A2450; --wet: #3E62E6; --wash: rgba(126,74,22,.10); --wash2: rgba(126,74,22,.18); --halo: #EFDFBA; --glow: rgba(255,190,84,.42); --land: #F0E2BE; --sea: #CFCDB4; --water: #28495F;
+    color-scheme: light;
+}
+body.theme-spellbound.spell-moon {
+    --paper: url(/spellbound/img/night.webp); --frame: url(/spellbound/img/sheet-dark.webp); --strip: url(/spellbound/img/strip-dark.webp);
+    --sheet: radial-gradient(closest-side, rgba(70,60,150,.16), transparent) -90px 40px / 420px 560px, radial-gradient(closest-side, rgba(6,5,20,.30), transparent) 130px 260px / 610px 470px, var(--paper) 0 0 / 256px;
+    --bg: #17173A; --card-bg: #1F1F46; --text: #EFE8D6; --sub-text: #BDB8D8; --border: rgba(218,176,104,.36);
+    --accent: #F0CF8E; --danger: #FF8272; --warn: #FFB765; --success: #7ED79A; --mvfr: #8CB8FF; --lifr: #E79BFF;
+    --sky-bg: rgba(224,184,110,.08); --strip-bg: rgba(224,184,110,.16);
+    --th-title: #F0CF8E; --th-glow: transparent; --th-card: transparent; --th-card-border: rgba(218,176,104,.36); --th-card-shadow: none; --th-line: none;
+    --th-chip: rgba(224,184,110,.07); --th-chip-border: rgba(218,176,104,.46); --th-chip-text: #F0E2C2; --th-input: rgba(9,8,28,.55); --th-on-accent: #1A1430; --th-atmos: none; --th-pill: #F0CF8E;
+    --ink2: #BDB8D8; --line: rgba(218,176,104,.42); --raw: #D6E4FF; --wet: #86AEFF; --wash: rgba(224,184,110,.09); --wash2: rgba(224,184,110,.16); --halo: #191933; --glow: rgba(240,190,100,.20); --land: #24244A; --sea: #14142C; --water: #8FB4E6;
+    color-scheme: dark;
+}
+body.theme-spellbound :focus-visible { outline: 2px solid #E9B95A; outline-offset: 2px }
+body.theme-spellbound ::selection { background: var(--glow) }
+
+/* ================================================================ 3  THE HALL BEHIND THE APP (built by spell.js, drawn by hall.js) */
+#spellStage { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #0B0A18; pointer-events: none; contain: strict }
+#spellStage :is(.hall, .poster) { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+#spellStage .poster { object-fit: cover; opacity: 0; transition: opacity .8s } #spellStage.no-hall .poster.on { opacity: 1 } #spellStage.no-hall .hall { visibility: hidden }
+#spellStage .hall { opacity: 0 } #spellStage.live .hall { opacity: 1; transition: opacity .9s }
+#spellStage .veil { position: absolute; inset: 0; opacity: 0; transition: opacity .9s; background: linear-gradient(180deg, rgba(9,7,22,.80) 0, rgba(9,7,22,.44) 100px, rgba(9,7,22,.20) 210px, rgba(9,7,22,.30) 330px, rgba(9,7,22,.46) 100%) }
+html:not(.spell-film) #spellStage .veil { opacity: 1 }
+#spellStage .veil::after { content: ""; position: absolute; inset: 0 0 auto; height: 340px; opacity: 0; transition: opacity .9s; background: linear-gradient(180deg, rgba(14,10,34,.52) 0, rgba(14,10,34,.52) 55%, rgba(14,10,34,0)) } #spellStage.bright .veil::after { opacity: 1 }      /* a bright sky needs more shade behind the title */
+body.theme-spellbound :is(.rw-scene, .wx-fx, .xm-floor) { display: none !important }      /* the hall shows the weather */
+
+/* ================================================================ 4  TOP BAR */
+body.theme-spellbound .top-bar { border: 0; height: 42px; gap: 7px; color: var(--cream) }
+body.theme-spellbound .search-box { height: 42px; padding: 0 3px 0 11px; border: 0 !important; border-radius: 21px; background: var(--pill) !important; box-shadow: var(--bar-ring) !important }
+body.theme-spellbound .search-box:focus-within { box-shadow: var(--bar-ring), 0 0 0 3px rgba(255,214,130,.35), 0 0 22px rgba(255,190,84,.35) !important }
+body.theme-spellbound .search-box > span:first-child { flex: none; width: 18px; height: 18px; padding: 0 !important; font-size: 0; background: #E9B95A; -webkit-mask: var(--i-find) center / contain no-repeat; mask: var(--i-find) center / contain no-repeat }
+body.theme-spellbound #icao { padding: 6px 4px 6px 8px; font-size: 18px; font-weight: 700; letter-spacing: .02em; background: transparent !important; color: var(--cream) !important; caret-color: var(--gold) }
+body.theme-spellbound #icao::placeholder { color: #B9A98A; font-size: 16px; letter-spacing: 0; text-transform: none }
+body.theme-spellbound .clear-btn { color: #DCC79B }
+body.theme-spellbound .top-bar .icon-btn { position: relative; flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; font-size: 0; background: var(--knob); box-shadow: 0 3px 9px rgba(0,0,0,.5) }
+body.theme-spellbound .search-box .icon-btn { width: 34px !important; height: 34px; background: none !important; box-shadow: none }
+body.theme-spellbound :is(.top-bar .icon-btn, .tab-gear)::after { content: ""; position: absolute; inset: 0; margin: auto; width: 23px; height: 23px; background: #F6D893; -webkit-mask: var(--i, none) center / contain no-repeat; mask: var(--i, none) center / contain no-repeat; transition: transform .25s }
+body.theme-spellbound .search-box .icon-btn { --i: var(--i-here) } body.theme-spellbound .top-bar > .icon-btn { --i: var(--i-cast) } body.theme-spellbound .top-bar > a.icon-btn { --i: var(--i-chart) } body.theme-spellbound .search-box .icon-btn::after { width: 20px; height: 20px }
+body.theme-spellbound .top-bar .icon-btn:active::after { transform: scale(.86) } body.theme-spellbound .top-bar > button.icon-btn:active::after { transform: rotate(140deg) }
+body.theme-spellbound #headerCat { position: relative; width: 44px; min-width: 44px; height: 44px; margin: 0 -2px; padding: 0; border-radius: 50%; font-size: 0; background: none !important; box-shadow: none }
+body.theme-spellbound #headerCat::before { content: ""; position: absolute; inset: 0; background: center / 100% no-repeat; filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)) }
+body.theme-spellbound #headerCat:not(.cat-vfr):not(.cat-mvfr):not(.cat-ifr):not(.cat-lifr)::before { inset: 6px; border-radius: 50%; border: 1.500px dashed rgba(233,185,90,.65); filter: none }
+body.theme-spellbound :is(.cat-vfr, .is-vfr) { --seal: url(/spellbound/img/seal-s-VFR.webp) } body.theme-spellbound :is(.cat-mvfr, .is-mvfr) { --seal: url(/spellbound/img/seal-s-MVFR.webp) } body.theme-spellbound :is(.cat-ifr, .is-ifr) { --seal: url(/spellbound/img/seal-s-IFR.webp) } body.theme-spellbound :is(.cat-lifr, .is-lifr) { --seal: url(/spellbound/img/seal-s-LIFR.webp) }
+body.theme-spellbound #headerCat::before { background-image: var(--seal, none) }
+body.theme-spellbound .badge-time { height: 42px; padding: 0 2px; gap: 0; border: 0; border-radius: 6px; background: none; align-items: flex-end; text-shadow: 0 1px 3px #000 }
+body.theme-spellbound .badge-time .badge-time-main { font-size: 17px; line-height: 1.12; color: var(--cream) } body.theme-spellbound .badge-time .badge-time-offset { font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: #DCC79B !important }
+body.theme-spellbound .badge-time:hover { background: none }
+
+body.theme-spellbound .quick-select-row { border: 0 }
+body.theme-spellbound .quick-chip { border: 0 !important; border-radius: 16px; color: var(--cream) !important; background: var(--pill) !important; box-shadow: inset 0 0 0 1.2px rgba(200,146,74,.75) !important; font-weight: 700 }
+body.theme-spellbound .quick-chip.fav { color: #FFDF97 !important }
+body.theme-spellbound .quick-chip:active { background: #7A1420 !important }
+body.theme-spellbound :is(#minBanner, .offline-banner) { border-radius: 4px; color: #FFECC0; background: linear-gradient(180deg, #8E1B2A, #651019) !important; box-shadow: inset 0 0 0 1px rgba(255,216,140,.5) }
+
+/* ================================================================ 5  RIBBONS hang from a brass rail; the page scrolls up behind them and ends at the rail */
+body.theme-spellbound .tab { -webkit-user-select: none; user-select: none }
+@media (max-width: 819px) {
+    body.theme-spellbound .quick-select-row { padding-bottom: 4px }
+    body.theme-spellbound .tabs { position: relative; z-index: 5; align-items: flex-start; gap: 6px; height: 60px; margin: 4px 0 -56px; padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); overflow-x: auto; overflow-y: hidden; border: 0; pointer-events: none; scroll-padding: 0 60px; --m: linear-gradient(90deg, #000 calc(100% - 78px), transparent calc(100% - 56px)), linear-gradient(#000, #000) 0 0 / 100% 11px no-repeat, radial-gradient(circle at calc(100% - 34px) 22px, #000 28px, transparent 30px); -webkit-mask: var(--m); mask: var(--m) }
+    body.theme-spellbound .tabs > * { pointer-events: auto }
+    body.theme-spellbound .tabs::before { content: ""; position: sticky; z-index: 4; left: 0; flex: none; width: 100%; height: 7px; margin-right: calc(-100% - 6px); pointer-events: none; border-radius: 4px; background: linear-gradient(180deg, #7C4F1B, #FCE3A4 34%, #C48A3A 62%, #5E3A12); box-shadow: 0 2px 5px rgba(0,0,0,.55) }
+    body.theme-spellbound .tab { flex: none; height: 41px; padding: 13px 13px 0; border: 0; font: 400 16px/1 "Fell SC", serif; font-family: "Fell SC", serif !important; letter-spacing: .01em; text-transform: none; color: #E3CFA2; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%); background: linear-gradient(90deg, rgba(0,0,0,.35), transparent 14% 86%, rgba(0,0,0,.35)), linear-gradient(90deg, transparent 5px, rgba(255,216,140,.55) 5px 6.500px, transparent 6.500px calc(100% - 6.500px), rgba(255,216,140,.55) calc(100% - 6.500px) calc(100% - 5px), transparent calc(100% - 5px)), repeating-linear-gradient(0deg, rgba(255,255,255,.045) 0 1px, transparent 1px 3px), linear-gradient(180deg, #171031, #35285E 45%, #251B47); transition: height .34s cubic-bezier(.3, 1.7, .5, 1), color .2s }
+    body.theme-spellbound .tab::after { display: none }
+    body.theme-spellbound .tab.active { height: 54px; padding-top: 17px; color: #FFECC0; text-shadow: none; background: linear-gradient(90deg, rgba(0,0,0,.32), transparent 14% 86%, rgba(0,0,0,.32)), linear-gradient(90deg, transparent 5px, rgba(255,216,140,.75) 5px 6.500px, transparent 6.500px calc(100% - 6.500px), rgba(255,216,140,.75) calc(100% - 6.500px) calc(100% - 5px), transparent calc(100% - 5px)), repeating-linear-gradient(0deg, rgba(255,255,255,.055) 0 1px, transparent 1px 3px), linear-gradient(180deg, #4E0912, #9C2030 45%, #741220) }
+    body.theme-spellbound #content-scroll { padding: 54px max(4px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)) }
+}
+body.theme-spellbound .tab-gear { --i: var(--i-gear); position: sticky; right: 0; top: 0; z-index: 5; flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: var(--knob); box-shadow: 0 3px 9px rgba(0,0,0,.6) }
+body.theme-spellbound .tab-gear::before { display: none } body.theme-spellbound .tab-gear.active::after { left: 0; right: 0; bottom: 0; border-radius: 0 }
+
+/* ================================================================ 6  TITLE AND SEAL: the airport's name over the sheet (spell.js) */
+#spellPlace { display: flex; align-items: center; gap: 8px; min-height: 104px; margin: 0 0 8px; padding: 2px 10px 0 14px }
+#spellPlace[hidden] { display: none }
+#spellPlace > div { flex: 1; min-width: 0 }
+#spellPlace h2 { margin: 0; font: 400 31px/1 "Fell SC", Georgia, serif; font-family: "Fell SC", Georgia, serif !important; color: #FFE7B4; text-shadow: 0 1px 1px #1a0d08, 0 2px 14px rgba(9,6,20,.95), 0 0 30px rgba(9,6,20,.7); text-wrap: balance; overflow-wrap: break-word }
+#spellPlace h2.long { font-size: 25px }
+#spellPlace p { margin: 6px 0 0; font-size: 15px; line-height: 1.25; color: #F3E2BC; text-shadow: 0 1px 2px #000, 0 0 12px rgba(9,6,20,.95) } #spellPlace p.old { color: #FFB3A0 }
+.sp-seal { position: relative; flex: none; display: block; width: 104px; height: 104px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent }
+.sp-seal img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 5px 7px rgba(0,0,0,.45)) } .sp-seal:empty { visibility: hidden }
+.sp-seal::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,130,.95), rgba(255,140,40,.55) 45%, transparent 70%); opacity: 0; pointer-events: none }
+.await > img, .sp-await::before { opacity: 0 !important }
+.stamp > img, .sp-stamp::before { animation: sp-stamp .56s cubic-bezier(.35, 0, .3, 1) both } .stamp::after { animation: sp-hot 1.15s .30s ease-out }
+@keyframes sp-stamp { 0% { transform: translateY(-46px) scale(1.9) rotate(-16deg); opacity: 0 } 36% { opacity: 1 } 56% { transform: scale(.88, .90) rotate(2deg) } 74% { transform: scale(1.055) rotate(0) } 100% { transform: none } }
+@keyframes sp-hot { 0% { opacity: .95 } 100% { opacity: 0 } }
+
+/* ================================================================ 7  SHEETS: one per screen; the dashboard and the map stay without */
+body.theme-spellbound .view-section.active { position: relative; isolation: isolate; padding: 30px 20px 34px; color: var(--text) }
+body.theme-spellbound #tab-world { background: none !important }
+body.theme-spellbound .view-section::before { content: ""; position: absolute; z-index: -2; inset: 3px 3px 2px; background: var(--sheet); pointer-events: none }
+body.theme-spellbound .view-section::after { content: ""; position: absolute; z-index: -1; inset: -5px -5px -7px; border: 36px solid transparent; border-image: var(--frame) 100 round; pointer-events: none }
+body.theme-spellbound :is(#tab-dashboard, #tab-map, .wx-pair > #tab-weather, #tab-weather.wx-pair)::before, body.theme-spellbound :is(#tab-dashboard, #tab-map, #tab-weather.wx-pair)::after { display: none }
+body.theme-spellbound :is(#tab-dashboard, #tab-map).active { padding: 14px 8px 0 }
+@keyframes sp-settle { 0% { opacity: 0; transform: translateY(46px) rotate(var(--r, -1.1deg)) scale(.978) } 55% { opacity: 1 } 78% { transform: translateY(-3px) rotate(calc(var(--r, -1.1deg) * -.16)) } 100% { opacity: 1; transform: none } }
+body.theme-spellbound .view-section.active.sp-enter { animation: sp-settle .62s cubic-bezier(.18, .82, .25, 1) both; transform-origin: 50% 200px }
+
+/* headings on a sheet */
+body.theme-spellbound .section-title { font: 400 21px/1.15 "Fell SC", serif; font-family: "Fell SC", serif !important; letter-spacing: .01em !important; text-transform: lowercase; color: var(--th-title) } body.theme-spellbound .section-title::first-letter { text-transform: uppercase }
+body.theme-spellbound :is(.m-label, .info-label, .nearby-header) { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 14px; color: var(--sub-text) }
+body.theme-spellbound .safety-footer { border-color: rgba(243,213,154,.34) !important; color: #E9D9B4; text-shadow: 0 1px 2px #000, 0 0 10px rgba(9,6,20,.9) }
+
+/* ================================================================ 8  CARDS, BUTTONS, FIELDS: ink on the sheet instead of boxes on it */
+body.theme-spellbound :is(.metar-card, .info-card, .freq-card, .taf-detail-card, .meteogram-container, .wind-vis-container, .crosscheck-panel, .route-panel, .phone-card, .fr-bar-container, .pub-row, .craft-pad, .atc-btn, .sky-section, .lr-card, .tt-card, .atis-card, .help-section, .skeleton-card, .clock-card, .metar-decode-toggle, .taf-decode-toggle, .metar-keyrow, .ma-tile, .ma-go.is-none, details.set-fold) { border-radius: 5px }
+body.theme-spellbound :is(.metar-card, .info-card, .freq-card, .taf-detail-card, .meteogram-container, .wind-vis-container, .crosscheck-panel, .phone-card, .fr-bar-container, .pub-row, .craft-pad, .atc-btn, .sky-section, .lr-card, .tt-card) { background: var(--wash) !important; border: 1px solid var(--th-card-border) !important; box-shadow: none !important }
+/* a plaque: thin double-notched ink frame */
+body.theme-spellbound :is(.mans-act button, .tool-btn, .modal-close, .metar-decode-toggle, .taf-decode-toggle) { border: 0 !important; border-radius: 0; color: var(--text) !important; font-size: 17px; font-weight: 400; font-family: "Fell SC", serif !important; letter-spacing: .01em; text-transform: none; box-shadow: none !important; background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 1.5px no-repeat, linear-gradient(var(--line), var(--line)) 8px 100% / calc(100% - 16px) 1.5px no-repeat, linear-gradient(var(--line), var(--line)) 0 8px / 1.5px calc(100% - 16px) no-repeat, linear-gradient(var(--line), var(--line)) 100% 8px / 1.5px calc(100% - 16px) no-repeat, radial-gradient(circle at 0 0, transparent 6.6px, var(--line) 7px 8px, transparent 8.4px), radial-gradient(circle at 100% 0, transparent 6.6px, var(--line) 7px 8px, transparent 8.4px), radial-gradient(circle at 0 100%, transparent 6.6px, var(--line) 7px 8px, transparent 8.4px), radial-gradient(circle at 100% 100%, transparent 6.6px, var(--line) 7px 8px, transparent 8.4px) !important; transition: transform .12s }
+body.theme-spellbound :is(.mans-act button, .tool-btn, .copy-btn, .nearby-btn):active { transform: scale(.965) }
+body.theme-spellbound :is(.copy-btn, .nearby-btn) { border-radius: 16px; font-weight: 700 }
+body.theme-spellbound :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not(#icao) { border-radius: 5px }
+body.theme-spellbound input[type=range] { accent-color: var(--accent) } body.theme-spellbound input[type=checkbox] { accent-color: var(--accent) }
+body.theme-spellbound .toggle-slider { box-shadow: inset 0 0 0 1px var(--line) } body.theme-spellbound input:checked + .toggle-slider { background-color: var(--accent) } body.theme-spellbound.spell-moon input:not(:checked) + .toggle-slider { background-color: #34345E } body.theme-spellbound.spell-candle input:not(:checked) + .toggle-slider { background-color: #CDB78C }
+body.theme-spellbound .appearance-seg { border-radius: 6px; background: var(--wash) } body.theme-spellbound .appearance-seg button { border-radius: 4px } body.theme-spellbound .appearance-seg button.on { background: var(--accent); color: var(--th-on-accent) }
+
+/* the row METAR · TAF · MOS · …: lettering with a flourish under the open one */
+body.theme-spellbound .weather-pill-row { gap: 0; margin: 2px -4px 4px; padding: 0; border: 0; border-radius: 0; background: none }
+body.theme-spellbound .pill-btn { position: relative; flex: 1 1 auto; min-height: 44px; padding: 4px 3px 12px; border-radius: 0; background: none !important; box-shadow: none !important; font: 400 17px/1 "Fell SC", serif; font-family: "Fell SC", serif !important; letter-spacing: 0 !important; text-transform: none; color: var(--ink2) !important; white-space: nowrap }
+body.theme-spellbound .pill-btn.active { background: none !important; box-shadow: none !important; color: var(--accent) !important }
+body.theme-spellbound .pill-btn::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: min(100%, 84px); height: 11px; transform: translateX(-50%); background: var(--accent); -webkit-mask: var(--i-curl) center / 100% 100% no-repeat; mask: var(--i-curl) center / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); opacity: 0 }
+body.theme-spellbound .pill-btn.active::after { clip-path: inset(0 -2px 0 0); opacity: 1; transition: clip-path .7s .05s cubic-bezier(.4, 0, .2, 1), opacity .05s }
+
+/* ================================================================ 9  METAR */
+body.theme-spellbound .mans { margin-top: 0 } body.theme-spellbound .ma-tiles { position: relative; gap: 0; margin: 4px 0 0; background: linear-gradient(90deg, transparent, var(--line) 14% 86%, transparent) 0 50% / 100% 1px no-repeat, linear-gradient(180deg, transparent, var(--line) 14% 86%, transparent) 50% 0 / 1px 100% no-repeat }
+body.theme-spellbound .ma-tiles::after { content: ""; position: absolute; left: 50%; top: 50%; width: 21px; height: 21px; margin: -10.500px; background: var(--accent); -webkit-mask: var(--i-star) center / contain no-repeat; mask: var(--i-star) center / contain no-repeat }
+body.theme-spellbound .ma-tile { padding: 8px 4px 10px 15px; border: 0; background: none } body.theme-spellbound .ma-tile:nth-child(odd) { padding-left: 2px }
+body.theme-spellbound .ma-l { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; min-height: 26px; font-size: 14.500px; font-weight: 500; color: var(--ink2) }
+body.theme-spellbound .ma-v { font-size: clamp(21px, 6.7vw, 26px); line-height: 1.12; white-space: nowrap } body.theme-spellbound .ma-tile.warn .ma-v { font-size: clamp(18px, 5.6vw, 22px); line-height: 1.3 } body.theme-spellbound .ma-s { margin-top: 1px; font-size: 14px; line-height: 1.22 }
+body.theme-spellbound .sp-sign { flex: none; width: 25px; height: 25px; margin-left: -2px; fill: none; stroke: var(--accent); stroke-width: 5.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible }
+body.theme-spellbound .ma-row { grid-template-columns: auto 1fr auto; gap: 14px; margin: 8px 0 0; padding: 9px 2px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) } body.theme-spellbound .ma-cell { padding: 0 } body.theme-spellbound .ma-cell .ma-l { min-height: 0; font-size: 13.500px } body.theme-spellbound .ma-c { font-size: 17px; line-height: 1.2 }
+body.theme-spellbound .raw-text { margin: 15px 0 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none !important; color: var(--raw); font: 400 19.500px/1.42 "Quill", "Alegreya", serif; font-family: "Quill", "Alegreya", serif !important; letter-spacing: 0; word-spacing: .06em; max-height: none }
+body.theme-spellbound .raw-text :is(span, b, i, div) { font-family: inherit !important }
+body.theme-spellbound .ans-first > .mans-act { gap: 9px; margin-top: 13px } body.theme-spellbound .mans-act .ma-main { color: var(--accent) !important }
+body.theme-spellbound .metar-cat-badge { position: relative; display: inline-block; width: 34px; height: 34px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; font-size: 0; background: center / 100% no-repeat !important; background-image: var(--seal, none) !important }
+body.theme-spellbound .wind-vis-container { border: 0 !important; background: none !important; padding: 8px 0 0 }
+body.theme-spellbound .stat-row { border-color: var(--line) !important; font-size: 16px }
+
+/* ================================================================ 10  TAF AND THE HOUR CANDLE */
+body.theme-spellbound .taf-grp { display: inline-block; padding: 0 6px; border-radius: 3px; font-family: inherit !important; font-weight: 400; line-height: 1.15; color: #FFF4DA !important; background-color: var(--c, #555); box-shadow: inset 0 0 0 1px rgba(255,236,190,.35) }
+body.theme-spellbound .taf-grp-VFR { --c: #1E6A35 } body.theme-spellbound .taf-grp-MVFR { --c: #21459E } body.theme-spellbound .taf-grp-IFR { --c: #A3201F } body.theme-spellbound .taf-grp-LIFR { --c: #8A2377 }
+
+/* ================================================================ 11  DASHBOARD: strips of paper in the hall */
+body.theme-spellbound .dash-toolbar { margin-top: 0; padding: 0 2px }
+body.theme-spellbound #multiViewToggle { border: 0; border-radius: 20px; background: var(--pill); box-shadow: var(--bar-ring) }
+body.theme-spellbound #multiViewToggle .unit-pill { border-radius: 16px; font-weight: 700; color: #DCC79B } body.theme-spellbound #multiViewToggle .unit-pill.active-unit { background: linear-gradient(180deg, #A3283A, #74121F) !important; color: #FFECC0 !important; box-shadow: 0 1px 4px rgba(0,0,0,.4) !important }
+body.theme-spellbound .dash-tb { color: #F6D893; font-weight: 700 } body.theme-spellbound .dash-tb::before { border: 0; border-radius: 18px; background: var(--pill); box-shadow: inset 0 0 0 1.4px var(--brass), 0 2px 7px rgba(0,0,0,.4) } body.theme-spellbound .dash-tb.is-on { color: #FFECC0 } body.theme-spellbound .dash-tb.is-on::before { background: linear-gradient(180deg, #A3283A, #74121F) }
+body.theme-spellbound #tab-dashboard { color: #F3E2BC }
+body.theme-spellbound #tab-dashboard :is(.map-ctl-row, .dash-count, .dash-foot) { color: #F3E2BC; text-shadow: 0 1px 2px #000, 0 0 10px rgba(9,6,20,.9) } body.theme-spellbound #tab-dashboard .dash-count * { color: inherit !important } body.theme-spellbound .map-ctl-row:not(.map-fs-bar) a.map-ctl-btn, body.theme-spellbound #dashReportBtn { color: #EBD8AE !important }
+body.theme-spellbound .dl-row { position: relative; isolation: isolate; min-height: 66px; margin: 0 0 4px; padding: 9px 14px 10px 10px; gap: 0 8px; grid-template-columns: 44px 51px minmax(0, 1fr) auto; grid-template-areas: "cat id wd xw" "cat id wx rw"; border: 0; color: var(--text); background: none !important; transition: transform .12s }
+body.theme-spellbound .dl-row::before { content: ""; position: absolute; z-index: -2; inset: 3px 3px 2px; background: var(--paper) calc(var(--i, 2) * -61px) calc(var(--i, 2) * -83px) / 256px; pointer-events: none }
+body.theme-spellbound .dl-row::after { content: ""; position: absolute; z-index: -1; inset: -4px -4px -5px; border: 18px solid transparent; border-image: var(--strip) 40 round; pointer-events: none }
+body.theme-spellbound .dl-row:not(.is-edit):active { transform: scale(.985) }
+body.theme-spellbound .dl-cat { width: 44px; height: 44px; border-radius: 50%; font-size: 0; background: var(--seal, none) center / 100% no-repeat !important; border: 0 }
+body.theme-spellbound .dl-id { font: 700 18px/1.1 "Alegreya Sans", sans-serif; letter-spacing: .01em }
+body.theme-spellbound .dl-wd { font-size: 17px; line-height: 1.2 } body.theme-spellbound .dl-xw { font-size: 17px; line-height: 1.2 } body.theme-spellbound :is(.dl-wx, .dl-rw) { font-size: 13.500px; line-height: 1.25 } @media (max-width: 480px) { body.theme-spellbound :is(.dl-wx, .dl-rw) { font-size: 13px; letter-spacing: -.01em } }
+body.theme-spellbound .dl-row:is(.is-wait, .is-err) { grid-template-columns: 58px minmax(0, 1fr); grid-template-areas: "id wd" "id wx" }
+body.theme-spellbound .dl-row.is-edit { grid-template-columns: 34px minmax(0, 1fr) repeat(5, 40px); grid-template-areas: none; padding: 5px 8px 6px 14px }
+@media (min-width: 600px) { body.theme-spellbound .dl-row:not(.is-edit) { grid-template: "cat id wd xw" auto "cat nm wx rw" auto / 46px minmax(120px, 210px) minmax(0, 1fr) auto; gap: 0 14px; padding: 9px 20px 10px 14px } body.theme-spellbound .dl-row:not(.is-edit):is(.is-wait, .is-err) { grid-template: "id wd" auto "id wx" auto / minmax(120px, 210px) minmax(0, 1fr) } }
+@media (min-width: 1000px) { body.theme-spellbound .dl-row:not(.is-edit) { grid-template: "cat id nm wd wx xw rw" auto / 46px 60px minmax(0, 1fr) 132px minmax(0, 1.400fr) 96px 108px; min-height: 62px } body.theme-spellbound .dl-row:not(.is-edit):is(.is-wait, .is-err) { grid-template: "id wd wx" auto / 60px auto minmax(0, 1fr) } }
+body.theme-spellbound #multiGrid.is-list .multi-grid-inner { padding-top: 4px }
+
+/* cards: small sheets, the category as a seal (the app draws it as a coloured label) */
+body.theme-spellbound #multiGrid .multi-header [style*="font-weight:900"][style*="var(--"] { width: 38px; height: 38px; margin: -9px -2px -9px 0; padding: 0 !important; border-radius: 50% !important; font-size: 0 !important; background: var(--seal, none) center / 100% no-repeat !important }
+body.theme-spellbound #multiGrid .multi-header [style*="var(--success)"] { --seal: url(/spellbound/img/seal-s-VFR.webp) } body.theme-spellbound #multiGrid .multi-header [style*="var(--mvfr)"] { --seal: url(/spellbound/img/seal-s-MVFR.webp) } body.theme-spellbound #multiGrid .multi-header [style*="background:var(--danger)"] { --seal: url(/spellbound/img/seal-s-IFR.webp) } body.theme-spellbound #multiGrid .multi-header [style*="var(--lifr)"] { --seal: url(/spellbound/img/seal-s-LIFR.webp) }
+body.theme-spellbound #multiGrid .multi-card { position: relative; isolation: isolate; padding: 16px 18px 15px; border: 0 !important; background: none !important; box-shadow: none !important; color: var(--text); transition: transform .12s }
+body.theme-spellbound #multiGrid .multi-card::before { content: ""; position: absolute; z-index: -2; inset: 3px 3px 2px; background: var(--paper) 0 0 / 256px; pointer-events: none }
+body.theme-spellbound #multiGrid .multi-card::after { content: ""; position: absolute; z-index: -1; inset: -4px -4px -5px; border: 18px solid transparent; border-image: var(--strip) 40 round; pointer-events: none }
+
+body.theme-spellbound .dash-taf-toggle { background: var(--wash); border: 1px solid var(--line); border-radius: 4px; color: var(--accent); font-size: 14px } body.theme-spellbound .dash-taf-toggle:hover { background: var(--wash2) }
+
+/* ================================================================ 12  OTHER SCREENS: blue or white patches of the base look become a wash on the paper */
+body.theme-spellbound :is(#learn-menu, #da40Grid) .learn-card { background: var(--wash); border-color: var(--line); border-radius: 5px } body.theme-spellbound :is(#learn-menu, #da40Grid) .learn-card:hover { background: var(--wash2) }
+body.theme-spellbound .hub-search { background: var(--th-input); border-radius: 6px } body.theme-spellbound .hub-search-inp { background: none !important; border: 0 !important }
+body.theme-spellbound :is(.fd-row.on, .fd-row:active, .fd-chip:active, .fd-row.on:hover, .fd-row:hover) { background: var(--wash2) } body.theme-spellbound .fd-row { font-size: 16px }
+body.theme-spellbound :is(button, a, span, div, label)[style*="rgba(10,132,255"] { background: var(--wash) !important; border-color: var(--line) !important }      /* the light blue tint of links, badges and small buttons */
+body.theme-spellbound :is(.map-mode-bar, .map-level-bar, .map-layer-bar) { border-color: rgba(200,146,74,.5); background: linear-gradient(180deg, #171130, #221A46) }
+body.theme-spellbound :is(.map-mode-btn, .map-level-btn, .map-layer-btn) { border-radius: 16px; font-weight: 700; letter-spacing: 0; color: #DCC79B; border: 0; background: rgba(9,7,22,.6); box-shadow: inset 0 0 0 1px rgba(200,146,74,.55) } body.theme-spellbound :is(.map-mode-btn, .map-level-btn, .map-layer-btn).active { color: #FFECC0; background: linear-gradient(180deg, #A3283A, #74121F); box-shadow: inset 0 0 0 1px rgba(255,216,140,.6) }
+
+/* ================================================================ 13  WINDOWS: Settings and Help, What's New, the smaller ones */
+body.theme-spellbound :is(.hub-backdrop, .modal-overlay, .whatsnew-overlay, #guideModal) { background: rgba(9,7,22,.74) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important }
+body.theme-spellbound :is(.hub, .whatsnew-card, .setup-card, .rp-sheet, .modal-content, .modal-overlay > .info-card, #guideModal > div, .find-panel, .atis-card.modal) { color: var(--text); background: var(--sheet), var(--bg) !important; box-shadow: 0 14px 50px rgba(0,0,0,.6) !important }
+body.theme-spellbound :is(.whatsnew-card, .setup-card, .modal-overlay > .info-card) { border: 1px solid rgba(94,58,18,.9) !important; outline: 1px solid var(--line); outline-offset: -7px; border-radius: 6px !important }
+body.theme-spellbound .modal-header { color: var(--text); border-color: rgba(94,58,18,.9); border-radius: 6px 6px 0 0; background: var(--sheet), var(--bg) }
+body.theme-spellbound .hub-title, body.theme-spellbound .set-page-title, body.theme-spellbound .whatsnew-title, body.theme-spellbound .rose-modal-title, body.theme-spellbound #guideTitle, body.theme-spellbound .modal-header > :first-child { font: 400 24px/1.15 "Fell SC", serif !important; font-family: "Fell SC", serif !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--accent) }
+body.theme-spellbound .hub-title { font-size: 21px !important; line-height: 44px !important } body.theme-spellbound .set-page-title { font-size: 30px !important }
+body.theme-spellbound :is(.hub-title, .set-page-title):focus-visible { outline: 0 }
+body.theme-spellbound :is(.set-list, .whatsnew-item, .whatsnew-compact) { background: var(--wash) !important; border-color: var(--line) !important }
+body.theme-spellbound .hub-gh { letter-spacing: 0; font: 400 17px/1.1 "Fell SC", serif; font-family: "Fell SC", serif !important; text-transform: lowercase; color: var(--ink2) } body.theme-spellbound .hub-gh::first-letter { text-transform: uppercase }
+body.theme-spellbound .whatsnew-btn { border-radius: 4px; color: #FFECC0; background: linear-gradient(180deg, #9C2030, #701220); font-family: "Fell SC", serif !important; font-weight: 400; font-size: 19px } body.theme-spellbound .whatsnew-badge { background: none !important; color: var(--accent) }
+
+/* ================================================================ 14  START: a candle is lit in the dark, the film, the arrival */
+html.spell body { background: transparent !important }
+html.spell #launchScreen { background: #0B0A18; justify-content: flex-start; transition: background-color .4s }
+html.spell #launchScreen :is(.launch-scene, .launch-tod, .launch-aircraft-wrap, .launch-title, .launch-sub, .snow-layer) { display: none !important }
+html.spell #launchScreen .launch-version, #spellWords .ver { position: absolute; left: 0; right: 0; bottom: calc(26px + env(safe-area-inset-bottom)); margin: 0; padding: 0; border: 0; background: none; text-align: center; font: 500 14px/1.2 "Alegreya Sans", system-ui, sans-serif; letter-spacing: .04em; text-transform: none; color: #E9D3A2; text-shadow: 0 1px 2px #000, 0 0 10px #000 }
+html.spell #launchScreen::before { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 92px; margin: -46px 0 0 -10px; border-radius: 7px 7px 3px 3px / 4px 4px 3px 3px; background: linear-gradient(180deg, rgba(255,190,84,.55), transparent 46%), linear-gradient(90deg, #8d7248, #f4e6c4 38%, #fff6e0 52%, #d9be8b 78%, #84683f); box-shadow: 0 -30px 90px 40px rgba(255,170,66,.16) }
+html.spell #launchScreen::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30px; height: 60px; margin: -102px 0 0 -15px; transform-origin: 50% 92%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 60'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.5' cy='.72' r='.72'%3E%3Cstop offset='0' stop-color='%23FFF3C4'/%3E%3Cstop offset='.34' stop-color='%23FFD25E'/%3E%3Cstop offset='.68' stop-color='%23FF9326'/%3E%3Cstop offset='1' stop-color='%23E2500C' stop-opacity='.55'/%3E%3C/radialGradient%3E%3CradialGradient id='b' cx='.5' cy='.62' r='.62'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23FFF5CF'/%3E%3Cstop offset='1' stop-color='%23FFD970' stop-opacity='.3'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath fill='url(%23a)' d='M15.600 1C17 13 27.400 24 27.400 39.500A12.400 15 0 0 1 2.600 39.500C2.600 29 13.400 17 15.600 1Z'/%3E%3Cpath fill='url(%23b)' d='M15.300 20C16 28 21.800 34 21.800 42.500A6.800 9.500 0 0 1 8.200 42.500C8.200 36 14 30 15.300 20Z'/%3E%3Cpath fill='none' stroke='%232a1608' stroke-width='1.700' stroke-linecap='round' d='M15 60C15 55 14.600 51 15.800 47'/%3E%3C/svg%3E") center / contain no-repeat; animation: sp-lit .45s .12s both, sp-flick 1.9s .6s ease-in-out infinite }
+@keyframes sp-lit { from { opacity: 0; transform: scale(.2) } } @keyframes sp-flick { 0%, 100% { transform: none } 18% { transform: scale(.94, 1.06) skewX(1.6deg) } 37% { transform: scale(1.03, .95) skewX(-2deg) } 55% { transform: scale(.97, 1.04) skewX(-.6deg) } 78% { transform: scale(1.02, .98) skewX(2.2deg) } }
+/* while the film runs only the hall and the film's words are there. "lit" stays on the launch screen: the start candle has done its work */
+html.spell #launchScreen.lit { background: transparent; pointer-events: none } html.spell #launchScreen.lit > * { display: none !important } html.spell #launchScreen.lit::before, html.spell #launchScreen.lit::after { opacity: 0; animation: none; transition: opacity .3s }
+html.spell-film body > *:not(#launchScreen):not(#spellStage):not(#spellWords) { visibility: hidden !important }
+html.spell-film #spellStage { z-index: 99990 } html.spell-film #spellStage .hall { transition: none }
+#spellWords { position: fixed; inset: 0; z-index: 100000; transition: opacity .4s; -webkit-user-select: none; user-select: none } html:not(.spell-film) #spellWords { opacity: 0; pointer-events: none }
+#spellWords .tells { position: absolute; left: 24px; right: 24px; top: 41%; margin: 0; text-align: center; font: 400 20px/1.35 "Fell SC", Georgia, serif; font-family: "Fell SC", Georgia, serif !important; color: #FBE6B8; text-shadow: 0 1px 2px rgba(8,4,16,.95), 0 0 14px rgba(8,4,16,.9); opacity: 0; transition: opacity .7s } #spellWords.say .tells { opacity: 1 }
+#spellWords .tells::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(620px, 100vw); height: 170px; margin: -85px 0 0; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(10,6,24,.62), rgba(10,6,24,.34) 55%, transparent) }
+#spellWords .skip { position: absolute; right: max(10px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 10px); min-width: 64px; height: 44px; padding: 0 12px; border: 0; background: none; font: 500 16px/1 "Alegreya Sans", system-ui, sans-serif; color: #F3DFB4; text-shadow: 0 1px 3px #000; cursor: pointer }
+.sp-still { position: absolute; inset: 0 } .sp-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover } .sp-still .logo { inset: auto 0; top: 26%; height: auto; width: min(88vw, 520px); margin: 0 auto; object-fit: contain }
+/* the arrival: header drops, ribbons unroll, the sheet settles (sp-enter), the seal is stamped */
+html.spell-intro body > :is(.top-bar, .app-brand) { animation: sp-drop .7s cubic-bezier(.2, .8, .2, 1) both } html.spell-intro body > .quick-select-row { animation: sp-drop .7s .06s cubic-bezier(.2, .8, .2, 1) both } @keyframes sp-drop { from { opacity: 0; transform: translateY(-26px) } }
+html.spell-intro .tab { animation: sp-unroll .6s calc(.18s + var(--n, 0) * .06s) cubic-bezier(.25, 1.45, .5, 1) both; transform-origin: 50% 0 } @keyframes sp-unroll { from { transform: scaleY(0) } }
+html.spell-intro .tab:nth-child(2) { --n: 1 } html.spell-intro .tab:nth-child(3) { --n: 2 } html.spell-intro .tab:nth-child(4) { --n: 3 } html.spell-intro .tab:nth-child(n + 5) { --n: 4 }
+html.spell-intro #spellPlace { animation: sp-drop .7s .12s cubic-bezier(.2, .8, .2, 1) both }
+
+/* ================================================================ 16  IPAD UPRIGHT, IPAD LYING, COMPUTER (from 820 px: tabs stand in a column on the left) */
+@media (min-width: 820px) {
+    body.theme-spellbound { grid-template-columns: 148px minmax(0, 1fr); grid-template-areas: "brand topbar" "chips chips" "banner banner" "sidenav place" "sidenav content" "sidenav sfooter"; grid-template-rows: auto auto auto auto 1fr auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)) }
+    body.theme-spellbound .app-brand span { font: 400 17px/1 "Fell SC", serif; white-space: nowrap; font-family: "Fell SC", serif !important; letter-spacing: 0; color: #FFE7B4; text-shadow: 0 1px 2px #000, 0 0 12px rgba(9,6,20,.9) } body.theme-spellbound .app-brand img { box-shadow: 0 0 0 1.500px var(--brass), 0 0 0 3px rgba(9,7,22,.9), 0 3px 9px rgba(0,0,0,.5) } body.theme-spellbound .app-brand:hover span { color: #FFF3D4 }
+    #spellPlace { grid-area: place; min-height: 134px; margin: 0; padding: 0 16px 0 18px } #spellPlace h2 { font-size: 46px } #spellPlace h2.long { font-size: 36px } #spellPlace p { font-size: 18px } .sp-seal { width: 134px; height: 134px }
+    body.theme-spellbound .tabs { position: sticky; gap: 5px; padding: 6px 0 8px 10px; border: 0 !important; border-radius: 0; overflow: visible }
+    body.theme-spellbound .tabs::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; bottom: 26px; width: 8px; border-radius: 4px; background: linear-gradient(90deg, #7C4F1B, #FCE3A4 34%, #C48A3A 62%, #5E3A12); box-shadow: 2px 0 5px rgba(0,0,0,.55) }
+    body.theme-spellbound .tab { width: calc(100% - 10px); height: 43px; padding: 0 12px 2px 12px; border: 0; border-radius: 0; font: 400 16px/43px "Fell SC", serif; font-family: "Fell SC", serif !important; letter-spacing: 0; text-transform: none; text-shadow: none; color: #E3CFA2; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); background: linear-gradient(180deg, rgba(0,0,0,.30), transparent 16% 84%, rgba(0,0,0,.30)), linear-gradient(180deg, transparent 5px, rgba(255,216,140,.5) 5px 6.500px, transparent 6.500px calc(100% - 6.500px), rgba(255,216,140,.5) calc(100% - 6.500px) calc(100% - 5px), transparent calc(100% - 5px)), linear-gradient(90deg, #120C28, #35285E 34%, #281D4C); transition: width .3s cubic-bezier(.3, 1.7, .5, 1), color .2s }
+    body.theme-spellbound .tab:hover:not(.active) { width: calc(100% - 5px); color: #FFF0C9; background: linear-gradient(180deg, rgba(0,0,0,.30), transparent 16% 84%, rgba(0,0,0,.30)), linear-gradient(180deg, transparent 5px, rgba(255,216,140,.6) 5px 6.500px, transparent 6.500px calc(100% - 6.500px), rgba(255,216,140,.6) calc(100% - 6.500px) calc(100% - 5px), transparent calc(100% - 5px)), linear-gradient(90deg, #1A1236, #443474 34%, #33265E) }
+    body.theme-spellbound .tab.active { width: calc(100% + 6px); border: 0; color: #FFECC0; text-shadow: none; background: linear-gradient(180deg, rgba(0,0,0,.30), transparent 16% 84%, rgba(0,0,0,.30)), linear-gradient(180deg, transparent 5px, rgba(255,216,140,.75) 5px 6.500px, transparent 6.500px calc(100% - 6.500px), rgba(255,216,140,.75) calc(100% - 6.500px) calc(100% - 5px), transparent calc(100% - 5px)), linear-gradient(90deg, #4E0912, #9C2030 34%, #7E1524) }
+    body.theme-spellbound .tab-gear { position: relative; right: auto; margin: 6px 0 0 -18px }
+    html.spell-intro .tab { animation-name: sp-unfurl; transform-origin: 0 50% } @keyframes sp-unfurl { from { transform: scaleX(0) } }
+    body.theme-spellbound .view-section.active { padding: 38px 34px 40px }
+    body.theme-spellbound :is(#tab-dashboard, #tab-map).active { padding: 4px 0 0 }
+    body.theme-spellbound #multiGrid .multi-card { padding: 18px 20px 17px }
+    #spellWords .tells { top: auto; bottom: 66px; font-size: 25px }
+}
+/* side by side: report and forecast on two sheets, the row of panes stands on the hall */
+@media (min-width: 1000px) and (orientation: landscape) {
+    body.theme-spellbound #tab-weather.active.wx-pair { padding: 0; column-gap: 14px; row-gap: 4px } body.theme-spellbound #wxPair.wx-pair { column-gap: 14px }
+    body.theme-spellbound .wx-pair > :is(#weather-metar-pane, #weather-taf-pane) { position: relative; isolation: isolate; padding: 34px 28px 36px; color: var(--text) } body.theme-spellbound #wxPair.wx-pair > .view-section { padding: 34px 28px 36px }
+    body.theme-spellbound .wx-pair > :is(#weather-metar-pane, #weather-taf-pane)::before { content: ""; position: absolute; z-index: -2; inset: 3px 3px 2px; background: var(--sheet); pointer-events: none }
+    body.theme-spellbound .wx-pair > :is(#weather-metar-pane, #weather-taf-pane)::after { content: ""; position: absolute; z-index: -1; inset: -5px -5px -7px; border: 36px solid transparent; border-image: var(--frame) 100 round; pointer-events: none }
+    body.theme-spellbound .wx-pair > .weather-pill-row { width: min(560px, 100%); margin: -6px 0 2px 10px } body.theme-spellbound .wx-pair > .weather-pill-row .pill-btn { font-size: 19px; color: #E9D9B4 !important; text-shadow: 0 1px 2px #000, 0 0 10px rgba(9,6,20,.9) } body.theme-spellbound .wx-pair > .weather-pill-row .pill-btn.active { color: #FFE7B4 !important } body.theme-spellbound .wx-pair > .weather-pill-row .pill-btn::after { background: #F0C46C }
+}
+
+/* ================================================================ 17  VERY SMALL PHONES, REDUCE MOTION */
+@media (max-width: 345px) { body.theme-spellbound .view-section.active { padding-left: 15px; padding-right: 15px } #spellPlace h2 { font-size: 26px } .sp-seal { width: 88px; height: 88px } }
+@media (prefers-reduced-motion: reduce) { html.spell :is(.tab, .pill-btn::after, #launchScreen, #launchScreen::after, .sp-seal, .sp-seal img) { animation: none !important; transition: none !important } }

@@ -3963,6 +3963,7 @@
                         }
                         
                         updateAwosLiveButton(icao);
+                        spellTell('metar', icao);
                     } else {
                         updateHeaderCat('N/A', 'cat-ifr');
                         const why = metarRes.status === 'rejected' ? String(metarRes.reason?.message || '') : String(metarRes.value?.error || '');
@@ -3974,6 +3975,7 @@
                         const tafData = tafRes.value;
                         if (tafData._meta) console.log(`%c[AVWX] TAF - Key #${tafData._meta.key_used}`, 'color:#0a84ff;font-weight:bold;');
                         renderTaf(tafData);
+                        spellTell('taf', icao);
                         try { tafTrackStation(tafData && Array.isArray(tafData.forecast) && tafData.forecast.length ? icao : null); } catch (e) {}
                     } else {
                         document.getElementById('rawTaf').innerText = 'No TAF available for this station.';
