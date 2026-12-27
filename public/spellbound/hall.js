@@ -4,7 +4,9 @@
 
    1 Shaders   2 Stained glass and engraving   3 The hall   4 The film and the weather that drives it   5 The conductor   6 At launch
    hall-data.js holds the model with its baked light, the light maps for the brass and the METAR GO lettering.
-   Rule for the shaders: inside a branch read pictures with textureLod or textureGrad, plain texture() only outside (Safari draws thin lines otherwise). */
+   Rules for the shaders: inside a branch read pictures with textureLod or textureGrad, plain texture() only outside (Safari draws thin lines otherwise).
+   Never pow() of a number that can be negative, squares with sq(): at the edge of a surface seen from the side a value can lie a little outside of its range, and Safari then
+   draws black dots with a halo (Chromium does not show them). */
 
 /* ================================================================ 1  SHADERS */
 /* The materials and lights of the weather hall, as programs for the graphics chip (WebGL 2).
@@ -15,8 +17,9 @@
   const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 #define sat(x) clamp(x,0.,1.)
-#define sm(a,b,x) smoothstep(a,b,x)
 uniform float T; uniform sampler2D Nz;
+float sm(float a,float b,float x){float t=sat((x-a)/(b-a));return t*t*(3.-2.*t);} /* smoothstep that may run downwards, too */
+float sq(float x){return x*x;}
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 h3(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
 vec3 warm(float k){return k*mix(vec3(1.,.44,.13),vec3(1.,.64,.31),sat(k*1.1));}
@@ -73,7 +76,7 @@ vec3 env(vec3 r,float lod){vec2 e=vec2(atan(r.x,r.y)/6.2831853+.5,acos(clamp(r.z
   const HALL_F = HEAD + SKY + LIGHT + `
 in vec3 P,N,Li; flat in int M; flat in float R; in float Sd; out vec4 o; uniform sampler2D Win,Ros; uniform vec3 WinC,RosC; uniform vec4 Fr; /* floor: 1 = draw it as a mirror */
 vec3 leather(float r){int i=int(r*9.99);return i==0?vec3(.20,.030,.025):i==1?vec3(.045,.085,.050):i==2?vec3(.030,.050,.125):i==3?vec3(.26,.150,.060):i==4?vec3(.115,.030,.075):i==5?vec3(.060,.038,.028):i==6?vec3(.030,.095,.100):i==7?vec3(.300,.215,.110):i==8?vec3(.150,.070,.030):vec3(.24,.060,.030);}
-void main(){vec3 V=Cam-P;float D=length(V);V/=D;vec3 n=normalize(N),a=abs(n);bool Z=a.z>=a.x&&a.z>=a.y,X=!Z&&a.x>a.y;vec2 uv=Z?P.xy:X?P.yz:P.xz;
+void main(){vec3 L=clamp(Li,0.,12.),V=Cam-P;float D=length(V);V/=D;vec3 n=normalize(N),a=abs(n);bool Z=a.z>=a.x&&a.z>=a.y,X=!Z&&a.x>a.y;vec2 uv=Z?P.xy:X?P.yz:P.xz;
  bool wood=M==9,book=M>=10;vec2 off=vec2(R*7.3,R*3.1);vec4 A=texture(Nz,uv*.17+(M>=9?off:vec2(0.))),F=texture(Nz,wood?uv*vec2(1.6,.16)+off:uv*.83+(book?off:vec2(0.)));vec4 W4=texture(Nz,wood?uv.yx*vec2(.12,.9)+off:M==1?uv*.37+T*.004:uv*2.7);vec3 pw=fwidth(P);vec2 fw=Z?pw.xy:X?pw.yz:pw.xz,ux=dFdx(uv),uy=dFdy(uv);
  float u0=(mod(P.y,5.2)-1.18)/2.84;vec3 wt=texture(Win,vec2(Sd>0.?1.-u0:u0,(P.z-4.75)/6.6)).rgb,rt=texture(Ros,vec2(P.x,P.z-10.2)/6.45+.5).rgb;
  vec3 al=vec3(.4),em=vec3(0.);float gl=.05,ro=.5,j=0.,tone=.5,bp=.55,metal=0.;
@@ -96,13 +99,13 @@ void main(){vec3 V=Cam-P;float D=length(V);V/=D;vec3 n=normalize(N),a=abs(n);boo
   vec2 s=q-Or.xy;float r=length(s),th=atan(s.x,s.y);float st=0.;for(int i=0;i<2;i++){float f=abs(mod(th+(i==0?0.:.7854)+.7854,1.5708)-.7854);st=max(st,sm(.03,0.,r*sin(f)-(i==0?.30:.20)*(1.-r/(i==0?2.2:1.5)))*step(r,i==0?2.2:1.5));}float rg=sm(.03,.0,abs(r-2.42)-.035)+sm(.03,.0,abs(r-1.75)-.02);al=mix(al,vec3(.028,.030,.055),sm(2.46,2.44,r));cs=sm(.55,1.7,r)*.85+.15;br=mix(br,sat(st+rg),sm(2.5,2.46,r));
   br=sat(br);al=mix(al,vec3(.86,.58,.25)*(.7+.5*F.r),br);metal=br*.8;al*=1.-.6*jn;gl=.30;ro=.16;bp=.05+.05*ch;}
  vec2 gr=(vec2(W4.g,W4.a)-.5)*bp*exp(-D*.05);vec3 nb=normalize(n+(Z?vec3(gr,0.):X?vec3(0.,gr):vec3(gr.x,0.,gr.y)));
- vec3 Lc=normalize(vec3(-P.x*.65,.001,5.6-P.z)),Lm=normalize(vec3(P.x*.4+.1,0.,9.5-P.z));float ao=sat(.22+Li.z*1.5);
- vec3 E=cs*warm(max(Li.x*(1.+1.1*(dot(nb,Lc)-dot(n,Lc))),0.)*KG)+MoonC*max(Li.y*(1.+.8*(dot(nb,Lm)-dot(n,Lm))),0.)+SkyC*Li.z*Op;
+ vec3 Lc=normalize(vec3(-P.x*.65,.001,5.6-P.z)),Lm=normalize(vec3(P.x*.4+.1,0.,9.5-P.z));float ao=sat(.22+L.z*1.5);
+ vec3 E=cs*warm(max(L.x*(1.+1.1*(dot(nb,Lc)-dot(n,Lc))),0.)*KG)+MoonC*max(L.y*(1.+.8*(dot(nb,Lm)-dot(n,Lm))),0.)+SkyC*L.z*Op;
  vec3 ls=Sp.xyz-P;float d2=dot(ls,ls);ls*=inversesqrt(d2);E+=SpC*Sp.w*5.*ao*(.18+.82*sat(dot(nb,ls)))/(.9+d2);
  vec3 lo=Or.xyz-P;float o2=dot(lo,lo);lo*=inversesqrt(o2);E+=OrC*Or.w*ao*(.25+.75*sat(dot(nb,lo)))/(1.5+o2);
- vec3 r=reflect(-V,nb);float fr=pow(1.-sat(dot(n,V)),5.);vec3 S=vec3(1.,.66,.33)*KG*(row(P,r,vec2(2.75,4.6),ro)+row(P,r,vec2(-2.75,4.6),ro)+.6*row(P,r,vec2(0.,7.4),ro*2.2))*sat(Li.x*3.+.1);
+ vec3 r=reflect(-V,nb);float fr=pow(1.-sat(dot(n,V)),5.);vec3 S=vec3(1.,.66,.33)*KG*(row(P,r,vec2(2.75,4.6),ro)+row(P,r,vec2(-2.75,4.6),ro)+.6*row(P,r,vec2(0.,7.4),ro*2.2))*sat(L.x*3.+.1);
  S+=SpC*Sp.w*pow(sat(dot(r,ls)),4./(ro*ro))*5./(.6+d2)+OrC*Or.w*pow(sat(dot(r,lo)),4./(ro*ro))*2./(2.+o2);
- vec3 col=al*E*(1.-metal*.75)+S*(gl+(1.-gl)*fr*.6)*(metal>0.?mix(vec3(1.),al*1.8,metal):vec3(1.))+em;if(M==5)col+=al*env(r,2.)*.55*sat(.3+Li.x*2.);
+ vec3 col=al*E*(1.-metal*.75)+S*(gl+(1.-gl)*fr*.6)*(metal>0.?mix(vec3(1.),al*1.8,metal):vec3(1.))+em;if(M==5)col+=al*env(r,2.)*.55*sat(.3+L.x*2.);
  if(M==1)col+=al*vec3(1.,.74,.36)*Op*.035*(1.+6.*pow(sat(W4.r-.60)*2.4,2.));
  float hz=1.-exp(-max(D-3.,0.)*Hz);
  if(M==2){vec2 bu=P.xy+P.z*vec2(.35,.62);float bl=log2(D*Px*130.);vec4 bA=textureLod(Nz,bu*.17,max(bl,0.)),bF=textureLod(Nz,bu*.83,max(bl+2.29,0.));float q=Op*44.-length(P.xy-Or.xy)-(15.-P.z)*.9+(bA.r-.5)*7.+(bF.r-.5)*2.,k=sat(q*.42);vec3 sk=sky(-V);col=mix(mix(col,Haze,hz),sk,k)+vec3(3.4,1.75,.55)*exp(-q*q*1.6)*step(.001,Op)*step(Op,.999)*(.35+1.3*bF.g);}
@@ -144,13 +147,13 @@ void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1);float g=Ig[int(e.w)+2],id=
  gl_Position=VP*vec4(P.xy,P.z*Fz,1.);if(Halo<.5)gl_Position.z-=.002*gl_Position.w;}`.replace('sat01(wind*.03)', 'clamp(wind*.03,0.,1.)');
   const FLAME_F = HEAD + `in vec2 q; in float I,Le,S; out vec4 o; uniform float Halo,KG,Hg; void main(){if(Halo>.5){float d=length(q);float a=pow(sat(1.-d),2.6)+.5*exp(-d*d*22.)*sat(1.-d);o=vec4(vec3(1.,.50,.17)*a*I*Hg*KG,0.);return;}
  float y=q.y*1.22-.10,x=q.x/.62;y=clamp(y,0.,1.12);float w=.60*pow(y,.42)*pow(max(1.04-y,0.),.75)*1.25;float d=abs(x)/max(w,.001);float b=sm(1.,.35,d)*sm(-.02,.06,q.y*1.22-.10);float co=sm(.95,.0,d)*sm(.0,.25,y)*sm(1.05,.45,y);
- vec3 c=mix(vec3(1.,.30,.05),vec3(1.,.74,.36),co)*b*(2.2+9.*co);c+=vec3(.10,.22,1.)*b*exp(-y*13.)*1.4;c*=1.-.75*exp(-pow(abs(x)*7.,2.)-pow((y-.10)*9.,2.));o=vec4(c*I*(.6+.4*KG),0.);}`;
+ vec3 c=mix(vec3(1.,.30,.05),vec3(1.,.74,.36),co)*b*(2.2+9.*co);c+=vec3(.10,.22,1.)*b*exp(-y*13.)*1.4;c*=1.-.75*exp(-sq(x*7.)-sq((y-.10)*9.));o=vec4(c*I*(.6+.4*KG),0.);}`;
 
   /* ───────── light beams from the windows ───────── */
   const BEAM_V = `#version 300 es
 precision highp float; precision highp int; uniform mat4 VP; uniform vec3 Bd; uniform float First; out vec3 q; flat out float I;
 void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1);int i=gl_InstanceID,b=i/6+int(First),s=i%6;float y=(float(b)+.5)*5.2+(float(s)/5.-.5)*2.1;vec3 a=vec3(4.75,y,mix(5.2,10.9-abs(float(s)/5.-.5)*3.2,k.x));vec3 P=a+Bd*k.y*13.;q=vec3(k,float(i));I=float(s);gl_Position=VP*vec4(P,1.);}`;
-  const BEAM_F = HEAD + `in vec3 q; flat in float I; out vec4 o; uniform vec3 BeC; void main(){float st=textureLod(Nz,vec2(q.x*.35+q.z*.137,q.z*.31+T*.002),0.).r;float du=textureLod(Nz,vec2(q.x*.8-T*.010,q.y*1.4+q.z*.21+T*.006),0.).a;float a=sm(0.,.55,q.x)*sm(1.,.62,q.x)*sm(0.,.03,q.y)*pow(1.-q.y,1.8)*sm(.30,.85,st)*(.45+.95*du);o=vec4(BeC*a,0.);}`;
+  const BEAM_F = HEAD + `in vec3 q; flat in float I; out vec4 o; uniform vec3 BeC; void main(){float st=textureLod(Nz,vec2(q.x*.35+q.z*.137,q.z*.31+T*.002),0.).r;float du=textureLod(Nz,vec2(q.x*.8-T*.010,q.y*1.4+q.z*.21+T*.006),0.).a;float a=sm(0.,.55,q.x)*sm(1.,.62,q.x)*sm(0.,.03,q.y)*pow(sat(1.-q.y),1.8)*sm(.30,.85,st)*(.45+.95*du);o=vec4(BeC*a,0.);}`;
 
   /* ───────── cloud under the vault, lit by the sky above and the candles below ───────── */
   const WISP_V = `#version 300 es
@@ -190,7 +193,7 @@ precision highp float; precision highp int; uniform vec4 Bx[2],Tx[2]; out vec2 u
   const MARK_F = HEAD + `in vec2 uv,lc; out vec4 o; uniform sampler2D Lt,EnvK; uniform vec2 Lp; uniform vec4 Mk; /* time of writing, strength, 1 = glow only, tilt */
 float ds(vec2 u){return (textureLod(Lt,u,0.).r*255.-128.)/127.*120.;}
 void main(){vec4 t=textureLod(Lt,uv,0.);float d=ds(uv),w=max(fwidth(d),.6),to=t.g*1.25,tf=t.b*1.25,m=Mk.x;vec2 g=vec2(ds(uv+vec2(Lp.x,0.))-ds(uv-vec2(Lp.x,0.)),ds(uv-vec2(0.,Lp.y))-ds(uv+vec2(0.,Lp.y)))/(2.*3.53);
- float a=m-to,li=step(0.,a),line=exp(-pow(d/(5.+w),2.))*li*(.35+2.6*exp(-a*3.2))*(1.-.8*sm(1.35,1.9,m)),head=li*exp(-pow(d/11.,2.))*exp(-a*26.)*22.;
+ float a=m-to,li=step(0.,a),line=exp(-sq(d/(5.+w)))*li*(.35+2.6*exp(-a*3.2))*(1.-.8*sm(1.35,1.9,m)),head=li*exp(-sq(d/11.))*exp(-a*26.)*22.;
  float n=textureLod(Nz,lc*vec2(2.6,.9)+uv.y,0.).r,f=sm(0.,.30,m-tf-.10-(n-.5)*.22-(1.-lc.y)*.02),in_=sm(-w*.5,w*.5,d);
  float ht=sat(d/62.),sl=(1.-ht)*sm(0.,6.,d);vec3 nn=normalize(vec3(-g*sl*1.35,.62));vec3 r=reflect(vec3(0.,0.,-1.),nn);r=normalize(vec3(r.x+Mk.w*.35,.35+r.z,r.y+.12));
  float v=lc.y;vec3 face=mix(vec3(.62,.335,.085),vec3(1.,.74,.33),sm(.34,.60,v));face=mix(face,vec3(1.,.92,.68),sm(.58,.82,v)*.85);face=mix(face,vec3(.98,.70,.29),sm(.36,.18,v)*.8);
@@ -208,7 +211,7 @@ void main(){int i=gl_InstanceID;vec4 d=texelFetch(Pnt,ivec2(i,0),0);int s=int(d.
   const DOWN = HEAD + `in vec2 uv; out vec4 o; uniform sampler2D t; uniform vec2 px; uniform float knee; void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 d=vec2(i&1,i>>1)*2.-1.;vec3 s=textureLod(t,uv+d*px*.5,0.).rgb;if(knee>0.){s=min(s,vec3(24.));float l=max(s.r,max(s.g,s.b));s*=max(l-knee,0.)/max(l,1e-4)*.85+.03;}c+=s;}o=vec4(c*.25,1.);}`;
   const UP = HEAD + `in vec2 uv; out vec4 o; uniform sampler2D t; uniform vec2 px; uniform float k; void main(){vec3 c=textureLod(t,uv,0.).rgb*4.;for(int i=0;i<4;i++){vec2 d=vec2(i&1,i>>1)*2.-1.;c+=textureLod(t,uv+d*px,0.).rgb;}vec2 e=px*1.6;c+=(textureLod(t,uv+vec2(e.x,0.),0.).rgb+textureLod(t,uv-vec2(e.x,0.),0.).rgb+textureLod(t,uv+vec2(0.,e.y),0.).rgb+textureLod(t,uv-vec2(0.,e.y),0.).rgb)*2.;o=vec4(c/16.*k,1.);}`;
   const FINISH = HEAD + `in vec2 uv; out vec4 o; uniform sampler2D t,b; uniform vec2 R; uniform float E,Bl,Vg,Gr,Fade; uniform vec4 Sh; vec3 film(vec3 x){return sat((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));}
-void main(){vec3 s=textureLod(t,uv,0.).rgb,g=textureLod(b,uv,0.).rgb*Bl;vec2 q=(uv-.5)*vec2(min(1.,R.x/R.y*1.25),1.);float v=1.-Vg*sm(.22,.80,length(q));vec3 c=(s+g)*E*v;c*=1.-Sh.z*exp(-pow((uv.y-Sh.x)/Sh.y,2.));c=film(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.10);c=pow(max(c,0.),vec3(1./2.2));float n=h1(gl_FragCoord.xy+fract(T)*71.)-.5;c+=n*(Gr*(1.-.6*l)+1./255.);o=vec4(sat(c)*Fade,1.);}`;
+void main(){vec3 s=textureLod(t,uv,0.).rgb,g=textureLod(b,uv,0.).rgb*Bl;vec2 q=(uv-.5)*vec2(min(1.,R.x/R.y*1.25),1.);float v=1.-Vg*sm(.22,.80,length(q));vec3 c=(s+g)*E*v;c*=1.-Sh.z*exp(-sq((uv.y-Sh.x)/Sh.y));c=film(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.10);c=pow(max(c,0.),vec3(1./2.2));float n=h1(gl_FragCoord.xy+fract(T)*71.)-.5;c+=n*(Gr*(1.-.6*l)+1./255.);o=vec4(sat(c)*Fade,1.);}`;
 
   W.SHADERS = { noise: [QUAD, NOISE], hall: [HALL_V, HALL_F], arm: [ARM_V, ARM_F], wax: [WAX_V, WAX_F], flame: [FLAME_V, FLAME_F], beam: [BEAM_V, BEAM_F], wisp: [WISP_V, WISP_F], fall: [FALL_V, FALL_F], spark: [SPARK_V, SPARK_F], mark: [MARK_V, MARK_F], drop: [DROP_V, SPARK_F], down: [QUAD, DOWN], up: [QUAD, UP], finish: [QUAD, FINISH] };
 })();
@@ -500,12 +503,21 @@ void main(){vec3 s=textureLod(t,uv,0.).rgb,g=textureLod(b,uv,0.).rgb*Bl;vec2 q=(
       if (W.isStill()) { this.why = 'still'; return false; }
       try {
         if (!window.DecompressionStream) throw new Error('no DecompressionStream'); if (!window.HALL) throw new Error('no hall data');
-        const c = this.canvas, h = new W.Hall(c); await (document.fonts ? Promise.race([document.fonts.load('700 66px Alegreya').catch(() => { }), new Promise(r => setTimeout(r, 900))]) : 0); this.hall = h; this.size(); await h.load('Alegreya, serif'); this.beat = await this.rhythm();
+        const c = this.canvas, h = new W.Hall(c); await (document.fonts ? Promise.race([document.fonts.load('700 66px Alegreya').catch(() => { }), new Promise(r => setTimeout(r, 900))]) : 0); this.hall = h; this.size(); await h.load('Alegreya, serif'); this.beat = await this.rhythm(); if (this.heavy()) { this.fail('too slow'); return false; }
         c.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.canvas === c) this.gone(); }); this.live = true; this.size(); return true;
       } catch (e) { this.fail(e.message); return false; }
     }
     /* the display's own rhythm, measured before anything is drawn: a phone in Low Power Mode shows 30 pictures a second at most, and that is no reason to draw the hall coarser */
     rhythm() { return new Promise(ok => { const g = []; let last = 0; const end = () => ok(g.length > 3 ? g.sort((a, b) => a - b)[g.length >> 1] : 17), stop = setTimeout(end, 500), f = t => { if (last) g.push(t - last); last = t; if (g.length < 7) requestAnimationFrame(f); else { clearTimeout(stop); end(); } }; requestAnimationFrame(f); }); }
+    /* What does a picture cost here? Drawn and waited for before anything is shown (the first one builds the programs and does not count). Without a graphics chip even a small
+       one takes more than a tenth of a second and the app would stand still: then a still picture, at once. In between, the hall starts as coarse as the device needs. */
+    heavy() {
+      const H = this.hall, g = H.gl, px = new Uint8Array(4), t = this.t, lo = .34, hi = Math.min(this.quality ?? this.top, this.top), one = s => { H.scale = s; const a = performance.now(); this.draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return performance.now() - a; };
+      this.t = FILM.dur; one(lo); const a = Math.min(one(lo), one(lo)); let no = false;
+      if (a > 110 && !this.patient) no = true;
+      else if (a > 12 && hi > lo && !this.patient) { one(hi); const b = one(hi), fit = 20; if (b > fit) this.quality = Math.sqrt(clamp(lo * lo + (hi * hi - lo * lo) * (fit - a) / Math.max(1, b - a), lo * lo, hi * hi)); }
+      this.t = t; H.scale = Math.min(this.quality ?? this.top, this.top); return no;
+    }
     fail(why) { if (this.why === 'out') return; this.why = why; this.live = false; if (why === 'too slow') put('efb_spell_slow', (+get('efb_spell_slow') || 0) + 1); this.canvas.style.visibility = 'hidden'; this.on.fail && this.on.fail(why); if (this.mode === 'film') { this.exit = 1; this.leaving(); this.state('app'); } }
     /* iOS takes the graphics away from a page in the background now and then. The still picture stands in; the hall is built again when the app is back (three times at most). */
     gone() { this.live = false; this.lost++; this.canvas.style.visibility = 'hidden'; this.on.fail && this.on.fail('lost'); if (this.mode === 'film') { this.exit = 1; this.leaving(); this.state('app'); } if (!document.hidden) setTimeout(() => this.revive(), 1200); }
@@ -527,7 +539,7 @@ void main(){vec3 s=textureLod(t,uv,0.).rgb,g=textureLod(b,uv,0.).rgb*Bl;vec2 q=(
       const g = this.gaps.sort((a, b) => a - b)[4], most = Math.max(film ? 25 : 46, (this.beat || 17) * 1.5), set = v => { this.quality = this.hall.scale = v; put('efb_spell_px', v.toFixed(2)); this.warm = 1; }; this.gaps = []; if (g <= most) { this.bad = 0; this.was = null; return false; }
       if (!this.was || g < this.was.g * .88) this.was = { g, scale: this.hall.scale }; else if (this.hall.scale < this.was.scale * .7 && g < 45) { this.beat = g; set(this.was.scale); this.was = null; return false; }      // coarser changed nothing: it is the display's rhythm (Low Power Mode), so back to full sharpness
       if (this.hall.scale > .34) { set(Math.max(.34, this.hall.scale * clamp(Math.sqrt(most * .8 / g), .34, .88))); return false; }
-      if (g > (film ? 90 : 170) && ++this.bad > (g > 140 ? 0 : 1) && !this.patient) { this.fail('too slow'); return true; } return false;
+      if (g > (film ? 90 : 100) && ++this.bad > (g > 140 ? 0 : 1) && !this.patient) { this.fail('too slow'); return true; } return false;
     }
     setLook(L, s = 1.1) { this.from = this.look; this.to = L; this.k = s > 0 && this.live ? 0 : 1; this.kd = s; if (this.k === 1) { this.look = L; if (this.live && this.mode === 'app') this.draw(); } this.wake(); }
     wake() { this.awake = performance.now(); if (this.live && !this.raf && !this.paused && !document.hidden && this.mode !== 'wait') { this.last = 0; this.raf = requestAnimationFrame(t => this.tick(t)); } }

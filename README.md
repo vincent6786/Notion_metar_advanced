@@ -167,7 +167,7 @@ npm test             # API handler tests (mock requests, in-memory Redis stand-i
 npm run test:smoke   # Playwright browser smoke test (serves public/ locally, API faked)
 ```
 
-`npm run test:smoke` needs Playwright and a browser installed. Set `SMOKE_BROWSER=webkit` to run it in WebKit with an iPad viewport; the default is Chromium.
+`npm run test:smoke` needs Playwright and a browser installed. It runs the two halves of the file side by side and prints them one after the other (`SMOKE_PART=1/2` is one half; `node --test tests/smoke.test.cjs` runs everything in a row). Set `SMOKE_BROWSER=webkit` to run it in WebKit with an iPad viewport; the default is Chromium.
 
 Continuous integration (`.github/workflows/ci.yml`, workflow name "checks") runs on every push and pull request. It runs on Node 22 for both Chromium and WebKit: syntax check, API handler tests, then the browser smoke test. A red check means do not merge.
 

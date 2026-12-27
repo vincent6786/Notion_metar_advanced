@@ -6,10 +6,62 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.71.0",
+ "title": "Your last report stays",
+ "date": "2026-12-27",
+ "sha": null,
+ "prev": "b8529e2",
+ "summary": "v5.71.0: saved reports stay without a connection; GO only when everything is known; two features in testing",
+ "commits": 17,
+ "items": [
+  {
+   "icon": "📡",
+   "title": "Your last report stays",
+   "desc": "Without a connection the last METAR and TAF stay on the screen, with their age."
+  },
+  {
+   "icon": "🚦",
+   "title": "GO only when all is known",
+   "desc": "If a value is not reported, or the report is over 2 hours old, GO / NO-GO says MARGINAL. A METAR without cloud data is no longer called clear."
+  },
+  {
+   "icon": "🛠️",
+   "title": "Small corrections",
+   "desc": "TAF groups, the nearby airport window and the map in Light mode."
+  },
+  {
+   "icon": "⚡",
+   "title": "Faster start",
+   "desc": "The dashboard comes in one go, and the METAR no longer waits for the TAF.",
+   "feature": "fastload"
+  },
+  {
+   "icon": "🪄",
+   "title": "Spellbound",
+   "desc": "Settings → Look & feel → App Theme: paper, wax seals and an hour candle, a hall with the sky of your METAR, and an opening film of its own.",
+   "feature": "spellbound"
+  }
+ ],
+ "notes": [
+  "Fix: a forced load (the refresh button, a start or a return after more than an hour, the dashboard's button) deleted the saved METAR and TAF before asking for new ones, so without a connection nothing was left. core.js askAnew() only stops them from counting as fresh now (_sfAnew: key → since when a newer answer is wanted); a 404 removes the saved copy. Everything else, an ATIS for example, is still deleted first.",
+  "The dashboard says No connection or No new reports came instead of refreshed, and keeps the old time stamp, when nothing new arrived.",
+  "app.js metarSky() and metarGaps(): one rule for the bar, the tool, the minimums card and the route. What a report leaves out (visibility, ceiling, ceiling height, wind) or an age of over 2 hours gives MARGINAL and is named. A missing wind used to count as calm and a missing cloud group as no ceiling, and both gave GO.",
+  "A METAR without a cloud group (a sensor that is out) reads Not reported everywhere: figures, decoded view, comparison, trend, briefing, print, dashboard card, TAF check. A height in BKN/// is unknown instead of 0 ft. The VV height of a forecast from the AWC was read 100 times too high (VV002 as 20,000 ft).",
+  "loadData: an answer that comes after another airport was opened is dropped; on a slow connection it could appear under the new airport's name. The TAF of the airport before goes at once.",
+  "api/weather.js awcTafToAvwx: every group keeps its own words, INTER stays INTER, CAVOK, NSC, SKC, CLR and NCD end the ceiling of the group before, and TEMPO and INTER start from the period they lie in. In the TAF view EXPIRED counts from the end of the whole forecast, and PROB30 TEMPO is one group.",
+  "The nearby airport window and the key figures convert m/s; the window shows gusts and only a real ceiling. Its heading can be read in Light mode, so can map pop-ups, the times of the forecast slider, the route verdicts, wind speeds in the trend chart, two hints and the welcome page of a first start. On a wide screen that page stands beside the tabs; it began half-way down the screen.",
+  "A swipe from the dashboard to Weather no longer brings in an empty page. The help said that the app refreshes every 5 minutes while it is open; it does so only when it is opened, or reopened after 15 minutes.",
+  "Features in testing gains two entries, both on Testers with nobody ticked. An item with a feature is now left out of the Version History, too, for people who do not have it.",
+  "fastload: a script at the top of index.html asks for what the start needs before the big scripts are read. type=dash in api/weather.js brings METAR, TAF and airport data of up to 40 airports in one answer, with one request per kind to the AWC. The METAR is drawn before the TAF is there. The settings backup no longer puts an older minimums profile back. The login is unchanged: nothing is shown before the access code was checked.",
+  "The second entry is a theme in public/spellbound/ (look.css, spell.js, hall.js, pictures, fonts under the OFL). Only its testers load it. The pictures have a cache of their own (metar-go-spell- and SPELL_REV) that survives app updates; the test Spellbound files names the new value. A test compares every word and figure with the usual look."
+ ],
+ "stats": null
+},
+{
  "v": "5.70.0",
  "title": "One DA40 flight, step by step",
  "date": "2026-12-26",
- "sha": null,
+ "sha": "b8529e2",
  "prev": "72c28dc",
  "summary": "v5.70.0: DA40: one flight step by step, numbers and checks, all labs updated",
  "commits": 9,
@@ -5049,6 +5101,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.71": {
+  "title": "Your last report stays",
+  "highlights": [
+   "📡 The last METAR and TAF stay without a connection",
+   "🚦 GO only when everything is known"
+  ]
+ },
  "5.70": {
   "title": "One DA40 flight, step by step",
   "highlights": [

@@ -1,6 +1,6 @@
 {
   "name": "metar-plus",
-  "version": "5.70.0",
+  "version": "5.71.0",
   "private": true,
   "dependencies": {
     "@upstash/redis": "^1.28.0"
@@ -8,6 +8,6 @@
   "scripts": {
     "check": "node tests/check-syntax.mjs",
     "test": "node --test tests/api.test.mjs",
-    "test:smoke": "node --test tests/smoke.test.cjs"
+    "test:smoke": "l=${TMPDIR:-/tmp}/metar-go-smoke-2.log; SMOKE_PART=2/2 node --test tests/smoke.test.cjs > $l 2>&1 & SMOKE_PART=1/2 node --test tests/smoke.test.cjs; a=$?; wait $!; b=$?; cat $l; exit $((a + b))"
   }
 }

@@ -5616,6 +5616,7 @@ body.theme-daylight .vh-group { background: rgba(17,24,39,0.031); }
 body.theme-daylight .vh-more { background: rgba(17,24,39,0.055); }
 body.theme-daylight .wa-nav-btn { background: rgba(17,24,39,0.079); }
 body.theme-daylight .pub-row:active { background: rgba(17,24,39,0.079); }
+body.theme-daylight #welcomeOverlay { background: rgba(240,244,249,.96) !important; }   /* first start without an airport: its words are dark in Light mode, the page behind them was black (5.71.0) */
 body.theme-daylight .taf-block { color: #fff; }
 body.theme-daylight .lr-calm b { color: var(--text); }
 body.theme-daylight :is(.hold-ans, .vor-ans, .as-ans)[style*="background:rgba("], body.theme-daylight #morseQuizOptions button { color: var(--text) !important; }   /* answered quizzes: the right and the wrong answer kept white letters on a pale tint */

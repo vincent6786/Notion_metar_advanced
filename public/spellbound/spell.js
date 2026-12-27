@@ -157,7 +157,8 @@
   }
   /* the seal falls, and sparks fly from under it */
   function stamp(b, big) { if (!b || !b.firstElementChild) return; b.classList.remove('stamp', 'await'); void b.offsetWidth; b.classList.add('stamp'); shower(b, big); }
-  function press(e, wait = 0) { if (!e) return; e.style.animationDelay = `${wait}ms`; e.classList.remove('sp-press'); void e.offsetWidth; e.classList.add('sp-press'); setTimeout(() => { e.classList.remove('sp-press'); e.style.animationDelay = ''; }, wait + 900); shower(e, false, wait); }      // the small seals of the dashboard
+  /* the small seals of the dashboard. Never touch their style attribute: look.css knows the badge of a card by its text, and the browser writes that text anew at every change */
+  function press(e, wait = 0) { if (!e) return; e.classList.remove('sp-press'); void e.offsetWidth; e.classList.add('sp-press'); if (wait && e.getAnimations) for (const a of e.getAnimations()) if (a.animationName === 'sp-stamp') a.effect.updateTiming({ delay: wait }); setTimeout(() => e.classList.remove('sp-press'), wait + 900); shower(e, false, wait); }
   function shower(e, big, wait = 0) { if (!calm()) setTimeout(() => { if (calm() || !inView(e, 0)) return; air(); const [x, y, w] = at(e); sparks.burst(x, y, big ? 34 : 14, { v: big ? 150 : 90, spread: w * .42, life: .7, r: big ? 5 : 3.6, g: 220 }); }, wait + 300); }
 
   /* ── the quill writes a new report. The text itself is never touched: it is uncovered letter by letter, and one tap uncovers the rest ── */
@@ -448,7 +449,7 @@
         const u = '/spellbound/' + f; if (await store.match(u)) continue; const r = await fetch(u + (f === 'hall-data.js' ? V : ''), { cache: 'force-cache' }); if (!r.ok) throw new Error(u); await store.put(u, r);
       }
       put('efb_spell_ready', REV); for (const k of await caches.keys()) if (k.startsWith('metar-go-spell-') && k !== name) await caches.delete(k);
-    } catch (e) { }      // no connection or no room: at the next start
+    } catch (e) { if ((keep.n = (keep.n || 0) + 1) < 4) setTimeout(keep, 60000); }      // no connection or no room: three more tries, then at the next start
     keep.busy = false;
   }
   let minute = 0;

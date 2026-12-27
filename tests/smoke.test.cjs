@@ -1,7 +1,9 @@
 // Browser smoke test: serve public/ locally, load the app in Chromium with the
 // API faked, and fail on any JavaScript error or missing same-origin file.
-// Run: npm run test:smoke   (needs Playwright + Chromium)
-const { test } = require('node:test');
+// Run: npm run test:smoke   (needs Playwright + Chromium). It runs the two halves of this file side by side, which takes half the time:
+// SMOKE_PART=1/2 = the first, third, fifth ... test. Without SMOKE_PART: all of them, one after the other.
+const [PART, PARTS] = (process.env.SMOKE_PART || '1/1').split('/').map(Number), nodeTest = require('node:test').test;
+let _nth = 0; const test = (...a) => { if (_nth++ % PARTS === PART - 1) nodeTest(...a); };
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -7942,6 +7944,26 @@ const where = await page.evaluate(() => Object.fromEntries(['defaultIcaoInput', 
     });
 });
 
+test('first start without an airport (5.71.0): the welcome page can be read in Light mode (its heading was dark on black), and on a wide screen it stands beside the tabs instead of below them', { timeout: 90000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch();
+    try {
+        for (const [width, height, look] of [[390, 844, 'light'], [1180, 820, 'light'], [1180, 820, 'dark']]) {
+            const ctx = await browser.newContext({ ...DEVICE, viewport: { width, height }, deviceScaleFactor: 1 }), page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+            await ctx.route(`${base}/api/**`, r => { const u = new URL(r.request().url()); return r.fulfill(u.pathname === '/api/access' ? { json: { valid: true, hidden_tools: [] } } : u.pathname === '/api/status' ? { json: { maintenance: false, env: 'test' } } : { status: 503, json: { error: 'test' } }); });
+            await ctx.addInitScript(([look, v]) => { for (const [k, x] of Object.entries({ efb_storage_mode: 'local', efb_access_code: 'TEST-01', efb_onboarded: '1', efb_runway: 'off', efb_appearance: look, efb_seen_version: v })) localStorage.setItem(k, x); }, [look, LATEST]);
+            await page.goto(base + '/', { waitUntil: 'load' }); await page.waitForFunction(() => { const o = document.getElementById('welcomeOverlay'), l = document.getElementById('launchScreen'); return !o.classList.contains('hidden') && o.style.opacity === '1' && (!l || l.style.display === 'none'); }, null, { timeout: 30000 });
+            const r = await page.evaluate(light => {
+                const o = document.getElementById('welcomeOverlay'), t = document.querySelector('.tabs').getBoundingClientRect(), q = o.getBoundingClientRect(), num = c => c.match(/[\d.]+/g).map(Number), lum = c => c.slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0);
+                const b = num(getComputedStyle(o).backgroundColor), a = b[3] ?? 1, back = lum(b.slice(0, 3).map(v => v * a + (light ? 255 : 0) * (1 - a))), ratio = e => { const f = lum(num(getComputedStyle(e).color)); return (Math.max(f, back) + .05) / (Math.min(f, back) + .05); };
+                return { worst: Math.min(...[o.children[1], o.children[2], o.querySelector('b'), o.querySelector('button:last-child')].map(ratio)), column: t.height > t.width, top: q.top, left: q.left, tabs: [t.top, t.right, t.bottom] };
+            }, look === 'light');
+            assert.ok(r.worst >= 4.5, `${width} px, ${look}: ${r.worst.toFixed(1)} : 1`); assert.equal(r.column, width >= 820);
+            if (r.column) assert.ok(Math.abs(r.top - r.tabs[0]) < 2 && r.left >= r.tabs[1] && r.left < r.tabs[1] + 30, JSON.stringify(r)); else assert.ok(Math.abs(r.top - r.tabs[2]) < 2 && r.left === 0, JSON.stringify(r));
+            assert.deepEqual(errors, []); await ctx.close();
+        }
+    } finally { await browser.close(); server.close(); }
+});
+
 test('first run: each "Let\'s Get Set Up" row closes the Welcome overlay too and lands on the right Settings page with a visible ring', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -11192,10 +11214,11 @@ test('without a connection the last METAR and TAF stay (they were deleted before
 });
 
 /* ── Theme "Spellbound" (5.71.0, Features in testing "spellbound"), all in public/spellbound/ ──
-   HALL_JS: the hall is drawn very small and never counts as too slow, so a machine without a graphics chip can play the film; { slow: true } does the
-   opposite: every film counts as too slow. A browser without WebGL 2 shows the still picture instead: that is a pass, too. */
-const SPELL = path.join(ROOT, 'spellbound'), HALL_JS = o => { const src = fs.readFileSync(path.join(SPELL, 'hall.js'), 'utf8'), out = src.replace('d = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2', 'd = .2, w = Math.max(2').replace('Math.sqrt(1.15e6 / (w * h))', 'Math.sqrt(5e3 / (w * h))').replace(/!this\.patient/g, 'false').replace('if (this.judge(gap, film)) return;', o.slow ? "if (film && this.seen > 300) { this.fail('too slow'); return; }" : 'if (this.judge(gap, film)) return;');
-    assert.ok(/d = \.2, w/.test(out) && /sqrt\(5e3/.test(out) && (src.match(/!this\.patient/g) || []).length === 2 && (!o.slow || /this\.seen > 300/.test(out)), 'the limits these tests change are still there'); return out; };
+   HALL_JS: the program of the hall as these tests load it. It leaves its pictures out (a plain colour instead) and never counts as too slow: here the order of things
+   matters, and without a graphics chip one picture can take a second. The real pictures: "Spellbound hall". { slow: true } = every film counts as too slow;
+   { weak: true } = the small picture the hall draws before a start takes too long. A browser without WebGL 2 shows the still picture instead: that is a pass, too. */
+const SPELL = path.join(ROOT, 'spellbound'), HALL_JS = o => { const src = fs.readFileSync(path.join(SPELL, 'hall.js'), 'utf8'), out = src.replace('    draw(S) {\n', '    draw(S) { if (1) { const g = this.gl; g.clearColor(.2, .13, .05, 1); g.clear(g.COLOR_BUFFER_BIT); return; }\n').replace('a > 110 && !this.patient', o.weak ? 'a >= 0' : 'false').replace(/!this\.patient/g, 'false').replace('if (this.judge(gap, film)) return;', o.slow ? "if (film && this.seen > 300) { this.fail('too slow'); return; }" : 'if (this.judge(gap, film)) return;');
+    assert.ok(/draw\(S\) \{ if \(1\)/.test(out) && (src.match(/!this\.patient/g) || []).length === 4 && (!o.weak || /if \(a >= 0\) no = true/.test(out)) && (!o.slow || /this\.seen > 300/.test(out)), 'the places these tests change are still there'); return out; };
 const SP_NOW = () => Math.floor(Date.now() / 3600000) * 3600000, SP_DH = ms => { const d = new Date(ms); return String(d.getUTCDate()).padStart(2, '0') + String(d.getUTCHours()).padStart(2, '0'); };
 const SP_METAR = (icao, body, rules, o) => ({ station: icao, raw: `${icao} ${SP_DH(Date.now() - 900e3)}55Z ${body}`, sanitized: '', type: 'METAR', flight_rules: rules, time: { dt: new Date(Date.now() - 900e3).toISOString() }, units: { visibility: 'sm', altimeter: 'inHg', wind_speed: 'kt', altitude: 'ft', temperature: 'C' }, wx_codes: [], wind_variable_direction: [], wind_gust: null, temperature: { value: 10 }, dewpoint: { value: 2 }, altimeter: { value: 30.05 }, ...o });
 /* a forecast with every kind of group: FROM, BECMG, TEMPO, INTER, PROB30, PROB30 TEMPO */
@@ -11288,19 +11311,48 @@ test('Spellbound is for testers (5.71.0): others do not see it and load nothing 
 
 const SP_DAY = { efb_spell_day: '0' }, spCode = l => l.filter(f => /\.js$/.test(f)).sort();
 async function spStart(o, check) { await spellApp(o, async app => { const s = await app.start(); assert.deepEqual([s.body, s.html, s.words, s.x, s.bare], ['spell-candle theme-daylight theme-spellbound', true, false, 0, undefined], JSON.stringify(s)); await check(s, app); }); }
-test('Spellbound film (5.71.0): it shows the sky of the last report, is short from the second time, a tap ends it, and a device that is too slow twice gets the picture', { timeout: 120000 }, async () => {
-    const day = SP_DAY, code = spCode, one = spStart;
-    // the films one after the other: each needs the machine for itself
-    await one({ ls: day }, async (s, app) => {      // the first start of the day
+test('Spellbound film (5.71.0): it shows the sky of the last report, is short from the second time, and a tap ends it', { timeout: 120000 }, async () => {
+    await spStart({ ls: SP_DAY }, async (s, app) => {      // the first start of the day
         assert.equal(s.len, 'full'); if (s.film == null) { assert.equal(s.hall, 'still', 'no WebGL 2 in this browser'); return; }
-        assert.ok(s.gone - s.film > 6000, 'the whole film: ' + (s.gone - s.film)); assert.equal(s.said, 'Sacramento MatherLight rain, wind 16 knots'); assert.equal(s.hall, 'live'); assert.deepEqual(code(app.asked), ['hall-data.js', 'hall.js', 'spell.js']);
-        const t = await app.start(); assert.equal(t.len, 'short'); assert.ok(t.film != null && t.n < s.n * .8, `the short one: ${t.n} pictures after ${s.n}`);
+        assert.ok(s.gone - s.film > 6000, 'the whole film: ' + (s.gone - s.film)); assert.equal(s.said, 'Sacramento MatherLight rain, wind 16 knots'); assert.equal(s.hall, 'live'); assert.deepEqual(spCode(app.asked), ['hall-data.js', 'hall.js', 'spell.js']);
+        const t = await app.start(); assert.equal(t.len, 'short'); assert.ok(t.film != null && t.gone - t.film < (s.gone - s.film) * .8, `the short one: ${t.gone - t.film} ms after ${s.gone - s.film}`);
     });
-    await spellApp({ ls: day }, async ({ page, base }) => {      // a tap ends the film
+    await spellApp({ ls: SP_DAY }, async ({ page, base }) => {      // a tap on "Skip", as soon as the app behind the film is ready (all in the page: a slow machine must not miss the film)
         await page.goto(base + '/', { waitUntil: 'commit' }); await page.waitForFunction(() => window.__T && (__T.film != null || __T.gone != null), null, { timeout: 45000 }); if (await page.evaluate(() => __T.film == null)) return;
-        assert.match(await page.textContent('#spellWords .ver'), /^Version \d+\.\d+\.\d+$/); await page.waitForFunction(() => __T.ready != null, null, { timeout: 30000 }); const t = await page.evaluate(() => performance.now()); await page.click('#spellWords .skip'); await page.waitForFunction(() => __T.gone != null); assert.ok(await page.evaluate(() => performance.now()) - t < 4500);
+        const r = await page.evaluate(() => new Promise(ok => { const f = setInterval(() => { const b = document.querySelector('#spellWords .skip'); if (b && __T.ready == null) return; clearInterval(f); if (!b) return ok({}); const q = b.getBoundingClientRect(), at = performance.now(), out = { ver: document.querySelector('#spellWords .ver').textContent, top: document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === b }; b.click(); const g = setInterval(() => { if (__T.gone == null) return; clearInterval(g); ok({ ...out, ms: performance.now() - at }); }, 10); }, 10); }));
+        assert.match(r.ver, /^Version \d+\.\d+\.\d+$/); assert.equal(r.top, true, 'nothing lies over the button'); assert.ok(r.ms < 4500, 'the app comes at once: ' + r.ms);
     });
-    await one({ ls: day, slow: true }, async (s, app) => { if (s.film != null) assert.deepEqual([s.hall, await app.ls('efb_spell_slow')], ['still', '1']); const t = await app.start(); if (t.film == null) return; const u = await app.start(); assert.equal(await app.ls('efb_spell_slow'), '2'); assert.deepEqual([u.film, u.hall, code(app.asked)], [undefined, 'still', ['spell.js']], 'too slow twice: the picture from now on'); });
+});
+
+test('Spellbound film on a weak device (5.71.0): too slow twice, or no graphics chip at all: the app opens with the still picture, and the third start does not try again', { timeout: 120000 }, async () => {
+    await spStart({ ls: SP_DAY, slow: true }, async (s, app) => { if (s.film != null) assert.deepEqual([s.hall, await app.ls('efb_spell_slow')], ['still', '1']); const t = await app.start(); if (t.film == null) return; const u = await app.start(); assert.equal(await app.ls('efb_spell_slow'), '2'); assert.deepEqual([u.film, u.hall, spCode(app.asked)], [undefined, 'still', ['spell.js']], 'too slow twice: the picture from now on'); });
+    await spStart({ ls: SP_DAY, weak: true }, async (s, app) => {      // no graphics chip: no picture of the film is shown at all
+        if (!await app.page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) return; assert.deepEqual([s.film, s.n, s.hall, await app.ls('efb_spell_slow')], [undefined, 0, 'still', '1']);
+        await app.start(); const u = await app.start(); assert.deepEqual([await app.ls('efb_spell_slow'), u.hall, spCode(app.asked)], ['2', 'still', ['spell.js']]);
+    });
+});
+
+/* In the page: the hall's own program draws some skies at a quarter of a phone's size, and every pixel is looked at. bad = black dots beside bright ones, the mark of
+   a calculation without a valid result (Safari's engine showed them at the light beams, Chromium did not). */
+const SP_PICTURES = async names => {
+    if (!document.createElement('canvas').getContext('webgl2')) return null;
+    for (const f of ['hall-data.js', 'hall.js']) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/spellbound/' + f; s.onload = ok; s.onerror = no; document.documentElement.appendChild(s); });
+    const st = document.createElement('div'), c = document.createElement('canvas'); st.style.cssText = 'position:fixed;left:0;top:0;width:195px;height:422px'; c.style.cssText = 'width:100%;height:100%;display:block'; st.appendChild(c); document.documentElement.appendChild(st);
+    window.Spell.Show.prototype.patient = true; const show = new window.Spell.Show(st, c), out = {}; show.on = {}; if (!await show.ready) return { why: show.why }; show.paused = true; show.mode = 'app'; show.hall.scale = 1; const g = show.hall.gl, w = c.width, h = c.height, px = new Uint8Array(w * h * 4), L = new Uint16Array(w * h);
+    for (const n of names) {
+        const t0 = performance.now(); show.setLook(window.Spell.LOOKS[n], 0); show.t = 9; show.draw(); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px); let sum = 0, bad = 0; for (let i = 0; i < L.length; i++) sum += L[i] = px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+        for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { if (L[y * w + x] >= 30) continue; let m = 0; for (let b = -2; b < 3; b++) for (let a = -2; a < 3; a++) m = Math.max(m, L[(y + b) * w + x + a]); if (m > 560) bad++; }
+        out[n] = { bad, light: Math.round(sum / L.length / 3), error: g.getError(), ms: Math.round(performance.now() - t0) };
+    }
+    return out;
+};
+test('Spellbound hall (5.71.0): this browser draws rain, day and fog without a fault: no black dots, and the day is brighter than the night', { timeout: 120000 }, async t => {
+    const server = await serve(), browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 400, height: 500 }, deviceScaleFactor: 1 }), page = await ctx.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}/manifest.json`);
+        const r = await page.evaluate(SP_PICTURES, ['rain', 'day', 'fog']); t.diagnostic(JSON.stringify(r)); if (!r) return;
+        assert.deepEqual(Object.entries(r).map(([k, p]) => [k, p.bad, p.error]), [['rain', 0, 0], ['day', 0, 0], ['fog', 0, 0]]); assert.ok(r.rain.light > 30 && r.day.light > r.rain.light + 15 && r.day.light < 200, JSON.stringify(r));
+    } finally { await browser.close(); server.close(); }
 });
 
 test('Spellbound start without a film (5.71.0): none on request, still picture, Reduce Motion, no WebGL, files missing, no saved report: the app always opens', { timeout: 120000 }, async () => {
@@ -11413,6 +11465,11 @@ test('Spellbound small spells (5.71.0): the quill uncovers a new report and neve
         // a tap uncovers the rest at once
         await page.evaluate(() => { document.getElementById('icao').value = 'KSMF'; loadData(); window.__clip = 0; }); await page.waitForFunction(() => window.__clip > 2); await page.mouse.click(200, 300); await page.waitForFunction(() => !document.getElementById('rawMetar').style.clipPath, null, { timeout: 2000 }); assert.deepEqual(await read(page), [true, '']);
         assert.equal(await page.evaluate(() => document.querySelectorAll('#spellFly').length), 1); assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('spellFly')).pointerEvents), 'none', 'nothing that flies takes a tap');
+        // the owl's post on the dashboard: the seals of the cards are pressed again and stay seals (they turned into the usual badges: the browser had rewritten their style attribute)
+        await page.evaluate(() => { setTab('dashboard'); setDashView('cards'); }); await page.waitForFunction(() => document.querySelectorAll('#multiGrid .multi-card').length === 3 && ['KMHR', 'KSFO', 'KSMF'].every(k => multiDataCache[k] && multiDataCache[k].metar));
+        const seals = () => page.evaluate(() => [...document.querySelectorAll('#multiGrid .multi-header *')].filter(e => !e.children.length && /^(L?IFR|M?VFR)$/.test(e.textContent.trim())).map(e => `${e.textContent.trim()} ${(/seal-s-(\w+)/.exec(getComputedStyle(e).backgroundImage) || [])[1]}`)), three = ['VFR VFR', 'IFR IFR', 'MVFR MVFR'];
+        assert.deepEqual(await seals(), three); await page.evaluate(() => { window.__press = 0; new MutationObserver(l => { for (const m of l) if (m.target.classList.contains('sp-press')) window.__press++; }).observe(document.getElementById('multiGrid'), { attributes: true, subtree: true, attributeFilter: ['class'] }); SPELL.hear('post', 'ask'); for (const k of ['KSFO', 'KSMF']) multiDataCache[k].metar.raw += ' X'; SPELL.hear('post', 'here'); });
+        await page.waitForFunction(() => window.__press >= 2, null, { timeout: 12000 }); await page.waitForFunction(() => !document.querySelector('.sp-press')); assert.deepEqual(await seals(), three);
         await page.evaluate(() => setTheme('default')); assert.equal(await page.evaluate(() => document.querySelectorAll('#spellFly, #spellPlace, #spellStage, .sp-sign').length), 0);
     });
     for (const o of [{ ls: { ...SP_CALM, efb_spell_small: 'off' } }, { ls: SP_CALM, calm: true }]) await spellApp(o, async ({ page, start }) => { await start(); await page.evaluate(() => { window.__clip = 0; const e = document.getElementById('rawMetar'); new MutationObserver(() => { if (e.style.clipPath) window.__clip++; }).observe(e, { attributes: true }); setTab('metar'); document.getElementById('icao').value = 'KSFO'; loadData(); }); await page.waitForFunction(() => lastMetarObj.station === 'KSFO'); await page.waitForTimeout(900);
@@ -11441,7 +11498,7 @@ test('Spellbound map (5.71.0): blank paper, then the wind of each report at its 
     for (const o of [{ ls: { ...SP_CALM, efb_spell_small: 'off' } }, { ls: SP_CALM, calm: true }]) await spellApp(o, async ({ page, start }) => { await start(); await page.evaluate(async () => { multiDataCache.KMHR = { metar: await secureFetch('/api/weather?type=metar&station=KMHR') }; }); await lay(page); await page.evaluate(() => spellTell('map')); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0); });
 });
 
-test('Spellbound offline (5.71.0): its files are saved once, a second start asks for none of them, and without a connection the film, the paper and the lettering are there', { timeout: 90000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
+test('Spellbound offline (5.71.0): its files are saved once, a second start asks for none of them, and without a connection the film, the paper and the lettering are there', { timeout: 120000, skip: ENGINE === 'webkit' && 'saved files are not kept in a WebKit test context' }, async () => {
     const seen = [], m = SP_METAR('KMHR', '15016KT 9SM -RA BKN045 10/02 A3005 RMK AO2', 'VFR', { wind_direction: { value: 150, repr: '150' }, wind_speed: { value: 16 }, visibility: { value: 9, repr: '9' }, clouds: [{ type: 'BKN', altitude: 45 }], wx_codes: [{ repr: '-RA' }] }), st = { icao: 'KMHR', name: 'Sacramento Mather', city: 'Sacramento', country: 'US', latitude: 38.5539, longitude: -121.2976, elevation_ft: 98, magnetic_variation: 13, runways: [{ ident1: '04L', ident2: '22R', bearing1: 55, bearing2: 235, length_ft: 11301, width_ft: 150 }] };
     const server = await serve((p, file, res, req) => { const t = p === '/api/weather' && /type=(\w+)/.exec(req.url), j = t && { metar: m, station: st }[t[1]]; if (j) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(j)); return true; } if (!p.startsWith('/spellbound/')) return false; seen.push(p.slice(12)); if (p !== '/spellbound/hall.js') return false; res.end(HALL_JS({})); return true; }), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), errors = [], REV = /const REV = '(\w+)'/.exec(fs.readFileSync(path.join(SPELL, 'spell.js'), 'utf8'))[1];
     try {
@@ -11451,7 +11508,7 @@ test('Spellbound offline (5.71.0): its files are saved once, a second start asks
             const later = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => later(f, ms === 3500 ? 30000 : ms === 9000 ? 400 : ms, ...a);      // the files are saved 9 s after the start: here sooner
         }, { ...SP_LS, efb_theme: '"spellbound"', efb_features_last: '{"spellbound":true}', efb_spell_film: 'off', 'cache_/api/weather?type=metar&station=KMHR': JSON.stringify({ ts: Date.now(), data: m }) });
         const up = () => page.waitForFunction(() => { const l = document.getElementById('launchScreen'); return l && l.style.display === 'none' && document.body.classList.contains('theme-spellbound') && document.getElementById('spellPlace'); });
-        await page.goto(base + '/', { waitUntil: 'load' }); await up(); await page.waitForFunction(r => localStorage.getItem('efb_spell_ready') === r && !!navigator.serviceWorker.controller, REV);
+        await page.goto(base + '/', { waitUntil: 'load' }); await up(); await page.waitForFunction(r => localStorage.getItem('efb_spell_ready') === r && !!navigator.serviceWorker.controller, REV, { timeout: 45000 });
         const kept = await page.evaluate(async r => [(await caches.keys()).filter(k => /spell/.test(k)), (await (await caches.open('metar-go-spell-' + r)).keys()).map(q => new URL(q.url).pathname.slice(12)).sort()], REV);
         assert.deepEqual(kept[0], ['metar-go-spell-' + REV]); for (const f of ['font/fell.woff2', 'img/paper.webp', 'img/seal-VFR.webp', 'img/owl.webp']) assert.ok(kept[1].includes(f), f); assert.ok(kept[1].includes('hall-data.js') || kept[1].some(f => /still-/.test(f)));
         // the second start: nothing big is asked for again

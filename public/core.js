@@ -88,8 +88,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.70.0',  // ← set once in index.html
-            title: 'METAR GO — v5.70.0'
+            version: window.APP_VERSION || '5.71.0',  // ← set once in index.html
+            title: 'METAR GO — v5.71.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -445,7 +445,7 @@
             return (sel[0] && sel[0].major) ? sel.slice(0, 1) : sel;
         }
 
-        // An item with `feature` (a feature in testing) is left out for users who don't have it; testers and an admin session see it.
+        // An item with `feature` (a feature in testing) is left out for users who don't have it, in the pop-up and in the history; testers and an admin session see it.
         function _newsItems(r) {
             return (r.items || []).filter(c => !c.feature || window._isAdminSession || (typeof featureOn === 'function' && featureOn(c.feature)));
         }
@@ -596,7 +596,7 @@
             if (r.commits) parts.push(`${r.commits} commit${r.commits === 1 ? '' : 's'}`);
             const tot = s ? (s.added + s.removed) : 0;
             const bar = tot ? `<div class="vh-bar"><span class="vh-bar-add" style="width:${(s.added / tot * 100).toFixed(1)}%"></span><span class="vh-bar-del" style="width:${(s.removed / tot * 100).toFixed(1)}%"></span></div>` : '';
-            const items = (r.items || []).map(c => `
+            const items = _newsItems(r).map(c => `
                 <div class="vh-item"><div class="vh-item-icon">${escHtml(c.icon)}</div>
                     <div><div class="vh-item-title">${escHtml(c.title)}</div><div class="vh-item-desc">${escHtml(c.desc)}</div></div></div>`).join('');
             const tech = [r.summary ? _stripVerPrefix(r.summary) : null].concat(r.notes || []).filter(Boolean);   // developer wording, shown with "technical notes"
@@ -652,7 +652,7 @@
                 // search: a flat list of matching releases, each labelled with its version group
                 const matches = all.map((r, i) => ({ r, i })).filter(({ r }) => {
                     const g = meta[_relMinor(r.v)] || {};
-                    const hay = ['v' + r.v, r.title, r.summary, g.title, (r.items || []).map(c => c.title + ' ' + c.desc).join(' '),
+                    const hay = ['v' + r.v, r.title, r.summary, g.title, _newsItems(r).map(c => c.title + ' ' + c.desc).join(' '),
                                  (r.notes || []).join(' ')].join(' ').toLowerCase();
                     return hay.includes(q);
                 });

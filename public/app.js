@@ -3645,17 +3645,16 @@
         // ================================================================
         // WELCOME OVERLAY
         // ================================================================
+        // Below the tabs on a phone; beside them where they stand in a column (from 820 px): there it began half-way down the screen (5.71.0)
+        function _placeWelcome(overlay) {
+            const tabs = document.querySelector('.tabs'), r = tabs && tabs.getBoundingClientRect(), beside = !!r && r.height > r.width;
+            overlay.style.top = (!r ? 108 : beside ? r.top : r.bottom) + 'px';
+            overlay.style.left = beside ? (r.right + 10) + 'px' : '0';
+        }
         function showWelcomeOverlay() {
             const overlay = document.getElementById('welcomeOverlay');
             if (!overlay) return;
-        
-            // Position top flush with the bottom of the tabs bar
-            const tabs = document.querySelector('.tabs');
-            if (tabs) {
-                overlay.style.top = tabs.getBoundingClientRect().bottom + 'px';
-            } else {
-                overlay.style.top = '108px';
-            }
+            _placeWelcome(overlay);
             overlay.classList.remove('hidden');
             overlay.style.opacity = '0';
             requestAnimationFrame(() => { overlay.style.opacity = '1'; });
@@ -3674,8 +3673,7 @@
         window.addEventListener('resize', () => {
             const overlay = document.getElementById('welcomeOverlay');
             if (!overlay || overlay.classList.contains('hidden')) return;
-            const tabs = document.querySelector('.tabs');
-            if (tabs) overlay.style.top = tabs.getBoundingClientRect().bottom + 'px';
+            _placeWelcome(overlay);
         });
     
         // ================================================================
