@@ -11107,3 +11107,32 @@ test('dashboard map: pop-ups, the forecast slider and the verdicts can be read i
     assert.deepEqual(errors, []); assert.ok(r.looks >= 13, r.looks + ' looks'); assert.ok(r.n >= 13 * r.looks, r.n + ' texts');
     assert.deepEqual(r.low, []);      // 4 : 1, because the red cockpit theme is dim on purpose
 });
+
+test('a METAR without any cloud group (sensor out) is nowhere called clear: comparison, decoded card, trend, GO / NO-GO, briefing, print, dashboard card, TAF check', { timeout: 90000 }, async () => {
+    const at = h => new Date(Date.now() + h * 3600000).toISOString(), us = { visibility: 'sm', altitude: 'ft', altimeter: 'inHg', temperature: 'C', wind_speed: 'kt' };
+    const of = (icao, sky, clouds) => _metar(icao, { raw: `${icao} 031200Z AUTO 05008KT 10SM ${sky}20/10 A2998`, over: { units: us, clouds, visibility: { value: 10, repr: '10' }, altimeter: { value: 29.98 } } });
+    const base = { start_time: { dt: at(-1) }, end_time: { dt: at(20) }, wind_direction: { value: 50, repr: '050' }, wind_speed: { value: 8 }, wind_gust: null, visibility: { value: 6, repr: 'P6' }, wx_codes: [], flight_rules: 'VFR', type: 'FROM' };
+    const taf = icao => ({ station: icao, raw: `TAF ${icao} 031120Z 0312/0412 05008KT P6SM BKN045`, time: { dt: at(-1) }, start_time: { dt: at(-1) }, end_time: { dt: at(20) }, units: us, forecast: [{ ...base, raw: '0312/0412 05008KT P6SM BKN045', clouds: [{ type: 'BKN', altitude: 45 }] }] });
+    const { result: r, errors } = await withApi({
+        stations: { KNON: _stn('KNON'), KCLR: _stn('KCLR'), KBKN: _stn('KBKN') }, tafs: { KNON: taf('KNON'), KCLR: taf('KCLR'), KBKN: taf('KBKN') },
+        metars: { KNON: of('KNON', '', []), KCLR: of('KCLR', 'CLR ', []), KBKN: of('KBKN', 'BKN/// ', [{ type: 'BKN', altitude: null }]) },
+    }, async (page, load) => {
+        const out = {};
+        for (const k of ['KNON', 'KCLR', 'KBKN']) {
+            await load(k);
+            out[k] = await page.evaluate(async k => {
+                activeMinsProfile = { name: 'TEST', maxCeil: 0, minCeil: 1000, ceil: 1000, vis: 3, steady: 30, gust: 40, peak: 40, maxXW: 40, xw: 40 };
+                const text = [], g = gngNow(), q = t => (t || '').replace(/\s+/g, ' ').trim(), line = (t, n) => (t.split('\n').find(l => l.includes(n)) || '').replace(/^.*?:\s*/, '').trim();
+                Object.defineProperty(navigator, 'share', { configurable: true, value: async o => { text.push(o.text); } }); await shareBriefing(); showPrintPreview(); const print = q(document.getElementById('printPreviewContent')?.innerText || document.querySelector('[id*=rintPreview]').innerText); closePrintPreview();
+                localStorage.setItem('efb_crosscheck_open', 'true'); renderCrosscheck(); const x = [...document.querySelectorAll('#tafCrosscheck tr')].map(e => [...e.cells].map(c => q(c.textContent)).join(' ')).find(t => /^Ceiling/.test(t));
+                storeMetarForTrend('ZZZZ', lastMetarObj); const kept = JSON.parse(localStorage.getItem('metar_history_ZZZZ'))[0].ceil; localStorage.removeItem('metar_history_ZZZZ');
+                return { cmp: _cmpAt('metar', Date.now(), true).ceil, card: q(document.getElementById('mCeil').textContent), kept, unknowns: g.unknowns, st: g.ev.violations.length ? 'NOGO' : g.st, brief: line(text[0], 'Ceiling:'), print: (/(?:CLR \/ SKC|Not reported \(check ATIS or AWOS\)|BKN height not reported \(ceiling\))/.exec(print) || [''])[0], x };
+            }, k);
+        }
+        return out;
+    });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(r.KNON, { cmp: 'not reported', card: 'Not reported', kept: null, unknowns: ['ceiling not reported'], st: 'MARGINAL', brief: 'Not reported (check ATIS or AWOS)', print: 'Not reported (check ATIS or AWOS)', x: "Ceiling 4,500' Not reported Unknown" });
+    assert.deepEqual(r.KCLR, { cmp: 'none', card: 'No ceiling', kept: 99999, unknowns: [], st: 'GO', brief: 'CLR (no ceiling)', print: 'CLR / SKC', x: r.KCLR.x }); assert.match(r.KCLR.x, /^Ceiling 4,500' SKC/);
+    assert.deepEqual([r.KBKN.cmp, r.KBKN.card, r.KBKN.unknowns, r.KBKN.st, r.KBKN.brief, r.KBKN.print], ['height unknown', 'BKN ///', ['ceiling height not reported'], 'MARGINAL', 'BKN height not reported (ceiling)', 'BKN height not reported (ceiling)']);
+});

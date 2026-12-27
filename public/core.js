@@ -270,7 +270,8 @@
                 if (!m || !isNow) return null;
                 const vis = m.visibility && m.visibility.value != null ? visToSM(m.visibility.value, m.units && m.units.visibility) : null;
                 const ceil = typeof getCeilingFt === 'function' ? getCeilingFt(m.clouds || []) : null;
-                return { cat: m.flight_rules || _catFrom(ceil, vis), wind: currentWind || null, vis: _cmpVis(vis), ceil: _cmpCeil(ceil) };
+                return { cat: m.flight_rules || _catFrom(ceil, vis), wind: currentWind || null, vis: _cmpVis(vis),
+                         ceil: ceil != null ? _cmpCeil(ceil) : metarSky(m).st === 'none' ? 'not reported' : (m.clouds || []).some(c => ['BKN', 'OVC', 'VV'].includes(c.type)) ? 'height unknown' : 'none' };
             }
             if (src === 'taf') {
                 const st = typeof tafDataCache !== 'undefined' && tafDataCache ? tafStateAt(tafDataCache, tafUnitsCache, ms) : null;
@@ -5555,7 +5556,7 @@
                         ` ${o.temp != null ? tempNum(o.temp) : '–'}/${o.dewp != null ? tempNum(o.dewp) : '–'}°${getTempUnit() === 'f' ? 'F' : 'C'}` +
                         ` wind ${o.wdir != null && o.wdir !== 'VRB' ? String(Math.round(o.wdir)).padStart(3, '0') + '°' : 'VRB'} ${o.wspd != null ? windSpeedNum(o.wspd) : '–'}${o.wgst ? 'G' + windSpeedNum(o.wgst) : ''} ${windUnitLabel()}` +
                         ` vis ${o.visSM != null ? o.visSM : '–'} SM` +
-                        ` ${o.ceilFt != null ? 'ceiling ' + formatAltDisplay(Number(o.ceilFt)) : 'no ceiling'}`;
+                        ` ${o.ceilFt != null ? 'ceiling ' + formatAltDisplay(Number(o.ceilFt)) : 'no ceiling reported'}`;
                 }
                 const risk = stormRiskAt(h, i), fl = freezingLevelFt(h, i);
                 const q = _mnum(h, 'pressure_msl', i), q3 = i >= 3 ? _mnum(h, 'pressure_msl', i - 3) : null, tt = _mnum(h, 'temperature_2m', i);
@@ -6356,7 +6357,7 @@
                 // Store timestamp + key values
                 const record = {
                     ts: Date.now(),
-                    ceil: (typeof getCeilingFt === 'function' ? getCeilingFt(metar.clouds) : null) ?? 99999,
+                    ceil: getCeilingFt(metar.clouds) ?? (metarSky(metar).st === 'none' ? null : 99999),
                     vis: visToSM(metar.visibility?.value, metar.units?.visibility) ?? 10,
                     windSpd: windToKt(metar.wind_speed?.value, metar.units?.wind_speed) || 0,
                     alt: (() => {
@@ -6400,6 +6401,7 @@
         // loaded (works on the first visit); otherwise the device's own history (needs a visit 1 or 3 h ago).
         // Returns {trend, mins} or null.
         function metarTrend(icao, param, cur, obsMs) {
+            if (cur == null) return null;   // not reported: no better or worse
             const ref = isFinite(obsMs) ? obsMs : Date.now();
             const hist = (obsHistory && obsHistory.length && obsHistoryIcao === String(icao || '').toUpperCase()) ? obsHistory : null;   // never another airport's history
             if (hist) {
@@ -6502,7 +6504,7 @@
                 const vals = {
                     windSpd: windToKt(d.wind_speed?.value, d.units?.wind_speed) || 0,
                     vis: visToSM(d.visibility?.value, d.units?.visibility) ?? 10,
-                    ceil: (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999,
+                    ceil: getCeilingFt(d.clouds) ?? (metarSky(d).st === 'none' ? null : 99999),
                     alt: a ? (a < 200 ? Math.round(a * 33.8639) : a) : null
                 };
                 Object.keys(vals).forEach(k => { if (vals[k] != null) out[k] = metarTrend(icao, k, vals[k], ms); });
@@ -7313,8 +7315,8 @@
             
             // ── CEILING with trend ──
             const c = d.clouds?.find(l => ['BKN','OVC','VV'].includes(l.type));
-            const ceilText = c ? `${c.type} ${c.altitude == null ? '///' : String(c.altitude).padStart(3,'0')}` : "No ceiling";
-            const ceilValue = (typeof getCeilingFt === 'function' ? getCeilingFt(d.clouds) : null) ?? 99999; // feet AGL; 99999 = no ceiling (same sentinel as storeMetarForTrend)
+            const ceilText = c ? `${c.type} ${c.altitude == null ? '///' : String(c.altitude).padStart(3,'0')}` : metarSky(d).st === 'none' ? 'Not reported' : 'No ceiling';
+            const ceilValue = getCeilingFt(d.clouds) ?? (metarSky(d).st === 'none' ? null : 99999); // feet AGL; 99999 = no ceiling, null = not reported (same as storeMetarForTrend)
             const ceilTrend = (metarTrend(icao, 'ceil', ceilValue, _metarObsMs(d)) || {}).trend;
             document.getElementById('mCeil').innerHTML = ceilText + getTrendBadge(ceilTrend);
             

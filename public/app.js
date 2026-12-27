@@ -910,7 +910,9 @@
             const tafCeilInherited = !tafCloudsStated && !tafIsFrom && tafBase;
             const tafCeil   = tafCeilInherited ? (tafBase.ceil != null && tafBase.ceil < 9999 ? tafBase.ceil : null) : getCeilingFt(taf.clouds);
             const metarCeil = getCeilingFt(m.clouds);
-            if (!tafCloudsStated && !tafIsFrom && (!tafBase || tafBase.ceil == null)) {
+            if (metarCeil == null && metarSky(m).st === 'none') {   // nothing to compare with, and not "SKC"
+                rows.push(['Ceiling', tafCeil ? `${tafCeil.toLocaleString()}'` : tafCloudsStated || tafIsFrom ? 'SKC' : 'No change', 'Not reported', xBadge('amber', 'Unknown')]);
+            } else if (!tafCloudsStated && !tafIsFrom && (!tafBase || tafBase.ceil == null)) {
                 rows.push(['Ceiling', 'No change', metarCeil ? `${metarCeil.toLocaleString()}'` : 'SKC', xBadge('green', 'N/A')]);
             } else {
             total++;
@@ -1718,10 +1720,11 @@
             const visSM = visKnown ? visRaw : 10;
             const ceilUnknown = !!(lastMetarObj?.clouds || []).some(c => ['BKN', 'OVC', 'VV'].includes(c.type) && (c.altitude == null || !isFinite(c.altitude)))
                 && getCeilingFt(lastMetarObj.clouds) == null;
+            const skyNone = !!lastMetarObj && metarSky(lastMetarObj).st === 'none';   // no cloud group at all: the sensor is out, not a clear sky (5.71.0)
             const steady = currentWind.spd || 0;
             const gust = currentWind.gust || 0;
             return {
-                rwyIdent, ceilFt, visSM, visKnown, ceilUnknown, steady, gust,
+                rwyIdent, ceilFt, visSM, visKnown, ceilUnknown, skyNone, steady, gust,
                 gustFactor: gust > 0 ? (gust - steady) : 0,
                 peak: Math.max(steady, gust),
                 cond: { ceilFt, visSM, steady, gust, dirTrue: currentWind.dir }
@@ -1809,7 +1812,7 @@
 
             // Notes that qualify the verdict: unknown elements and true-wind use
             const xwNotes = (!cur.visKnown ? '<div style="color:var(--warn);margin-top:4px;">• Visibility not reported — not evaluated</div>' : '')
-                + (cur.ceilUnknown ? '<div style="color:var(--warn);margin-top:4px;">• Ceiling height not reported — not evaluated</div>' : '')
+                + (cur.ceilUnknown || cur.skyNone ? `<div style="color:var(--warn);margin-top:4px;">• Ceiling ${cur.skyNone ? '' : 'height '}not reported — not evaluated</div>` : '')
                 + _magVarNote(rwyIdent);
 
             // KMHR-specific note about AWOS
@@ -1897,7 +1900,7 @@
             if (!activeMinsProfile || !lastMetarObj || !lastMetarObj.raw) return null;
             const cur = currentMetarCond(), ev = evaluateAgainstMins(cur.cond, activeMinsProfile, cur.rwyIdent), unknowns = [];
             if (!cur.visKnown) unknowns.push('visibility not reported');
-            if (cur.ceilUnknown) unknowns.push('ceiling height not reported');
+            if (cur.ceilUnknown || cur.skyNone) unknowns.push(cur.skyNone ? 'ceiling not reported' : 'ceiling height not reported');
             return { cur, ev, unknowns, st: ev.violations.length ? 'NOGO' : unknowns.length ? 'MARGINAL' : 'GO' };
         }
 
@@ -2173,7 +2176,6 @@
             }
             const cap = t => t.charAt(0).toUpperCase() + t.slice(1), notes = r.unknowns.map(cap);
             if (currentWind.none) notes.push('Wind not reported');
-            if (sky.st === 'none') notes.push('Ceiling not reported');
             if (r.cur.rwyIdent && !r.ev.xwEvaluated && r.cur.peak > 0) notes.push(currentWind.dir === 'VRB' ? 'Crosswind not checked: variable wind' : 'Crosswind not checked: no wind direction');
             return r.st === 'MARGINAL' ? btn('is-marg', 'MARGINAL', [...notes, ...old]) : btn('is-go', 'GO', [`Within your ${activeMinsProfile.name || ''} limits`.replace('  ', ' '), ...notes, ...old]);
         }
@@ -3879,9 +3881,10 @@
             // Ceiling / sky
             const ceilLayer = m.clouds?.find(c => ['BKN','OVC','VV'].includes(c.type));
             const skyLayer  = m.clouds?.[0];
-            let ceilLine = 'CLR (no ceiling)';
-            if (ceilLayer)      ceilLine = `${ceilLayer.type} ${String(ceilLayer.altitude * 100).padStart(0,'')} ft (ceiling)`;
-            else if (skyLayer)  ceilLine = `${skyLayer.type} ${skyLayer.altitude * 100} ft (not a ceiling)`;
+            const base = c => c.altitude == null ? 'height not reported' : `${c.altitude * 100} ft`;   // BKN///: was "0 ft"
+            let ceilLine = metarSky(m).st === 'none' ? 'Not reported (check ATIS or AWOS)' : 'CLR (no ceiling)';
+            if (ceilLayer)      ceilLine = `${ceilLayer.type} ${base(ceilLayer)} (ceiling)`;
+            else if (skyLayer)  ceilLine = `${skyLayer.type} ${base(skyLayer)} (not a ceiling)`;
 
             // Temp / dew
             const t = m.temperature?.value, d = m.dewpoint?.value;
@@ -4043,9 +4046,9 @@
             // Sky / Ceiling
             const clouds   = m.clouds || [];
             const ceilLayer = clouds.find(c => ['BKN','OVC','VV'].includes(c.type));
-            const allSkyStr = clouds.map(c => `${c.type} ${c.altitude * 100} ft`).join('  ·  ');
-            let ceilStr = clouds.length ? allSkyStr : 'CLR / SKC';
-            if (ceilLayer) ceilStr = `${ceilLayer.type} ${ceilLayer.altitude * 100} ft (ceiling)${clouds.length > 1 ? '  ·  ' + allSkyStr : ''}`;
+            const base = c => c.altitude == null ? 'height not reported' : `${c.altitude * 100} ft`, allSkyStr = clouds.map(c => `${c.type} ${base(c)}`).join('  ·  ');
+            let ceilStr = clouds.length ? allSkyStr : metarSky(m).st === 'none' ? 'Not reported (check ATIS or AWOS)' : 'CLR / SKC';
+            if (ceilLayer) ceilStr = `${ceilLayer.type} ${base(ceilLayer)} (ceiling)${clouds.length > 1 ? '  ·  ' + allSkyStr : ''}`;
 
             // Temp / Dew / QNH
             const t = m.temperature?.value, d = m.dewpoint?.value;
@@ -8366,7 +8369,7 @@
             const vis = formatVisDisplay(visToSM(m.visibility?.value, m.units?.visibility), m.units?.visibility === 'sm' || !m.units?.visibility ? m.visibility : null);
         
             // ── Clouds ──
-            const cloudStr = decodeCloudLayer(m.clouds);
+            const cloudStr = metarSky(m).st === 'none' ? 'no cloud data' : decodeCloudLayer(m.clouds);
 
             // ── Present weather (wx_codes) ──
             const wxCodes = m.wx_codes || [];
