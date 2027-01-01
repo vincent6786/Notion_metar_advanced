@@ -6050,7 +6050,7 @@ const DA40_PAGES = [
     { key: 'brakes', group: 'Airframe', icon: '🛑', short: 'Brakes', name: 'Wheel brakes', file: '/da40/brakes.html', size: '2.0 MB',
       desc: 'Toe pedals, master cylinders, calipers, taxi braking and the parking brake.' },
     { key: 'cabin', group: 'Airframe', icon: '🌬️', short: 'Cabin heat', name: 'Cabin heat, ventilation & CO', file: '/da40/cooling.html?cabin', size: '11.0 MB',
-      desc: 'Cabin heat from the exhaust, fresh air vents and carbon monoxide.' },
+      desc: 'Air ducts and vents through the whole cabin in 3D, heat from the exhaust and carbon monoxide.' },
     { key: 'engine', group: 'Powerplant', icon: '⚙️', short: 'Engine', name: 'Lycoming IO-360-M1A', file: '/da40/engine.html', size: '4.2 MB',
       desc: 'Four-stroke cycle, firing order, valve train and parts.' },
     { key: 'compartment', group: 'Powerplant', icon: '🔧', short: 'Engine bay', name: 'Engine compartment', file: '/da40/compartment.html', size: '4.3 MB',

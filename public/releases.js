@@ -17,7 +17,7 @@ window.RELEASES = [
   {
    "icon": "🛩️",
    "title": "All DA40 labs updated",
-   "desc": "Corrected from the manuals and photos of the aircraft. Now shown as well: the voltage regulator, the flap motor, the fuel pumps and vents, oil faults and the SlickSTART booster."
+   "desc": "Corrected from the manuals and photos of the aircraft. Now shown as well: the voltage regulator, the flap motor, the fuel pumps and vents, oil faults, the SlickSTART booster and the air ducts of the cabin."
   },
   {
    "icon": "🛬",
@@ -36,7 +36,7 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "public/da40: 20 pages from the classroom commit df9702b (the last ones were of 26 December). landing-gear.html and compartment.html are new; propeller.html is the classroom's Propeller & governor, and governor.html is gone. numbers.js is the classroom's file, unchanged: 9 phases, 63 steps.",
+  "public/da40: 20 pages from the classroom commit 4776095 (the last ones were of 26 December). landing-gear.html and compartment.html are new; propeller.html is the classroom's Propeller & governor, and governor.html is gone. numbers.js is the classroom's file, unchanged: 9 phases, 63 steps.",
   "DA40_PAGES: 21 cards. A flight step may name its own document (numbers.js: [document, page]); the source line under the step shows it.",
   "index.html #da40More: one link to the classroom website, below the three DA40 pages and below an open lab. It opens in the browser, needs a connection and sends no referrer.",
   "The steps seen are kept by their number. The walk-around has a new third and a new eighth step, so check marks made there before may stand at a neighbouring step. Start over clears them.",

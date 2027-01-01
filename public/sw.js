@@ -14,7 +14,7 @@ const TILE_CACHE    = 'metar-go-tiles-v1';
 const FILM_PREFIX   = 'metar-go-film-';
 // DA40 labs (0.2 to 11 MB each): saved when they are first opened, kept across versions until the labs themselves change.
 // LAB_REV = the first 8 characters of a SHA-256 over all pages in public/da40/. The test "DA40 files" names the new value.
-const LAB_REV       = '9ac99bc7';
+const LAB_REV       = '081d5303';
 const LAB_CACHE     = 'metar-go-da40-' + LAB_REV;
 // Spellbound (5.71.0, in testing): the theme's big files (public/spellbound/: pictures, lettering, hall-data.js), only on devices that use it. Kept across
 // versions until the files themselves change. SPELL_REV = first 8 characters of a SHA-256 over them, the same as REV in spell.js. The test "Spellbound files" names the new value.
