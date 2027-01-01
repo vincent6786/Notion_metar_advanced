@@ -6193,7 +6193,8 @@ body.cockpit-dark .sw-chip.on { color: #000; }
 :is(#learn-menu, #da40Grid) .admin-hidden-badge { font-size: 12px; color: #ff9f0a; font-weight: 800; letter-spacing: 0.5px; line-height: 1.3; }
 /* 5.64.0: phones keep all DA40 cards on one screen (390x844) — slightly shorter cards and group gaps */
 @media (max-width: 699px) {
-    #da40Grid .learn-card { min-height: 52px; padding: 8px 12px; }
+    #da40Grid .learn-card { min-height: 48px; padding: 6px 12px; }   /* 5.72.0: eleven rows, 52 px before */
+    #da40Grid .learn-grid { row-gap: 6px; }
     #da40Grid .menu-head { margin-top: 8px; }
 }
 @media (min-width: 700px) {
@@ -6316,6 +6317,13 @@ body.theme-daylight #tool-da40 { --d4-gold-text: #855300; }
 #tool-da40 :is(.d4-tabs, .d4-btn, .d4-link, .d4-parts button, .d4-profile button, .d4-steps button, .d4-cover, .d4-x, #da40Step button) { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #tool-da40 :is(button, summary, select, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #da40Grid .da40-empty { color: var(--sub-text); font-size: 12px; padding: 12px 0; }
+/* the way to the classroom website (5.72.0) */
+#da40More { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 52px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--d4-line); border-radius: 12px; background: var(--d4-bg); color: var(--text); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+#da40More > span:first-child { font-size: 24px; line-height: 1; }
+#da40More > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+#da40More b { display: block; font-size: 13px; line-height: 1.25; }
+#da40More small { display: block; color: var(--sub-text); font-size: 12px; line-height: 1.35; }
+#da40More i { color: var(--d4-gold-text); font-size: 18px; }
 /* tabs: 36 px high, 44 px to touch */
 .d4-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 12px; padding: 3px; border: 1px solid var(--d4-line); border-radius: 10px; background: var(--d4-bg); }
 .d4-tabs button { position: relative; min-height: 36px; padding: 0 2px; border: 0; border-radius: 8px; background: transparent; color: var(--sub-text); font-size: 12px; font-weight: 700; cursor: pointer; }
