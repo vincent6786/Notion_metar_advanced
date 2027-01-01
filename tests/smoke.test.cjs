@@ -4393,7 +4393,7 @@ test('report a problem: toolbar Report + airport picker attaches METAR, Settings
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForSelector('.multi-card[data-icao="KSFO"] .dash-age', { timeout: 20000 });
-        await page.addStyleTag({ content: '#whatsNewModal, .xm-note { display: none !important; }' });   // test only: keep popups out of the way
+        await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note { display: none !important; }' });   // test only: keep popups out of the way
         // reply badge from get_config
         await page.waitForFunction(() => { const b = document.getElementById('myReportsBadge'); return b && !b.hidden && b.textContent === '1 reply'; });
         // the reply note has an Open button (5.57.2) that goes straight to My reports
@@ -8439,7 +8439,7 @@ test('wind rose v2: DPR-sharp canvas, HW/XW text, large view (Esc closes), VRB, 
         assert.ok(await px('windRose') > 5000, 'cockpit redraw');
         // resize redraws at the new breakpoint size
         await page.setViewportSize({ width: 1280, height: 900 });
-        await page.waitForTimeout(500);
+        await page.waitForFunction(() => document.getElementById('windRose').width === 416, null, { timeout: 10000 }).catch(() => {});   // a slow runner needs more than the half second it had; the checks below decide
         const big = await page.evaluate(() => { const c = document.getElementById('windRose'); return { css: c.getBoundingClientRect().width, w: c.width }; });
         assert.equal(big.css, 208);
         assert.equal(big.w, 416);
