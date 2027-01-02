@@ -12,12 +12,12 @@ window.RELEASES = [
  "sha": null,
  "prev": "b5548c8",
  "summary": "v5.73.0: official frequencies for the US and Taiwan, ATIS / AWOS / ASOS telephone numbers, and the wind on the map in every theme",
- "commits": 2,
+ "commits": 3,
  "items": [
   {
    "icon": "📞",
    "title": "Call ATIS or AWOS",
-   "desc": "Info tab, US airports: tap a number to hear the current ATIS, AWOS or ASOS. 2,490 airports have one."
+   "desc": "Info tab, US airports: tap a number to hear the current ATIS, AWOS or ASOS. 2,494 airports have one."
   },
   {
    "icon": "📻",
@@ -31,8 +31,8 @@ window.RELEASES = [
   }
  ],
  "notes": [
-  "public/airportfrequencies.js is new: FREQ_FAA (FAA NASR 28-day subscription of 24 Dec 2026: 2,987 airports and weather stations, 2,490 with a telephone number), FREQ_TW (Taiwan CAA eAIP, AIRAC AIP AMDT 06/26: 18 airports) and the other 6,042 airports as before from OurAirports. Its header says what an entry means and which FAA tables it comes from.",
-  "Checked: every US frequency against the FAA's raw table, and against the text of three volumes of the printed Chart Supplement of the same edition (ATIS, weather and ground frequencies and CTAF all the same; what differs is a clearance through a center). Of the 2,282 US airports in the old list, 1,356 were right, 453 showed a frequency that the FAA does not list, and 852 lacked at least one.",
+  "public/airportfrequencies.js is new: FREQ_FAA (FAA NASR 28-day subscription of 24 Dec 2026: 2,987 airports and weather stations, 2,494 with a telephone number), FREQ_TW (Taiwan CAA eAIP, AIRAC AIP AMDT 06/26: 18 airports) and the other 6,042 airports as before from OurAirports. Its header says what an entry means and which FAA tables it comes from.",
+  "Checked: every US frequency against the FAA's raw table, and against the text of all nine volumes of the printed Chart Supplement of the same edition (the same: 2,607 of 2,608 CTAF, 2,128 of 2,128 weather, 546 of 549 ATIS, 688 of 691 tower and 665 of 666 ground frequencies; what differs is mostly a clearance through a center). The book also has 15 ATIS and weather telephone numbers at 11 airports that the FAA's tables leave out, KSFO and KLGB among them; they are in the list, and where the two disagree (KSCK, KMSP) both are shown. Of the 2,282 US airports in the old list, 1,356 were right, 453 showed a frequency that the FAA does not list, and 852 lacked at least one.",
   "Five airports have a new FAA code (KFTG → KCFO, KGBN → KGXF, KHTO → KJPX, KPBI → KDJT, KXFL → KFIN). Both codes show the same frequencies.",
   "core.js renderInfoFrequencies: readable names, rows for approach, departure, center and flight service, the tower's name and hours, the source with its date (amber after 8 weeks). It is used as well when the airport's own data cannot be loaded.",
   "The telephone section was empty for every airport, because its numbers were expected from a source that never sent any. It is above the frequencies now and is shown for US airports only. The Help spoke of built-in numbers for Taiwan, which did not exist.",

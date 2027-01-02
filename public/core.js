@@ -7763,13 +7763,15 @@
         /** One card for each number: a tap calls it. The same number for ATIS and AWOS is one card. */
         function _freqPhones(list) {
             const by = new Map();
-            for (const e of list) for (const n of String(e.p || '').split(',').filter(Boolean)) {
-                const x = by.get(n) || { names: [], f: [] }, way = (/arrivals|departures/.exec(e.d || '') || [''])[0], name = e.t + (way ? ' ' + way : ''), f = _freqNo(e.f);
-                if (!x.names.includes(name)) x.names.push(name);
-                if (f && !x.f.includes(f)) x.f.push(f);
+            const add = (l, v) => { if (v != null && !l.includes(v)) l.push(v); };
+            for (const e of list) String(e.p || '').split(',').filter(Boolean).forEach((n, i) => {
+                const x = by.get(n) || { names: [], ways: [], f: [], nth: i };
+                add(x.names, e.t); add(x.ways, (/arrivals|departures/.exec(e.d || '') || [''])[0]); add(x.f, _freqNo(e.f) || null); x.nth = Math.min(x.nth, i);
                 by.set(n, x);
-            }
-            return [...by].map(([n, x]) => `<a class="phone-card" href="tel:+1${n.replace(/\D/g, '')}"><span class="phone-label">${escHtml(x.names.join(' / ') + (x.f.length ? ' · ' + x.f.join(' / ') : ''))}</span><span class="phone-number">📞 ${escHtml(n)}</span></a>`).join('');
+            });
+            // one number for both arrivals and departures is just "ATIS"; a second number of the same service says so
+            const label = x => [x.names.join(' / ') + (x.ways.length === 1 && x.ways[0] ? ' ' + x.ways[0] : ''), x.f.join(' / '), ['', '2nd number', '3rd number'][x.nth]].filter(Boolean).join(' · ');
+            return [...by].map(([n, x]) => `<a class="phone-card" href="tel:+1${n.replace(/\D/g, '')}"><span class="phone-label">${escHtml(label(x))}</span><span class="phone-number">📞 ${escHtml(n)}</span></a>`).join('');
         }
         function renderInfoFrequencies(d, fContainer) {
             const icao = (d.icao || '').toUpperCase();
