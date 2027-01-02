@@ -3655,7 +3655,8 @@
             const overlay = document.getElementById('welcomeOverlay');
             if (!overlay) return;
             _placeWelcome(overlay);
-            document.querySelector('.tabs')?.addEventListener('animationend', () => _placeWelcome(overlay), { once: true });   // the tabs may still be sliding into their place
+            // The tabs may still be sliding into their place. On a slow device dismissSplash() ends that early (5.72.0: the page stayed 8 px too high)
+            ['animationend', 'animationcancel'].forEach(t => document.querySelector('.tabs')?.addEventListener(t, () => _placeWelcome(overlay), { once: true }));
             overlay.classList.remove('hidden');
             overlay.style.opacity = '0';
             requestAnimationFrame(() => { overlay.style.opacity = '1'; });

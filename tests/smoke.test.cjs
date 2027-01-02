@@ -7963,6 +7963,10 @@ test('first start without an airport (5.71.0): the welcome page can be read in L
             }, look === 'light');
             assert.ok(r.worst >= 4.5, `${width} px, ${look}: ${r.worst.toFixed(1)} : 1`); assert.equal(r.column, width >= 820);
             if (r.column) assert.ok(Math.abs(r.top - r.tabs[0]) < 2 && r.left >= r.tabs[1] && r.left < r.tabs[1] + 30, JSON.stringify(r)); else assert.ok(Math.abs(r.top - r.tabs[2]) < 2 && r.left === 0, JSON.stringify(r));
+            // 5.72.0: the slide-in of the tabs cut off before its end, as on a slow device
+            const off = await page.evaluate(async () => { const b = document.body.classList, wait = ms => new Promise(x => setTimeout(x, ms)), t = document.querySelector('.tabs'), o = document.getElementById('welcomeOverlay'); b.add('app-reveal'); await wait(60); showWelcomeOverlay(); await wait(60); const moving = t.getAnimations().length; b.remove('app-reveal'); await wait(200);
+                const q = t.getBoundingClientRect(); return [moving > 0, Math.abs(parseFloat(o.style.top) - (q.height > q.width ? q.top : q.bottom)) < 2]; });
+            assert.deepEqual(off, [true, true], `${width} px: the page stands at the tabs, also when their slide-in is cut off`);
             assert.deepEqual(errors, []); await ctx.close();
         }
     } finally { await browser.close(); server.close(); }
