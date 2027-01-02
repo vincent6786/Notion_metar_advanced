@@ -41,7 +41,7 @@ window.RELEASES = [
   "index.html #da40More: one link to the classroom website, below the three DA40 pages and below an open lab. It opens in the browser, needs a connection and sends no referrer.",
   "The steps seen are kept by their number. The walk-around has a new third and a new eighth step, so check marks made there before may stand at a neighbouring step. Start over clears them.",
   "Upright on a phone Electrical gets at least 840 px and Engine lab 740 px of height; with less, the zoom buttons covered the model. The cards of the systems grid are 48 px high there (52 before), so that 21 still fit one screen.",
-  "Fix: on a slow device the welcome page of a first start could stay 8 px too high, because the slide-in of the tabs was cut off before its end.",
+  "Fix: on a slow device the welcome page of a first start could stay 8 px too high, because it waited for the end of the tabs' slide-in, which a slow browser may never report.",
   "Tests only: two of them failed from 31 December to 14 January because of the New Year look and its note, and the wind rose test gave a slow runner half a second for a redraw.",
   "LAB_REV is new, so a device loads each saved lab once more when it is opened."
  ],
