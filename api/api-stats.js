@@ -169,7 +169,7 @@ export default async function handler(req, res) {
     // ── Events: return recent API anomaly log from Redis ──────────────────
     if (action === 'events') {
         try {
-            const raw    = await kv.lrange('efb:api_events', 0, 99);
+            const raw    = await kv.lrange('efb:api_events', 0, 199);   // everything weather.js keeps
             const events = (Array.isArray(raw) ? raw : [])
                 .map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch { return null; } })   // the Redis client has already parsed the entries
                 .filter(e => e && typeof e === 'object');

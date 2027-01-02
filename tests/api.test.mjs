@@ -125,7 +125,7 @@ test('weather: Redis errors in AVWX key bookkeeping do not fail the request or b
 test('weather: a revoked AVWX key (401) is benched for the day; the next key answers', async () => {
     process.env.AVWX_KEY_1 = 'k1'; process.env.AVWX_KEY_2 = 'k2';
     for (const k of [...redis.store.keys()]) if (k.startsWith('avwx:')) redis.store.delete(k);
-    const origFetch = globalThis.fetch;
+    const origFetch = globalThis.fetch, chance = Math.random; Math.random = () => 0;   // every server starts with a key of its own: here with the first
     const auth = [];
     globalThis.fetch = async (url, opts) => {
         if (String(url).startsWith(redis.url)) return origFetch(url, opts);
@@ -143,8 +143,13 @@ test('weather: a revoked AVWX key (401) is benched for the day; the next key ans
         r = await call('weather', { query: { station: 'WSSS', type: 'metar' }, headers: ip(62) });
         assert.equal(r.code, 200);
         assert.deepEqual(auth, ['Bearer k2'], 'benched key is skipped');
+        // one server: the keys take turns
+        for (const k of [...redis.store.keys()]) if (k.startsWith('avwx:')) redis.store.delete(k);
+        process.env.AVWX_KEY_1 = 'k3'; const h = await load('weather'); auth.length = 0;
+        for (const station of ['WSAA', 'WSAB', 'WSAC', 'WSAD']) { const res = mockRes(); await h({ method: 'GET', headers: ip(62), query: { station, type: 'metar' }, socket: {} }, res); assert.equal(res.r.code, 200); }
+        assert.deepEqual(auth, ['Bearer k3', 'Bearer k2', 'Bearer k3', 'Bearer k2']);
     } finally {
-        globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; delete process.env.AVWX_KEY_2;
+        Math.random = chance; globalThis.fetch = origFetch; delete process.env.AVWX_KEY_1; delete process.env.AVWX_KEY_2;
         for (const k of [...redis.store.keys()]) if (k.startsWith('avwx:')) redis.store.delete(k);   // later tests start with fresh keys
     }
 });
@@ -1213,7 +1218,7 @@ test('weather Redis budget: a cache hit costs ≤ 7 commands (was 11); counters 
             await wx('USRZ-01', 'KZZZ');          // miss
             await settle();
             const d = today(), now = Date.now();
-            for (const k of [`efb:users:USRZ-01:calls:${d}`, `efb:users:USRZ-01:avwx:${d}`, `efb:users:USRZ-01:hrs:${d}`, `efb:users:USRZ-01:icao:${d.slice(0, 7)}`, `efb:users:USRZ-01:live:${d}`, `avwx:usage:${d}:key1`, `avwx:total:${d}`])
+            for (const k of [`efb:users:USRZ-01:calls:${d}`, `efb:users:USRZ-01:avwx:${d}`, `efb:users:USRZ-01:hrs:${d}`, `efb:users:USRZ-01:icao:${d.slice(0, 7)}`, `efb:users:USRZ-01:live:${d}`, `avwx:usage:${d}:key1`])
                 assert.ok(redis.store.get(k)?.exp > now, 'TTL on ' + k);
             assert.equal(val(`avwx:usage:${d}:key1`), keyUse0 + 1, 'AVWX key usage +1 per live call');
             await wx('USRZ-01', 'KZZZ');             // first hit of the day also sets the 'cached' counter's TTL
@@ -1495,7 +1500,7 @@ async function withAwc(fn, { awc, avwx, noDb } = {}) {
         if (u.startsWith(redis.url)) return noDb ? new Response(JSON.stringify({ error: 'ERR max requests limit exceeded. Limit: 500000, Usage: 500000.' }), { status: 400 }) : origFetch(url, opts);
         if (u.startsWith('https://aviationweather.gov/api/data/')) {
             calls.awc.push({ url: u, ua: opts?.headers?.['User-Agent'] });
-            if (awc) return awc(u);
+            const own = awc && awc(u); if (own) return own;   // awc() may leave a call to the answer below
             const m = /data\/(metar|taf|airport)\?ids=([A-Z0-9,]+)&format=json/.exec(u);
             const ids = m[2].split(',');
             const arr = FX[m[1]].filter(x => ids.includes(x.icaoId));
@@ -1711,7 +1716,7 @@ test('weather dash: AVWX user: one AVWX call per airport and kind, at most six a
     } });
 });
 
-test('weather dash: bad lists 400, wrong code 403, limit 429, AWC down: an empty answer, so the app asks airport by airport', async () => {
+test('weather dash: bad lists 400, wrong code 403, limit 429, both sources down: an empty answer, so the app asks airport by airport', async () => {
     await withAwc(async calls => {
         addUser('DASH-03', { data_source: 'awc', hourly_limit: 1 }); addUser('DASH-04', { hourly_limit: 3 });
         const many = Array.from({ length: 41 }, (_, i) => 'K' + String(i).padStart(3, '0')).join(',');
@@ -1720,10 +1725,120 @@ test('weather dash: bad lists 400, wrong code 403, limit 429, AWC down: an empty
         assert.equal((await wxq('NOPE-77', { station: 'KMHR', type: 'dash' }, '198.51.100.43')).code, 403);
         assert.equal(calls.awc.length + calls.avwx, 0);
         let r = await wxq('DASH-03', { station: 'KDB1,KDB2', taf: 'KDB1', type: 'dash' }, '198.51.100.42');
-        assert.equal(r.code, 200); assert.deepEqual(r.body, { metar: {}, taf: {}, station: {}, noTaf: [] }, 'AWC did not answer: nothing is said about TAFs either');
+        assert.equal(r.code, 200); assert.deepEqual(r.body, { metar: {}, taf: {}, station: {}, noTaf: [] }, 'nobody answered: nothing is said about TAFs either');
         assert.equal((await wxq('DASH-03', { station: 'KDB1', type: 'dash' }, '198.51.100.42')).code, 429);
-        r = await wxq('DASH-04', { station: 'KDB1,KDB2,KDB3,KDB4', type: 'dash' }, '198.51.100.42'); assert.equal(r.code, 429, 'four calls do not fit into a limit of three'); assert.equal(calls.avwx, 0);
-    }, { awc: () => new Response('x', { status: 503 }) });
+        r = await wxq('DASH-04', { station: 'KDB1,KDB2,KDB3,KDB4', type: 'dash' }, '198.51.100.42'); assert.equal(r.code, 429, 'four calls do not fit into a limit of three'); assert.equal(calls.avwx, 3, 'two METARs and a TAF after the AWC had failed');
+    }, { awc: () => new Response('x', { status: 503 }), avwx: () => new Response('x', { status: 503 }) });
+});
+
+/* ── Many people at once (2 January 2027) ── */
+const clearWx = () => { for (const k of [...redis.store.keys()]) if (/^(efb:(awc|wxcache|notaf|api_events|obs|wind7d)|avwx:)/.test(k)) redis.store.delete(k); };
+const oneServer = async code => { const h = await load('weather'); return async query => { const res = mockRes(); await h({ method: 'GET', headers: { 'x-access-code': code }, query, socket: {} }, res); return res.r; }; };   // call() starts a new server each time
+const events = () => (redis.store.get('efb:api_events')?.v || []).map(e => JSON.parse(e));
+const avwxOk = u => new Response(JSON.stringify(u.includes('/station/') ? { icao: u.slice(-4), name: 'AVWX ' + u.slice(-4) } : { raw: 'AVWX ' + u.slice(-4) }), { status: 200 });
+
+test('AWC refuses (429) or blocks (403): it is left alone for five minutes, AVWX brings bundles and single reports; then it is tried again', async () => {
+    for (const status of [429, 403]) {
+        const real = Date.now;
+        await withAwc(async calls => {
+            clearWx(); addUser('REST-01', { data_source: 'awc' }); const ask = await oneServer('REST-01');
+            try {
+                let r = await ask({ type: 'dash', station: 'KRA1,KRA2', taf: 'KRA1', info: 'KRA1' });
+                assert.equal(r.code, 200); assert.deepEqual([Object.keys(r.body.metar).sort(), Object.keys(r.body.taf), Object.keys(r.body.station)], [['KRA1', 'KRA2'], ['KRA1'], ['KRA1']], 'the bundle is complete all the same');
+                assert.equal(calls.awc.length, 3); assert.equal(calls.avwx, 4);
+                r = await ask({ type: 'metar', station: 'KRA3' }); assert.equal(r.headers['x-wx-source'], 'avwx');
+                r = await ask({ type: 'dash', station: 'KRA4' }); assert.equal(r.body.metar.KRA4.raw, 'AVWX KRA4'); assert.equal(r.headers['x-wx-source'], 'avwx');
+                assert.equal(calls.awc.length, 3, 'not asked again');
+                Date.now = () => real() + 301e3; await ask({ type: 'metar', station: 'KRA5' }); assert.equal(calls.awc.length, 4, 'after five minutes it is');
+            } finally { Date.now = real; }
+        }, { awc: () => new Response('x', { status }), avwx: avwxOk });
+    }
+});
+
+test('a source does not answer: after 4.5 seconds the other one brings the bundle (the app waits 6), and the next minute nobody waits for the AWC', { timeout: 20000 }, async () => {
+    const silent = ms => new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('x'), { name: 'AbortError' })), ms));
+    await withAwc(async calls => {
+        clearWx(); addUser('REST-02', { data_source: 'awc' }); addUser('REST-05'); const ask = await oneServer('REST-02'), ask2 = await oneServer('REST-05'), t0 = Date.now(), times = [];
+        const [r, s] = await Promise.all([ask({ type: 'dash', station: 'KRB1,KRB2', taf: 'KRB1' }), ask2({ type: 'dash', station: 'RCTP,EDDM', taf: 'RCTP', info: 'RCTP' })].map(async p => { const x = await p; times.push(Date.now() - t0); return x; }));
+        assert.ok(times.every(t => t > 4300 && t < 5800), 'took ' + times);
+        assert.deepEqual([r.body.metar.KRB1.raw, r.body.metar.KRB2.raw, r.body.taf.KRB1.raw], ['AVWX KRB1', 'AVWX KRB2', 'AVWX KRB1'], 'the AWC is silent');
+        assert.deepEqual([Object.keys(s.body.metar).sort(), Object.keys(s.body.taf), Object.keys(s.body.station), s.headers['x-wx-source']], [['EDDM', 'RCTP'], ['RCTP'], ['RCTP'], 'awc'], 'AVWX is silent');
+        const t1 = Date.now(), n = calls.awc.length, next = await ask({ type: 'dash', station: 'KRB3' }); assert.equal(next.body.metar.KRB3.raw, 'AVWX KRB3'); assert.ok(Date.now() - t1 < 1000); assert.equal(calls.awc.length, n);
+        await new Promise(ok => setTimeout(ok, 700));   // the silent AVWX calls end
+    }, { awc: u => /KRB/.test(u) ? silent(4500) : null, avwx: u => /RCTP|EDDM/.test(u) ? silent(4900) : avwxOk(u) });
+    clearWx();
+});
+
+test('the minute limit of the AWC is used up: a bundle comes from AVWX in one piece; only when that has no key left either it is refused', async () => {
+    process.env.AWC_MINUTE_LIMIT = '0';
+    try {
+        await withAwc(async calls => {
+            clearWx(); addUser('REST-03', { data_source: 'awc' }); redis.store.set('efb:awc:metar:RCSS', { v: JSON.stringify({ raw: 'FROM THE AWC' }), exp: Date.now() + 1e6 });
+            let r = await wxq('REST-03', { type: 'dash', station: 'RCSS,RCTP,EDDM' }); assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'avwx'); assert.equal(Object.keys(r.body.metar).length, 3); assert.equal(calls.awc.length, 0);
+            assert.equal(r.body.metar.RCSS.raw, 'FROM THE AWC', 'what was there already is kept'); assert.equal(calls.avwx, 2, 'and not asked again');
+            clearWx(); addUser('REST-04'); redis.store.set(`avwx:usage:${today()}:key1`, { v: '4000', exp: Date.now() + 1e6 });
+            r = await wxq('REST-04', { type: 'dash', station: 'RCTP,EDDM' }); assert.equal(r.code, 503, 'both are used up'); r = await wxq('REST-04', { type: 'metar', station: 'RCTP' }); assert.equal(r.code, 503);
+        }, { avwx: avwxOk });
+    } finally { delete process.env.AWC_MINUTE_LIMIT; clearWx(); }
+});
+
+test('AVWX has no key left for today (or is down): the AWC steps in for AVWX users, in one bundle; the event log says so once, not for every airport', async () => {
+    await withAwc(async calls => {
+        clearWx(); addUser('LEFT-01'); redis.store.set(`avwx:usage:${today()}:key1`, { v: '4000', exp: Date.now() + 1e6 }); const ask = await oneServer('LEFT-01');
+        let r = await ask({ type: 'dash', station: 'RCTP,EDDM', taf: 'RCTP', info: 'RCTP' });
+        assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'awc'); assert.deepEqual(Object.keys(r.body.metar).sort(), ['EDDM', 'RCTP']); assert.ok(r.body.taf.RCTP && r.body.station.RCTP); assert.equal(calls.awc.filter(c => /metar\?/.test(c.url)).length, 1);
+        r = await ask({ type: 'metar', station: 'RCSS' }); assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'awc'); assert.equal(calls.avwx, 0);
+        r = await ask({ type: 'metar', station: 'ZZZZ' }); assert.equal(r.code, 503, 'an airport the AWC does not know');
+        assert.deepEqual(events().map(e => [e.type, e.detail]), [['exhausted', 'all keys at daily limit']]);
+    });
+    await withAwc(async calls => {
+        clearWx(); addUser('LEFT-02'); const r = await wxq('LEFT-02', { type: 'metar', station: 'RCTP' }); assert.equal(r.code, 200); assert.equal(r.headers['x-wx-source'], 'awc'); assert.equal(calls.avwx, 1); assert.equal(calls.awc.length, 1);
+        assert.equal(val(rlKeys('efb:ratelimit:user:LEFT-02:')[0]), 1, 'one request, counted once');
+    }, { avwx: () => new Response('x', { status: 500 }) });
+    clearWx();
+});
+
+test('an airport without a TAF: one AVWX call, no other key, nothing in the event log, and for two hours nobody asks again', async () => {
+    for (const answer of [() => new Response(null, { status: 204 }), () => new Response('{"error":"x"}', { status: 400 }), () => new Response('{"error":"x"}', { status: 404 })]) await withAwc(async calls => {
+        clearWx(); process.env.AVWX_KEY_2 = 'dummy2'; addUser('NTAF-01'); addUser('NTAF-02', { data_source: 'awc' });
+        try {
+            let r = await wxq('NTAF-01', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404); assert.equal(calls.avwx, 1);
+            r = await wxq('NTAF-01', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404); r = await wxq('NTAF-02', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404);
+            assert.equal(calls.avwx, 1, 'remembered for everybody'); assert.equal(calls.awc.length, 1, 'an AWC user still asks the AWC first: a new TAF is there at once'); assert.deepEqual(events(), []);
+            assert.ok(redis.store.get('efb:notaf:KNTA').exp - Date.now() <= 7200e3); assert.equal([1, 2].reduce((a, k) => a + val(`avwx:usage:${today()}:key${k}`), 0), 1, 'it was a call like any other');
+        } finally { delete process.env.AVWX_KEY_2; }
+    }, { avwx: answer });
+    clearWx();
+});
+
+test('trend chart and magnetic variation have a small share of their own: with METARs the AWC never gets its 100 calls a minute', async () => {
+    await withAwc(async calls => {
+        clearWx(); addUser('SIDE-01', { data_source: 'awc' }); addUser('SIDE-02'); const headers = { 'x-access-code': 'SIDE-01' }, codes = []; let minute; const now = () => Math.floor(Date.now() / 6e4);
+        do { minute = now(); clearWx(); calls.awc.length = 0; codes.length = 0; for (let i = 0; i < 18; i++) codes.push((await call('obs-history', { query: { icao: 'KS' + String(i).padStart(2, '0') }, headers })).code); } while (now() !== minute);
+        assert.deepEqual([codes.filter(c => c === 200).length, codes.filter(c => c === 502).length, calls.awc.length], [15, 3, 15]);
+        assert.equal((await wxq('SIDE-01', { type: 'metar', station: 'RCTP' })).headers['x-wx-source'], 'awc', 'a METAR still goes through');
+        // twenty new airports of an AVWX user: one AWC call for all of them
+        clearWx(); calls.awc.length = 0; const twenty = Array.from({ length: 20 }, (_, i) => 'KT' + String(i).padStart(2, '0')).concat('RCTP'), r = await wxq('SIDE-02', { type: 'dash', station: 'RCTP', info: twenty.join() });
+        assert.equal(Object.keys(r.body.station).length, 21); assert.equal(r.body.station.RCTP.magnetic_variation, -4); assert.equal(r.body.station.KT07.magnetic_variation, null); assert.equal(calls.awc.length, 1);
+        // stored while the AWC could not be asked: completed by the next bundle
+        redis.store.delete('efb:awc:magdec:RCSS'); redis.store.set('efb:wxcache:station:RCSS', { v: JSON.stringify({ icao: 'RCSS', name: 'BARE' }), exp: Date.now() + 1e6 }); const b = await wxq('SIDE-02', { type: 'dash', station: 'RCTP', info: 'RCSS' }); assert.deepEqual([b.body.station.RCSS.name, b.body.station.RCSS.magnetic_variation], ['BARE', null]);
+    }, { avwx: avwxOk });
+    // the AWC has an error of its own: one call per kind, then AVWX; it is not asked for the magnetic variation of every airport on top of that
+    await withAwc(async calls => {
+        clearWx(); const r = await wxq('SIDE-01', { type: 'dash', station: 'KSE1', info: 'KSE1,KSE2,KSE3' });
+        assert.equal(Object.keys(r.body.station).length, 3); assert.equal(calls.awc.length, 2); assert.equal('magnetic_variation' in r.body.station.KSE1, false, 'left out, so the app asks for it later');
+    }, { awc: () => new Response('x', { status: 500 }), avwx: avwxOk });
+    clearWx();
+});
+
+test('event log: two database commands for a line, never more than about 200 lines', async () => {
+    await withAwc(async () => {
+        clearWx(); addUser('EVNT-01', { data_source: 'awc' }); const inner = globalThis.fetch; let n = 0; globalThis.fetch = async (u, o) => { if (String(u).startsWith(redis.url) && /api_events/.test(o.body)) n++; return inner(u, o); };
+        try { await wxq('EVNT-01', { type: 'metar', station: 'RCTP' }); } finally { globalThis.fetch = inner; }
+        assert.equal(events().length, 1); assert.equal(n, 2); assert.ok(redis.store.get('efb:api_events').exp - Date.now() <= 1728e5, 'gone after 48 hours');
+        const line = redis.store.get('efb:api_events').v[0]; redis.store.get('efb:api_events').v = Array(221).fill(line); await wxq('EVNT-01', { type: 'metar', station: 'RCSS' }); assert.equal(events().length, 200);
+    }, { awc: () => new Response('x', { status: 500 }) });
+    clearWx();
 });
 
 test('access: data_source validated on create/update, listed; my-usage reports it', async () => {

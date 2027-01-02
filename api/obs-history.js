@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { dbCounted } from './api-stats.js';
+import { awcBudgetOk, awcPause } from './weather.js';
 
 // Past METAR observations (last ~7 h) for the 24H trend chart. aviationweather.gov
 // sends no CORS header, so the browser can't call it directly. Costs no AVWX call
@@ -57,10 +58,12 @@ function mapObs(o) {
 }
 
 async function fetchUpstream(icao, hours = 7) {
+    if (!(await awcBudgetOk(1, true))) throw new Error('not now: the small share of the AWC limit is used up, or the AWC is left alone');   // until January 2027 these calls were not counted
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), hours > 7 ? 12000 : 8000);
     try {
         const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json&hours=${hours}`, { signal: ctrl.signal });
+        if (r.status === 429 || r.status === 403) awcPause('refused');
         if (!r.ok) throw new Error(`upstream ${r.status}`);
         const text = await r.text();
         const arr = text.trim() ? JSON.parse(text) : [];

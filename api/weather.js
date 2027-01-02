@@ -198,7 +198,9 @@ function getClientIp(req) {
 }
 
 // ── Admin Anomaly Event Logger ────────────────────────────────────────────
+let _evUsedUp = {};   // "no key left" is noted once a minute by each server, not for every airport somebody asks for
 async function logApiEvent(type, keyIndex, station, ms, detail) {
+    if (type === 'exhausted') { if (Date.now() - _evUsedUp[detail] < 60000) return; _evUsedUp[detail] = Date.now(); }
     try {
         const event = JSON.stringify({
             ts:      Date.now(),
@@ -208,8 +210,8 @@ async function logApiEvent(type, keyIndex, station, ms, detail) {
             ms:      ms != null ? Math.round(ms) : null,
             detail:  detail || null
         });
-        await kv.lpush('efb:api_events', event);
-        await kv.ltrim('efb:api_events', 0, 199);             // keep last 200
+        const len = await kv.lpush('efb:api_events', event);
+        if (len > 220) await kv.ltrim('efb:api_events', 0, 199);   // keep the last 200; cut now and then, not every time
         await kv.expire('efb:api_events', 172800);            // 48 h TTL
     } catch (e) { console.warn('[logApiEvent] Redis write failed:', e.message); }
 }
@@ -229,12 +231,9 @@ async function incrementKeyUsage(keyIndex) {
     try {
         const today = getTodayKey();
         const keyUsageKey = `avwx:usage:${today}:key${keyIndex + 1}`;
-        const totalKey    = `avwx:total:${today}`;
-        const p = kv.pipeline();
-        p.incr(keyUsageKey); p.incr(totalKey);
-        const r = await p.exec();
-        await expireNew(r, [keyUsageKey, totalKey], 172800);
-        return Number(r && r[0]) || 0;   // the key's usage after this call
+        const used = Number(await kv.incr(keyUsageKey)) || 0;
+        await expireNew([used], [keyUsageKey], 172800);
+        return used;   // the key's usage after this call
     } catch (e) { console.warn('[AVWX] usage write failed:', e.message); }
 }
 // Bench a key for the rest of the day (quota hit, or revoked/invalid key).
@@ -243,27 +242,17 @@ async function benchKey(keyIndex) {
     catch (e) { console.warn('[AVWX] bench write failed:', e.message); }
 }
 
+let _nextKey = Math.floor(Math.random() * 9);   // the keys take turns; each server starts somewhere, so they wear down evenly
 async function selectBestKey() {
-    const today = getTodayKey();
-    // Round-robin index stored in Redis so all instances stay in sync
-    const rrKey  = `avwx:rr:${today}`;
-    // One MGET for every key's usage and the round-robin pointer (was one GET each)
-    let usages = API_KEYS.map(() => 0), startRaw = null;
-    try {
-        const vals = await kv.mget(...API_KEYS.map((_, i) => `avwx:usage:${today}:key${i + 1}`), rrKey);
-        usages = API_KEYS.map((_, i) => parseInt(vals[i], 10) || 0);
-        startRaw = vals[API_KEYS.length];
-    } catch (e) { console.warn('[AVWX] usage read failed:', e.message); startRaw = Math.floor(Math.random() * API_KEYS.length); }
-    // Try up to N keys starting from the round-robin position (Redis down → random start)
-    const start    = startRaw != null ? (parseInt(startRaw, 10) || 0) % API_KEYS.length : 0;
-
+    const today = getTodayKey(), start = _nextKey % API_KEYS.length;
+    _nextKey = start + 1;
+    // One MGET for every key's usage (was one GET each)
+    let usages = [];
+    try { usages = await kv.mget(...API_KEYS.map((_, i) => `avwx:usage:${today}:key${i + 1}`)); }
+    catch (e) { console.warn('[AVWX] usage read failed:', e.message); }
     for (let offset = 0; offset < API_KEYS.length; offset++) {
         const i = (start + offset) % API_KEYS.length;
-        if (usages[i] < DAILY_LIMIT) {
-            // Advance the pointer for the next caller
-            try { await kv.set(rrKey, (i + 1) % API_KEYS.length, { ex: 172800 }); } catch (e) { /* pointer is best-effort */ }
-            return i;
-        }
+        if ((parseInt(usages && usages[i], 10) || 0) < DAILY_LIMIT) { _nextKey = i + 1; return i; }
     }
     return -1; // all keys exhausted
 }
@@ -284,6 +273,14 @@ async function fetchWithKey(keyIndex, url, station) {
         });
         const elapsed = Date.now() - t0;
 
+        // An airport without a TAF (or a station that sends nothing at the moment): AVWX has answered, so no other key is tried and nothing goes into the event log
+        if (response.status === 204 || (/\/api\/taf\//.test(url) && (response.status === 400 || response.status === 404))) {
+            clearTimeout(tId);
+            await incrementKeyUsage(keyIndex);   // it was a call like any other
+            const none = new Error('No report for this airport');
+            none.status = 404;
+            throw none;
+        }
         if (!response.ok) {
             clearTimeout(tId);
             const status = response.status;
@@ -376,6 +373,8 @@ const AWC_UA = 'METAR-GO/5.7.23 (+https://metar-advanced.vercel.app)';
 const AWC_TIMEOUT_MS = 8000;
 // AWC allows 100 requests/min before blocking; stay well under it across all users.
 const AWC_MINUTE_LIMIT = parseInt(process.env.AWC_MINUTE_LIMIT || '80', 10);
+// What is nice to have (trend chart: obs-history.js, magnetic variation) has a small share of its own, so it never takes the place of a METAR.
+const AWC_SIDE_LIMIT = 15;
 const AWC_CACHE_TTL = { metar: 120, taf: 300, station: 604800 };
 const AWC_TYPES = ['metar', 'taf', 'station'];
 const AWC_BATCH_MAX = 40;
@@ -634,35 +633,43 @@ export function awcAirportToAvwx(o) {
 const AWC_CONVERT = { metar: awcMetarToAvwx, taf: awcTafToAvwx, station: awcAirportToAvwx };
 
 // Global (all users) per-minute budget for AWC calls; false -> use AVWX instead.
-let _awcAlone = { key: '', n: 0 };   // without the database each server counts its own calls
-async function awcBudgetOk(calls = 1) {
-    const d = new Date();
-    const key = `efb:awc:rl:${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
+let _awcAlone = { min: '', main: 0, side: 0 };   // without the database each server counts its own calls
+export async function awcBudgetOk(calls = 1, side = false) {
+    if (Date.now() < _awcPauseUntil) return false;
+    const d = new Date(), limit = side ? AWC_SIDE_LIMIT : AWC_MINUTE_LIMIT;
+    const min = `${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
+    const key = `efb:awc:rl:${min}${side ? ':side' : ''}`;
     try {
         const n = calls > 1 ? await kv.incrby(key, calls) : await kv.incr(key);
         if (n === calls) await kv.expire(key, 180);
-        return n <= AWC_MINUTE_LIMIT;
+        return n <= limit;
     } catch (e) {
-        if (_awcAlone.key !== key) _awcAlone = { key, n: 0 };
-        return (_awcAlone.n += calls) <= AWC_MINUTE_LIMIT;
+        if (_awcAlone.min !== min) _awcAlone = { min, main: 0, side: 0 };
+        return (_awcAlone[side ? 'side' : 'main'] += calls) <= limit;
     }
 }
+// The AWC refuses (429 = too many requests, 403 = blocked) or does not answer: it is left alone for a while and AVWX steps in. Kept in this server's
+// memory: it costs no database command, and every server finds out for itself with one call.
+let _awcPauseUntil = 0;
+export function awcPause(why) { _awcPauseUntil = Math.max(_awcPauseUntil, Date.now() + (why === 'refused' ? 300000 : 60000)); }
 
 // Fetch from AWC. Returns the JSON array ([] for 204 / empty); throws on any error.
-async function awcFetch(type, ids) {
+async function awcFetch(type, ids, ms = AWC_TIMEOUT_MS) {
     const url = `${AWC_BASE}/${AWC_PATH[type]}?ids=${ids.join(',')}&format=json`;
     const ctrl = new AbortController();
-    const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
+    const tId = setTimeout(() => ctrl.abort(), ms);
     try {
         const r = await fetch(url, { headers: { 'User-Agent': AWC_UA, 'Accept': 'application/json' }, signal: ctrl.signal });
         if (r.status === 204) return [];
+        if (r.status === 429 || r.status === 403) awcPause('refused');
         if (!r.ok) throw new Error(`AWC HTTP ${r.status}`);
         const text = await r.text();
         if (!text || !text.trim()) return [];
         const data = JSON.parse(text);
         return Array.isArray(data) ? data : [];
     } catch (err) {
-        throw err && err.name === 'AbortError' ? new Error('AWC request timed out') : err;
+        if (err && err.name === 'AbortError') { awcPause('silent'); throw new Error('AWC request timed out'); }
+        throw err;
     } finally { clearTimeout(tId); }
 }
 
@@ -1097,34 +1104,36 @@ function _awcPick(arr, icao) {
 }
 
 
-// AVWX station data has no magnetic variation. Add it from AWC's airport record
-// (keyless; the value is cached 7 days per airport, 'none' when AWC has none).
-// Sets magnetic_variation to a number (east +) or null, so clients can tell it was checked.
-async function addMagVar(data, station) {
-    if (!data || typeof data !== 'object' || data.error || data.magnetic_variation != null || !/^[A-Z0-9]{4}$/.test(station)) return data;
-    let mv = null;
+// AVWX station data has no magnetic variation. It comes from AWC's airport records (keyless; the value is cached 7 days per
+// airport, 'none' when AWC has none), with one call for all the airports of a request: { ICAO: degrees, east + | null }.
+// An airport that is missing in the answer could not be asked now.
+async function magVars(icaos) {
+    const out = {}, key = i => `efb:awc:magdec:${i}`;
+    if (!icaos.length) return out;
+    let hits = [];
+    try { hits = (await kv.mget(...icaos.map(key))) || []; } catch (e) { /* cache optional */ }
+    const ask = icaos.filter((i, k) => { if (hits[k] == null) return true; const v = Number(hits[k]); out[i] = isFinite(v) ? v : null; return false; });
+    if (!ask.length || !(await awcBudgetOk(1, true))) return out;
     try {
-        const key = `efb:awc:magdec:${station}`;
-        let hit = null;
-        try { hit = await kv.get(key); } catch (e) { /* cache optional */ }
-        if (hit == null) {
-            const rec = _awcPick(await awcFetch('station', [station]), station);
-            const v = rec ? _magdec(rec.magdec) : null;
-            hit = v == null ? 'none' : v;
-            try { await kv.set(key, hit, { ex: 604800 }); } catch (e) { /* cache optional */ }
-        }
-        mv = typeof hit === 'number' ? hit : (hit !== 'none' && isFinite(Number(hit)) ? Number(hit) : null);
-    } catch (e) {
-        console.warn(`[MagVar] ${station}:`, e.message);
-        return data;                               // AWC unreachable: leave unset so a later request retries
-    }
-    return { ...data, magnetic_variation: mv };
+        const arr = await awcFetch('station', ask, DASH_AWC_MS);
+        await Promise.all(ask.map(async i => {
+            const rec = _awcPick(arr, i); out[i] = rec ? _magdec(rec.magdec) : null;
+            try { await kv.set(key(i), out[i] == null ? 'none' : out[i], { ex: 604800 }); } catch (e) { /* cache optional */ }
+        }));
+    } catch (e) { console.warn('[MagVar]', e.message); }   // AWC unreachable: a later request asks again
+    return out;
+}
+// Sets magnetic_variation to a number (east +) or null, so clients can tell it was checked. known: what magVars() has already found
+async function addMagVar(data, station, known) {
+    if (!data || typeof data !== 'object' || data.error || data.magnetic_variation != null || !/^[A-Z0-9]{4}$/.test(station)) return data;
+    const mv = (known || await magVars([station]))[station];
+    return mv === undefined ? data : { ...data, magnetic_variation: mv };
 }
 
 // Serve one METAR / TAF / station from AWC. Returns {done:true} once a response
 // was sent; {done:false, rl} to let the AVWX path continue (rl = the rate-limit
 // result if it was already counted, so it is not charged twice).
-async function serveAwc(res, type, station, usageCode, accessCode, clientIp, user) {
+async function serveAwc(res, type, station, usageCode, accessCode, clientIp, user, counted = false) {   // counted: this request is already in the hourly limit
     const cacheKey = `efb:awc:${type}:${station}`;
     try {
         const hit = await kv.get(cacheKey);
@@ -1138,7 +1147,7 @@ async function serveAwc(res, type, station, usageCode, accessCode, clientIp, use
         }
     } catch (e) { console.error('[AwcCache] read failed:', e.message); }
 
-    const rl = await checkRateLimit(accessCode, clientIp, user);
+    const rl = counted ? { allowed: true } : await checkRateLimit(accessCode, clientIp, user);
     if (!rl.allowed) {
         await countUsage(usageCode, 'blocked');
         console.warn(`[RateLimit] Blocked by ${rl.by}: count ${rl.count} > limit ${rl.limit}`);
@@ -1217,11 +1226,14 @@ async function handleAwcBatch(req, res, icaos, usageCode, accessCode, clientIp, 
 // station=<airports whose METAR is needed>&taf=<airports>&info=<airports>  →  { metar: {ICAO: …}, taf: {…}, station: {…}, noTaf: [ICAO] }
 // The answers are the ones type=metar / taf / station give, from the same shared cache. An airport that is missing in the answer was not ready
 // in time or failed: the app asks for that one alone, like before. noTaf: airports that have no TAF at the moment (nothing to ask again).
-//   AWC users:  one AWC call per kind, however many airports.
+//   AWC users:  one AWC call per kind, however many airports. When the AWC has had its share for this minute, refuses or does not answer, AVWX brings
+//               the same bundle (January 2027; before, the bundle was refused and the app asked for every airport alone).
 //   AVWX users: AVWX has no such call, so it stays one per airport, METARs first, DASH_AVWX_AT_ONCE at a time (what two cards at a time cost before).
+//               When AVWX has no key left or sends nothing, the AWC brings the rest.
 const DASH_AVWX_AT_ONCE = 6;
 const DASH_METAR_MS = 9000;      // the longest wait for the METARs …
 const DASH_LATE_MS  = 1200;      // … and once they are there, for forecasts and station data
+const DASH_AWC_MS   = 4500;      // a source that has not sent anything by then is left to itself and the other one brings the bundle: the app waits 6 s for it (the AWC usually takes 0.2 to 1.5 s)
 const NO_TAF_TTL    = 7200;      // "this airport has no TAF" is asked again after 2 hours
 function icaoList(raw) {         // null = not a list of up to 40 ICAO codes
     if (raw != null && typeof raw !== 'string') return null;
@@ -1238,10 +1250,12 @@ async function avwxTafOnce(icao) {
         return data && data.raw && !data.error ? { data } : { none: true };
     } catch (e) { return isClientError(e) || /invalid JSON/.test(e.message) ? { none: true } : {}; }
 }
-async function handleDash(res, need, usageCode, accessCode, clientIp, user) {
+async function handleDash(res, need, usageCode, accessCode, clientIp, user, got = null) {   // got: the user's own source gave up; this is the other one, and only for what is still missing
     const awc = !!(user && user.data_source === 'awc'), pre = awc ? 'efb:awc' : 'efb:wxcache', ttl = awc ? AWC_CACHE_TTL : WX_CACHE_TTL;
-    const out = { metar: {}, taf: {}, station: {} }, noTaf = new Set(), miss = { metar: [], taf: [], station: [] }, used = { awc: 0, avwx: 0 };
+    const out = got ? got.out : { metar: {}, taf: {}, station: {} }, noTaf = got ? got.noTaf : new Set(), miss = { metar: [], taf: [], station: [] }, used = { awc: 0, avwx: 0 };
     let sent = false;
+    const other = ds => { sent = true; return handleDash(res, { metar: miss.metar.filter(i => !out.metar[i]), taf: miss.taf.filter(i => !out.taf[i] && !noTaf.has(i)), station: miss.station.filter(i => !out.station[i]) },
+        usageCode, accessCode, clientIp, { ...user, data_source: ds }, { out, noTaf }); };
     const save = async (key, v, ex) => { try { await kv.set(key, v, { ex }); } catch (e) { console.error('[WxCache] write failed:', e.message); } };
 
     // 1. One MGET for everything the shared cache may have
@@ -1252,6 +1266,10 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user) {
     asked.forEach(([t, i], k) => { const v = hits && hits[k]; if (v && typeof v === 'object') out[t][i] = v; else miss[t].push(i); });
     need.taf.forEach((i, k) => { if (hits && hits[asked.length + k] && !out.taf[i]) noTaf.add(i); });
 
+    // station data that was stored while the AWC could not be asked for the magnetic variation
+    const bare = Object.keys(out.station).filter(i => !('magnetic_variation' in out.station[i]));
+    if (bare.length) { const mv = await magVars(bare); for (const i of bare) out.station[i] = await addMagVar(out.station[i], i, mv); }
+
     // 2. The rest live, inside the user's hourly limit and (AWC) the limit all users share
     const tafMiss = miss.taf.filter(i => !noTaf.has(i)), kinds = [miss.metar, tafMiss, miss.station].filter(l => l.length).length;
     const live = awc ? kinds : miss.metar.length + tafMiss.length + miss.station.length;
@@ -1261,41 +1279,49 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user) {
             await countUsage(usageCode, 'blocked');
             return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
         }
-        if (awc && !(await awcBudgetOk(kinds))) return res.status(503).json({ error: 'Weather source busy, try again shortly' });
-        const put = async (t, i, data) => { if (!data || typeof data !== 'object' || data.error) return; out[t][i] = data; await save(`${pre}:${t}:${i}`, data, ttl[t]); };
+        if (awc && !(await awcBudgetOk(kinds))) return got ? res.status(503).json({ error: 'Weather source busy, try again shortly' }) : other('avwx');
+        const put = async (t, i, data, pre2 = pre, ttl2 = ttl) => { if (!data || typeof data !== 'object' || data.error) return; out[t][i] = data; await save(`${pre2}:${t}:${i}`, data, ttl2[t]); };
         const tafLast = async i => {   // no TAF at AWC (or an AVWX user): ask AVWX once, and remember a "no"
             used.avwx++; const r = await avwxTafOnce(i);
             if (r.data) { out.taf[i] = r.data; await save(`efb:wxcache:taf:${i}`, r.data, WX_CACHE_TTL.taf); }
             else if (r.none) { noTaf.add(i); await save(`efb:notaf:${i}`, 1, NO_TAF_TTL); }
+        };
+        const mags = awc ? {} : magVars(miss.station);   // {}: the AWC has just failed, so it is not asked for the magnetic variation either; a later request adds it
+        let usedUp = false;
+        const fromAvwx = async (t, i) => {
+            if (t === 'taf') return tafLast(i);
+            used.avwx++;
+            try { const d = await fetchWithRotation(`https://avwx.rest/api/${t}/${i}`, i); await put(t, i, t === 'station' ? await addMagVar(d, i, await mags) : d, 'efb:wxcache', WX_CACHE_TTL); }
+            catch (e) { usedUp = usedUp || !!e.exhausted; console.error(`[AVWX] dash ${t} ${i}:`, e.message); }
         };
         const soon = [], later = [], pool = (list, f) => Promise.all(Array.from({ length: DASH_AVWX_AT_ONCE }, async () => { while (list.length && !sent) await f(list.shift()); }));
         if (awc) {
             const batch = async (t, ids) => {
                 const t0 = Date.now(); used.awc++;
                 try {
-                    const arr = await awcFetch(t, ids), left = [];
+                    const arr = await awcFetch(t, ids, DASH_AWC_MS), left = [];
                     await Promise.all(ids.map(i => { const rec = _awcPick(arr, i), data = rec ? AWC_CONVERT[t](rec) : null; if (!data) { left.push(i); return null; } noTaf.delete(i); return put(t, i, data); }));
                     if (t === 'taf') await pool(left.filter(i => !noTaf.has(i)), tafLast);
-                } catch (e) { console.error(`[AWC] dash ${t} failed:`, e.message); await logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`); }
+                } catch (e) {
+                    console.error(`[AWC] dash ${t} failed:`, e.message);
+                    await Promise.all([pool(ids.filter(i => !noTaf.has(i) || t !== 'taf'), i => fromAvwx(t, i)), logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`)]);
+                }
             };
             if (miss.metar.length) soon.push(batch('metar', miss.metar));
             if (tafMiss.length) later.push(batch('taf', miss.taf));   // the airports known to have none come along: it costs nothing extra
             if (miss.station.length) later.push(batch('station', miss.station));
         } else {
             const queue = [...miss.metar.map(i => ['metar', i]), ...tafMiss.map(i => ['taf', i]), ...miss.station.map(i => ['station', i])], done = {};
-            const one = async (t, i) => {
-                if (t === 'taf') return tafLast(i);
-                used.avwx++;
-                try { const d = await fetchWithRotation(`https://avwx.rest/api/${t}/${i}`, i); await put(t, i, t === 'station' ? await addMagVar(d, i) : d); }
-                catch (e) { console.error(`[AVWX] dash ${t} ${i}:`, e.message); }
-            };
             const all = queue.map(([t, i]) => new Promise(ok => { done[t + i] = ok; }));
-            pool(queue, async ([t, i]) => { await one(t, i); done[t + i](); });
+            pool(queue, async ([t, i]) => { await fromAvwx(t, i); done[t + i](); });
             soon.push(...all.slice(0, miss.metar.length)); later.push(...all.slice(miss.metar.length));
         }
         const within = (jobs, ms) => { let t; return Promise.race([Promise.all(jobs), new Promise(ok => { t = setTimeout(ok, ms); })]).finally(() => clearTimeout(t)); };
         const rest = Promise.all(later);
-        await within(soon, DASH_METAR_MS);
+        await within(soon, awc ? DASH_METAR_MS : DASH_AWC_MS);
+        // AVWX has no key left for today, or not one report has come: the AWC brings the rest
+        if (!awc && !got && (usedUp ? miss.metar.some(i => !out.metar[i]) : miss.metar.length && !miss.metar.some(i => out.metar[i]))) return other('awc');
+        if (!awc) await within(soon, DASH_METAR_MS - DASH_AWC_MS);
         await within([rest], DASH_LATE_MS);
     }
     sent = true;
@@ -1443,7 +1469,12 @@ export default async function handler(req, res) {
     {
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
         try {
-            let hit = await kv.get(cacheKey);
+            let [hit, none] = type === 'taf' ? await kv.mget(cacheKey, `efb:notaf:${station}`) : [await kv.get(cacheKey)];
+            if (none && !(hit && typeof hit === 'object')) {   // this airport has no TAF at the moment: AVWX has said so in the last two hours
+                await countUsage(usageCode, 'calls', 'cached');
+                res.setHeader('Cache-Control', 'no-store');
+                return res.status(404).json({ error: 'No TAF for this airport' });
+            }
             if (hit && typeof hit === 'object') {
                 if (type === 'station') hit = await addMagVar(hit, station);
                 await countUsage(usageCode, 'calls', 'cached');
@@ -1491,11 +1522,14 @@ export default async function handler(req, res) {
         res.setHeader('X-Wx-Source', 'avwx');
         return res.status(200).json(data);
     } catch (error) {
-        console.error('[AVWX] Error:', error);
+        console.error('[AVWX] Error:', error.message);
         if (isClientError(error)) {
+            if (type === 'taf') { try { await kv.set(`efb:notaf:${station}`, 1, { ex: NO_TAF_TTL }); } catch (e) { /* asked again next time */ } }
             if (error.status === 404) return res.status(404).json({ error: 'Station not found' });
             return res.status(error.status).json({ error: 'Weather request rejected' });
         }
+        // AVWX has no key left for today, or does not answer: the AWC steps in
+        if (!awcUser && AWC_TYPES.includes(type) && station.length === 4 && (await serveAwc(res, type, station, usageCode, accessCode, clientIp, user, true)).done) return;
         if (error.exhausted) {
             res.setHeader('Retry-After', '600');
             return res.status(503).json({ error: 'Weather service temporarily unavailable' });
