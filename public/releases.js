@@ -12,7 +12,7 @@ window.RELEASES = [
  "sha": null,
  "prev": "b5548c8",
  "summary": "v5.73.0: official frequencies for the US and Taiwan, ATIS / AWOS / ASOS telephone numbers, and the wind on the map in every theme",
- "commits": 3,
+ "commits": 4,
  "items": [
   {
    "icon": "📞",

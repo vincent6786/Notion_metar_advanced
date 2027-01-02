@@ -4890,12 +4890,12 @@ test('startup aircraft: default shuffles all EVA Air; One / Shuffle picks / Surp
         await page.click('#launchAircraftList .la-card[data-id="tst-jet"]');   // untick
         const picks = await page.evaluate(() => JSON.parse(localStorage.getItem('efb_launch_picks')));
         assert.deepEqual(picks.sort(), ['eva-777-lolly', 'eva-a333-joyful']);
-        // The next launch is one of the picks, and not the aircraft just shown
+        // The next launch is one of the picks, and not the aircraft just shown. The app lines one up itself too, 3 s after a start: what counts is the one that was lined up when the page opened
+        await page.addInitScript(() => { window.__lined = localStorage.getItem('efb_launch_next'); });
         for (let k = 0; k < 4; k++) {
-            const next = await page.evaluate(() => prepareNextLaunchAircraft());
-            assert.ok(picks.includes(next), 'next launch is one of the picks');
+            assert.ok(picks.includes(await page.evaluate(() => prepareNextLaunchAircraft())), 'next launch is one of the picks');
             await page.reload({ waitUntil: 'domcontentloaded' });
-            const src = await launchSrc();
+            const src = await launchSrc(), next = await page.evaluate(() => window.__lined); assert.ok(picks.includes(next), 'and still when the page opens');
             assert.equal(src, next === 'eva-777-lolly' ? '/aircraft/eva-air/launch/eva-b777-lolly-jet.webp' : '/aircraft/eva-air/launch/eva-a333-joyful-dream.webp', 'launch shows the lined-up aircraft');
             await page.waitForLoadState('load');
             assert.notEqual(await page.evaluate(() => prepareNextLaunchAircraft()), next, 'no repeat of the aircraft just shown');
