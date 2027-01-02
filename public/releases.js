@@ -42,6 +42,7 @@ window.RELEASES = [
   "The steps seen are kept by their number. The walk-around has a new third and a new eighth step, so check marks made there before may stand at a neighbouring step. Start over clears them.",
   "Upright on a phone Electrical gets at least 840 px and Engine lab 740 px of height; with less, the zoom buttons covered the model. The cards of the systems grid are 48 px high there (52 before), so that 21 still fit one screen.",
   "Fix: on a slow device the welcome page of a first start could stay 8 px too high, because it waited for the end of the tabs' slide-in, which a slow browser may never report.",
+  "Admin → event log: it always said \"No anomalies recorded\", because api-stats.js parsed entries that the Redis client had already parsed. It now lists what weather.js noted in the last 48 h.",
   "Tests only: two of them failed from 31 December to 14 January because of the New Year look and its note, and the wind rose test gave a slow runner half a second for a redraw.",
   "LAB_REV is new, so a device loads each saved lab once more when it is opened."
  ],
