@@ -3120,6 +3120,7 @@
             gap: 6px;
         }
         .phone-card:active .phone-number { transform: scale(0.98); }
+        .phone-twin { font-size: 12px; line-height: 1.35; color: var(--sub-text); }
 
         /* ============================================================
            33. MULTI-AIRPORT DASHBOARD

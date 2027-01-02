@@ -8499,6 +8499,9 @@ test('Info tab (5.73.0): frequencies with the tower\'s hours, source and date; A
         // more than one number of a service; one number for two frequencies
         assert.deepEqual((await info('KSFO')).calls, [['ATIS · 118.85', 'tel:+16508210677'], ['ATIS · 118.85 · 2nd number', 'tel:+16508211677'], ['ATIS · 118.85 · 3rd number', 'tel:+16508212677'], ['ASOS', 'tel:+16502505841']]);
         assert.deepEqual(await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = _freqPhones([...lookupFrequencies('KDFW'), ...lookupFrequencies('KDEN').filter(e => e.t === 'ATIS')]); return [...d.querySelectorAll('.phone-label')].map(e => e.textContent); }), ['ATIS · 123.775 / 135.925', 'ASOS', 'ATIS arrivals · 125.6', 'ATIS departures · 134.025']);
+        // the same number at a second airport: the card names it; a code that changed is the same airport
+        assert.deepEqual(await page.evaluate(() => { const hint = i => { const d = document.createElement('div'); d.innerHTML = _freqPhones(lookupFrequencies(i)); return [...d.querySelectorAll('.phone-card')].map(e => e.querySelector('.phone-twin')?.textContent || ''); }, r = [hint('KSAC'), hint('KFTG')]; FREQ_FAA.KXXX = [{ t: 'AWOS-3', f: 118.5, p: '916-421-0923' }]; r.push(hint('KSAC')); delete FREQ_FAA.KXXX; return r; }),
+            [['', ''], [''], ['', "The FAA lists this number for KXXX too. Listen for the station's name."]]);
         // a US airport without a number says so; an old list is marked
         await page.evaluate(() => { FREQ_FAA.KSFO.forEach(x => delete x.p); FREQ_SRC.FAA = '2026-01-22'; }); const o = await info('KSFO'); assert.deepEqual([o.shown, o.calls, o.none, o.old], [true, [], 'The FAA lists no telephone number for the weather here.', true]); assert.match(o.note[1], /^⚠️ FAA data, effective 22 Jan 2026: more than 8 weeks old/);
         // hours as the FAA writes them

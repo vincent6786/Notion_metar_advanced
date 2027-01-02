@@ -7771,7 +7771,10 @@
             });
             // one number for both arrivals and departures is just "ATIS"; a second number of the same service says so
             const label = x => [x.names.join(' / ') + (x.ways.length === 1 && x.ways[0] ? ' ' + x.ways[0] : ''), x.f.join(' / '), ['', '2nd number', '3rd number'][x.nth]].filter(Boolean).join(' · ');
-            return [...by].map(([n, x]) => `<a class="phone-card" href="tel:+1${n.replace(/\D/g, '')}"><span class="phone-label">${escHtml(label(x))}</span><span class="phone-number">📞 ${escHtml(n)}</span></a>`).join('');
+            // The FAA gives a few numbers at two airports, in its table and in its book (12/2026: Belmont, Mississippi = Clovis, New Mexico). One of them must be wrong; the recording says which station it is.
+            // (A code that changed has the very same entries as the new code: no second airport.)
+            const twin = n => { try { return Object.keys(FREQ_FAA).find(k => FREQ_FAA[k].some(e => e.p && !list.includes(e) && e.p.split(',').includes(n))) || ''; } catch (e) { return ''; } };
+            return [...by].map(([n, x]) => [n, x, twin(n)]).map(([n, x, two]) => `<a class="phone-card" href="tel:+1${n.replace(/\D/g, '')}"><span class="phone-label">${escHtml(label(x))}</span><span class="phone-number">📞 ${escHtml(n)}</span>${two ? `<span class="phone-twin">The FAA lists this number for ${escHtml(two)} too. Listen for the station's name.</span>` : ''}</a>`).join('');
         }
         function renderInfoFrequencies(d, fContainer) {
             const icao = (d.icao || '').toUpperCase();
