@@ -330,6 +330,22 @@
     .drawer-overlay { align-items: center; } .drawer { border-radius: 20px; }
   }
 
+  /* ── Event log ── */
+  .ev-line { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; font-size: 12px; color: var(--sub); } .ev-line span { flex: 1; }
+  #evSort { flex: none; width: auto; min-height: 36px; } #evSeg button { font-family: inherit; }
+  .ev { border-top: 1px solid var(--border); } .ev:first-child { border-top: 0; }
+  .ev > summary { list-style: none; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; cursor: pointer; }
+  .ev > summary::-webkit-details-marker { display: none; }
+  .ev > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 14px; }
+  .ev > summary::after { content: '›'; flex: none; color: #8e8e93; font-size: 17px; line-height: 20px; transform: rotate(90deg); transition: transform 0.2s; } .ev[open] > summary::after { transform: rotate(-90deg); }
+  .ev-t { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+  .ev-t small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; line-height: 1.5; color: var(--sub); } .ev-t small.ev-help { color: #c7c7cc; }
+  .ev-n { flex: none; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .ev.bad .ev-t, .ev.bad .ev-n { color: #ff6961; }
+  .ev-in { padding: 0 14px 10px 48px; }
+  .event-row { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.5; color: var(--sub); } .event-row b { color: var(--text); }
+  .event-detail { flex-basis: 100%; font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+
   /* ── Lists of switches, and folds ── */
   .rows { background: var(--card); border: 1px solid var(--border2); border-radius: 14px; overflow: hidden; margin-bottom: 16px; }
   .row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 14px; border-top: 1px solid var(--border); cursor: pointer; }
@@ -955,7 +971,23 @@
         <!-- ═══ System ═══ -->
         <div id="tabStats" hidden><div id="statsContent"><div class="empty">Loading…</div></div></div>
         <div id="tabDb" hidden><div id="dbContent"><div class="empty">Loading…</div></div></div>
-        <div id="tabEvents" hidden><div id="eventsContent"><div class="empty">Loading…</div></div></div>
+        <div id="tabEvents" hidden>
+          <div id="evBar" hidden>
+            <div class="u-seg big" id="evSeg">
+              <button data-f="problem" onclick="evSet({ show: 'problem' })">Problems</button>
+              <button data-f="system" onclick="evSet({ show: 'system' })">System</button>
+              <button data-f="all" onclick="evSet({ show: 'all' })">All</button>
+            </div>
+            <div class="ev-line" id="evLine"><span>Tap a line to see every single event.</span>
+              <select class="sort-select" id="evSort" onchange="evSet({ sort: this.value })" aria-label="Sort by">
+                <option value="new">Sort: Newest first</option>
+                <option value="many">Sort: Most often</option>
+                <option value="place">Sort: Airport</option>
+              </select>
+            </div>
+          </div>
+          <div id="eventsContent"><div class="empty">Loading…</div></div>
+        </div>
         <div id="tabMaint" hidden>
           <div class="card">
             <div style="font-size:14px;margin-bottom:8px;">Status: <span class="ctl-state" id="maintState">…</span></div>
@@ -1104,9 +1136,9 @@ const PAGES = [
   { id: 'db', icon: '🗄️', name: 'Database', perms: ['stats'], words: 'upstash redis commands month limit quota storage full refuses 500000',
     note: 'How many of this month’s database commands are used, and whether they will last until the end of the month.',
     state: () => _db && (_db.full ? ['LIMIT REACHED', 'bad pill'] : _db.since === null ? ['No count yet'] : [`${_db.percentage} % used`, { urgent: 'bad', warn: 'part' }[dbLevel(_db)] || '']), load: () => loadDb() },
-  { id: 'events', icon: '⚡', name: 'Event log', perms: ['stats'], words: 'errors timeout slow rotation exhausted anomaly api',
-    note: 'Errors, slow answers and key changes of the weather source: the last 100 events of the past 48 hours.',
-    state: () => { const n = _events && _events.filter(e => /^(timeout|error|exhausted)$/.test(e.type)).length; return _events && (n ? [count(n, 'problem'), 'part'] : ['No problems']); }, load: () => loadEvents() },
+  { id: 'events', icon: '⚡', name: 'Event log', perms: ['stats'], words: 'errors problems timeout slow rotation exhausted anomaly api awc avwx filter sort storage',
+    note: 'What went wrong with the weather sources, and what the app has dealt with by itself. The last 200 events of 48 hours are kept (about 35 kB); older ones delete themselves.',
+    state: () => { const n = _events && _events.filter(evBad).length; return _events && (n ? [count(n, 'problem'), 'part'] : ['No problems']); }, load: () => loadEvents() },
   { id: 'maint', icon: '🚧', name: 'Maintenance mode', perms: ['control'], words: 'offline down close lock note back at',
     note: 'Shows the maintenance page instead of the app, to everyone.',
     state: () => _ctl && _ctl.maintenance && (_ctl.maintenance.on ? ['ON', 'bad pill'] : ['Off']), load: () => loadControl() },
@@ -1282,54 +1314,91 @@ function renderDb(d) {
     <div class="u-note">${d.since > 1 ? `Counted since ${dbDay(`${d.month}-${String(d.since).padStart(2, '0')}`)}; what was used before that is not in the number. ` : ''}The app estimates this number from a sample of its own commands. Upstash’s console has the exact one. ${d.full ? '' : `At the limit the database refuses everything until the 1st of the next month. ${DB_FULL.replace('Until then the', 'The')}`}</div>`;
 }
 
-// ── Events log ────────────────────────────────────────────────────────────
-let _events = null;
+// ── Event log ─────────────────────────────────────────────────────────────
+// What weather.js notes down (logApiEvent). Problem: somebody may have to look at it. System: the app has dealt with it by itself.
+// kind: [problem?, icon, what happened (# = number of the AVWX key), what it means and what to do]
+const EV_KINDS = {
+  awcLimit: [1, '⛔', 'AWC: too many requests', 'HTTP 429. AVWX brings the weather, and the AWC is left alone for 5 minutes. This should not happen: the app stays below the 100 calls a minute the AWC allows.'],
+  awcBlock: [1, '⛔', 'AWC blocks the app', 'HTTP 403. AVWX brings the weather, and the AWC is tried again every 5 minutes. If it stays like this for a day, ask the AWC why.'],
+  awcTime:  [1, '⏱️', 'AWC did not answer', 'AVWX brings the weather, and the AWC is tried again after a minute. Now and then is normal.'],
+  awcFault: [1, '❌', 'AWC had an error', 'A fault at the AWC, not in your app. AVWX brings the weather.'],
+  empty:    [1, '🔴', 'All AVWX keys are used up', 'Until midnight UTC the AWC brings the weather. If it happens often, put more people on the AWC source (Access codes) or add a key.'],
+  quota:    [1, '🔴', 'AVWX key # is used up', 'HTTP 429. It is left out until midnight UTC; the other keys go on.'],
+  key:      [1, '🔑', 'AVWX refuses key #', 'The key is wrong, expired or not paid for. Check it in your AVWX account; the other keys go on.'],
+  failed:   [1, '🔴', 'No AVWX key worked', 'Up to three keys were tried for one answer. For METARs, TAFs and airport data the AWC steps in.'],
+  time:     [1, '⏱️', 'AVWX did not answer', 'Nothing came within 9 seconds. Now and then is normal; many in a row mean a fault at AVWX. Another key or the AWC steps in.'],
+  fault:    [1, '❌', 'AVWX had an error', 'A fault at AVWX, not in your app. Another key or the AWC steps in.'],
+  other:    [1, '❓', 'Something new', 'This page does not know this kind of event yet. Open the line to see what was noted.'],
+  none:     [0, '📭', 'No report for this airport', 'AVWX has nothing for it, for example no TAF. Normal, nothing to do.'],
+  slow:     [0, '🐢', 'AVWX was slow', 'The answer took more than 4 seconds, but it came.'],
+  next:     [0, '🔄', 'Another AVWX key took over', 'The first key brought nothing. The reason is under Problems.'],
+};
+function evKind(e) {
+  const d = String(e.detail || ''), code = +(/HTTP (\d{3})/.exec(d) || [])[1] || 0;
+  if (/^AWC /.test(d)) return code === 429 ? 'awcLimit' : code === 403 ? 'awcBlock' : /timed out/.test(d) ? 'awcTime' : 'awcFault';
+  if (e.type === 'error') return code === 429 ? 'quota' : /^40[123]$/.test(code) ? 'key' : code >= 400 && code < 500 ? 'none' : 'fault';
+  if (e.type === 'exhausted') return /daily limit/.test(d) ? 'empty' : 'failed';
+  return { timeout: 'time', slow: 'slow', rotation: 'next' }[e.type] || 'other';
+}
+const evBad = e => !!EV_KINDS[evKind(e)][0];
+const evKey = e => e.key != null && e.key !== '' ? '#' + String(e.key).replace(/^#/, '') : '';
+const evPlace = e => { const s = String(e.station || ''), many = /^(?:batch|dash)\((\d+)\)$/.exec(s); return many ? `dashboard with ${count(+many[1], 'airport')}` : s.length > 24 ? s.slice(0, 24) + '…' : s; };
+const EV_VIEW_KEY = 'efb_admin_events', EV_SHOW = { problem: 'Problems', system: 'System', all: 'All' }, EV_SORT = {
+  new:   (a, b) => b.at - a.at,
+  many:  (a, b) => b.list.length - a.list.length || b.at - a.at,
+  place: (a, b) => (a.place.length > 4) - (b.place.length > 4) || a.place.localeCompare(b.place) || b.at - a.at };   // airports first, then whole dashboards
+let _events = null, _evView = { show: 'problem', sort: 'new' };   // the choice stays on this device
+try { const v = JSON.parse(localStorage.getItem(EV_VIEW_KEY)); if (v && EV_SHOW[v.show] && EV_SORT[v.sort]) _evView = { show: v.show, sort: v.sort }; } catch (e) { /* private mode */ }
+function evSet(v) {
+  Object.assign(_evView, v); try { localStorage.setItem(EV_VIEW_KEY, JSON.stringify(_evView)); } catch (e) { /* private mode */ }
+  renderEvents();
+}
 async function loadEvents() {
-  const el = document.getElementById('eventsContent');
-  if (!_events) el.innerHTML = `<div class="empty">⏳ Loading…</div>`;
+  const el = document.getElementById('eventsContent'), say = (color, text) => { document.getElementById('evBar').hidden = true; el.innerHTML = `<div class="empty" style="color:var(--${color});">${text}</div>`; };
+  if (!_events) say('sub', '⏳ Loading…');
   try {
     const res = await fetch('/api/api-stats', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: _password, admin_name: _adminName, action: 'events' })
     });
-    if (res.status === 401) { el.innerHTML = `<div class="empty" style="color:var(--danger);">❌ Wrong password</div>`; return; }
-    if (res.status === 429) { el.innerHTML = `<div class="empty" style="color:var(--danger);">⏳ Too many failed attempts — try again later</div>`; return; }
-    if (!res.ok) { el.innerHTML = `<div class="empty" style="color:var(--warn);">⚠️ Server error (${res.status})</div>`; return; }
+    if (res.status === 401) return say('danger', '❌ Wrong password');
+    if (res.status === 429) return say('danger', '⏳ Too many failed attempts — try again later');
+    if (!res.ok) return say('warn', `⚠️ Server error (${res.status})`);
     const data = await res.json();
-    _events = Array.isArray(data.events) ? data.events : [];
-    renderEvents(_events); paintMenu();
-  } catch (e) {
-    el.innerHTML = `<div class="empty">⚠️ Failed to load events</div>`;
-  }
+    _events = (Array.isArray(data.events) ? data.events : []).filter(e => e && !(Date.now() - Number(e.ts) > 1728e5));   // the server deletes the whole list 48 h after the last event
+    renderEvents(); paintMenu();
+  } catch (e) { say('sub', '⚠️ Failed to load events'); }
 }
-
-function renderEvents(events) {
-  const el = document.getElementById('eventsContent');
-  const colorMap = { timeout:'var(--danger)', error:'var(--danger)', exhausted:'var(--danger)', slow:'var(--warn)', rotation:'var(--accent)' };
-  const iconMap  = { timeout:'⏱', error:'❌', exhausted:'🔴', slow:'🐢', rotation:'🔄' };
-  const sorted = events.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
-  const head = `<div style="font-size:11px;color:var(--sub);margin-bottom:10px;">${sorted.length} event${sorted.length !== 1 ? 's' : ''}</div>`;
-  if (!sorted.length) { el.innerHTML = head + `<div class="empty">✅ No anomalies recorded</div>`; return; }
-  el.innerHTML = head + sorted.map(e => {
-    const type = String(e.type || 'event');
-    const col  = colorMap[type] || 'var(--sub)';
-    const icon = iconMap[type] || '•';
-    const t    = Number(e.ts) ? new Date(Number(e.ts)).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—';
-    const meta = [
-      e.key != null && e.key !== '' ? 'Key #' + String(e.key).replace(/^#/, '') : '',
-      e.station ? e.station : '',
-      e.ms != null ? e.ms + ' ms' : ''
-    ].filter(Boolean).map(esc).join(' · ');
-    return `<div class="event-row" style="border-left:3px solid ${col};padding:8px 12px;margin-bottom:6px;background:var(--card2);border-radius:0 8px 8px 0;">
-      <div style="display:flex;justify-content:space-between;gap:8px;">
-        <span style="color:${col};font-weight:700;font-size:12px;">${icon} ${esc(type.toUpperCase())}</span>
-        <span style="color:var(--sub);font-size:11px;">${esc(t)}</span>
-      </div>
-      ${meta ? `<div style="font-size:11px;color:var(--sub);margin-top:3px;">${meta}</div>` : ''}
-      ${e.detail ? `<div class="event-detail" style="font-size:11px;margin-top:2px;word-break:break-word;">${esc(e.detail)}</div>` : ''}
-    </div>`;
-  }).join('');
+function renderEvents() {
+  const { show, sort } = _evView, byPlace = sort === 'place', parts = { problem: _events.filter(evBad), system: _events.filter(e => !evBad(e)), all: _events }, el = document.getElementById('eventsContent');
+  document.getElementById('evBar').hidden = !_events.length;
+  document.querySelectorAll('#evSeg button').forEach(b => { const f = b.dataset.f; b.textContent = `${EV_SHOW[f]} ${parts[f].length}`; b.classList.toggle('active', f === show); b.setAttribute('aria-pressed', f === show); });
+  document.getElementById('evSort').value = sort;
+  // Equal events are one line: what happened, how often, when and where
+  const groups = new Map();
+  parts[show].slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).forEach(e => {
+    const kind = evKind(e), place = evPlace(e), id = [kind, /^(key|quota)$/.test(kind) ? evKey(e) : '', byPlace ? place : ''].join('|');
+    if (!groups.has(id)) groups.set(id, { kind, place, key: evKey(e), at: Number(e.ts) || 0, list: [] });
+    groups.get(id).list.push(e);
+  });
+  document.getElementById('evLine').hidden = !groups.size;
+  if (!groups.size) {
+    const other = show === 'problem' ? 'system' : 'problem', n = parts[other].length;
+    el.innerHTML = `<div class="empty">✅ ${{ problem: 'No problems', system: 'Nothing under System', all: 'Nothing was noted' }[show]} in the last 48 hours.${
+      show === 'problem' && n ? `<br><br><button class="btn btn-ghost btn-sm" onclick="evSet({ show: 'system' })">See what the app dealt with by itself (${n})</button>` : ''}</div>`;
+    return;
+  }
+  const ago = ts => Number(ts) ? relTime(new Date(Number(ts)).toISOString()) : 'no time', MAX = 50;
+  el.innerHTML = `<div class="rows">${[...groups.values()].sort(EV_SORT[sort]).map(g => {
+    const [bad, icon, name, help] = EV_KINDS[g.kind], title = name.replace('#', g.key || 'without a number'), first = ago(g.list[g.list.length - 1].ts), last = ago(g.at), where = new Map();
+    g.list.forEach(e => { const p = evPlace(e); if (p) where.set(p, (where.get(p) || 0) + 1); });
+    const places = [...where].sort((a, b) => b[1] - a[1]).map(x => x[0]), when = (first === last ? last : `${last}, first ${first}`) + (byPlace || !places.length ? '' : ' · ' + places.slice(0, 4).join(', ') + (places.length > 4 ? ` +${places.length - 4} more` : ''));
+    return `<details class="ev${bad ? ' bad' : ''}"><summary><span class="ri">${icon}</span><span class="ev-t">${esc(byPlace ? `${(g.place || 'No airport').replace(/^d/, 'D')}: ${title}` : title)}<small>${esc(when)}</small>${byPlace ? '' : `<small class="ev-help">${esc(help)}</small>`}</span><span class="ev-n">${g.list.length}×</span></summary>
+      <div class="ev-in">${byPlace ? `<div class="u-note" style="margin:0 0 8px;">${esc(help)}</div>` : ''}${g.list.slice(0, MAX).map(e => `<div class="event-row"><span>${esc(Number(e.ts) ? new Date(Number(e.ts)).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }) + ' UTC' : '—')}</span>${
+        [evPlace(e) && `<b>${esc(evPlace(e))}</b>`, evKey(e) && `<span>key ${esc(evKey(e))}</span>`, e.ms != null && `<span>${esc((Number(e.ms) / 1000).toFixed(1))} s</span>`, e.detail && `<span class="event-detail">${esc(e.detail)}</span>`].filter(Boolean).join('')}</div>`).join('')}${
+        g.list.length > MAX ? `<div class="event-row">and ${g.list.length - MAX} older ones</div>` : ''}</div></details>`;
+  }).join('')}</div>`;
 }
 
 function esc(v) {

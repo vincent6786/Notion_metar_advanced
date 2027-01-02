@@ -1341,7 +1341,7 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
                 const body = JSON.parse(route.request().postData() || '{}');
                 if (body.password !== SECRET) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
                 if (body.action === 'events') return route.fulfill({ json: { events: [
-                    { ts: 1000, type: 'slow', key: 2, station: 'KOLD', ms: 900, detail: 'older' },
+                    { ts: Date.now() - 36e5, type: 'slow', key: 2, station: 'KOLD', ms: 900, detail: 'older' },
                     { ts: Date.now(), type: 'error', key: 1, station: 'KSFO', ms: 1234, detail: '<img src=x onerror=window.__pwn=1>' }] } });
                 return route.fulfill({ json: { date: '2030-01-01', keys: [], aggregate: { total_usage: 0, total_limit: 0, total_remaining: 0, percentage: 0 } } });
             }
@@ -1400,9 +1400,10 @@ test('one admin console: in-app console removed, usage sheet + admin preview, ad
         await admin.click('#loginBtn');
         await admin.waitForSelector('#mainPanel', { state: 'visible' });
         await admin.click('#tabBtnEvents');
-        await admin.waitForSelector('#eventsContent .event-row');
-        assert.equal(await admin.locator('#eventsContent .event-row').count(), 2);
-        assert.match(await admin.locator('#eventsContent .event-row').first().textContent(), /KSFO/, 'newest first');
+        await admin.waitForSelector('#eventsContent .ev');
+        assert.equal(await admin.locator('#eventsContent .ev').count(), 1, 'problems first: the slow answer is under System');
+        await admin.click('#evSeg [data-f=all]'); assert.equal(await admin.locator('#eventsContent .ev').count(), 2);
+        assert.match(await admin.locator('#eventsContent .ev').first().textContent(), /KSFO/, 'newest first');
         assert.equal(await admin.locator('#eventsContent img').count(), 0, 'detail is escaped');
         assert.match(await admin.textContent('#eventsContent'), /<img src=x/);
         assert.equal(await admin.evaluate(() => window.__pwn), undefined);
@@ -6609,7 +6610,7 @@ async function adminPage(width, over, run) {
             const u = new URL(route.request().url()), b = JSON.parse(route.request().postData() || '{}'), json = j => route.fulfill({ json: j }), { password, admin_name, action, ...rest } = b;
             if (st.fail.includes(action)) return route.fulfill({ status: 500, json: { error: 'Server error' } });
             if (action !== 'get_config' && password !== PW) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
-            if (u.pathname === '/api/api-stats') return json(action === 'events' ? { events: [{ ts: Date.now(), type: 'timeout', key: 1, station: 'KSFO', ms: 8000 }] } : action === 'database' ? { database: st.db } : { date: '2030-01-01', keys: [], aggregate: { total_usage: 50, total_limit: 100, total_remaining: 50, percentage: 50 } });
+            if (u.pathname === '/api/api-stats') return json(action === 'events' ? { events: st.events || [{ ts: Date.now(), type: 'timeout', key: 1, station: 'KSFO', ms: 8000 }] } : action === 'database' ? { database: st.db } : { date: '2030-01-01', keys: [], aggregate: { total_usage: 50, total_limit: 100, total_remaining: 50, percentage: 50 } });
             if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
             if (/^(set_|clear_|update$|aircraft_add|wish_start)/.test(action)) sent.push({ action, ...rest });
             switch (action) {
@@ -6639,6 +6640,34 @@ async function adminPage(width, over, run) {
         assert.deepEqual(errors, []);
     } finally { await browser.close(); server.close(); }
 }
+
+test('admin page: the event log tells problems from what the app dealt with by itself; equal events are one line; three ways to sort; the choice stays', { timeout: 90000 }, async () => {
+    const H = 36e5, ev = (ago, type, key, station, detail) => ({ ts: Date.now() - ago * H, type, key: key && '#' + key, station, ms: 1234, detail });
+    const system = [...['KMHR', 'KSMF', 'KMHR', 'KLVK', 'KMHR', 'KSMF'].map((s, i) => ev(1 + i, 'error', 1, s, 'HTTP 400')), ev(0.5, 'rotation', 1, 'KMHR', 'fell back to key #2'), ev(9, 'slow', 2, 'RCTP', null)];
+    const events = [...system, ev(0.1, 'error', null, 'dash(10)', 'AWC metar: AWC HTTP 429'), ev(2, 'timeout', 1, 'KSFO', 'request aborted after 9s'), ev(3, 'timeout', 2, 'KOAK', 'request aborted after 9s'), ev(4, 'error', 3, 'KMHR', 'HTTP 401'), ev(5, 'error', 2, 'KMHR', 'HTTP 401'),
+        ev(6, 'exhausted', null, 'KMHR', 'all keys at daily limit'), ev(7, 'brandnew', null, '<b>x</b>', '<img src=x onerror=window.__pwn=1>'), ev(50, 'exhausted', null, 'KOLD', 'all keys tried and failed')];
+    await adminPage(390, { events }, async ({ page, st, says, signIn }) => {
+        const lines = () => page.$$eval('#eventsContent .ev', e => e.map(x => [x.querySelector('.ev-t').firstChild.textContent, x.querySelector('.ev-n').textContent, x.classList.contains('bad')]));
+        const tabs = () => page.$$eval('#evSeg button', e => e.map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? ' *' : '')));
+        await says('Events', '7 problems'); await page.click('#tabBtnEvents'); await page.waitForSelector('#eventsContent .ev');
+        assert.deepEqual(await tabs(), ['Problems 7 *', 'System 8', 'All 15'], 'the one from two days ago is gone');
+        assert.deepEqual(await lines(), [['AWC: too many requests', '1×', true], ['AVWX did not answer', '2×', true], ['AVWX refuses key #3', '1×', true], ['AVWX refuses key #2', '1×', true], ['All AVWX keys are used up', '1×', true], ['Something new', '1×', true]], 'an unknown kind is a problem, not hidden');
+        assert.match(await page.textContent('#eventsContent .ev >> nth=0'), /6 min ago · dashboard with 10 airports/); assert.match(await page.textContent('#eventsContent .ev >> nth=1'), /2 h ago, first 3 h ago · KSFO, KOAK/);
+        assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('#eventsContent img, #eventsContent .ev b b').length, window.__pwn]), [0, undefined], 'what was noted is shown as text');
+        await page.click('#eventsContent .ev summary >> nth=1'); assert.match(await page.textContent('#eventsContent .ev[open] .event-row >> nth=1'), /\d{1,2} \w{3}, \d\d:\d\d:\d\d UTC\s*KOAK\s*key #2\s*1\.2 s\s*request aborted after 9s/);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'nothing sticks out');
+        await page.click('#evSeg [data-f=system]'); assert.deepEqual(await lines(), [['Another AVWX key took over', '1×', false], ['No report for this airport', '6×', false], ['AVWX was slow', '1×', false]]);
+        assert.match(await page.textContent('#eventsContent .ev >> nth=1'), /KMHR, KSMF, KLVK/, 'the airport it happened at most often comes first');
+        await page.selectOption('#evSort', 'many'); assert.equal((await lines())[0][0], 'No report for this airport');
+        await page.selectOption('#evSort', 'place'); await page.click('#evSeg [data-f=all]');
+        assert.deepEqual((await lines()).map(l => l[0]), ['KLVK: No report for this airport', 'KMHR: Another AVWX key took over', 'KMHR: No report for this airport', 'KMHR: AVWX refuses key #3', 'KMHR: AVWX refuses key #2', 'KMHR: All AVWX keys are used up', 'KOAK: AVWX did not answer', 'KSFO: AVWX did not answer', 'KSMF: No report for this airport', 'RCTP: AVWX was slow', '<b>x</b>: Something new', 'Dashboard with 10 airports: AWC: too many requests']);
+        // the next visit: the same view. Nothing but harmless events: the menu and the page say so
+        st.events = system; await signIn(); await says('Events', 'No problems'); await page.click('#tabBtnEvents'); await page.waitForSelector('#eventsContent .ev'); assert.deepEqual([await tabs(), await page.inputValue('#evSort')], [['Problems 0', 'System 8', 'All 8 *'], 'place']);
+        await page.click('#evSeg [data-f=problem]'); assert.match(await page.textContent('#eventsContent'), /No problems in the last 48 hours/); assert.equal(await page.isVisible('#evSort'), false);
+        await page.click('#eventsContent button'); assert.deepEqual(await tabs(), ['Problems 0', 'System 8 *', 'All 8']);
+        st.events = []; await signIn(); await page.click('#tabBtnEvents'); await page.waitForFunction(() => /Nothing under System in the last 48 hours/.test(document.getElementById('eventsContent').textContent)); assert.equal(await page.isVisible('#evSeg'), false);
+    });
+});
 
 test('admin page (5.70.0): one menu that says what is on; pages open from it, back closes what lies on top, then the page; nothing sticks out on a phone', { timeout: 90000 }, async () => {
     await adminPage(390, {}, async ({ page, st, sent, says, open, back, signIn }) => {
