@@ -1907,6 +1907,58 @@ async function leafletPage(browser, base) {
     return page;
 }
 
+test('wind on the map (5.73.0): streaks only where a report has a wind, the way it blows, for a few seconds; none with the slider, a route, an FAA chart, the switch off or Reduce Motion; every theme has a colour that shows on the dark map', { timeout: 90000 }, async () => {
+    const server = await serve(), browser = await playwright[ENGINE].launch();
+    try {
+        const page = await leafletPage(browser, `http://127.0.0.1:${server.address().port}`), errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.evaluate(() => {
+            localStorage.clear(); multiAirports = ['KSFO', 'KSJC', 'KOAK', 'KLAX'];
+            const old = h => Date.now() - h * 36e5, m = (value, speed, h, unit) => ({ metar: { raw: 'X', flight_rules: 'VFR', time: { dt: new Date(old(h)).toISOString() }, wind_direction: { value }, wind_speed: { value: speed }, units: { wind_speed: unit || 'kt' } } });
+            multiDataCache = { KSFO: m(270, 10, .3, 'm/s'), KSJC: m(0, 0, .3), KOAK: m(null, 4, .3), KLAX: m(90, 20, 5) };   // from the west at 19 kt; calm; variable; five hours old
+            setTab('dashboard'); setDashView('map');
+            const el = document.getElementById('multiMap'), panes = {}, P = { KSFO: [100, 150], KSJC: [300, 150], KOAK: [100, 560], KLAX: [300, 560] };
+            Object.assign(_multiMapInstance, { getPane: n => panes[n], createPane: n => el.appendChild(panes[n] = document.createElement('div')), getZoom: () => 8, containerPointToLayerPoint: () => ({ x: 0, y: 0 }), latLngToContainerPoint: p => Array.isArray(p) ? { x: p[1], y: p[0] } : p });
+            _multiMapMarkers = Object.entries(P).map(([i, [x, y]]) => ({ _mapIcao: i, getLatLng: () => ({ x, y }), setIcon() {}, setPopupContent() {} }));
+            // the station dots: from the south at 12 kt; calm; variable; too old; a dashboard airport (it has a pin already)
+            window._mapTilesInView = () => ['t']; const s = (id, y, x, h, wind) => [id, y, x, 'VFR', old(h) / 1000, `METAR ${id} 010000Z ${wind} 10SM CLR 12/06 A3012`, id];
+            _mapTiles.t = { at: Date.now(), list: [s('KHWD', 360, 100, .3, '18012G20KT'), s('KPAO', 360, 200, .3, '00000KT'), s('KNUQ', 360, 300, .3, 'VRB04KT'), s('KSQL', 460, 200, 5, '27010KT'), s('KSFO', 150, 100, .3, '27019KT')] };
+            /* covered points near a place (within r), and how the light lies in each streak: along x and along y, head minus middle */
+            window.__near = (x0, y0, r) => { const c = document.querySelector('.map-wind'); if (!c || !c.width) return { n: 0 }; const k = c.width / el.clientWidth, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, a = (x, y) => d[(Math.round(y * k) * c.width + Math.round(x * k)) * 4 + 3] || 0;
+                let n = 0, wide = [1e9, -1e9], high = [1e9, -1e9]; const lean = (from, to, at) => { let s = [], sum = 0; const end = () => { if (s.length > 8) { const w = s.reduce((q, v) => q + v[1], 0); sum += s.reduce((q, v) => q + v[0] * v[1], 0) / w - (s[0][0] + s[s.length - 1][0]) / 2; } s = []; }; for (let i = from; i <= to; i++) { const v = at(i); if (v > 6) s.push([i, v]); else end(); } end(); return sum; };
+                let east = 0, south = 0; for (let y = y0 - r; y <= y0 + r; y++) { for (let x = x0 - r; x <= x0 + r; x++) if (a(x, y) > 6) { n++; wide = [Math.min(wide[0], x), Math.max(wide[1], x)]; high = [Math.min(high[0], y), Math.max(high[1], y)]; } east += lean(x0 - r, x0 + r, x => a(x, y)); }
+                for (let x = x0 - r; x <= x0 + r; x++) south += lean(y0 - r, y0 + r, y => a(x, y)); return { n, w: wide[1] - wide[0], h: high[1] - high[0], east, south }; };
+            _mapWindPlay(4000);
+        });
+        assert.deepEqual(await page.evaluate(() => mapWinds().map(o => [o.id, o.v, Math.round(o.a * 180 / Math.PI) % 360, o.few])), [['KSFO', 19, 90, false], ['KHWD', 12, 0, true]]);
+        await page.waitForFunction(() => __near(100, 150, 95).n > 60 && __near(100, 360, 70).n > 15, null, { polling: 50 });
+        const r = await page.evaluate(async () => { const o = { sf: [], hw: [], none: 0 }; for (let i = 0; i < 8; i++) { o.sf.push(__near(100, 150, 95)); o.hw.push(__near(100, 360, 70)); for (const [x, y] of [[300, 150], [200, 360], [300, 360], [200, 460], [300, 560], [100, 560]]) o.none += __near(x, y, 40).n; await new Promise(ok => setTimeout(ok, 90)); } const P = document.querySelector('.map-wind').parentElement; o.pane = [P.style.zIndex, getComputedStyle(P).pointerEvents]; return o; });
+        const sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
+        assert.equal(r.none, 0, 'nothing for calm, variable or old reports, and nothing between the places'); assert.deepEqual(r.pane, ['350', 'none'], 'below the areas, the dots and the pins, and no tap is taken');
+        assert.ok(sum(r.sf, 'w') > sum(r.sf, 'h') && sum(r.sf, 'east') > 0, 'west wind: the streaks lie east–west and their heads point east ' + JSON.stringify(r.sf[3])); assert.ok(sum(r.hw, 'h') > sum(r.hw, 'w') && sum(r.hw, 'south') < 0, 'south wind: heads to the north ' + JSON.stringify(r.hw[3]));
+        // new reports while they drift: the same run goes on with the same streaks; then it ends by itself and leaves nothing behind
+        assert.deepEqual(await page.evaluate(() => { const a = _mapWindRun, s = a.all[0].s; _mapWindPlay(900); return [_mapWindRun === a, a.all[0].s === s]; }), [true, true]); await page.waitForFunction(() => !_mapWindRun && document.querySelector('.map-wind').width === 0, null, { timeout: 8000 });
+        // gone while the map moves, back a moment later
+        assert.equal(await page.evaluate(() => { _mapWindPlay(9000); const was = !!_mapWindRun; __h.movestart.forEach(f => f()); return was && !_mapWindRun; }), true); await page.evaluate(() => __h.moveend.forEach(f => f())); await page.waitForFunction(() => !!_mapWindRun, null, { timeout: 5000 });
+        const stops = async (what, on, off) => { await page.evaluate(() => _mapWindPlay(9000)); assert.equal(await page.evaluate(() => !!_mapWindRun), true, what + ': it ran before'); await page.evaluate(on); await page.waitForFunction(() => !_mapWindRun, null, { timeout: 5000 }); assert.equal(await page.evaluate(() => { _mapWindPlay(900); return !!_mapWindRun; }), false, what); await page.evaluate(off); };
+        await stops('forecast slider', () => { _mapStep = 2; }, () => { _mapStep = 0; }); await stops('route', () => { _routeMode = true; }, () => { _routeMode = false; }); await stops('FAA chart', () => localStorage.setItem('efb_map_base', 'vfr'), () => localStorage.removeItem('efb_map_base'));
+        await stops('Spellbound draws its own', () => document.body.classList.add('theme-spellbound'), () => document.body.classList.remove('theme-spellbound'));
+        // back at NOW, back from an FAA chart: once more, by itself. Over satellite pictures with a dark edge, in Spellbound too
+        const plays = () => page.waitForFunction(() => !!_mapWindRun, null, { timeout: 5000 }), still = () => page.evaluate(() => !!_mapWindRun);
+        await page.evaluate(() => { mapSetStep(2); }); await page.waitForTimeout(600); assert.equal(await still(), false); await page.evaluate(() => mapSetStep(0)); await plays();
+        await page.evaluate(() => mapBaseSet('ifr')); await page.waitForTimeout(600); assert.equal(await still(), false); await page.evaluate(() => mapBaseSet('default')); await plays();
+        await page.evaluate(() => { document.body.classList.add('theme-spellbound'); mapBaseSet('sat'); }); await plays(); await page.evaluate(() => { document.body.classList.remove('theme-spellbound'); mapBaseSet('default'); }); await plays();
+        // the dots are hidden when more than 16 map sections are in view: no wind for them then, only for the dashboard's airports; the same with the station layer off
+        assert.deepEqual(await page.evaluate(() => { const ids = () => mapWinds().map(o => o.id), was = window._mapTilesInView, out = [ids()]; window._mapTilesInView = () => Array.from({ length: 17 }, () => 't'); out.push(ids()); window._mapTilesInView = was; localStorage.setItem('efb_map_stations', 'off'); out.push(ids()); localStorage.removeItem('efb_map_stations'); return out; }), [['KSFO', 'KHWD'], ['KSFO'], ['KSFO']]);
+        // the switch in the layers: at once, remembered, and part of the settings that go to the user's other devices
+        await page.evaluate(() => { _mapWindPlay(9000); mapLayersPanel(true); }); const tap = () => page.evaluate(() => { const l = [...document.querySelectorAll('#mapLayersPanel .ml-row')].filter(r => r.textContent.trim() === 'Wind'); l[0].querySelector('input').click(); return l.length; }); assert.equal(await tap(), 1);
+        assert.deepEqual(await page.evaluate(() => [!!_mapWindRun, localStorage.getItem('efb_map_wind'), 'efb_map_wind' in SYNC_KEYS, mapWinds().length]), [false, 'off', true, 0]); await tap(); await page.waitForFunction(() => !!_mapWindRun, null, { timeout: 5000 });
+        await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForFunction(() => !_mapWindRun, null, { timeout: 5000 }); await page.emulateMedia({ reducedMotion: 'no-preference' });
+        // every theme: light enough on the map's sea (#262626)
+        const weak = await page.evaluate(() => { const L = c => { const [r, g, b] = c.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, was = document.body.className, out = []; for (const [n, k] of Object.entries(THEME_CLASSES)) { document.body.className = was.replace(/\b(theme-\w+|cockpit-dark)\b/g, '') + ' ' + (k || ''); const v = getComputedStyle(document.body).getPropertyValue('--map-wind').split(',').map(Number), q = (L(v) + .05) / (L([38, 38, 38]) + .05); if (!(q > 4)) out.push([n, v.join(), q.toFixed(1)]); } document.body.className = was; return out; });
+        assert.deepEqual(weak, []); assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('map opens on the default airport: saved-value fallback, saved coords, deferred centre unless the user moved', { timeout: 90000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -5934,7 +5986,7 @@ test('map layers: SIGMET / G-AIRMET time filter, 180° wrap, popups escaped, Lay
         // Layers button: in the map toolbar, panel opens with its switches, choices saved
         await page.evaluate(() => { setDashView('map'); document.getElementById('mapLayersBtn').click(); });
         assert.equal(await page.getAttribute('#mapLayersBtn', 'aria-expanded'), 'true');
-        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 4, 'hazards, stations, TFRs, PIREPs (webcams only when the admin allows it)');
+        assert.equal(await page.locator('#mapLayersPanel input[type=checkbox]').count(), 5, 'hazards, stations, TFRs, PIREPs, wind (webcams only when the admin allows it)');
         await page.evaluate(() => { const c = document.querySelectorAll('#mapLayersPanel input[type=checkbox]')[1]; c.checked = false; c.dispatchEvent(new Event('change')); });
         assert.equal(await page.evaluate(() => localStorage.getItem('efb_map_stations')), 'off');
         assert.equal(await page.evaluate(() => mapLayerOn('stations')), false);
@@ -11685,7 +11737,7 @@ test('Spellbound map (5.71.0): blank paper, then the wind of each report at its 
     // a map of our own with three airports (the map library comes from outside and is not there in the tests)
     const lay = page => page.evaluate(() => {
         const el = document.createElement('div'), panes = {}, h = {}; el.id = 'fakeMap'; el.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:600px;z-index:9'; document.body.append(el);
-        _multiMapInstance = { getContainer: () => el, getPane: n => panes[n], createPane: n => { const p = document.createElement('div'); el.append(p); return panes[n] = p; }, on(ev, f) { ev.split(' ').forEach(e => (h[e] = h[e] || []).push(f)); return this; }, fire: e => (h[e] || []).forEach(f => f()), containerPointToLayerPoint: () => ({ x: 0, y: 0 }), latLngToContainerPoint: p => p, _efbBase: { isLoading: () => false } };
+        _multiMapInstance = { getContainer: () => el, getPane: n => panes[n], createPane: n => { const p = document.createElement('div'); el.append(p); return panes[n] = p; }, on(ev, f) { ev.split(' ').forEach(e => (h[e] = h[e] || []).push(f)); return this; }, fire: e => (h[e] || []).forEach(f => f()), getZoom: () => 6, containerPointToLayerPoint: () => ({ x: 0, y: 0 }), latLngToContainerPoint: p => p, _efbBase: { isLoading: () => false } };
         _multiMapMarkers = [['KMHR', 110, 130], ['KSFO', 290, 300], ['KSMF', 110, 480]].map(([i, x, y]) => ({ _mapIcao: i, getLatLng: () => ({ x, y }) }));
         /* what is drawn: share of the paper that is covered, and the strokes near each airport and far from all of them */
         window.__see = () => { const c = document.querySelector('.sp-chart'); if (!c || !c.width) return { all: 0 }; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, k = c.width / 390, n = { all: 0, KMHR: 0, KSFO: 0, KSMF: 0, far: 0 }, A = { KMHR: [110, 130], KSFO: [290, 300], KSMF: [110, 480] }; let t = 0;
@@ -11698,6 +11750,9 @@ test('Spellbound map (5.71.0): blank paper, then the wind of each report at its 
         assert.deepEqual(await strokes(), { far: 0, KSMF: 0 }, 'nothing between the airports, nothing for a variable wind');
         await page.waitForTimeout(4300); await page.evaluate(() => _multiMapInstance.fire('movestart')); assert.equal((await page.evaluate(() => __see())).all, 0, 'gone while the map moves'); await page.evaluate(() => _multiMapInstance.fire('moveend')); assert.deepEqual(await strokes(), { far: 0, KSMF: 0 });
         await none('forecast slider', () => { _mapStep = 3; }); await none('route', () => { _mapStep = 0; _routeMode = true; }); await none('FAA chart', () => { _routeMode = false; localStorage.setItem('efb_map_base', 'vfr'); });
+        await none('switched off in the layers (5.73.0)', () => { localStorage.removeItem('efb_map_base'); localStorage.setItem('efb_map_wind', 'off'); }); await page.evaluate(() => mapLayerSet('wind', true)); await strokes(); await page.evaluate(() => mapLayerSet('wind', false)); await page.waitForFunction(() => __see().all === 0); await page.evaluate(() => mapLayerSet('wind', true)); await strokes();
+        // new reports while the ink moves: it goes on with them, without starting over
+        await page.evaluate(() => { multiDataCache.KSMF.metar = { ...multiDataCache.KSMF.metar, wind_direction: { value: 90, repr: '090' }, wind_speed: { value: 20 } }; spellTell('wind'); }); await page.waitForFunction(() => { const s = __see(); return s.KSMF > 20 && s.KMHR > 20; }, null, { timeout: 2500 }); await page.evaluate(() => { multiDataCache.KSMF.metar.wind_direction = { value: null, repr: 'VRB' }; });
         await page.evaluate(() => { localStorage.removeItem('efb_map_base'); _multiMapInstance.fire('moveend'); }); await strokes(); await page.evaluate(() => setTheme('default')); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0); await page.evaluate(() => { _multiMapInstance.fire('movestart'); _multiMapInstance.fire('moveend'); spellTell('map'); }); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0, 'and no more without the theme');
     });
     for (const o of [{ ls: { ...SP_CALM, efb_spell_small: 'off' } }, { ls: SP_CALM, calm: true }]) await spellApp(o, async ({ page, start }) => { await start(); await page.evaluate(async () => { multiDataCache.KMHR = { metar: await secureFetch('/api/weather?type=metar&station=KMHR') }; }); await lay(page); await page.evaluate(() => spellTell('map')); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => document.querySelectorAll('.sp-chart').length), 0); });

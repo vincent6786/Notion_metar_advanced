@@ -363,9 +363,9 @@
   }
 
   /* ================================================================ 9  THE MAP, an old chart: when it opens, ink spreads from the airports over the blank paper and the seals are pressed on. Then the wind of each report crosses the paper for a few
-     seconds, at its own airport only (nothing is made up for the land between them), and again after the map was moved. Not over FAA charts and satellite pictures, not while the forecast slider or a route is in use */
+     seconds, at its own airport only (nothing is made up for the land between them), and again after the map was moved. Not over FAA charts and satellite pictures (there app.js draws the streaks of the other themes), not while the forecast slider or a route is in use */
   const leaf = () => { try { return _multiMapInstance; } catch (e) { return null; } }, plain = () => { try { return _mapStep === 0 && !_routeMode && mapBaseGet() === 'default'; } catch (e) { return false; } };
-  const winds = () => { try { return _multiMapMarkers.map(k => { const m = (multiDataCache[k._mapIcao] || {}).metar, d = m && m.wind_direction && m.wind_direction.value, v = m ? reading(m).wind[1] : 0; return typeof d === 'number' && v > 0 ? { k, v, a: (d + 180) * Math.PI / 180 } : null; }).filter(Boolean); } catch (e) { return []; } };
+  const winds = () => { try { return mapWinds(); } catch (e) { return []; } };      // app.js: the same places, the same switch (Wind in the layers) as in every other theme
   let ink, blot, inked = 0, opening = 0;
   /* one blot with a ragged, soft edge, in a box of 256 x 256 */
   function blotOf() {
@@ -374,26 +374,26 @@
     return c;
   }
   function chart(open) {
-    const m = leaf(), el = m && m.getContainer && m.getContainer(); cancelAnimationFrame(inked); if (ink) ink.width = 0; if (!on || quiet() || !el || !el.offsetWidth || !plain()) return;
+    const m = leaf(), el = m && m.getContainer && m.getContainer(); cancelAnimationFrame(inked); inked = 0; chart.more = false; if (ink) ink.width = 0; if (!on || quiet() || !el || !el.offsetWidth || !plain()) return;
     const P = m.getPane('spell') || m.createPane('spell'), c = ink || (ink = make('canvas', 'sp-chart')), x = c.getContext('2d'); P.style.zIndex = 350; P.style.pointerEvents = 'none'; if (c.parentElement !== P) P.append(c);      // above the paper, below every area, dot and seal
-    if (!chart.hears) { chart.hears = true; m.on('movestart zoomstart', () => { if (!opening) { cancelAnimationFrame(inked); if (ink) ink.width = 0; } }); m.on('moveend', () => { clearTimeout(chart.again); if (!opening) chart.again = setTimeout(() => { if (!opening) chart(false); }, 420); }); }
+    if (!chart.hears) { chart.hears = true; m.on('movestart zoomstart', () => { if (!opening) { cancelAnimationFrame(inked); inked = 0; if (ink) ink.width = 0; } }); m.on('moveend', () => { clearTimeout(chart.again); if (!opening) chart.again = setTimeout(() => { if (!opening) chart(false); }, 420); }); }
     let w = 0, h = 0, d = 1, W = null, B = null, t1 = 0; const t0 = performance.now(), color = document.body.classList.contains('spell-moon') ? ['#161722', '240,217,168'] : ['#F3DEB9', '58,36,17'], long = open ? 7000 : 4500, full = chart.seen ? 700 : 1500;      // the first time slowly, later quickly
     const fit = k => { const p = m.containerPointToLayerPoint([0, 0]); c.style.cssText = `position:absolute;left:${p.x}px;top:${p.y}px;width:${el.clientWidth}px;height:${el.clientHeight}px`; if (w !== el.clientWidth || h !== el.clientHeight || d !== k) { w = el.clientWidth; h = el.clientHeight; d = k; c.width = Math.round(w * d); c.height = Math.round(h * d); } x.setTransform(d, 0, 0, d, 0, 0); };
-    const where = k => m.latLngToContainerPoint(k.getLatLng()), busy = () => { const b = m._efbBase; return !b || !!(b.isLoading && b.isLoading()); };
+    const where = k => m.latLngToContainerPoint(k.ll ? k.ll() : k.getLatLng()), busy = () => { const b = m._efbBase; return !b || !!(b.isLoading && b.isLoading()); };
     if (open) { opening = 1; clearTimeout(chart.done); chart.done = setTimeout(() => { opening = 0; el.classList.remove('sp-ink'); }, 4200); $$('.map-pin-wrap', el).forEach((e, i) => e.style.setProperty('--k', Math.min(i, 26))); el.classList.remove('sp-ink'); void el.offsetWidth; el.classList.add('sp-ink'); blot = blot || blotOf(); }
     const step = t => {
-      if (!on || !el.offsetWidth || !plain()) { c.width = 0; return; } const T = t - t0;
+      if (!on || !el.offsetWidth || !plain()) { c.width = 0; inked = 0; return; } const T = t - t0;
       if (open && !t1) {      // blank paper; as soon as the pictures of the map are here (or after a moment) the blots grow
         fit(.6); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.fillStyle = color[0]; x.fillRect(0, 0, w, h);
         if (!B) { if (T < 220 || (busy() && T < 1500)) { inked = requestAnimationFrame(step); return; } const s = (() => { try { return _multiMapMarkers.map(where).filter(p => p.x > 0 && p.y > 0 && p.x < w && p.y < h).slice(0, 9); } catch (e) { return []; } })(); B = [...s, ...[[.16, .14], [.84, .2], [.5, .5], [.14, .62], [.86, .7], [.4, .92]].map(q => ({ x: q[0] * w, y: q[1] * h }))].map((p, i) => ({ x: p.x, y: p.y, d: i < s.length ? i * .035 : .22 + Math.random() * .2, a: Math.random() * 6.3 })); B.t = t; }
         const q = (t - B.t) / full, far = Math.hypot(w, h) * .62; x.globalCompositeOperation = 'destination-out'; for (const b of B) { const k = clamp((q - b.d) / (1 - b.d)), r = far * (.12 * Math.sqrt(k) + .88 * k * k); if (r > 1) { x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.drawImage(blot, -r, -r, 2 * r, 2 * r); x.restore(); } }
         if (q >= 1) { t1 = t; chart.seen = true; } inked = requestAnimationFrame(step); return;
       }
-      if (!t1) t1 = t; if (!W) W = winds().map((o, i) => ({ ...o, s: [-2, -1, 0, 1, 2].map(n => ({ n, p: (i * .37 + (n + 2) * .382) % 1, w: (Math.random() - .5) * 6, z: 1800 + Math.random() * 500 })) })); const q = (t - t1) / long; if (q >= 1 || !W.length) { c.width = 0; return; }
-      fit(Math.min(2, devicePixelRatio || 1)); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.lineCap = 'round'; const all = clamp((t - t1) / 500) * clamp((1 - q) * long / 1100);
+      if (!t1) t1 = t; if (!W || chart.more) { const had = new Map((W || []).map(o => [o.id, o])); chart.more = false; W = winds().map((o, i) => { const b = had.get(o.id); return { ...o, few: o.few ? .62 : 1, t: b ? b.t : t, s: b ? b.s : (o.few ? [-.5, .5] : [-2, -1, 0, 1, 2]).map(n => ({ n, p: (i * .37 + (n + 2) * .382) % 1, w: (Math.random() - .5) * 6, z: 1800 + Math.random() * 500 })) }; }); } const q = (t - t1) / long; if (q >= 1 || !W.length) { c.width = 0; inked = 0; return; }
+      fit(Math.min(2, devicePixelRatio || 1)); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); x.lineCap = 'round'; const last = clamp((1 - q) * long / 1100);
       for (const o of W) {
-        const p = where(o.k); if (p.x < -90 || p.y < -90 || p.x > w + 90 || p.y > h + 90) continue; const far = clamp(86 + o.v * 2, 86, 160), len = clamp(16 + o.v, 16, 48); x.save(); x.translate(p.x, p.y); x.rotate(o.a);      // now "up" is where the wind goes
-        for (const s of o.s) { const u = ((t - t1) / s.z + s.p) % 1, y = (.5 - u) * far, X = s.n * 14 + s.w, a = Math.sin(u * Math.PI) * all * .8, g = x.createLinearGradient(0, y + len / 2, 0, y - len / 2); g.addColorStop(0, `rgba(${color[1]},0)`); g.addColorStop(1, `rgba(${color[1]},${a.toFixed(3)})`); x.strokeStyle = g; x.lineWidth = 1.7; x.beginPath(); x.moveTo(X, y + len / 2); x.quadraticCurveTo(X + Math.sin(u * 5 + s.p * 9) * len * .07, y, X, y - len / 2); x.stroke(); }
+        const p = where(o); if (p.x < -90 || p.y < -90 || p.x > w + 90 || p.y > h + 90) continue; const far = clamp(86 + o.v * 2, 86, 160) * o.few, len = clamp(16 + o.v, 16, 48) * o.few; x.save(); x.translate(p.x, p.y); x.rotate(o.a);      // now "up" is where the wind goes
+        for (const s of o.s) { const u = ((t - t1) / s.z + s.p) % 1, y = (.5 - u) * far, X = s.n * 14 * o.few + s.w, a = Math.sin(u * Math.PI) * clamp((t - o.t) / 500) * last * (o.few < 1 ? .6 : .8), g = x.createLinearGradient(0, y + len / 2, 0, y - len / 2); g.addColorStop(0, `rgba(${color[1]},0)`); g.addColorStop(1, `rgba(${color[1]},${a.toFixed(3)})`); x.strokeStyle = g; x.lineWidth = o.few < 1 ? 1.3 : 1.7; x.beginPath(); x.moveTo(X, y + len / 2); x.quadraticCurveTo(X + Math.sin(u * 5 + s.p * 9) * len * .07, y, X, y - len / 2); x.stroke(); }
         x.restore();
       }
       inked = requestAnimationFrame(step);
@@ -408,7 +408,7 @@
       const r = now(), b = place && $('.sp-seal', place), had = b && b.dataset.c, m = metar(), same = asked != null && m && m.raw === asked; asked = null; if (r && pulled == null) shine(r, 1.2); title(); if (said && said.classList.contains('say')) tells();
       if (b && !place.hidden && (b.dataset.c !== had || same)) stamp(b, true); soon(380);
     },
-    taf() { candle(); }, zone() { candle(); }, tab() { candle(); title(); enter(); }, pane() { candle(); title(); enter(); }, figures() { signs(); }, map() { chart(true); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
+    taf() { candle(); }, zone() { candle(); }, tab() { candle(); title(); enter(); }, pane() { candle(); title(); enter(); }, figures() { signs(); }, map() { chart(true); }, wind() { if (inked) chart.more = true; else if (!opening) chart(false); }, refresh() { const m = metar(); asked = m ? m.raw : ''; cast(); }, post(step) { post(step); }, sent() { send(); }, decoded(open) { decoded(open); }
   };
   let asked = null;      // the refresh button was tapped while this report was on the screen
   addEventListener('click', e => { if (on && e.target.closest && e.target.closest('.top-bar [onclick="loadData(true)"]')) TELL.refresh(); }, true);      // before the app itself answers the tap

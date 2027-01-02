@@ -3245,6 +3245,18 @@
             box-shadow: 0 1px 5px rgba(0,0,0,0.5);
         }
         .multi-map-locate:hover { background: #2c2c2e; }
+        /* Wind on the map (5.73.0): the colour of its streaks (r, g, b). The map is dark in every theme */
+        body { --map-wind: 190, 218, 255; }
+        body.cockpit-dark { --map-wind: 255, 84, 66; }
+        body.theme-sectional { --map-wind: 255, 168, 205; }
+        body.theme-ifr { --map-wind: 128, 206, 255; }
+        body.theme-phosphor { --map-wind: 110, 255, 158; }
+        body.theme-contrast { --map-wind: 255, 255, 255; }
+        body.theme-aurora { --map-wind: 140, 242, 222; }
+        body.theme-sunset { --map-wind: 255, 190, 140; }
+        body.theme-graphite { --map-wind: 232, 234, 238; }
+        body.theme-christmas { --map-wind: 246, 222, 160; }
+        body.theme-newyear { --map-wind: 246, 218, 138; }
         .map-pin-wrap { background: transparent !important; border: none !important; }
         .map-pin {
             display: flex;

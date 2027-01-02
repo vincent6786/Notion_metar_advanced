@@ -11,8 +11,8 @@ window.RELEASES = [
  "date": "2027-01-02",
  "sha": null,
  "prev": "b5548c8",
- "summary": "v5.73.0: official frequencies for the US and Taiwan, ATIS / AWOS / ASOS telephone numbers",
- "commits": 1,
+ "summary": "v5.73.0: official frequencies for the US and Taiwan, ATIS / AWOS / ASOS telephone numbers, and the wind on the map in every theme",
+ "commits": 2,
  "items": [
   {
    "icon": "📞",
@@ -23,6 +23,11 @@ window.RELEASES = [
    "icon": "📻",
    "title": "Official frequencies",
    "desc": "US airports now come from the FAA, Taiwan from the CAA, with the tower's hours and the date of the list. Many old entries were wrong."
+  },
+  {
+   "icon": "💨",
+   "title": "Wind on the map",
+   "desc": "Dashboard → Map: for a few seconds you see the wind of each report drift past its airport. Switch: ◫ Layers."
   }
  ],
  "notes": [
@@ -30,7 +35,8 @@ window.RELEASES = [
   "Checked: every US frequency against the FAA's raw table, and against the text of three volumes of the printed Chart Supplement of the same edition (ATIS, weather and ground frequencies and CTAF all the same; what differs is a clearance through a center). Of the 2,282 US airports in the old list, 1,356 were right, 453 showed a frequency that the FAA does not list, and 852 lacked at least one.",
   "Five airports have a new FAA code (KFTG → KCFO, KGBN → KGXF, KHTO → KJPX, KPBI → KDJT, KXFL → KFIN). Both codes show the same frequencies.",
   "core.js renderInfoFrequencies: readable names, rows for approach, departure, center and flight service, the tower's name and hours, the source with its date (amber after 8 weeks). It is used as well when the airport's own data cannot be loaded.",
-  "The telephone section was empty for every airport, because its numbers were expected from a source that never sent any. It is above the frequencies now and is shown for US airports only. The Help spoke of built-in numbers for Taiwan, which did not exist."
+  "The telephone section was empty for every airport, because its numbers were expected from a source that never sent any. It is above the frequencies now and is shown for US airports only. The Help spoke of built-in numbers for Taiwan, which did not exist.",
+  "app.js mapWinds() and _mapWindPlay(): five streaks at each dashboard airport and two small ones at every station shown as a dot, drawn from the reports that are on the device already, so there is no extra request. They play for 7 s when the map opens and for 4.5 s after it was moved, got new reports, or is back at NOW. None for calm, variable or missing wind, for reports older than 3 hours, over the FAA charts, with the forecast slider or a route, or with Reduce Motion. The colour is --map-wind of each theme (styles.css); white with a dark edge over satellite pictures. Switch: efb_map_wind, on by default, synced."
  ],
  "stats": null
 },
@@ -5180,7 +5186,8 @@ window.RELEASE_GROUPS = {
   "title": "Call ATIS and AWOS",
   "highlights": [
    "📞 ATIS, AWOS and ASOS by telephone (US)",
-   "📻 Official frequencies for the US and Taiwan"
+   "📻 Official frequencies for the US and Taiwan",
+   "💨 The reported wind moves on the map"
   ]
  },
  "5.72": {

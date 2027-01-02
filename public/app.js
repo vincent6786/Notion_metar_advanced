@@ -6030,6 +6030,7 @@
             }
             _multiMapApplyPending();
             _mapWrapPins();
+            _mapWindSoon(opts.recenter ? MAP_WIND_OPEN : MAP_WIND_AGAIN);
             // Airports with no known coordinates: look them up in the background (once at a time)
             if (missingCoords.length && !_coordsResolving) resolveMissingCoords(missingCoords);
             // Leaflet needs a size recalc after the parent becomes visible
@@ -6425,6 +6426,7 @@
                 mk.setPopupContent(p.popup);
             });
             _mapLayersSafe(_mapLayersTime);
+            if (_mapStep === 0 && !_routeMode) _mapWindSoon(MAP_WIND_AGAIN);   // back at NOW, or the route was closed
         }
 
         // ── Map layers (5.25.0): AWC SIGMET / G-AIRMET areas + every METAR station in view ──
@@ -6444,7 +6446,7 @@
         const _mapTiles = {};                 // 'LAT_LON' -> {at, list}
         let _mapTileLoading = false, _mapStnStatus = '';
         // Webcams (5.54.0) are off by default; the other layers are on by default
-        const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams', tfrs: 'efb_map_tfrs', pireps: 'efb_map_pireps' };
+        const MAP_LAYER_KEYS = { stations: 'efb_map_stations', hazards: 'efb_map_hazards', webcams: 'efb_map_webcams', tfrs: 'efb_map_tfrs', pireps: 'efb_map_pireps', wind: 'efb_map_wind' };
         // 5.54.3: features the admin switched on for this user (api/access get_config → window._features; last answer kept for offline starts)
         function featureOn(id) {
             let f = window._features;
@@ -6460,6 +6462,7 @@
         function mapLayerSet(k, on) {
             syncPref(MAP_LAYER_KEYS[k] || MAP_LAYER_KEYS.hazards, on ? 'on' : 'off');
             _mapLayersUpdate();
+            if (k === 'wind') { if (on) _mapWindSoon(MAP_WIND_OPEN, 0); else { _mapWindStop(); spellTell('wind'); } }
             _mapLayersSafe(_mapLayersPanelFill);
         }
         // ── Map style (5.63.0): Default / Satellite / FAA VFR sectional / FAA IFR low, picked in ◫ Layers ──
@@ -6503,6 +6506,7 @@
             syncPref(MAP_BASE_KEY, k);
             _mapLayersSafe(_mapBaseApply);
             _mapLayersSafe(_mapLayersPanelFill);
+            _mapWindStop(); _mapWindSoon(MAP_WIND_AGAIN);
         }
         function _mapBaseApply() {
             const m = _multiMapInstance;
@@ -6594,6 +6598,8 @@
             m.createPane('mapCam'); m.getPane('mapCam').style.zIndex = 620;   // above the station dots, under pop-ups (700)
             _mapCamLayer = L.layerGroup().addTo(m);
             m.on('moveend', () => { clearTimeout(_mapLayerTimer); _mapLayerTimer = setTimeout(_mapLayersUpdate, 400); });
+            m.on('movestart zoomstart', _mapWindStop);
+            m.on('moveend', () => _mapWindSoon(MAP_WIND_AGAIN));
             // The panel (in #multiMap, opened by ◫ Layers in the map toolbar): taps on it must not move the map
             const pn = document.getElementById('mapLayersPanel');
             if (pn && L.DomEvent) { L.DomEvent.disableClickPropagation(pn); L.DomEvent.disableScrollPropagation(pn); }
@@ -6610,6 +6616,97 @@
                     else if (mapLayerOn('hazards') && _mapHazHits(e.latlng.lat, e.latlng.lng).length) _mapHazOpen(e.latlng);
                 });
             });
+        }
+        // ── Wind on the map (5.73.0) ──
+        // For a few seconds after the map opens, was moved, got new reports or is back at NOW, streaks drift past the airports the way their reported wind blows: longer and faster in a stronger wind.
+        // Five at each dashboard airport, two small ones at every other station that is shown as a dot. Only from reports, only at the place itself (nothing is made up for the land
+        // between), none for calm, variable or missing wind and for reports older than 3 hours. Not over the FAA charts, not while the forecast slider or a route is in use, not with
+        // Reduce Motion. Switch: Wind in ◫ Layers (efb_map_wind, on by default). Colour: --map-wind of the theme in styles.css.
+        // Spellbound draws its own in ink on its chart (spell.js), from the same mapWinds() and at the same moments; over satellite pictures it has these streaks too.
+        const MAP_WIND_OPEN = 7000, MAP_WIND_AGAIN = 4500, MAP_WIND_OLD = 3 * 36e5;   // ms
+        let _mapWindCv = null, _mapWindRun = null, _mapWindTimer = null, _mapWindWant = 0;   // _mapWindRun: while streaks are drawn { end, all, raf }
+        /** The wind at every place on the map: id, ll() its position, v knots, a where it blows to (radians from north, clockwise), few = a station dot (not a dashboard airport).
+         *  The reports are on the device already (the dashboard's, and the ones that come with the dots): no request of its own. */
+        function mapWinds() {
+            if (!mapLayerOn('wind') || !_multiMapInstance) return [];
+            const out = [], add = (id, ll, from, v, at, few) => { if (v > 0 && !(Date.now() - at > MAP_WIND_OLD)) out.push({ id, ll, v, a: (from + 180) * Math.PI / 180, few }); };
+            for (const k of _multiMapMarkers) {
+                const m = (multiDataCache[k._mapIcao] || {}).metar, d = m && m.wind_direction && m.wind_direction.value;
+                if (typeof d === 'number' && m.wind_speed) add(k._mapIcao, () => k.getLatLng(), d, windToKt(m.wind_speed.value, m.units && m.units.wind_speed), Date.parse(m.time && m.time.dt), false);
+            }
+            _mapLayersSafe(() => {
+                if (!mapLayerOn('stations') || _multiMapInstance.getZoom() < MAP_AREA_MIN_ZOOM) return;
+                const mine = new Set(multiAirports), tiles = _mapTilesInView();
+                if (tiles.length <= MAP_AREA_MAX_TILES) for (const id of tiles) for (const x of (_mapTiles[id] || {}).list || []) {
+                    const g = mine.has(x[0]) ? null : /\b(\d{3})(\d{2,3})(?:G\d{2,3})?(KT|MPS)\b/.exec(x[5] || '');
+                    if (g) add(x[0], () => [x[1], _mapWrapLon(x[2])], +g[1], windToKt(+g[2], g[3]), x[4] * 1000, true);
+                }
+            });
+            return out;
+        }
+        window.mapWinds = mapWinds;
+        const _mapWindCalm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+        const _mapWindInk = () => document.body.classList.contains('theme-spellbound') && mapBaseGet() === 'default';   // spell.js draws it there
+        function _mapWindOk() {
+            const base = mapBaseGet();
+            return !!_multiMapInstance && getDashView() === 'map' && mapLayerOn('wind') && _mapStep === 0 && !_routeMode && (base === 'default' || base === 'sat') && !_mapWindInk() && !_mapWindCalm();
+        }
+        function _mapWindNote() {
+            const base = mapBaseGet();
+            return _mapStep > 0 || _routeMode ? 'Shown at NOW only (it is the reported wind).' : base !== 'default' && base !== 'sat' ? 'Not shown over the FAA charts.'
+                : _mapWindCalm() ? 'Not shown: Reduce Motion is on.' : 'For a few seconds after the map opens or is moved. Longer and faster = stronger.';
+        }
+        function _mapWindStop() { if (_mapWindRun) cancelAnimationFrame(_mapWindRun.raf); _mapWindRun = null; if (_mapWindCv) _mapWindCv.width = 0; }
+        function _mapWindSoon(ms, wait) {
+            _mapWindWant = Math.max(_mapWindWant, ms); clearTimeout(_mapWindTimer);
+            _mapWindTimer = setTimeout(() => { const n = _mapWindWant; _mapWindWant = 0; _mapLayersSafe(() => _mapWindPlay(n)); }, wait == null ? 420 : wait);
+        }
+        /** One streak pointing up, 12 × 128: a bright head, a tail that fades out; on satellite pictures with a dark edge */
+        function _mapWindStreak(rgb, edge) {
+            const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 12; c.height = 128;
+            const draw = (col, top, w) => {
+                const g = x.createLinearGradient(0, 128, 0, 0); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(.5, `rgba(${col},${top * .42})`); g.addColorStop(.88, `rgba(${col},${top})`);
+                x.fillStyle = g; x.beginPath(); x.moveTo(6, 127); x.lineTo(6 - w, 12); x.quadraticCurveTo(6 - w, 2, 6, 1); x.quadraticCurveTo(6 + w, 2, 6 + w, 12); x.closePath(); x.fill();
+            };
+            if (edge) draw('0,0,0', .6, 5.4);
+            draw(rgb, 1, 3.1);
+            return c;
+        }
+        function _mapWindPlay(ms) {
+            if (_mapWindInk()) { _mapWindStop(); spellTell('wind'); return; }
+            const m = _multiMapInstance, el = m && m.getContainer && m.getContainer(), ok = _mapWindOk() && el && el.offsetWidth;
+            const list = ok ? mapWinds() : [], sat = mapBaseGet() === 'sat';
+            if (!list.length) { _mapWindStop(); return; }
+            const from = m.containerPointToLayerPoint([0, 0]);
+            const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), t0 = performance.now(), was = _mapWindRun, had = new Map(was ? was.all.map(o => [o.id, o]) : []);
+            // beside each other, each with a start, a place and a pace of its own, so that they do not march in step
+            const all = list.map((o, i) => {
+                const old = had.get(o.id), few = o.few, z = few ? .62 : 1, p = m.latLngToContainerPoint(o.ll());
+                return { ...o, x: p.x + from.x, y: p.y + from.y, far: clamp(86 + o.v * 2, 86, 160) * z, len: clamp(20 + o.v * 1.4, 20, 60) * z, wide: (few ? 4 : 5) * (sat ? 1.15 : 1), glow: few ? .75 : 1, t0: old ? old.t0 : t0,
+                    s: old && old.s.length === (few ? 2 : 5) ? old.s : (few ? [-.5, .5] : [-2, -1, 0, 1, 2]).map(n => ({ x: n * 14 * z + (Math.random() - .5) * 6, p: (i * .37 + (n + 2) * .382) % 1, z: 1800 + Math.random() * 500 })) };
+            });
+            if (was) { was.all = all; was.end = Math.max(was.end, t0 + ms); return; }   // new reports while they drift: no jump, the new ones fade in
+            const run = _mapWindRun = { end: t0 + ms, all, raf: 0 };
+            const P = m.getPane('mapWind') || m.createPane('mapWind'), c = _mapWindCv || (_mapWindCv = document.createElement('canvas')), x = c.getContext('2d');
+            P.style.zIndex = 350; P.style.pointerEvents = 'none';   // above the map, below the SIGMET areas, the dots and the pins
+            if (c.parentElement !== P) { c.className = 'map-wind'; c.setAttribute('aria-hidden', 'true'); P.appendChild(c); }
+            const rgb = sat ? '255,255,255' : getComputedStyle(document.body).getPropertyValue('--map-wind').trim() || '190,218,255', streak = _mapWindStreak(rgb, sat);
+            const draw = now => {
+                const left = run.end - now;
+                if (left <= 0 || !el.offsetWidth || !_mapWindOk()) { _mapWindStop(); return; }
+                const w = el.clientWidth, h = el.clientHeight, o0 = m.containerPointToLayerPoint([0, 0]), last = Math.min(1, left / 1100), d = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(6e6 / (w * h)));   // at most 6 million points
+                c.style.cssText = `position:absolute;left:${o0.x}px;top:${o0.y}px;width:${w}px;height:${h}px`;
+                if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+                x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.clearRect(0, 0, c.width, c.height);
+                for (const o of run.all) {
+                    const T = Math.max(0, now - o.t0), X = o.x - o0.x, Y = o.y - o0.y;
+                    if (X < -90 || Y < -90 || X > w + 90 || Y > h + 90) continue;
+                    x.setTransform(d, 0, 0, d, X * d, Y * d); x.rotate(o.a);   // now "up" is where the wind blows to
+                    for (const s of o.s) { const u = (T / s.z + s.p) % 1; x.globalAlpha = Math.sin(u * Math.PI) * Math.min(1, T / 500) * last * o.glow; x.drawImage(streak, s.x - o.wide / 2, (.5 - u) * o.far - o.len / 2, o.wide, o.len); }
+                }
+                run.raf = requestAnimationFrame(step);
+            }, step = now => { try { draw(now); } catch (e) { _mapWindStop(); console.warn('[map wind]', e); } };   // an extra: never disturbs the map
+            run.raf = requestAnimationFrame(step);
         }
         function mapLayersPanel(open) {
             const b = document.getElementById('mapLayersBtn'), p = document.getElementById('mapLayersPanel');
@@ -6633,6 +6730,8 @@
                 + `<label class="ml-row"><input type="checkbox" ${st ? 'checked' : ''} onchange="mapLayerSet('stations', this.checked)"> <b>All weather stations</b></label>`
                 + (st ? `<div class="ml-note">${escHtml(_mapStnStatus || '')}</div>` : '')
                 + _mapFeedRows()
+                + `<label class="ml-row"><input type="checkbox" ${mapLayerOn('wind') ? 'checked' : ''} onchange="mapLayerSet('wind', this.checked)"> <b>Wind</b></label>`
+                + (mapLayerOn('wind') ? `<div class="ml-note">${_mapWindNote()}</div>` : '')
                 + (!camsAllowed() ? '' : `<label class="ml-row"><input type="checkbox" ${mapLayerOn('webcams') ? 'checked' : ''} onchange="mapLayerSet('webcams', this.checked)"> <b>📷 Webcams</b></label>`)
                 + (camsAllowed() && mapLayerOn('webcams') ? `<div class="ml-note">${escHtml(_mapCam.status || '')}</div><div class="ml-note">${_mapCamCredits()}</div>` : '')
                 + `<div class="ml-src">From aviationweather.gov (TFRs: FAA) · advisory only <button type="button" class="ml-close" onclick="mapLayersPanel(false)">Done</button></div>`;
@@ -7195,7 +7294,7 @@
                 } else { clearTimeout(_mapStnRetry); _mapStnRetry = setTimeout(() => _mapLayersSafe(_mapStnUpdate), 60e3); }
             } catch (e) { clearTimeout(_mapStnRetry); _mapStnRetry = setTimeout(() => _mapLayersSafe(_mapStnUpdate), 60e3); }
             _mapTileLoading = false;
-            if (getDashView() === 'map') _mapLayersSafe(() => { _mapStnDraw(_mapTilesInView()); _mapLayersPanelFill(); });
+            if (getDashView() === 'map') _mapLayersSafe(() => { _mapStnDraw(_mapTilesInView()); _mapLayersPanelFill(); _mapWindSoon(MAP_WIND_AGAIN, 0); });
         }
         function _mapStnPopup(x) {
             const [id, , , cat, ts, raw, name] = x;
