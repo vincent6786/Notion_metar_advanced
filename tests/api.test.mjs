@@ -1747,6 +1747,7 @@ test('AWC refuses (429) or blocks (403): it is left alone for five minutes, AVWX
                 assert.equal(r.code, 200); assert.deepEqual([Object.keys(r.body.metar).sort(), Object.keys(r.body.taf), Object.keys(r.body.station)], [['KRA1', 'KRA2'], ['KRA1'], ['KRA1']], 'the bundle is complete all the same');
                 assert.equal(calls.awc.length, 3); assert.equal(calls.avwx, 4);
                 r = await ask({ type: 'metar', station: 'KRA3' }); assert.equal(r.headers['x-wx-source'], 'avwx');
+                r = await ask({ type: 'metar_area', station: '40_-120' }); assert.deepEqual(r.body.pending, ['40_-120'], 'the map asks later as well'); assert.equal((await ask({ type: 'pireps', station: 'ALL' })).code, 503);
                 r = await ask({ type: 'dash', station: 'KRA4' }); assert.equal(r.body.metar.KRA4.raw, 'AVWX KRA4'); assert.equal(r.headers['x-wx-source'], 'avwx');
                 assert.equal(calls.awc.length, 3, 'not asked again');
                 Date.now = () => real() + 301e3; await ask({ type: 'metar', station: 'KRA5' }); assert.equal(calls.awc.length, 4, 'after five minutes it is');
@@ -1764,8 +1765,9 @@ test('a source does not answer: after 4.5 seconds the other one brings the bundl
         assert.deepEqual([r.body.metar.KRB1.raw, r.body.metar.KRB2.raw, r.body.taf.KRB1.raw], ['AVWX KRB1', 'AVWX KRB2', 'AVWX KRB1'], 'the AWC is silent');
         assert.deepEqual([Object.keys(s.body.metar).sort(), Object.keys(s.body.taf), Object.keys(s.body.station), s.headers['x-wx-source']], [['EDDM', 'RCTP'], ['RCTP'], ['RCTP'], 'awc'], 'AVWX is silent');
         const t1 = Date.now(), n = calls.awc.length, next = await ask({ type: 'dash', station: 'KRB3' }); assert.equal(next.body.metar.KRB3.raw, 'AVWX KRB3'); assert.ok(Date.now() - t1 < 1000); assert.equal(calls.awc.length, n);
+        const m = await ask({ type: 'metar_area', station: '36_-124' }); assert.equal(m.code, 200, 'the map has no other source: it may still ask'); assert.equal(calls.awc.length, n + 1);
         await new Promise(ok => setTimeout(ok, 700));   // the silent AVWX calls end
-    }, { awc: u => /KRB/.test(u) ? silent(4500) : null, avwx: u => /RCTP|EDDM/.test(u) ? silent(4900) : avwxOk(u) });
+    }, { awc: u => /KRB/.test(u) ? silent(4500) : /bbox/.test(u) ? new Response('[]', { status: 200 }) : null, avwx: u => /RCTP|EDDM/.test(u) ? silent(4900) : avwxOk(u) });
     clearWx();
 });
 

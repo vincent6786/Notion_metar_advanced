@@ -635,7 +635,7 @@ const AWC_CONVERT = { metar: awcMetarToAvwx, taf: awcTafToAvwx, station: awcAirp
 // Global (all users) per-minute budget for AWC calls; false -> use AVWX instead.
 let _awcAlone = { min: '', main: 0, side: 0 };   // without the database each server counts its own calls
 export async function awcBudgetOk(calls = 1, side = false) {
-    if (Date.now() < _awcPauseUntil) return false;
+    if (Date.now() < _awcRefusedUntil) return false;
     const d = new Date(), limit = side ? AWC_SIDE_LIMIT : AWC_MINUTE_LIMIT;
     const min = `${getTodayKey()}:${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
     const key = `efb:awc:rl:${min}${side ? ':side' : ''}`;
@@ -648,10 +648,12 @@ export async function awcBudgetOk(calls = 1, side = false) {
         return (_awcAlone[side ? 'side' : 'main'] += calls) <= limit;
     }
 }
-// The AWC refuses (429 = too many requests, 403 = blocked) or does not answer: it is left alone for a while and AVWX steps in. Kept in this server's
-// memory: it costs no database command, and every server finds out for itself with one call.
-let _awcPauseUntil = 0;
-export function awcPause(why) { _awcPauseUntil = Math.max(_awcPauseUntil, Date.now() + (why === 'refused' ? 300000 : 60000)); }
+// The AWC refuses (429 = too many requests, 403 = blocked): it is left alone for five minutes. It does not answer: for a minute it is not asked for
+// reports, because AVWX has those too; map layers and past reports have no other source and may still ask. Kept in this server's memory: it costs no
+// database command, and every server finds out for itself with one call.
+let _awcRefusedUntil = 0, _awcSilentUntil = 0;
+export function awcPause(why) { if (why === 'refused') _awcRefusedUntil = Date.now() + 300000; else _awcSilentUntil = Date.now() + 60000; }
+const awcReportsOk = async (calls, side) => Date.now() >= _awcSilentUntil && awcBudgetOk(calls, side);
 
 // Fetch from AWC. Returns the JSON array ([] for 204 / empty); throws on any error.
 async function awcFetch(type, ids, ms = AWC_TIMEOUT_MS) {
@@ -780,6 +782,7 @@ async function awcGet(path) {
     const tId = setTimeout(() => ctrl.abort(), AWC_TIMEOUT_MS);
     try {
         const r = await fetch(`${AWC_BASE}/${path}`, { headers: { 'User-Agent': AWC_UA, 'Accept': 'application/json' }, signal: ctrl.signal });
+        if (r.status === 429 || r.status === 403) awcPause('refused');
         if (r.status === 204) return null;
         if (!r.ok) throw new Error(`AWC HTTP ${r.status}`);
         const text = await r.text();
@@ -1113,7 +1116,7 @@ async function magVars(icaos) {
     let hits = [];
     try { hits = (await kv.mget(...icaos.map(key))) || []; } catch (e) { /* cache optional */ }
     const ask = icaos.filter((i, k) => { if (hits[k] == null) return true; const v = Number(hits[k]); out[i] = isFinite(v) ? v : null; return false; });
-    if (!ask.length || !(await awcBudgetOk(1, true))) return out;
+    if (!ask.length || !(await awcReportsOk(1, true))) return out;
     try {
         const arr = await awcFetch('station', ask, DASH_AWC_MS);
         await Promise.all(ask.map(async i => {
@@ -1154,7 +1157,7 @@ async function serveAwc(res, type, station, usageCode, accessCode, clientIp, use
         res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
         return { done: true };
     }
-    if (!(await awcBudgetOk())) { console.warn('[AWC] global per-minute budget used, using AVWX'); return { done: false, rl }; }
+    if (!(await awcReportsOk())) { console.warn('[AWC] per-minute budget used or left alone, using AVWX'); return { done: false, rl }; }
 
     const t0 = Date.now();
     try {
@@ -1200,7 +1203,7 @@ async function handleAwcBatch(req, res, icaos, usageCode, accessCode, clientIp, 
         await countUsage(usageCode, 'blocked');
         return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
     }
-    if (!(await awcBudgetOk())) return res.status(503).json({ error: 'Weather source busy, try again shortly' });
+    if (!(await awcReportsOk())) return res.status(503).json({ error: 'Weather source busy, try again shortly' });
     const t0 = Date.now();
     try {
         const arr = await awcFetch('metar', misses);
@@ -1279,7 +1282,7 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
             await countUsage(usageCode, 'blocked');
             return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
         }
-        if (awc && !(await awcBudgetOk(kinds))) return got ? res.status(503).json({ error: 'Weather source busy, try again shortly' }) : other('avwx');
+        if (awc && !(await awcReportsOk(kinds))) return got ? res.status(503).json({ error: 'Weather source busy, try again shortly' }) : other('avwx');
         const put = async (t, i, data, pre2 = pre, ttl2 = ttl) => { if (!data || typeof data !== 'object' || data.error) return; out[t][i] = data; await save(`${pre2}:${t}:${i}`, data, ttl2[t]); };
         const tafLast = async i => {   // no TAF at AWC (or an AVWX user): ask AVWX once, and remember a "no"
             used.avwx++; const r = await avwxTafOnce(i);
