@@ -1800,16 +1800,27 @@ test('AVWX has no key left for today (or is down): the AWC steps in for AVWX use
     clearWx();
 });
 
-test('an airport without a TAF: one AVWX call, no other key, nothing in the event log, and for two hours nobody asks again', async () => {
+test('an airport without a TAF: one AVWX call, no other key, nothing in the event log; AVWX is asked again after 30 minutes for its own users, after two hours for AWC users', async () => {
+    let refuse = false;
     for (const answer of [() => new Response(null, { status: 204 }), () => new Response('{"error":"x"}', { status: 400 }), () => new Response('{"error":"x"}', { status: 404 })]) await withAwc(async calls => {
         clearWx(); process.env.AVWX_KEY_2 = 'dummy2'; addUser('NTAF-01'); addUser('NTAF-02', { data_source: 'awc' });
         try {
             let r = await wxq('NTAF-01', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404); assert.equal(calls.avwx, 1);
             r = await wxq('NTAF-01', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404); r = await wxq('NTAF-02', { type: 'taf', station: 'KNTA' }); assert.equal(r.code, 404);
             assert.equal(calls.avwx, 1, 'remembered for everybody'); assert.equal(calls.awc.length, 1, 'an AWC user still asks the AWC first: a new TAF is there at once'); assert.deepEqual(events(), []);
-            assert.ok(redis.store.get('efb:notaf:KNTA').exp - Date.now() <= 7200e3); assert.equal([1, 2].reduce((a, k) => a + val(`avwx:usage:${today()}:key${k}`), 0), 1, 'it was a call like any other');
+            assert.ok(redis.store.get('efb:notaf:KNTA').exp - Date.now() <= 7200e3);
+            const real = Date.now, later = async (min, code, q) => { Date.now = () => real() + min * 6e4; try { const r = await wxq(code, q); return [r.code, calls.avwx]; } finally { Date.now = real; } }, one = { type: 'taf', station: 'KNTA' }, board = { type: 'dash', station: 'KNTM', taf: 'KNTA' };
+            redis.store.set('efb:wxcache:metar:KNTM', { v: '{"raw":"M"}', exp: real() + 1e8 }); redis.store.set('efb:awc:metar:KNTM', { v: '{"raw":"M"}', exp: real() + 1e8 });
+            assert.deepEqual([await later(25, 'NTAF-01', one), await later(25, 'NTAF-01', board), await later(110, 'NTAF-02', one), await later(110, 'NTAF-02', board)], [[404, 1], [200, 1], [404, 1], [200, 1]]);
+            assert.deepEqual([await later(31, 'NTAF-01', board), await later(50, 'NTAF-01', one), await later(62, 'NTAF-01', one)], [[200, 2], [404, 2], [404, 3]], 'a new TAF is never later than that'); assert.equal([1, 2].reduce((a, k) => a + val(`avwx:usage:${today()}:key${k}`), 0), 3, 'they were calls like any other');
+            // the AWC refuses: what AVWX said 40 minutes ago is not enough then, for AWC users either. First a server that finds out with this request, then one that leaves the AWC alone already
+            refuse = true; const rest = await oneServer('NTAF-02'), two = { type: 'dash', station: 'KNTM', taf: 'KNTA,KNTB' }; await rest({ type: 'metar', station: 'KNTX' });
+            const said = async (min, ask, q) => { redis.store.delete('efb:notaf:KNTB'); redis.store.set('efb:notaf:KNTA', { v: String(real() - min * 6e4), exp: real() + 1e8 }); const n = calls.avwx, r = await ask(q); return [r.code, calls.avwx - n]; };
+            for (const ask of [q => wxq('NTAF-02', q), rest]) assert.deepEqual([await said(20, ask, one), await said(40, ask, one), await said(20, ask, two), await said(40, ask, two)], [[404, 0], [404, 1], [200, 1], [200, 2]], 'KNTB is new each time'); refuse = false;
+            const asked = calls.awc.length; assert.deepEqual([await said(40, rest, one), await said(40, rest, two), calls.awc.length], [[404, 1], [200, 2], asked], 'and it stays like that until the rest is over');
+            const back = q => wxq('NTAF-02', q); assert.deepEqual([await said(40, back, one), await said(40, back, two)], [[404, 0], [200, 1]], 'the AWC answers again');
         } finally { delete process.env.AVWX_KEY_2; }
-    }, { avwx: answer });
+    }, { avwx: answer, awc: () => refuse ? new Response('{}', { status: 429 }) : null });
     clearWx();
 });
 

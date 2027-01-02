@@ -1164,7 +1164,7 @@ async function serveAwc(res, type, station, usageCode, accessCode, clientIp, use
         const arr = await awcFetch(type, [station]);
         const rec = _awcPick(arr, station);
         const data = rec ? AWC_CONVERT[type](rec) : null;
-        if (!data) { console.warn(`[AWC] No ${type} for ${station}, falling back to AVWX`); return { done: false, rl }; }
+        if (!data) { console.warn(`[AWC] No ${type} for ${station}, falling back to AVWX`); return { done: false, rl, none: true }; }
         await countUsage(usageCode, 'calls', 'awc');
         try { await kv.set(cacheKey, data, { ex: AWC_CACHE_TTL[type] }); }
         catch (e) { console.error('[AwcCache] write failed:', e.message); }
@@ -1237,7 +1237,8 @@ const DASH_AVWX_AT_ONCE = 6;
 const DASH_METAR_MS = 9000;      // the longest wait for the METARs …
 const DASH_LATE_MS  = 1200;      // … and once they are there, for forecasts and station data
 const DASH_AWC_MS   = 4500;      // a source that has not sent anything by then is left to itself and the other one brings the bundle: the app waits 6 s for it (the AWC usually takes 0.2 to 1.5 s)
-const NO_TAF_TTL    = 7200;      // "this airport has no TAF" is asked again after 2 hours
+const NO_TAF_TTL    = 7200;      // "this airport has no TAF" (efb:notaf:<ICAO> = when AVWX said so) is kept for 2 hours …
+const noTafKnown = (at, awcSaysSo) => awcSaysSo ? !!at : Date.now() - Number(at) < 18e5;   // … which is only enough when the AWC has just said the same. Otherwise AVWX is asked again after 30 minutes, so that a new TAF is not late
 function icaoList(raw) {         // null = not a list of up to 40 ICAO codes
     if (raw != null && typeof raw !== 'string') return null;
     const list = [...new Set((raw || '').toUpperCase().split(',').map(x => x.trim()).filter(Boolean))];
@@ -1267,7 +1268,8 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
     try { hits = await kv.mget(...asked.map(([t, i]) => `${pre}:${t}:${i}`), ...need.taf.map(i => `efb:notaf:${i}`)); }
     catch (e) { console.error('[WxCache] mget failed:', e.message); }
     asked.forEach(([t, i], k) => { const v = hits && hits[k]; if (v && typeof v === 'object') out[t][i] = v; else miss[t].push(i); });
-    need.taf.forEach((i, k) => { if (hits && hits[asked.length + k] && !out.taf[i]) noTaf.add(i); });
+    const noAt = {}; need.taf.forEach((i, k) => { noAt[i] = hits && hits[asked.length + k]; if (noTafKnown(noAt[i], awc) && !out.taf[i]) noTaf.add(i); });
+    const awcSilent = () => need.taf.forEach(i => { if (!noTafKnown(noAt[i], false)) noTaf.delete(i); });   // the AWC cannot be asked: a "no" from AVWX counts for 30 minutes only
 
     // station data that was stored while the AWC could not be asked for the magnetic variation
     const bare = Object.keys(out.station).filter(i => !('magnetic_variation' in out.station[i]));
@@ -1282,12 +1284,12 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
             await countUsage(usageCode, 'blocked');
             return res.status(429).json({ error: `Rate limit exceeded (${rl.by}). Try again in an hour.`, limit: rl.limit, by: rl.by });
         }
-        if (awc && !(await awcReportsOk(kinds))) return got ? res.status(503).json({ error: 'Weather source busy, try again shortly' }) : other('avwx');
+        if (awc && !(await awcReportsOk(kinds))) { if (got) return res.status(503).json({ error: 'Weather source busy, try again shortly' }); awcSilent(); return other('avwx'); }
         const put = async (t, i, data, pre2 = pre, ttl2 = ttl) => { if (!data || typeof data !== 'object' || data.error) return; out[t][i] = data; await save(`${pre2}:${t}:${i}`, data, ttl2[t]); };
         const tafLast = async i => {   // no TAF at AWC (or an AVWX user): ask AVWX once, and remember a "no"
             used.avwx++; const r = await avwxTafOnce(i);
             if (r.data) { out.taf[i] = r.data; await save(`efb:wxcache:taf:${i}`, r.data, WX_CACHE_TTL.taf); }
-            else if (r.none) { noTaf.add(i); await save(`efb:notaf:${i}`, 1, NO_TAF_TTL); }
+            else if (r.none) { noTaf.add(i); await save(`efb:notaf:${i}`, Date.now(), NO_TAF_TTL); }
         };
         // AWC users: what AVWX has just sent somebody else is taken from there; returns the airports that are still missing
         const notKept = async (t, ids) => {
@@ -1312,7 +1314,7 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
                     await Promise.all(ids.map(i => { const rec = _awcPick(arr, i), data = rec ? AWC_CONVERT[t](rec) : null; if (!data) { left.push(i); return null; } if (t === 'taf') noTaf.delete(i); return put(t, i, data); }));
                     if (t === 'taf') await pool(await notKept(t, left.filter(i => !noTaf.has(i))), tafLast);
                 } catch (e) {
-                    console.error(`[AWC] dash ${t} failed:`, e.message);
+                    console.error(`[AWC] dash ${t} failed:`, e.message); if (t === 'taf') awcSilent();
                     await Promise.all([pool(await notKept(t, ids.filter(i => !noTaf.has(i) || t !== 'taf')), i => fromAvwx(t, i)), logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`)]);
                 }
             };
@@ -1466,11 +1468,11 @@ export default async function handler(req, res) {
         if (!awcUser) return res.status(400).json({ error: 'Batch METAR requires the AWC data source' });
         return handleAwcBatch(req, res, station.split(','), usageCode, accessCode, clientIp, user);
     }
-    let rateDone = null;   // rate-limit result when the AWC attempt already counted this request
+    let rateDone = null, awcNone = false;   // rate-limit result when the AWC attempt already counted this request; the AWC has answered that it has no such report
     if (awcUser && AWC_TYPES.includes(type) && station.length === 4) {
         const out = await serveAwc(res, type, station, usageCode, accessCode, clientIp, user);
         if (out.done) return;
-        rateDone = out.rl || null;
+        rateDone = out.rl || null; awcNone = !!out.none;
     }
 
     // ── 2a. Shared cache: a hit costs no AVWX call, so it is served before the
@@ -1479,7 +1481,7 @@ export default async function handler(req, res) {
         const cacheKey = `efb:wxcache:${type}:${type === 'search' ? station.toLowerCase() : station}`;
         try {
             let [hit, none] = type === 'taf' ? await kv.mget(cacheKey, `efb:notaf:${station}`) : [await kv.get(cacheKey)];
-            if (none && !(hit && typeof hit === 'object')) {   // this airport has no TAF at the moment: AVWX has said so in the last two hours
+            if (noTafKnown(none, awcNone) && !(hit && typeof hit === 'object')) {   // this airport has no TAF at the moment: AVWX has said so a short while ago
                 await countUsage(usageCode, 'calls', 'cached');
                 res.setHeader('Cache-Control', 'no-store');
                 return res.status(404).json({ error: 'No TAF for this airport' });
@@ -1533,7 +1535,7 @@ export default async function handler(req, res) {
     } catch (error) {
         console.error('[AVWX] Error:', error.message);
         if (isClientError(error)) {
-            if (type === 'taf') { try { await kv.set(`efb:notaf:${station}`, 1, { ex: NO_TAF_TTL }); } catch (e) { /* asked again next time */ } }
+            if (type === 'taf') { try { await kv.set(`efb:notaf:${station}`, Date.now(), { ex: NO_TAF_TTL }); } catch (e) { /* asked again next time */ } }
             if (error.status === 404) return res.status(404).json({ error: 'Station not found' });
             return res.status(error.status).json({ error: 'Weather request rejected' });
         }
