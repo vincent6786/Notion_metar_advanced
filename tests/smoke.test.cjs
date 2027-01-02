@@ -8197,6 +8197,7 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
         mid = await swipe(page, 350, 60, 8, 16);
         assert.equal(mid.tf, '', 'nothing moves with Reduce Motion'); assert.equal(mid.nb, null);
         await page.waitForTimeout(300);
+        await page.waitForFunction(() => { const e = document.getElementById('tab-atc'); return e.classList.contains('active') && getComputedStyle(e).opacity === '1'; }, null, { timeout: 5000 });   // the fade takes 250 ms, longer on a slow machine; a page that stays invisible fails here
         s = await st(page);
         assert.equal(s.id, 'tab-atc'); assert.equal(s.op, '1');
         assert.deepEqual(errors, []);
