@@ -1272,7 +1272,7 @@ function renderEvents(events) {
     const icon = iconMap[type] || '•';
     const t    = Number(e.ts) ? new Date(Number(e.ts)).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—';
     const meta = [
-      e.key != null && e.key !== '' ? 'Key #' + e.key : '',
+      e.key != null && e.key !== '' ? 'Key #' + String(e.key).replace(/^#/, '') : '',
       e.station ? e.station : '',
       e.ms != null ? e.ms + ' ms' : ''
     ].filter(Boolean).map(esc).join(' · ');

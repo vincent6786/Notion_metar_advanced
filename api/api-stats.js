@@ -114,8 +114,8 @@ export default async function handler(req, res) {
         try {
             const raw    = await kv.lrange('efb:api_events', 0, 99);
             const events = (Array.isArray(raw) ? raw : [])
-                .map(r => { try { return JSON.parse(r); } catch { return null; } })
-                .filter(Boolean);
+                .map(r => { try { return typeof r === 'string' ? JSON.parse(r) : r; } catch { return null; } })   // the Redis client has already parsed the entries
+                .filter(e => e && typeof e === 'object');
             return res.json({ events });
         } catch (error) {
             console.error('[API Stats] Events fetch error:', error);

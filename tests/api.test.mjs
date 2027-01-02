@@ -2647,3 +2647,20 @@ test('gated data endpoints: wrong-code misses are counted per IP on their own co
         assert.equal((await call('weather', { query: { station: 'KSFO', type: 'metar' }, headers: { 'x-access-code': 'GUESS-01', ...ip(92) } })).code, 403, 'another IP is not affected');
     } finally { delete process.env.AVWX_KEY_1; delete process.env.ACCESS_GATE_ENABLED; delete process.env.ACCESS_MISS_HOURLY_LIMIT; }
 });
+
+test('api-stats: the event log shows what weather.js stored (it was always empty: the Redis client had parsed the entries already)', async () => {
+    process.env.API_ADMIN_PASSWORD = 'owner-pass-for-events'; process.env.AVWX_KEY_1 = 'dummy';
+    redis.store.delete('efb:api_events');
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, o) => String(u?.url || u).startsWith(redis.url) ? origFetch(u, o) : new Response('{"error":"down"}', { status: 500 });
+    try {
+        await call('weather', { query: { station: 'KMHR', type: 'metar' }, headers: ip(201) });
+        const stored = redis.store.get('efb:api_events')?.v.length || 0;
+        assert.ok(stored > 0, 'weather.js notes the failed calls');
+        const r = await call('api-stats', { method: 'POST', headers: ip(202), body: { password: 'owner-pass-for-events', action: 'events' } });
+        assert.equal(r.code, 200); assert.equal(r.body.events.length, stored);
+        assert.ok(r.body.events.every(e => e.type && e.ts > 0 && e.station === 'KMHR'), JSON.stringify(r.body.events[0]));
+    } finally {
+        globalThis.fetch = origFetch; redis.store.delete('efb:api_events'); delete process.env.API_ADMIN_PASSWORD; delete process.env.AVWX_KEY_1;
+    }
+});
