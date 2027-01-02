@@ -1813,6 +1813,18 @@ test('an airport without a TAF: one AVWX call, no other key, nothing in the even
     clearWx();
 });
 
+test('weather dash: an airport without a TAF is asked about once in two hours, however often its METAR is renewed', async () => {
+    await withAwc(async calls => {
+        clearWx(); addUser('NTAF-03', { data_source: 'awc' }); const ask = () => wxq('NTAF-03', { type: 'dash', station: 'RCTP,EDDM,RCSS', taf: 'RCTP,RCSS', info: 'RCSS' });
+        let r = await ask(); assert.deepEqual([Object.keys(r.body.taf), r.body.noTaf, calls.avwx], [['RCTP'], ['RCSS'], 1]);
+        for (let i = 0; i < 3; i++) {   // ten minutes later: METARs and TAFs have left the shared cache
+            for (const k of [...redis.store.keys()]) if (/^efb:awc:(metar|taf|station):/.test(k)) redis.store.delete(k);
+            r = await ask(); assert.deepEqual([Object.keys(r.body.metar).sort(), Object.keys(r.body.taf), r.body.noTaf, calls.avwx], [['EDDM', 'RCSS', 'RCTP'], ['RCTP'], ['RCSS'], 1], 'round ' + i);
+        }
+    }, { awc: u => /taf\?ids/.test(u) ? new Response(JSON.stringify(FX.taf.filter(x => x.icaoId === 'RCTP')), { status: 200 }) : null, avwx: () => new Response('{"error":"x"}', { status: 400 }) });
+    clearWx();
+});
+
 test('trend chart and magnetic variation have a small share of their own: with METARs the AWC never gets its 100 calls a minute', async () => {
     await withAwc(async calls => {
         clearWx(); addUser('SIDE-01', { data_source: 'awc' }); addUser('SIDE-02'); const headers = { 'x-access-code': 'SIDE-01' }, codes = []; let minute; const now = () => Math.floor(Date.now() / 6e4);
@@ -1825,10 +1837,13 @@ test('trend chart and magnetic variation have a small share of their own: with M
         // stored while the AWC could not be asked: completed by the next bundle
         redis.store.delete('efb:awc:magdec:RCSS'); redis.store.set('efb:wxcache:station:RCSS', { v: JSON.stringify({ icao: 'RCSS', name: 'BARE' }), exp: Date.now() + 1e6 }); const b = await wxq('SIDE-02', { type: 'dash', station: 'RCTP', info: 'RCSS' }); assert.deepEqual([b.body.station.RCSS.name, b.body.station.RCSS.magnetic_variation], ['BARE', null]);
     }, { avwx: avwxOk });
-    // the AWC has an error of its own: one call per kind, then AVWX; it is not asked for the magnetic variation of every airport on top of that
+    // the AWC has a fault of its own: one call per kind, then AVWX; it is not asked for the magnetic variation of every airport on top of that
     await withAwc(async calls => {
-        clearWx(); const r = await wxq('SIDE-01', { type: 'dash', station: 'KSE1', info: 'KSE1,KSE2,KSE3' });
-        assert.equal(Object.keys(r.body.station).length, 3); assert.equal(calls.awc.length, 2); assert.equal('magnetic_variation' in r.body.station.KSE1, false, 'left out, so the app asks for it later');
+        clearWx(); addUser('SIDE-03', { data_source: 'awc' }); const ask = await oneServer('SIDE-01'), q = { type: 'dash', station: 'KSE1,KSE2', taf: 'KSE1', info: 'KSE1,KSE2,KSE3' }; let r = await ask(q);
+        assert.equal(Object.keys(r.body.station).length, 3); assert.equal(calls.awc.length, 3); assert.equal('magnetic_variation' in r.body.station.KSE1, false, 'left out, so the app asks for it later'); assert.equal(calls.avwx, 6);
+        r = await ask({ ...q, station: 'KSE1,KSE2,KSE4' }); assert.equal(calls.awc.length, 3, 'for a minute it is not asked'); assert.equal(Object.keys(r.body.metar).length, 3); assert.equal(calls.avwx, 7, 'only the new airport');
+        // somebody else on another server: the AWC is asked once more, AVWX only for what nobody has had yet
+        r = await wxq('SIDE-03', { ...q, station: 'KSE1,KSE2,KSE5' }); assert.equal(calls.awc.length, 6); assert.deepEqual([Object.keys(r.body.metar).sort(), Object.keys(r.body.taf), Object.keys(r.body.station).length], [['KSE1', 'KSE2', 'KSE5'], ['KSE1'], 3]); assert.equal(calls.avwx, 8);
     }, { awc: () => new Response('x', { status: 500 }), avwx: avwxOk });
     clearWx();
 });

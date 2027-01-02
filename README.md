@@ -97,7 +97,7 @@ Access, admin and reports
 - External data sources, as used in `api/`:
   - AVWX (avwx.rest): METAR, TAF, NOTAM and station data, with several API keys rotated and a daily limit
   - aviationweather.gov (AWC): METAR / TAF for users set to the AWC data source, and past observations for the 24H trend. It allows 100 requests a minute and blocks whoever sends more, so all users together stay below: reports, airport data and map layers share `AWC_MINUTE_LIMIT` (80), the trend chart and the magnetic variation have 15 of their own. Every new AWC call must ask `awcBudgetOk()` first (`api/weather.js`)
-  - The two step in for each other. The AWC refuses (429, 403): a server leaves it alone for 5 minutes; it does not answer: no reports for 1 minute (map layers have no other source and may still ask); AVWX brings METAR, TAF and airport data meanwhile. AVWX has no key left for the day or does not answer: the AWC does
+  - The two step in for each other. The AWC refuses (429, 403): a server leaves it alone for 5 minutes; it does not answer or has a fault: no reports for 1 minute (map layers have no other source and may still ask); AVWX brings METAR, TAF and airport data meanwhile. AVWX has no key left for the day or does not answer: the AWC does
   - Iowa Environmental Mesonet (Iowa State University): MOS guidance (LAMP and NBM)
   - NOAA LAMP bulletin (tgftp.nws.noaa.gov): backup for MOS when IEM is unavailable
   - datis.clowd.io and atis.info: D-ATIS

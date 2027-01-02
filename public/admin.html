@@ -1321,7 +1321,7 @@ const EV_KINDS = {
   awcLimit: [1, '⛔', 'AWC: too many requests', 'HTTP 429. AVWX brings the weather, and the AWC is left alone for 5 minutes. This should not happen: the app stays below the 100 calls a minute the AWC allows.'],
   awcBlock: [1, '⛔', 'AWC blocks the app', 'HTTP 403. AVWX brings the weather, and the AWC is tried again every 5 minutes. If it stays like this for a day, ask the AWC why.'],
   awcTime:  [1, '⏱️', 'AWC did not answer', 'AVWX brings the weather, and the AWC is tried again after a minute. Now and then is normal.'],
-  awcFault: [1, '❌', 'AWC had an error', 'A fault at the AWC, not in your app. AVWX brings the weather.'],
+  awcFault: [1, '❌', 'AWC had an error', 'A fault at the AWC, not in your app. AVWX brings the weather, and the AWC is tried again after a minute.'],
   empty:    [1, '🔴', 'All AVWX keys are used up', 'Until midnight UTC the AWC brings the weather. If it happens often, put more people on the AWC source (Access codes) or add a key.'],
   quota:    [1, '🔴', 'AVWX key # is used up', 'HTTP 429. It is left out until midnight UTC; the other keys go on.'],
   key:      [1, '🔑', 'AVWX refuses key #', 'The key is wrong, expired or not paid for. Check it in your AVWX account; the other keys go on.'],

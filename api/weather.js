@@ -648,8 +648,8 @@ export async function awcBudgetOk(calls = 1, side = false) {
         return (_awcAlone[side ? 'side' : 'main'] += calls) <= limit;
     }
 }
-// The AWC refuses (429 = too many requests, 403 = blocked): it is left alone for five minutes. It does not answer: for a minute it is not asked for
-// reports, because AVWX has those too; map layers and past reports have no other source and may still ask. Kept in this server's memory: it costs no
+// The AWC refuses (429 = too many requests, 403 = blocked): it is left alone for five minutes. It does not answer or has a fault: for a minute it is not
+// asked for reports, because AVWX has those too; map layers and past reports have no other source and may still ask. Kept in this server's memory: it costs no
 // database command, and every server finds out for itself with one call.
 let _awcRefusedUntil = 0, _awcSilentUntil = 0;
 export function awcPause(why) { if (why === 'refused') _awcRefusedUntil = Date.now() + 300000; else _awcSilentUntil = Date.now() + 60000; }
@@ -670,8 +670,8 @@ async function awcFetch(type, ids, ms = AWC_TIMEOUT_MS) {
         const data = JSON.parse(text);
         return Array.isArray(data) ? data : [];
     } catch (err) {
-        if (err && err.name === 'AbortError') { awcPause('silent'); throw new Error('AWC request timed out'); }
-        throw err;
+        if (!/^AWC HTTP 4/.test(err.message)) awcPause('silent');   // no answer, or a fault of its own
+        throw err.name === 'AbortError' ? new Error('AWC request timed out') : err;
     } finally { clearTimeout(tId); }
 }
 
@@ -1289,6 +1289,12 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
             if (r.data) { out.taf[i] = r.data; await save(`efb:wxcache:taf:${i}`, r.data, WX_CACHE_TTL.taf); }
             else if (r.none) { noTaf.add(i); await save(`efb:notaf:${i}`, 1, NO_TAF_TTL); }
         };
+        // AWC users: what AVWX has just sent somebody else is taken from there; returns the airports that are still missing
+        const notKept = async (t, ids) => {
+            if (!ids.length) return ids;
+            let v = []; try { v = (await kv.mget(...ids.map(i => `efb:wxcache:${t}:${i}`))) || []; } catch (e) { /* cache optional */ }
+            return ids.filter((i, k) => { if (v[k] && typeof v[k] === 'object') out[t][i] = v[k]; return !out[t][i]; });
+        };
         const mags = awc ? {} : magVars(miss.station);   // {}: the AWC has just failed, so it is not asked for the magnetic variation either; a later request adds it
         let usedUp = false;
         const fromAvwx = async (t, i) => {
@@ -1303,11 +1309,11 @@ async function handleDash(res, need, usageCode, accessCode, clientIp, user, got 
                 const t0 = Date.now(); used.awc++;
                 try {
                     const arr = await awcFetch(t, ids, DASH_AWC_MS), left = [];
-                    await Promise.all(ids.map(i => { const rec = _awcPick(arr, i), data = rec ? AWC_CONVERT[t](rec) : null; if (!data) { left.push(i); return null; } noTaf.delete(i); return put(t, i, data); }));
-                    if (t === 'taf') await pool(left.filter(i => !noTaf.has(i)), tafLast);
+                    await Promise.all(ids.map(i => { const rec = _awcPick(arr, i), data = rec ? AWC_CONVERT[t](rec) : null; if (!data) { left.push(i); return null; } if (t === 'taf') noTaf.delete(i); return put(t, i, data); }));
+                    if (t === 'taf') await pool(await notKept(t, left.filter(i => !noTaf.has(i))), tafLast);
                 } catch (e) {
                     console.error(`[AWC] dash ${t} failed:`, e.message);
-                    await Promise.all([pool(ids.filter(i => !noTaf.has(i) || t !== 'taf'), i => fromAvwx(t, i)), logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`)]);
+                    await Promise.all([pool(await notKept(t, ids.filter(i => !noTaf.has(i) || t !== 'taf')), i => fromAvwx(t, i)), logApiEvent('error', null, `dash(${ids.length})`, Date.now() - t0, `AWC ${t}: ${e.message}`)]);
                 }
             };
             if (miss.metar.length) soon.push(batch('metar', miss.metar));
