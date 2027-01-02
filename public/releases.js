@@ -6,10 +6,52 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.72.0",
+ "title": "DA40 labs up to date",
+ "date": "2027-01-01",
+ "sha": null,
+ "prev": "00be725",
+ "summary": "v5.72.0: DA40: all labs corrected and extended, two new ones, and a link to the DA40 Systems Lab",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "🛩️",
+   "title": "All DA40 labs updated",
+   "desc": "Corrected from the manuals and photos of the aircraft. Now shown as well: the voltage regulator, the flap motor, the fuel pumps and vents, oil faults, the SlickSTART booster and the air ducts of the cabin."
+  },
+  {
+   "icon": "🛬",
+   "title": "Two new DA40 labs",
+   "desc": "Landing gear, and the engine bay with the cowling off. Propeller and governor are one lab now."
+  },
+  {
+   "icon": "📋",
+   "title": "DA40 flight and numbers",
+   "desc": "The walk-around has two new steps: the lights and the antennas. There are more numbers and failures, too."
+  },
+  {
+   "icon": "🌐",
+   "title": "Explore more",
+   "desc": "Learn → DA40: a link to the DA40 Systems Lab, with a 3D hangar, oral practice, maneuvers and a cross-country chart."
+  }
+ ],
+ "notes": [
+  "public/da40: 20 pages from the classroom commit 4776095 (the last ones were of 26 December). landing-gear.html and compartment.html are new; propeller.html is the classroom's Propeller & governor, and governor.html is gone. numbers.js is the classroom's file, unchanged: 9 phases, 63 steps.",
+  "DA40_PAGES: 21 cards. A flight step may name its own document (numbers.js: [document, page]); the source line under the step shows it.",
+  "index.html #da40More: one link to the classroom website, below the three DA40 pages and below an open lab. It opens in the browser, needs a connection and sends no referrer.",
+  "The steps seen are kept by their number. The walk-around has a new third and a new eighth step, so check marks made there before may stand at a neighbouring step. Start over clears them.",
+  "Upright on a phone Electrical gets at least 840 px and Engine lab 740 px of height; with less, the zoom buttons covered the model. The cards of the systems grid are 48 px high there (52 before), so that 21 still fit one screen.",
+  "Fix: on a slow device the welcome page of a first start could stay 8 px too high, because it waited for the end of the tabs' slide-in, which a slow browser may never report.",
+  "Tests only: two of them failed from 31 December to 14 January because of the New Year look and its note, and the wind rose test gave a slow runner half a second for a redraw.",
+  "LAB_REV is new, so a device loads each saved lab once more when it is opened."
+ ],
+ "stats": null
+},
+{
  "v": "5.71.0",
  "title": "Your last report stays",
  "date": "2026-12-27",
- "sha": null,
+ "sha": "00be725",
  "prev": "b8529e2",
  "summary": "v5.71.0: saved reports stay without a connection; GO only when everything is known; two features in testing",
  "commits": 24,
@@ -5103,6 +5145,14 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.72": {
+  "title": "DA40 labs up to date",
+  "highlights": [
+   "🛩️ All DA40 labs corrected and extended",
+   "🛬 New labs: landing gear and engine bay",
+   "🌐 A link to the DA40 Systems Lab"
+  ]
+ },
  "5.71": {
   "title": "Your last report stays",
   "highlights": [

@@ -13,7 +13,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,25vw,393px);he
 #flight{border-right:1px solid #354959}
 #glass{min-height:0;flex:1;display:grid;place-items:center;position:relative;background:linear-gradient(112deg,#24303c,#141e2a 35%,#26303c 87%,#121b25)}
 #monitor{position:absolute;background:black;box-shadow:0 0 0 3px #090e14,0 0 0 4px #3a495a,0 4px 10px #050a11;display:block;border-radius:3px}
-.soft{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:7px 8px 10px;background:linear-gradient(#212d39,#17222e)}.soft button,.keys button{font:bold 12px var(--mono);letter-spacing:.02em;min-height:32px;flex:1;white-space:nowrap;padding:4px 3px;color:white;background:linear-gradient(#344454,#1a2531);border:1px solid #526271;border-bottom:2px solid #0c141e;box-shadow:0 2px 2px #060e1999;border-radius:5px}.soft button{font-size:10px;line-height:1.15;white-space:normal;padding:3px 1px}.soft button:disabled:empty{opacity:.3}.push{width:100%;min-height:24px;padding:2px;margin-top:2px;font:10px var(--mono)}.keys button[aria-pressed=true],.soft button[aria-pressed=true]{border-color:#589b8e;color:var(--mint);background:#203c43}.keys button:hover,.soft button:hover{box-shadow:0 0 0 1px var(--cyan)}
+.soft{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:7px 8px 10px;background:linear-gradient(#212d39,#17222e)}.soft button,.keys button{font:bold 12px var(--mono);letter-spacing:.02em;min-height:32px;flex:1;white-space:nowrap;padding:4px 3px;color:white;background:linear-gradient(#344454,#1a2531);border:1px solid #526271;border-bottom:2px solid #0c141e;box-shadow:0 2px 2px #060e1999;border-radius:5px}.soft button{font-size:10px;line-height:1.15;white-space:normal;padding:3px 1px;letter-spacing:-.035em}.soft button:disabled:empty{opacity:.3}.push{width:100%;min-height:24px;padding:2px;margin-top:2px;font:10px var(--mono)}.keys button[aria-pressed=true],.soft button[aria-pressed=true]{border-color:#589b8e;color:var(--mint);background:#203c43}.keys button:hover,.soft button:hover{box-shadow:0 0 0 1px var(--cyan)}
 #tip{position:absolute;z-index:2;transform:translate(-50%,-100%);padding:5px 10px;border-radius:6px;background:#07131eee;border:1px solid #4d7690;color:#e9f7ff;font:500 .79rem var(--mono);white-space:nowrap;pointer-events:none}canvas{display:block}#mapArea{flex:1;min-height:0;position:relative}#map,#instrument{position:absolute;width:100%;height:100%}#map{touch-action:none;cursor:crosshair}#map:active{cursor:grabbing}#aux{position:relative;height:clamp(130px,18vh,183px)}#legend{display:flex;justify-content:space-around;gap:4px;padding:5px 8px;font:10px var(--mono);color:#aec6d9;background:#0e2031}#legend b{font-size:12px}#legend b:first-child{color:var(--cyan)}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 5px;background:#0f1b29}.stats>div{padding:0 13px;border-left:1px solid var(--line);min-width:0}.stats>div:first-child{border:0}.stats span{color:var(--muted);font-size:11.5px;display:block;margin-bottom:4px}.stats b{display:block;font-size:clamp(15px,1.4vw,23px);font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 #desk{padding:11px 15px 12px;background:#122130}#primary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:15px}.knob .label{font-size:11px;letter-spacing:.04em;text-align:center;display:block}.adjust{justify-content:space-between;gap:1px;margin:4px 0;background:#0b1926;border-radius:6px;border:1px solid #344a5e}
@@ -190,7 +190,7 @@ function initial(topic,setup={}){
 function placeHold(s){[s.x,s.y]=vec(s.arrival+180,3);s.leg=s.inbound;s.bug=s.hdg=s.arrival}
 function placeArc(s){s.x=0;s.y=s.radius;s.bug=s.hdg=wrap(90*s.turn);s.crs=wrap(10*s.turn)}
 function entry(inbound,arrival,side){
- // AIM 5-3-8 figure. Reflect across inbound axis for left turns.
+ // AIM 5-3-8, figure 5-3-4. Reflect across inbound axis for left turns.
  const d=delta((arrival-inbound)*side)
  const edge=Math.min(Math.abs(d-110),Math.abs(d+70),180-Math.abs(d))
  const type=d>=110?'Teardrop':d< -70?'Parallel':'Direct'
@@ -592,7 +592,7 @@ const lessons=[
  ]],
  ['GPS','WAAS GPS & integrity','Separate position, integrity monitoring and prediction. Use synthetic satellite conditions and compare flight phases.',
  'G1000 flight manual supplement (WAAS units) · Pilot’s Guide pp. 62, 74 · AIM 1-1-17, 1-1-18',
- 'This DA40 has WAAS GPS (GIA 63W) and is LPV capable. Full scale: departure 0.3 NM, terminal 1.0, enroute 2.0, missed approach 0.3. The real LPV scale is angular, tapering from 1.0 NM to a course width; the lab uses the 0.3 NM end value. The real LNAV scale also narrows from 1.0 NM, to 350 ft; the lab likewise holds 0.3 NM. The integrity model is this lab’s simplification, not a published rule: a position needs four satellites, and integrity needs five with good geometry, or four with barometric aiding. Supplement: “If there is not sufficient GPS/WAAS integrity at any time after crossing the Final Approach Fix, a Loss Of Integrity (LOI) will be annunciated on the HSI and the approach mode will be aborted.” “If the ‘ABORT APR’ or ‘GPS NAV LOST’ annunciation is displayed while on an approach segment, the pilot shall initiate the missed approach.” “If the ‘APR DWNGRADE’ annunciation is displayed, the pilot shall use LNAV minima.” The 1.0 NM scale shown after an abort is a lab simplification. The forecast is a manually selected result, not a real prediction.',
+ 'This DA40 has WAAS GPS (GIA 63W) and is LPV capable. Full scale: departure 0.3 NM, terminal 1.0, enroute 2.0, missed approach 0.3. The real LPV scale is angular, tapering from 1.0 NM to a course width; the lab uses the 0.3 NM end value. The real LNAV scale also narrows from 1.0 NM, to 350 ft; the lab likewise holds 0.3 NM. The integrity model is simplified. A position needs four satellites. To find an integrity fault, RAIM needs five, or four with barometric aiding. The lab shows the influence of the geometry only roughly. Supplement: “If there is not sufficient GPS/WAAS integrity at any time after crossing the Final Approach Fix, a Loss Of Integrity (LOI) will be annunciated on the HSI and the approach mode will be aborted.” “If the ‘ABORT APR’ or ‘GPS NAV LOST’ annunciation is displayed while on an approach segment, the pilot shall initiate the missed approach.” “If the ‘APR DWNGRADE’ annunciation is displayed, the pilot shall use LNAV minima.” The 1.0 NM scale shown after an abort is a lab simplification. The forecast is a manually selected result, not a real prediction.',
  [
  ['Changing sensitivity',{...gps,phase:'ENR'},'Keep cross-track distance constant and change ENR to TERM. What happens?',['Deflection doubles','Deflection halves','No change'],0,'Full scale is 2.0 NM enroute and 1.0 NM terminal, so the same distance moves the bar twice as far. Departure and missed approach use 0.3 NM. Try LPV, and remember that its real scale is angular.'],
  ['Position without integrity',{...gps,sats:4,phase:'ENR'},'Four satellites, good geometry and no baro aiding. What does this lab show?',['No position at all','A position, with LOI','A position with full integrity'],1,'In this simplified model a position can exist while integrity is insufficient: LOI appears in yellow on the HSI. Enable baro aiding, then degrade the geometry.'],
@@ -600,7 +600,7 @@ const lessons=[
  ['Loss on final',{...gps,x:.09,phase:'LPV',fault:'integrity'},'Integrity is lost after the final approach fix. What do you do?',['Initiate the missed approach','Follow the CDI for five more minutes','Continue to LPV minima'],0,'“If there is not sufficient GPS/WAAS integrity at any time after crossing the Final Approach Fix, a Loss Of Integrity (LOI) will be annunciated on the HSI and the approach mode will be aborted.” The message is ABORT APR; press ADVISORY to read it. “If the ‘ABORT APR’ or ‘GPS NAV LOST’ annunciation is displayed while on an approach segment, the pilot shall initiate the missed approach.” Set the receiver to Normal to compare with the LPV indications.']
  ]],
  ['Hold','Holding entries','Set inbound course, arrival heading and turn direction. The sector picture uses the arrival position. For parallel and teardrop entries the dashed ray shows the initial outbound direction.',
- 'FCTM §§6.1.4, 6.2.5, pp. 147–150 · FAA AIM 5-3, Holding, Fig. 5-3-8',
+ 'FCTM §§6.1.4, 6.2.5, pp. 147–150 · FAA AIM 5-3-8, Holding, Fig. 5-3-4',
  'The standard right-turn diagram has 180° direct, 70° teardrop and 110° parallel sectors. Mirror it for left turns. These are recommended entry sectors. On an exact boundary discuss the adjacent options. The racetrack is an idealized still-air reference, not protected airspace. The heading selector sets the arrival snapshot. The timer and airplane are then flown manually. Published distance legs override timing exercises.',
  [
  ['Direct entry',{...gps,arrival:25},'Inbound 360°, right turns, heading 025° to the fix. Which entry sector?',['Parallel','Direct','Teardrop'],1,'Cross the fix and follow the holding pattern. Review the five Ts and EFC against available holding fuel. Try the tracing overlay, then fly the turn by hand.'],
@@ -726,13 +726,17 @@ function pfd(g,s,q,now=clockNow()){
   const x=alt?551:62,v=alt?s.alt:s.tas,inc=alt?100:10,step=alt?.52:5.2,w=alt?98:83
   rect(x,87,w,204,'#192939a6','#c0daecaa')
   g.save();g.beginPath();g.rect(x,87,w,204);g.clip()
+  // Speed ranges of the G1000 on this aircraft: stall warning, normal, caution, red line. White: flaps in landing position.
+  if(!alt)for(const [a,b,c,u,d] of [[20,53,red,7,7],[53,58,'#ffdf4d',7,7],[58,129,'#35d07c',7,7],[129,178,'#ffdf4d',7,7],[178,250,red,7,7],[58,91,ink,11,4]])
+   rect(x+w-u,185+(v-b)*step,d,(b-a)*step,c)
+  const e=alt?0:11 // the marks stand left of the ranges
   for(let j=Math.floor(v/inc)-3;j<=Math.ceil(v/inc)+3;j++){
    if(j<0)continue
    const y=185+(v-j*inc)*step
-   label(alt?x+20:x+w-21,y,j*inc,ink,alt?20:22,alt?'left':'right')
+   label(alt?x+20:x+w-30,y,j*inc,ink,alt?20:22,alt?'left':'right')
    for(let u=0;u<(alt?5:2);u++){
     const y1=y-u*inc*step/(alt?5:2)
-    line([[alt?x:x+w,y1],[alt?x+(u?8:15):x+w-(u?9:16),y1]],ink,2)
+    line([[alt?x:x+w-e,y1],[alt?x+(u?8:15):x+w-e-(u?7:13),y1]],ink,2)
    }
   }
   if(alt){
@@ -1397,7 +1401,7 @@ function chart(g,s,q,w,h,view){
   }
   arrow(px,py,...sum([px,py],vecScreen(s.hdg,r)),cyan,2)
   arrow(px,py,...sum([px,py],vecScreen(q.magnetic,r)),gold,2.3)
-  plaque(w/2,h-18,'CYAN   AHRS     /     AMBER   COMPASS',ink,11)
+  plaque(w/2,h-11,'CYAN   AHRS     /     AMBER   COMPASS',ink,11)
  }
  circle(px,py,22,'#61d6ff1f','#8deaff44');plane(px,py,s.hdg,19)
  if(px<0||py<0||px>w||py>h)plaque(w/2,h/2,'AIRCRAFT OFF MAP  ·  FIT',gold)

@@ -3648,14 +3648,15 @@
         // Below the tabs on a phone; beside them where they stand in a column (from 820 px): there it began half-way down the screen (5.71.0)
         function _placeWelcome(overlay) {
             const tabs = document.querySelector('.tabs'), r = tabs && tabs.getBoundingClientRect(), beside = !!r && r.height > r.width;
-            overlay.style.top = (!r ? 108 : beside ? r.top : r.bottom) + 'px';
+            // The tabs may still be sliding into their place: without that shift it is where they end up. Waiting for animationend left the page 8 px too high on slow devices (5.72.0)
+            const shift = tabs ? new DOMMatrixReadOnly(getComputedStyle(tabs).transform).m42 : 0;
+            overlay.style.top = (!r ? 108 : (beside ? r.top : r.bottom) - shift) + 'px';
             overlay.style.left = beside ? (r.right + 10) + 'px' : '0';
         }
         function showWelcomeOverlay() {
             const overlay = document.getElementById('welcomeOverlay');
             if (!overlay) return;
             _placeWelcome(overlay);
-            document.querySelector('.tabs')?.addEventListener('animationend', () => _placeWelcome(overlay), { once: true });   // the tabs may still be sliding into their place
             overlay.classList.remove('hidden');
             overlay.style.opacity = '0';
             requestAnimationFrame(() => { overlay.style.opacity = '1'; });

@@ -4,17 +4,17 @@
 // ================================================================
 
 // APP_VER must equal window.APP_VERSION in index.html and the ?v= query strings there.
-const APP_VER       = '5.71.0';
-const CACHE_VERSION = 'metar-go-v5.71.0';
+const APP_VER       = '5.72.0';
+const CACHE_VERSION = 'metar-go-v5.72.0';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const API_CACHE     = `${CACHE_VERSION}-api`;
 // Map tiles: fixed name so they survive version bumps (CARTO quota protection)
 const TILE_CACHE    = 'metar-go-tiles-v1';
 // Startup films (5.66.0): startfilm.js saves its own files, only for users who have the feature. Kept across versions.
 const FILM_PREFIX   = 'metar-go-film-';
-// DA40 labs (0.2 to 9 MB each): saved when they are first opened, kept across versions until the labs themselves change.
+// DA40 labs (0.2 to 11 MB each): saved when they are first opened, kept across versions until the labs themselves change.
 // LAB_REV = the first 8 characters of a SHA-256 over all pages in public/da40/. The test "DA40 files" names the new value.
-const LAB_REV       = 'b44f84e0';
+const LAB_REV       = '081d5303';
 const LAB_CACHE     = 'metar-go-da40-' + LAB_REV;
 // Spellbound (5.71.0, in testing): the theme's big files (public/spellbound/: pictures, lettering, hall-data.js), only on devices that use it. Kept across
 // versions until the files themselves change. SPELL_REV = first 8 characters of a SHA-256 over them, the same as REV in spell.js. The test "Spellbound files" names the new value.
@@ -47,7 +47,7 @@ const STATIC_ASSETS = [
     '/airportfrequencies.js' + V,
     '/metar-db.js' + V,
     '/tools-extension.js' + V,
-    '/da40/numbers.js',   // the DA40 flight and numbers pages (47 kB); the labs themselves are saved when they are first opened
+    '/da40/numbers.js',   // the DA40 flight and numbers pages (52 kB); the labs themselves are saved when they are first opened
     '/manifest.json',
     '/airspace-chart.jpg',
     '/METAR_TAF%20Abbreviations.pdf',
