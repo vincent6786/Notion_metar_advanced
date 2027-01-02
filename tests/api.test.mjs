@@ -14,6 +14,7 @@ before(async () => {
     redis = await startFakeRedis();
     process.env.KV_REST_API_URL = redis.url;
     process.env.KV_REST_API_TOKEN = 'test-token';
+    process.env.DB_COUNT_EVERY = '0';     // the handlers count their database commands by chance: off here, except in the tests about it
 });
 after(() => redis.close());
 
@@ -2663,4 +2664,65 @@ test('api-stats: the event log shows what weather.js stored (it was always empty
     } finally {
         globalThis.fetch = origFetch; redis.store.delete('efb:api_events'); delete process.env.API_ADMIN_PASSWORD; delete process.env.AVWX_KEY_1;
     }
+});
+
+// ── Database commands of the month (admin → Database) ─────────────────────
+const dbKey = () => `efb:db:${new Date().toISOString().slice(0, 7)}`, dbDay = () => new Date().toISOString().slice(8, 10);
+// Runs fn and returns how many commands reached the database meanwhile, the counting itself left out
+async function dbCommands(fn) {
+    const inner = globalThis.fetch; let n = 0;
+    globalThis.fetch = async (u, o) => { if (String(u).startsWith(redis.url)) { const b = JSON.parse(o.body); if (!String(b[1]).startsWith('efb:db:')) n += Array.isArray(b[0]) ? b.length : 1; } return inner(u, o); };
+    try { await fn(); } finally { globalThis.fetch = inner; }
+    return n;
+}
+test('database count: every command is counted (a pipeline for each one in it), by chance on average right, off with 0', async () => {
+    const validate = i => call('access', { method: 'POST', headers: ip(210 + i % 40), body: { action: 'validate', code: 'DBCT-01' } });
+    const counted = () => Number(redis.store.get(dbKey())?.v[dbDay()] || 0);
+    redis.store.delete(dbKey());
+    try {
+        process.env.DB_COUNT_EVERY = '1';                                   // every command for itself: exact, each note adds itself (+ 1)
+        const inner = globalThis.fetch; let notes = 0;
+        globalThis.fetch = async (u, o) => { if (/"hincrby","efb:db:/.test(o?.body || '')) notes++; return inner(u, o); };
+        let n; try { n = await dbCommands(() => call('access', { method: 'POST', headers: ip(203), body: { action: 'get_config' } })); } finally { globalThis.fetch = inner; }
+        assert.ok(n >= 6 && notes > 0); assert.equal(counted(), n + notes);
+        assert.ok(redis.store.get(dbKey()).exp > Date.now() + 90 * 86400e3, 'kept about 100 days');
+        redis.store.delete(dbKey()); process.env.DB_COUNT_EVERY = '10';
+        n = await dbCommands(async () => { for (let i = 0; i < 1500; i++) await validate(i); });
+        assert.ok(Math.abs(counted() / (n * 1.1) - 1) < 0.25, `${counted()} counted, ${n} sent`);   // five standard deviations
+        redis.store.delete(dbKey()); process.env.DB_COUNT_EVERY = '0'; await validate(1); assert.equal(counted(), 0);
+    } finally { process.env.DB_COUNT_EVERY = '0'; redis.store.delete(dbKey()); }
+});
+test('api-stats database: used, pace, the day the limit is reached; the limit itself; only with the permission', async () => {
+    process.env.API_ADMIN_PASSWORD = 'owner-pass-for-db';
+    const at = iso => mock.timers.enable({ apis: ['Date'], now: Date.parse(iso) });
+    const ask = (body = {}) => call('api-stats', { method: 'POST', headers: ip(204), body: { password: 'owner-pass-for-db', action: 'database', ...body } });
+    const days = (m, o) => redis.store.set('efb:db:' + m, { v: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])), exp: 0 });
+    try {
+        at('2030-04-11T12:00:00Z');
+        assert.deepEqual((await ask()).body.database, { month: '2030-04', limit: 500000, total: 0, percentage: 0, since: null, per_day: null, forecast: null, full_on: null }, 'nothing counted yet');
+        days('2030-04', Object.fromEntries(Array.from({ length: 11 }, (_, i) => [String(i + 1).padStart(2, '0'), i === 10 ? 10000 : 20000])));
+        // 210,000 after 10.5 days at 20,000 a day: 290,000 left last 14.5 days, until the end of the 25th; 600,000 at the end of the month
+        assert.deepEqual((await ask()).body.database, { month: '2030-04', limit: 500000, total: 210000, percentage: 42, since: 1, per_day: 20000, forecast: 600000, full_on: '2030-04-26' });
+        days('2030-04', { '09': 300, '10': 4000, '11': 1000 });
+        const part = (await ask()).body.database; assert.deepEqual([part.since, part.per_day, part.full_on], [9, 4000, null], 'the day the counting began is not a complete day'); assert.equal(part.forecast, 5300 + 4000 * 19.5);
+        days('2030-04', { '11': 1000 }); assert.equal((await ask()).body.database.forecast, null, 'no forecast before the first complete day');
+        assert.equal((await ask({ password: 'wrong' })).code, 401);
+        mock.timers.reset(); at('2030-12-27T03:00:00Z');
+        const inner = globalThis.fetch;
+        globalThis.fetch = async (u, o) => String(u).startsWith(redis.url) ? new Response('{"error":"ERR max requests limit exceeded. Limit: 500000, Usage: 500000."}', { status: 400 }) : inner(u, o);
+        try { const r = await ask(); assert.equal(r.code, 200); assert.deepEqual(r.body.database, { month: '2030-12', limit: 500000, full: true, back: '2031-01-01' }); } finally { globalThis.fetch = inner; }
+    } finally { mock.timers.reset(); delete process.env.API_ADMIN_PASSWORD; ['2030-04'].forEach(m => redis.store.delete('efb:db:' + m)); }
+});
+test('admin list and statistics: a few commands however many people there are (were seven for each); a damaged record does not break the list', async () => {
+    process.env.API_ADMIN_PASSWORD = 'owner-pass-for-list';
+    const d = new Date().toISOString().slice(0, 10), before = redis.store.get('efb:users:_registry'), codes = Array.from({ length: 30 }, (_, i) => `LIST-${i + 10}`);
+    const put = (k, v) => redis.store.set(k, { v, exp: 0 }), ask = (name, body) => call(name, { method: 'POST', headers: ip(205), body: { password: 'owner-pass-for-list', ...body } });
+    try {
+        put('efb:users:_registry', [...codes]); codes.forEach((c, i) => { put(`efb:users:${c}`, JSON.stringify({ name: 'P' + i, active: true })); put(`efb:users:${c}:calls:${d}`, String(i)); put(`efb:users:${c}:avwx:${d}`, '2'); });
+        put('efb:users:LIST-12', '{broken'); put('efb:users:LIST-11:seen', JSON.stringify({ at: d, ver: '5.72.0' }));
+        let r, n = await dbCommands(async () => { r = await ask('access', { action: 'list' }); });
+        assert.equal(r.code, 200); assert.equal(r.body.users.length, 29); assert.ok(n <= 4, `${n} commands`);
+        const u = r.body.users.find(x => x.code === 'LIST-11'); assert.deepEqual([u.name, u.calls_today, u.avwx_today, u.blocked_today, u.seen.ver, u.hourly_limit], ['P1', 1, 2, 0, '5.72.0', null]); assert.equal(r.body.users[0].seen, null);
+        n = await dbCommands(async () => { r = await ask('api-stats', {}); }); assert.equal(r.code, 200); assert.equal(r.body.users_avwx_today, 60); assert.ok(n <= 4, `${n} commands`);
+    } finally { delete process.env.API_ADMIN_PASSWORD; before ? redis.store.set('efb:users:_registry', before) : redis.store.delete('efb:users:_registry'); [...redis.store.keys()].filter(k => k.includes('LIST-')).forEach(k => redis.store.delete(k)); }
 });

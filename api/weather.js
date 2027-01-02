@@ -1,10 +1,11 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 import { gunzipSync } from 'node:zlib';
 
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 // API Keys from environment
 const API_KEYS = [

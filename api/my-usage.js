@@ -7,11 +7,12 @@
 // just read them here. No mutations.
 
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url:   process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 const ACCESS_HOURLY_LIMIT = parseInt(process.env.ACCESS_HOURLY_LIMIT || '1000', 10);
 

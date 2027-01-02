@@ -1,12 +1,13 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
 // Serves the map tile URL. The CARTO key lives only in the Vercel env var
 // CARTO_TILE_KEY (the repo is public, so it must never be hardcoded).
 // When ACCESS_GATE_ENABLED === 'true', only valid access codes receive it.
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 async function hasValidAccess(code) {
     if (!code) return false;

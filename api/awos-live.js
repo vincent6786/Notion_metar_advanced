@@ -1,12 +1,13 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
 // Checks whether https://<icao>.awos.live exists (only some US airports have one).
 // Missing airports have no DNS/host, so the fetch fails; existing ones return the
 // "AWOS Live" web app. Results are cached in Redis and at the Vercel CDN.
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 const US_ICAO = /^(K[A-Z0-9]{3}|P[A-Z]{3})$/;
 const TTL_YES = 7 * 86400, TTL_NO = 3 * 86400, TTL_UNKNOWN = 600;   // errors / odd statuses: unknown, retried after at most 10 min
