@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#0a0a0f">
     <!-- Single version source of truth — bump this on every release -->
-    <script>window.APP_VERSION = "5.72.0";</script><!-- keep the double quotes: apps up to 5.69.2 look for single ones and would show their blue update bar without asking -->
+    <script>window.APP_VERSION = "5.73.0";</script><!-- keep the double quotes: apps up to 5.69.2 look for single ones and would show their blue update bar without asking -->
     <script>
     // Features in testing "fastload" (5.71.0): what this start is going to need is asked for now, before the big scripts are read. The answers wait in
     // window.__fast until the app asks for the same thing. The login is not part of it: the app still checks the access code first and shows nothing before.
@@ -41,7 +41,7 @@
         if (home && dash.indexOf(home) < 0) ['metar', 'taf', 'station'].forEach(function (t) { var e = '/api/weather?type=' + t + '&station=' + home; if (!F.fresh(t, home)) F.ask(e, e, o, 12000); });
     })();
     </script>
-    <link rel="stylesheet" href="/styles.css?v=5.72.0">
+    <link rel="stylesheet" href="/styles.css?v=5.73.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
     <script>
     // Theme "Spellbound" (5.71.0, Features in testing "spellbound"; everything it needs is in /spellbound/). Its paper and lettering have to be there before
@@ -146,7 +146,7 @@
 
 <div id="staging-banner">STAGING · Preview Build · Not for operational use</div>
 
-<script src="/init.js?v=5.72.0"></script>
+<script src="/init.js?v=5.73.0"></script>
 
     
 
@@ -253,7 +253,7 @@
                  src="/aircraft/eva-air/launch/eva-b787-9.webp"
                  alt="Aircraft">
             <!-- Startup aircraft list + images: public/aircraft/ (see README.md there) -->
-            <script src="/aircraft/list.js?v=5.72.0"></script>
+            <script src="/aircraft/list.js?v=5.73.0"></script>
             <script>
             // Show the aircraft chosen in Settings (One / Shuffle picks / ★ Favorites / Surprise me) before the splash appears.
             // Prefer efb_launch_next: chosen and downloaded in the background after the previous launch (core.js).
@@ -302,7 +302,7 @@
         </div>
         <div class="launch-title">METAR GO</div>
         <div class="launch-sub">Weather &amp; EFB</div>
-        <div class="launch-version" id="launchVersion">VERSION 5.72.0</div>
+        <div class="launch-version" id="launchVersion">VERSION 5.73.0</div>
             <!-- What's New popup triggered by checkWhatsNew() -->
     </div>
     <script>
@@ -1733,13 +1733,13 @@
             <div class="info-card" onclick="showISADetail()" style="cursor:pointer;-webkit-tap-highlight-color:transparent;"><div class="ic-lbl">ISA Dev <span style="font-size:12px;color:var(--sub-text);">&#9432;</span></div><div class="ic-val" id="calcISA">--</div></div>
             <div class="info-card"><div class="ic-lbl">Sunrise/Set</div><div class="ic-val" style="font-size:13px;" id="infoSun">--</div></div>
         </div>
-        <div class="section-title">RUNWAYS & FREQ</div>
-        <div id="freqContainer" class="freq-grid"></div>
-        <!-- ATIS/AWOS Phone Numbers -->
-        <div class="section-title">ATIS / AWOS PHONE</div>
-        <div id="atisPhones" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:16px;">
-            <div style="color:var(--sub-text);font-size:12px;">Loading...</div>
+        <!-- ATIS / AWOS / ASOS by telephone: shown for US airports (renderInfoFrequencies) -->
+        <div id="atisPhoneWrap" hidden>
+            <div class="section-title">CALL ATIS / AWOS</div>
+            <div id="atisPhones" class="phone-grid"></div>
         </div>
+        <div class="section-title">FREQUENCIES</div>
+        <div id="freqContainer" class="freq-grid"></div>
         <div class="section-title">RUNWAY WIND COMPONENTS</div>
         <div style="display:flex; gap:16px; margin-bottom:8px; font-size:12px; color:var(--sub-text); padding:0 4px;">
             <div style="display:flex; align-items:center; gap:6px;">
@@ -2952,11 +2952,11 @@
                     </div>
                     <div class="help-item">
                         <div class="help-q">Frequencies</div>
-                        <div class="help-a">Loaded using a three-layer fallback: first from the built-in database (8,341 airports), then AVWX, then aviationweather.gov. Up to 12 frequencies displayed including ATIS, TWR, GND, APP, DEP, CTR, and UNICOM.</div>
+                        <div class="help-a"><b>United States</b>: the FAA's own list, with the tower's hours. <b>Taiwan</b>: the CAA's AIP. <b>Other countries</b>: OurAirports, kept by volunteers and not checked. The line under the frequencies names the source and its date; it turns <b style="color:var(--warn);">amber</b> when the list is more than 8 weeks old. Frequencies change: check the Chart Supplement or the AIP before you fly.</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">ATIS / AWOS Phone</div>
-                        <div class="help-a">Direct-dial phone numbers for Taiwan airports (RCTP, RCSS, RCKH, RCMQ, RCFN, RCBS, RCKU) are built-in. For other airports, a link to AirNav is provided. Tap a number to dial directly.</div>
+                        <div class="help-q">ATIS / AWOS by phone</div>
+                        <div class="help-a"><b>Call ATIS / AWOS</b> shows the telephone numbers of ATIS, AWOS and ASOS at US airports, from the FAA's list. Tap a number to call it and hear the current report. Not every US airport has one. For other countries there is no list of numbers.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Runway Wind Components</div>
@@ -3316,8 +3316,8 @@
                         <div class="help-a">All METAR, TAF, and station data is fetched from <b><a href="https://avwx.rest" target="_blank" style="color:var(--accent);text-decoration:none;">avwx.rest</a></b>. Some access codes use aviationweather.gov (AWC) instead. Requests are load-balanced across multiple API keys and cached on the server (METAR about 2 minutes, TAF about 5 minutes) to conserve quota. AVWX aggregates data from official national meteorological services worldwide.</div>
                     </div>
                     <div class="help-item">
-                        <div class="help-q">aviationweather.gov — Airport Data &amp; Link-outs</div>
-                        <div class="help-a">Supplementary airport frequencies/phones are sourced from <b><a href="https://aviationweather.gov" target="_blank" style="color:var(--accent);text-decoration:none;">aviationweather.gov</a></b>, the FAA/NOAA public API. The SIGMET/AIRMET and G-AIRMET link buttons also open pages on this site. This is an official U.S. government source.</div>
+                        <div class="help-q">Airport frequencies and phone numbers</div>
+                        <div class="help-a">United States: the FAA's <b><a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">28-day airport data</a></b>. Taiwan: the <b><a href="https://ais.caa.gov.tw/eaip/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">CAA eAIP</a></b>. Other countries: <b><a href="https://ourairports.com" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">OurAirports</a></b> (volunteers). The list is stored in the app, so it works offline. The SIGMET / AIRMET buttons open <b><a href="https://aviationweather.gov" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">aviationweather.gov</a></b>, a U.S. government site.</div>
                     </div>
                     <div class="help-item">
                         <div class="help-q">Open-Meteo — 24h Meteogram &amp; Upper-Level Winds</div>
@@ -5422,14 +5422,14 @@
 })();
 </script>
 
-<script src="/releases.js?v=5.72.0"></script>
-<script src="/core.js?v=5.72.0"></script>
-<script src="/app.js?v=5.72.0"></script>
+<script src="/releases.js?v=5.73.0"></script>
+<script src="/core.js?v=5.73.0"></script>
+<script src="/app.js?v=5.73.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/airport-db.js?v=5.72.0"></script>
-<script src="/airportfrequencies.js?v=5.72.0"></script>
-<script src="/metar-db.js?v=5.72.0"></script>
-<script src="/tools-extension.js?v=5.72.0"></script>
+<script src="/airport-db.js?v=5.73.0"></script>
+<script src="/airportfrequencies.js?v=5.73.0"></script>
+<script src="/metar-db.js?v=5.73.0"></script>
+<script src="/tools-extension.js?v=5.73.0"></script>
 
 <!-- Tool card hover effects -->
 <style>

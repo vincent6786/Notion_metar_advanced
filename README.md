@@ -219,7 +219,8 @@ public/               The static app, served as-is
   manifest.json       PWA manifest
   releases.js         Release notes and version history
   styles.css          Styles
-  airport-db.js, metar-db.js, airportfrequencies.js   Airport and reference data
+  airport-db.js, metar-db.js   Airport and reference data
+  airportfrequencies.js   Radio frequencies and the telephone numbers of ATIS / AWOS / ASOS (US: FAA, Taiwan: CAA eAIP, others: OurAirports; its header names the editions)
   admin.html          Admin console
   maintenance.html    Maintenance page
   aircraft/           Startup aircraft images and list (see below)

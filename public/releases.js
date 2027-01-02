@@ -6,13 +6,42 @@
 // RELEASE_GROUPS (bottom) = one name + highlights per minor version (5.10, 5.9 …); add one when a new minor starts.
 window.RELEASES = [
 {
+ "v": "5.73.0",
+ "title": "Call ATIS and AWOS",
+ "date": "2027-01-02",
+ "sha": null,
+ "prev": "b5548c8",
+ "summary": "v5.73.0: official frequencies for the US and Taiwan, ATIS / AWOS / ASOS telephone numbers",
+ "commits": 1,
+ "items": [
+  {
+   "icon": "📞",
+   "title": "Call ATIS or AWOS",
+   "desc": "Info tab, US airports: tap a number to hear the current ATIS, AWOS or ASOS. 2,490 airports have one."
+  },
+  {
+   "icon": "📻",
+   "title": "Official frequencies",
+   "desc": "US airports now come from the FAA, Taiwan from the CAA, with the tower's hours and the date of the list. Many old entries were wrong."
+  }
+ ],
+ "notes": [
+  "public/airportfrequencies.js is new: FREQ_FAA (FAA NASR 28-day subscription of 24 Dec 2026: 2,987 airports and weather stations, 2,490 with a telephone number), FREQ_TW (Taiwan CAA eAIP, AIRAC AIP AMDT 06/26: 18 airports) and the other 6,042 airports as before from OurAirports. Its header says what an entry means and which FAA tables it comes from.",
+  "Checked: every US frequency against the FAA's raw table, and against the text of three volumes of the printed Chart Supplement of the same edition (ATIS, weather and ground frequencies and CTAF all the same; what differs is a clearance through a center). Of the 2,282 US airports in the old list, 1,356 were right, 453 showed a frequency that the FAA does not list, and 852 lacked at least one.",
+  "Five airports have a new FAA code (KFTG → KCFO, KGBN → KGXF, KHTO → KJPX, KPBI → KDJT, KXFL → KFIN). Both codes show the same frequencies.",
+  "core.js renderInfoFrequencies: readable names, rows for approach, departure, center and flight service, the tower's name and hours, the source with its date (amber after 8 weeks). It is used as well when the airport's own data cannot be loaded.",
+  "The telephone section was empty for every airport, because its numbers were expected from a source that never sent any. It is above the frequencies now and is shown for US airports only. The Help spoke of built-in numbers for Taiwan, which did not exist."
+ ],
+ "stats": null
+},
+{
  "v": "5.72.0",
  "title": "DA40 labs up to date",
  "date": "2027-01-01",
- "sha": null,
+ "sha": "b5548c8",
  "prev": "00be725",
  "summary": "v5.72.0: DA40: all labs corrected and extended, two new ones, and a link to the DA40 Systems Lab",
- "commits": 1,
+ "commits": 11,
  "items": [
   {
    "icon": "🛩️",
@@ -47,7 +76,7 @@ window.RELEASES = [
   "Tests only: two of them failed from 31 December to 14 January because of the New Year look and its note, and the wind rose test gave a slow runner half a second for a redraw.",
   "LAB_REV is new, so a device loads each saved lab once more when it is opened."
  ],
- "stats": null
+ "stats": "46 files changed, 13646 insertions(+), 10363 deletions(-)"
 },
 {
  "v": "5.71.0",
@@ -5147,6 +5176,13 @@ window.RELEASES = [
 
 // Version History groups: one per minor version, newest first.
 window.RELEASE_GROUPS = {
+ "5.73": {
+  "title": "Call ATIS and AWOS",
+  "highlights": [
+   "📞 ATIS, AWOS and ASOS by telephone (US)",
+   "📻 Official frequencies for the US and Taiwan"
+  ]
+ },
  "5.72": {
   "title": "DA40 labs up to date",
   "highlights": [

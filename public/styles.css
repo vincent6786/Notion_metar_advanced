@@ -2098,6 +2098,14 @@
         .freq-card { background: var(--card-bg); border-radius: 8px; padding: 10px; text-align: center; }
         .freq-type { font-size: 12px; color: var(--sub-text); text-transform: uppercase; margin-bottom: 4px; }
         .freq-val  { font-size: 16px; font-weight: 700; color: var(--accent); font-family: 'SF Mono', monospace; }
+        .freq-card { display: flex; flex-direction: column; justify-content: space-between; }   /* numbers in one line, whatever is written above them */
+        .freq-sub  { display: block; margin-top: 2px; font-weight: 400; text-transform: none; overflow-wrap: anywhere; }
+        .freq-row  { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 8px 12px; text-align: left; }
+        .freq-row .freq-type { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+        .freq-row .freq-val { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; max-width: 62%; flex: 0 0 auto; }
+        .freq-note { grid-column: 1 / -1; display: grid; gap: 4px; margin: 2px 2px 6px; font-size: 12px; line-height: 1.45; color: var(--sub-text); }
+        .freq-note a { color: var(--accent); text-decoration: none; }
+        .freq-old  { color: var(--warn); }
 
         /* ============================================================
            21. WORLD CLOCK (iOS-style)
@@ -3082,7 +3090,10 @@
         /* ============================================================
            32. PHONE NUMBER CARDS
         ============================================================ */
+        .phone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 16px; }
+        .phone-none { grid-column: 1 / -1; padding: 8px; font-size: 12px; color: var(--sub-text); }
         .phone-card {
+            text-decoration: none;
             background: var(--card-bg);
             border: 1px solid var(--border);
             border-radius: 8px;
@@ -3108,9 +3119,7 @@
             align-items: center;
             gap: 6px;
         }
-        .phone-number:active {
-            transform: scale(0.98);
-        }
+        .phone-card:active .phone-number { transform: scale(0.98); }
 
         /* ============================================================
            33. MULTI-AIRPORT DASHBOARD

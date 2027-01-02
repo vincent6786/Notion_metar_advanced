@@ -8392,6 +8392,63 @@ test('data 429: marked access:"invalid" (too many wrong codes from this network)
     }
 });
 
+test('frequency list (5.73.0): US from the FAA, Taiwan from the CAA, the rest as before; every entry is well formed, and the file stays small enough for GitHub\'s editor', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'airportfrequencies.js'), 'utf8'), w = {}; new Function('w', src + ';Object.assign(w, { FREQ_DB, FREQ_FAA, FREQ_TW, FREQ_SRC, lookupFrequencies });')(w);
+    assert.ok(src.length < 1e6, 'bytes: ' + src.length);
+    // FAA and CAA change their data every 28 days, all on the same dates
+    for (const d of Object.values(w.FREQ_SRC)) assert.equal((Date.parse(d) - Date.parse('2026-12-24')) / 864e5 % 28, 0, d);
+    const us = Object.keys(w.FREQ_FAA), all = Object.keys(w.FREQ_DB); assert.ok(us.length > 2900, 'US: ' + us.length); assert.ok(Object.keys(w.FREQ_TW).length >= 18); assert.ok(all.length > 9000, 'all: ' + all.length);
+    assert.ok(us.filter(c => w.FREQ_FAA[c].some(e => e.p)).length > 2400, 'airports with a number');
+    const bad = []; for (const c of [...us, ...Object.keys(w.FREQ_TW)]) { if (!/^[A-Z][A-Z0-9]{3}$/.test(c)) bad.push(c); for (const e of w.FREQ_DB[c]) if (!e.t || (e.f == null && !e.p) || (e.f != null && !(e.f >= 108 && e.f < 400)) || (e.p && !/^\d{3}-\d{3}-\d{4}(,\d{3}-\d{3}-\d{4})*$/.test(e.p)) || /[<>"]/.test((e.d || '') + (e.h || '') + (e.c || '')) || Object.keys(e).some(k => !'tfdphci'.includes(k))) bad.push(c + JSON.stringify(e)); }
+    assert.deepEqual(bad.slice(0, 5), []);
+    const f = (c, t) => w.lookupFrequencies(c).filter(e => e.t === t).map(e => e.f);
+    assert.deepEqual([f('KMHR', 'ATIS'), f('KMHR', 'TWR'), f('ksac', 'ATIS'), f('KMDW', 'TWR').includes(135.2), f('RCMQ', 'GND'), f('RCWA', 'TWR')], [[118.325], [120.65], [118.075], true, [120.25], [118.9]]);
+    for (const [old, now] of [['KPBI', 'KDJT'], ['KFTG', 'KCFO'], ['KHTO', 'KJPX']]) assert.equal(w.lookupFrequencies(old), w.lookupFrequencies(now), 'an airport with a new code keeps its old one');
+    assert.ok(w.lookupFrequencies('EGLL').length > 5); assert.equal(w.lookupFrequencies('ZZZZ'), null); assert.equal(w.lookupFrequencies(''), null);
+});
+
+test('Info tab (5.73.0): frequencies with the tower\'s hours, source and date; ATIS / AWOS numbers that can be called, in the US only, even when the airport\'s own data does not load', { timeout: 90000 }, async () => {
+    const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch();
+    try {
+        const ctx = await browser.newContext({ ...DEVICE, viewport: { width: 390, height: 844 } }), at = { KMHR: [38.55, -121.3], KSFO: [37.62, -122.37], RCTP: [25.08, 121.23], EGLL: [51.48, -.46] };
+        await ctx.route(`${base}/api/**`, route => {
+            const u = new URL(route.request().url()), t = u.searchParams.get('type'), i = u.searchParams.get('station');
+            if (u.pathname === '/api/access') return route.fulfill({ json: { valid: true, hidden_tools: [], report_replies: 0 } });
+            if (u.pathname === '/api/status') return route.fulfill({ json: { maintenance: false, env: 'test' } });
+            if (t === 'station' && at[i]) return route.fulfill({ json: { icao: i, name: i, latitude: at[i][0], longitude: at[i][1], elevation_ft: 10, runways: [] } });
+            return route.fulfill({ status: 503, json: { error: 'test' } });
+        });
+        await ctx.route('https://aviationweather.gov/**', r => r.fulfill({ status: 503, body: '' }));
+        await ctx.addInitScript(() => { for (const [k, v] of Object.entries({ efb_storage_mode: 'local', efb_access_code: 'TEST-01', efb_onboarded: '1', efb_runway: 'off', efb_theme: '"default"', efb_xmas_off: '1' })) localStorage.setItem(k, v); });
+        const page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto(base + '/', { waitUntil: 'load' }); await page.addStyleTag({ content: '#whatsNewModal, .xm-note, .ny-note, #welcomeOverlay { display: none !important; }' });
+        await page.waitForFunction(() => { const el = document.getElementById('launchScreen'); return (!el || el.style.display === 'none') && typeof loadData === 'function'; }, null, { timeout: 30000 });
+        const info = async icao => {
+            await page.evaluate(i => { setTab('info'); document.getElementById('icao').value = i; loadData(); }, icao); await page.waitForFunction(() => document.querySelector('#freqContainer .freq-note'), null, { timeout: 15000 });
+            return page.evaluate(() => { const f = document.getElementById('freqContainer'), w = document.getElementById('atisPhoneWrap'), txt = e => e.textContent.replace(/\s+/g, ' ').trim();
+                return { cards: [...f.querySelectorAll('.freq-card:not(.freq-row)')].map(txt), rows: [...f.querySelectorAll('.freq-row')].map(e => [txt(e.querySelector('.freq-type')), ...[...e.querySelectorAll('.freq-val span')].map(txt)]), note: [...f.querySelectorAll('.freq-note > div')].map(txt), old: !!f.querySelector('.freq-old'),
+                    shown: w.offsetHeight > 0, calls: [...w.querySelectorAll('a.phone-card')].map(e => [txt(e.querySelector('.phone-label')), e.getAttribute('href')]), none: w.querySelector('.phone-none')?.textContent || '', above: !!(w.compareDocumentPosition(f) & 4), wide: document.documentElement.scrollWidth > innerWidth }; });
+        };
+        const m = await info('KMHR');
+        assert.deepEqual(m.cards, ['ATIS118.325', 'AWOS-3PT118.325', 'Clearance121.85', 'Ground121.85', 'Tower120.65', 'CTAFwhen the tower is closed120.65', 'UNICOM122.95']); assert.deepEqual(m.rows, [['App / DepNORCAL', '127.4']]);
+        assert.equal(m.note[0], 'MATHER TOWER 0500–2100 local time'); assert.match(m.note[1], /^FAA data, effective \d+ \w+ 20\d\d\. Check the Chart Supplement before you fly\.$/);
+        assert.deepEqual([m.shown, m.above, m.calls, m.wide], [true, true, [['AWOS-3PT · 118.325', 'tel:+19163663371']], false]);
+        // its own data does not load (503): the list in the app is shown all the same, with both numbers
+        const s = await info('KSAC'); assert.ok(s.cards.includes('ATIS118.075') && s.cards.includes('Ground125.0'), JSON.stringify(s.cards)); assert.deepEqual(s.calls, [['ATIS · 118.075', 'tel:+19164287066'], ['ASOS', 'tel:+19164210923']]);
+        // and nothing of Mather stays there
+        assert.deepEqual(await page.evaluate(() => ['infoName', 'infoCodes', 'infoElev', 'infoCoords', 'infoSun', 'calcDA', 'runwayListComplex'].map(i => document.getElementById(i).innerText.trim()).concat(/SAC/.test(document.getElementById('infoPubs').innerHTML) && !/MHR/.test(document.getElementById('infoPubs').innerHTML))), ['KSAC', '--', '--', '--', '--', '--', '', true]);
+        await page.evaluate(() => { document.getElementById('icao').value = 'ZZZZ'; loadData(); }); await page.waitForFunction(() => /⚠️/.test(document.getElementById('freqContainer').textContent)); assert.equal(await page.evaluate(() => document.getElementById('atisPhoneWrap').hidden), true, 'an unknown code: no numbers of the airport before');
+        // Taiwan and the others: no numbers, each with its source; frequencies of one service with the same text are one line
+        const r = await info('RCTP'); assert.deepEqual([r.shown, r.calls, r.note[0]], [false, [], 'TAIPEI TOWER 24 hours']); assert.match(r.note[1], /^Taiwan CAA eAIP, effective /); assert.deepEqual(r.rows.find(x => x[0] === 'ApproachTAIPEI'), ['ApproachTAIPEI', '119.6', '119.7', '121.0', '123.5', '125.1', '125.6', '128.5']);
+        const e = await info('EGLL'); assert.equal(e.shown, false); assert.match(e.note[0], /^OurAirports ↗ data, kept by volunteers/); assert.ok(e.cards.length > 5);
+        // a US airport without a number says so; an old list is marked
+        await page.evaluate(() => { FREQ_FAA.KSFO.forEach(x => delete x.p); FREQ_SRC.FAA = '2026-01-22'; }); const o = await info('KSFO'); assert.deepEqual([o.shown, o.calls, o.none, o.old], [true, [], 'The FAA lists no telephone number for the weather here.', true]); assert.match(o.note[1], /^⚠️ FAA data, effective 22 Jan 2026: more than 8 weeks old/);
+        // hours as the FAA writes them
+        assert.deepEqual(await page.evaluate(() => ['24', '0500-2100', '2100-1600Z', '1500-0100Z++', '0700-2100 MON-FRI, 0800-1800 SAT-SUN', ''].map(_towerHours)), ['24 hours', '0500–2100 local time', '2100–1600 UTC', '1500–0100Z (Z = UTC, one hour earlier in daylight saving time)', '0700–2100 MON-FRI, 0800–1800 SAT-SUN (local time)', '']);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); server.close(); }
+});
+
 test('wind rose v2: DPR-sharp canvas, HW/XW text, large view (Esc closes), VRB, calm, theme redraw, no page errors', { timeout: 120000 }, async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;

@@ -88,8 +88,8 @@
         // ================================================================
         // Release data lives in releases.js (window.RELEASES, newest first).
         const WHATS_NEW = {
-            version: window.APP_VERSION || '5.72.0',  // ← set once in index.html
-            title: 'METAR GO — v5.72.0'
+            version: window.APP_VERSION || '5.73.0',  // ← set once in index.html
+            title: 'METAR GO — v5.73.0'
         };
 
         // ── How-to guide texts (static, one place) ─────────────────────────
@@ -3796,6 +3796,7 @@
             });
             if (metarOnly) return;
 
+            showInfoWithout(icao, T[1] + '.');
             ['nearList', 'nearList2'].forEach(id => set(id, '<span style="color:var(--sub-text);font-size:12px;">No nearby stations.</span>'));
             forgetTaf();
             ['rawTaf', 'rawTaf2'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = 'No TAF.'; });
@@ -3904,33 +3905,7 @@
                 if (!stationData || stationData.error) {
                     const errMsg = stationData?.error || 'No response';
                     console.error(`[AVWX] Station error for ${icao}: ${errMsg}`);
-                    // Show error state in INFO tab
-                    ['infoName','infoLoc','infoCodes','infoElev','infoCoords','infoMagVar',
-                     'calcPA','calcDA','calcISA','infoSun'].forEach(id => {
-                        const el = document.getElementById(id);
-                        if (el) el.innerText = '--';
-                    });
-                    document.getElementById('freqContainer').innerHTML =
-                        `<div style="grid-column:1/-1;color:var(--warn);font-size:12px;padding:8px;">
-                            ⚠️ Station data unavailable (${errMsg}).
-                            <a href="https://ourairports.com/airports/${icao}/frequencies.html"
-                               target="_blank" style="color:var(--accent);margin-left:6px;text-decoration:none;">
-                                OurAirports ↗
-                            </a>
-                        </div>`;
-                    // Still try frequencies from local DB
-                    const dbFreqs = (typeof lookupFrequencies === 'function') ? lookupFrequencies(icao) : null;
-                    if (dbFreqs?.length) {
-                        const fc = document.getElementById('freqContainer');
-                        fc.innerHTML = '';
-                        dbFreqs.forEach(f => {
-                            const card = document.createElement('div'); card.className = 'freq-card';
-                            const ftDiv = document.createElement('div'); ftDiv.className = 'freq-type'; ftDiv.textContent = f.t;
-                            const ffDiv = document.createElement('div'); ffDiv.className = 'freq-val';  ffDiv.textContent = f.f;
-                            card.appendChild(ftDiv); card.appendChild(ffDiv);
-                            fc.appendChild(card);
-                        });
-                    }
+                    showInfoWithout(icao, `Station data unavailable (${errMsg}).`);
                     // Null out stationData so downstream guards don't crash
                     stationData = null;
                 } else {
@@ -7750,39 +7725,60 @@
             }
         }
     
+        // ── Frequencies, and the telephone numbers of ATIS / AWOS / ASOS (public/airportfrequencies.js) ──
+        // United States: the FAA's own list. Taiwan: the CAA's eAIP. Other countries: OurAirports, kept by volunteers. The note below the list names the source and its date.
+        const FREQ_NAMES = { CLD: 'Clearance', GND: 'Ground', TWR: 'Tower', UNIC: 'UNICOM', 'A/D': 'App / Dep', APP: 'Approach', DEP: 'Departure', CNTR: 'Center', FSS: 'Flight service', GCO: 'Ground outlet',
+            RMP: 'Ramp', ADV: 'Advisory', PRM: 'Monitor', OPS: 'Operations', PTD: 'Pilot to dispatcher', PMSV: 'Pilot to weather office' };
+        const FREQ_ROWS = /^(A\/D|APP|DEP|CNTR|FSS|GCO|RMP|ADV|PRM|GCA|OPS|PTD|PMSV)$/;   // a line each below the cards: their text needs the room
+        const _freqNo = f => { const s = String(f == null ? '' : f); return /^\d+$/.test(s) ? s + '.0' : s; };   // 125 → 125.0
+        function _freqSource(icao) {
+            try { return FREQ_FAA[icao] ? { us: true, name: 'FAA data', eff: FREQ_SRC.FAA, check: 'Chart Supplement' } : FREQ_TW[icao] ? { name: 'Taiwan CAA eAIP', eff: FREQ_SRC.TW, check: 'current AIP' } : null; } catch (e) { return null; }
+        }
+        /** "0500-2100" → "0500–2100 local time"; "2100-1600Z" → "2100–1600 UTC"; "24" → "24 hours"; longer texts stay as the FAA writes them ("Z++" is UTC, one hour earlier in summer) */
+        function _towerHours(h) {
+            const s = String(h || '').replace(/(\d{4}) ?- ?(\d{4})/g, '$1–$2');
+            if (!s || s === '24') return s && '24 hours';
+            if (/Z ?\+\+/.test(s)) return s.replace(/Z ?\+\+/g, 'Z') + ' (Z = UTC, one hour earlier in daylight saving time)';
+            return /\dZ/.test(s) ? s.replace(/^(\d{4}–\d{4})Z$/, '$1 UTC') : s + (/^\d{4}–\d{4}$/.test(s) ? ' local time' : ' (local time)');
+        }
+        function _freqCards(list, us) {
+            const tower = us && list.some(e => e.t === 'TWR'), cards = [], rows = new Map();
+            for (const e of list) {
+                if (e.f == null) continue;   // a telephone number only
+                const name = FREQ_NAMES[e.t] || e.t, said = [name, e.t, e.t === 'CLD' ? 'CLNC DEL' : ''].some(x => x.toUpperCase() === String(e.d || '').trim().toUpperCase());
+                const more = [said ? '' : e.d, e.i ? 'first call' : '', tower && e.t === 'CTAF' ? 'when the tower is closed' : ''].filter(Boolean).join(' · ');
+                const head = `<div class="freq-type">${escHtml(name)}${more ? `<span class="freq-sub">${escHtml(more)}</span>` : ''}</div>`, no = `<span>${escHtml(_freqNo(e.f))}</span>`;
+                if (FREQ_ROWS.test(e.t)) rows.set(head, (rows.get(head) || '') + no);   // one line for all frequencies with the same name and text
+                else cards.push(`<div class="freq-card">${head}<div class="freq-val">${no}</div></div>`);
+            }
+            return cards.join('') + [...rows].map(([head, no]) => `<div class="freq-card freq-row">${head}<div class="freq-val">${no}</div></div>`).join('');
+        }
+        function _freqNote(icao, list, src) {
+            const t = list.find(e => e.h), old = src && Date.now() - Date.parse(src.eff) > 56 * 86400000;   // two FAA cycles
+            return '<div class="freq-note">' + (t ? `<div>${escHtml(`${t.c ? t.c + ' ' : ''}TOWER ${_towerHours(t.h)}`)}</div>` : '')
+                + (src ? `<div${old ? ' class="freq-old"' : ''}>${old ? '⚠️ ' : ''}${src.name}, effective ${_fmtCycleDate(Date.parse(src.eff))}${old ? ': more than 8 weeks old, some may have changed' : ''}. Check the ${src.check} before you fly.</div>`
+                    : `<div><a href="https://ourairports.com/airports/${encodeURIComponent(icao)}/frequencies.html" target="_blank" rel="noopener">OurAirports ↗</a> data, kept by volunteers. Check the official AIP before you fly.</div>`) + '</div>';
+        }
+        /** One card for each number: a tap calls it. The same number for ATIS and AWOS is one card. */
+        function _freqPhones(list) {
+            const by = new Map();
+            for (const e of list) for (const n of String(e.p || '').split(',').filter(Boolean)) {
+                const x = by.get(n) || { names: [], f: [] }, way = (/arrivals|departures/.exec(e.d || '') || [''])[0], name = e.t + (way ? ' ' + way : ''), f = _freqNo(e.f);
+                if (!x.names.includes(name)) x.names.push(name);
+                if (f && !x.f.includes(f)) x.f.push(f);
+                by.set(n, x);
+            }
+            return [...by].map(([n, x]) => `<a class="phone-card" href="tel:+1${n.replace(/\D/g, '')}"><span class="phone-label">${escHtml(x.names.join(' / ') + (x.f.length ? ' · ' + x.f.join(' / ') : ''))}</span><span class="phone-number">📞 ${escHtml(n)}</span></a>`).join('');
+        }
         function renderInfoFrequencies(d, fContainer) {
             const icao = (d.icao || '').toUpperCase();
             if (!icao || !fContainer) return;
-            console.log(`[FreqDB] Looking up ${icao}...`);
+            let list = null;
+            try { list = lookupFrequencies(icao); } catch (e) { console.warn('[FreqDB] Lookup error:', e); }
+            const src = _freqSource(icao), onAir = (list || []).some(e => e.f != null);
 
-            // Phone container
-            const phoneContainer = document.getElementById('atisPhones');
-
-            // ── Layer 1: embedded FREQ_DB ──
-            let dbFreqs = null;
-            try {
-                if (typeof lookupFrequencies === 'function') {
-                    dbFreqs = lookupFrequencies(icao);
-                } else if (typeof FREQ_DB !== 'undefined' && FREQ_DB[icao]) {
-                    dbFreqs = FREQ_DB[icao];
-                }
-                console.log(`[FreqDB] ${icao}: ${dbFreqs ? dbFreqs.length + ' freqs found' : 'not in DB'}`);
-            } catch(e) {
-                console.warn('[FreqDB] Lookup error:', e);
-            }
-
-            if (dbFreqs && dbFreqs.length > 0) {
-                fContainer.innerHTML = '';
-                dbFreqs.forEach(f => {
-                    const card = document.createElement('div'); card.className = 'freq-card';
-                    const label = f.d ? `${f.t}<br><span style="font-size:12px;color:var(--sub-text);font-weight:400;">${f.d}</span>` : f.t;
-                    card.innerHTML = `<div class="freq-type">${label}</div><div class="freq-val">${f.f}</div>`;
-                    fContainer.appendChild(card);
-                });
-                const note = document.createElement('div');
-                note.style.cssText = 'grid-column:1/-1;font-size:12px;color:var(--sub-text);text-align:right;margin-top:4px;';
-                note.innerHTML = `<a href="https://ourairports.com/airports/${icao}/frequencies.html" target="_blank" style="color:var(--sub-text);text-decoration:none;">OurAirports ↗</a>`;
-                fContainer.appendChild(note);
+            if (onAir) {
+                fContainer.innerHTML = _freqCards(list, !!(src && src.us)) + _freqNote(icao, list, src);
             } else {
                 // ── Layer 2: AVWX frequencies[] ──
                 const avwxFreqs = (d.frequencies || []).slice(0, 12);
@@ -7817,29 +7813,29 @@
                 }
             }
 
-            // ── ATIS/AWOS phones ──
-            if (phoneContainer) {
-                const atisEntry = dbFreqs?.find(f => f.t === 'ATIS');
-                let phones = [];
-                if (d.communications && Array.isArray(d.communications)) {
-                    phones = d.communications
-                        .filter(c => ['ATIS','AWOS','ASOS'].includes((c.type||'').toUpperCase()) && c.phone)
-                        .map(c => ({ type: c.type.toUpperCase(), phone: c.phone, freq: c.frequency ? `${c.frequency} MHz` : '' }));
-                }
-                if (phones.length > 0) {
-                    phoneContainer.innerHTML = phones.map(p => `
-                        <div class="phone-card">
-                            <div class="phone-label">${p.type}${p.freq ? ' · ' + p.freq : ''}</div>
-                            <a href="tel:${p.phone.replace(/[^\d+]/g,'')}" class="phone-number">📞 ${p.phone}</a>
-                        </div>`).join('');
-                } else if (atisEntry) {
-                    phoneContainer.innerHTML = `<div style="color:var(--sub-text);font-size:12px;padding:8px;">ATIS ${atisEntry.f} MHz — no phone on file</div>`;
-                } else {
-                    phoneContainer.innerHTML = `<div style="color:var(--sub-text);font-size:12px;padding:8px;">No phone data — <a href="https://www.airnav.com/airport/${icao}" target="_blank" style="color:#e8a020;text-decoration:none;">AirNav ↗</a></div>`;
-                }
-            }
+            // ── ATIS / AWOS / ASOS by telephone: United States only (no other country's list has numbers) ──
+            const wrap = document.getElementById('atisPhoneWrap'), box = document.getElementById('atisPhones');
+            if (!wrap || !box) return;
+            wrap.hidden = !(src && src.us);
+            if (!wrap.hidden) box.innerHTML = _freqPhones(list || []) || '<div class="phone-none">The FAA lists no telephone number for the weather here.</div>';
         }
-
+        /** The airport's own data did not come (no connection, an outage, an unknown code): nothing of the airport before stays in the Info tab.
+         *  Its frequencies and telephone numbers are in the app itself, so they are shown all the same. */
+        function showInfoWithout(icao, why) {
+            const code = String(icao || '').toUpperCase(), el = id => document.getElementById(id), put = (id, s) => { if (el(id)) el(id).innerText = s; };
+            put('infoName', code);
+            ['infoLoc', 'infoCodes', 'infoElev', 'infoCoords', 'infoMagVar', 'calcPA', 'calcDA', 'calcISA', 'infoSun', 'sunHelper'].forEach(id => put(id, id === 'sunHelper' ? '' : '--'));
+            if (el('infoSun')) { el('infoSun').onclick = null; el('infoSun').style.textDecoration = 'none'; }
+            if (el('runwayListComplex')) el('runwayListComplex').innerHTML = '';
+            if (el('offWarnWrap')) { el('offWarnWrap').hidden = true; _owToken++; _owLast = null; }
+            try { renderAirportPubs({ icao: code }); } catch (e) { if (el('infoPubs')) el('infoPubs').innerHTML = ''; }
+            const fc = el('freqContainer');
+            if (!fc) return;
+            let known = false; try { known = !!lookupFrequencies(code); } catch (e) { /* the list did not load */ }
+            if (known) { renderInfoFrequencies({ icao: code }, fc); return; }
+            fc.innerHTML = `<div class="freq-note">⚠️ ${escHtml(why)}</div>`;
+            if (el('atisPhoneWrap')) el('atisPhoneWrap').hidden = true;
+        }
         // ── AIRAC cycles: every 28 days; the FAA Chart Supplement changes every second cycle ──
         // Reference: AIRAC 2611 = 0901Z 29 Oct 2026, also a Chart Supplement start (both checked on faa.gov).
         const AIRAC_REF_MS = Date.UTC(2026, 9, 29, 9, 1), AIRAC_MS = 28 * 86400000;
