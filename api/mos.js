@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
 // MOS (Model Output Statistics) guidance for US airports, for the Weather tab.
 // Source: NWS model guidance served as JSON by the Iowa Environmental Mesonet
@@ -13,10 +14,10 @@ import { Redis } from '@upstash/redis';
 // NBM text card v5.0: CIG in 100s of feet (-88 = unlimited); VIS in tenths of a mile (100 = >10 mi).
 // IEM returns 404 when it has no data for a station (non-US airports). IEM asks
 // that its API not be hit by heavy traffic, so every result is cached in Redis.
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 const TTL = 600;            // LAMP has a new run every hour: 10 min keeps the shown run at most ~10 min behind IEM
 const NONE_TTL = 6 * 3600;  // "no MOS for this airport" rarely changes

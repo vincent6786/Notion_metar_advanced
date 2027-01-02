@@ -6596,10 +6596,11 @@ test('admin → Startup films: the release window says who sees it, saves its te
 });
 
 // The admin page with a made-up server that keeps what is set (5.70.0). st = what is stored; st.fail = actions that answer with an error
+const DB_OK = { month: '2030-01', limit: 500000, total: 120000, percentage: 24, since: 1, per_day: 9500, forecast: 290000, full_on: null };
 async function adminPage(width, over, run) {
     const server = await serve(), base = `http://127.0.0.1:${server.address().port}`, browser = await playwright[ENGINE].launch(), PW = 'S3cretPw-xyz';
     const user = (code, name, ver, more) => ({ code, name, active: true, created: '2026-01-02T00:00:00Z', calls_today: 4, features: [], seen: ver && { at: new Date(Date.now() - 36e5).toISOString(), ver, dev: 'iPhone · iOS 18.2', mode: 'app' }, ...more });
-    const st = { me: OWNER_ME, tools: ['morse-trainer'], themes: [], aircraft: [], modes: { startfilms: 'testers' }, runways: { RCTP: { rwy: '05L', note: 'AIP' } }, news: null, ann: null, maint: { on: false, message: '', env: false }, fail: [],
+    const st = { me: OWNER_ME, tools: ['morse-trainer'], themes: [], aircraft: [], modes: { startfilms: 'testers' }, runways: { RCTP: { rwy: '05L', note: 'AIP' } }, db: DB_OK, news: null, ann: null, maint: { on: false, message: '', env: false }, fail: [],
         users: [user('ALPHA-01', 'Ann', LATEST), user('BRAVO-02', 'Ben', '5.0.0'), user('CHARLIE-03', 'Cy', null, { active: false })], ...over };
     const sent = [], errors = [], asked = [], look = { yes: true };
     try {
@@ -6608,7 +6609,7 @@ async function adminPage(width, over, run) {
             const u = new URL(route.request().url()), b = JSON.parse(route.request().postData() || '{}'), json = j => route.fulfill({ json: j }), { password, admin_name, action, ...rest } = b;
             if (st.fail.includes(action)) return route.fulfill({ status: 500, json: { error: 'Server error' } });
             if (action !== 'get_config' && password !== PW) return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
-            if (u.pathname === '/api/api-stats') return json(action === 'events' ? { events: [{ ts: Date.now(), type: 'timeout', key: 1, station: 'KSFO', ms: 8000 }] } : { date: '2030-01-01', keys: [], aggregate: { total_usage: 50, total_limit: 100, total_remaining: 50, percentage: 50 } });
+            if (u.pathname === '/api/api-stats') return json(action === 'events' ? { events: [{ ts: Date.now(), type: 'timeout', key: 1, station: 'KSFO', ms: 8000 }] } : action === 'database' ? { database: st.db } : { date: '2030-01-01', keys: [], aggregate: { total_usage: 50, total_limit: 100, total_remaining: 50, percentage: 50 } });
             if (u.pathname !== '/api/access') return route.fulfill({ status: 503, json: { error: 'test' } });
             if (/^(set_|clear_|update$|aircraft_add|wish_start)/.test(action)) sent.push({ action, ...rest });
             switch (action) {
@@ -6643,9 +6644,9 @@ test('admin page (5.70.0): one menu that says what is on; pages open from it, ba
     await adminPage(390, {}, async ({ page, st, sent, says, open, back, signIn }) => {
         assert.equal((await open()).menu, true, 'a phone starts with the menu');
         assert.deepEqual(await page.$$eval('#menuList .mgroup', e => e.map(x => x.textContent)), ['People', 'Messages', 'In the app', 'System']);
-        assert.deepEqual(await page.$$eval('#menuList .mrow .mt', e => e.map(x => x.textContent)), ['Access codes', 'Admins', 'Reports', 'Wishing pond', 'Announcement', 'Update pop-up', 'Tools & tabs', 'Themes', 'Aircraft', 'Startup films', 'Features in testing', 'Preferred runways', 'API usage', 'Event log', 'Maintenance mode']);
+        assert.deepEqual(await page.$$eval('#menuList .mrow .mt', e => e.map(x => x.textContent)), ['Access codes', 'Admins', 'Reports', 'Wishing pond', 'Announcement', 'Update pop-up', 'Tools & tabs', 'Themes', 'Aircraft', 'Startup films', 'Features in testing', 'Preferred runways', 'API usage', 'Database', 'Event log', 'Maintenance mode']);
         // every row says how things stand, without opening anything
-        for (const [id, t] of [['Users', '2 active'], ['Admins', 'Only you'], ['Reports', 'None new'], ['Pond', 'Closed'], ['Announce', 'Off'], ['News', 'Off'], ['Tools', '1 hidden'], ['Themes', 'All shown'], ['Aircraft', 'All shown'], ['Films', 'Testers'], ['Features', 'Off'], ['Runways', '1 airport'], ['Stats', '50 % used'], ['Events', '1 problem'], ['Maint', 'Off']]) await says(id, t);
+        for (const [id, t] of [['Users', '2 active'], ['Admins', 'Only you'], ['Reports', 'None new'], ['Pond', 'Closed'], ['Announce', 'Off'], ['News', 'Off'], ['Tools', '1 hidden'], ['Themes', 'All shown'], ['Aircraft', 'All shown'], ['Films', 'Testers'], ['Features', 'Off'], ['Runways', '1 airport'], ['Stats', '50 % used'], ['Db', '24 % used'], ['Events', '1 problem'], ['Maint', 'Off']]) await says(id, t);
         assert.ok(await page.evaluate(() => [...document.querySelectorAll('#menuList .mrow')].every(b => b.getBoundingClientRect().height >= 44)), 'rows are easy to tap');
         const ids = await page.$$eval('#menuList .mrow', e => e.map(x => x.id.slice(6)));
         for (const id of ids) {
@@ -6672,6 +6673,21 @@ test('admin page (5.70.0): one menu that says what is on; pages open from it, ba
         await back('tabUsers');
         await page.setViewportSize({ width: 600, height: 844 }); assert.equal(await page.isVisible('#menuList'), false); await page.click('#pageBack'); assert.equal((await open()).menu, true);
         await page.setViewportSize({ width: 1000, height: 844 }); await page.waitForFunction(() => !document.body.classList.contains('at-menu')); assert.equal((await open()).page, 'tabUsers');
+    });
+});
+
+test('admin page (5.72.0): Database says how much of the month is used, warns in time on every page, and explains itself when the limit is reached', { timeout: 60000 }, async () => {
+    const see = async (page, signIn, st, db) => { st.db = db; await signIn('#db'); await page.waitForSelector('#dbWords'); return page.evaluate(() => { const b = document.getElementById('dbBanner'), m = document.querySelector('#tabBtnDb .ms'); return { menu: m.textContent, look: m.className.replace('ms', '').trim(), banner: b.hidden ? null : b.textContent, red: /urgent/.test(b.className), words: document.getElementById('dbWords').textContent, page: document.getElementById('dbContent').textContent, over: document.documentElement.scrollWidth - innerWidth }; }); };
+    await adminPage(390, {}, async ({ page, st, signIn, back }) => {
+        let r = await see(page, signIn, st, DB_OK);
+        assert.deepEqual([r.menu, r.look, r.banner, r.over], ['24 % used', '', null, 0]); assert.match(r.page, /Commands in January 2030.*120,000 \/ 500,000/s); assert.match(r.words, /About 9,500 a day.*about 290,000 at the end of the month: enough/); assert.doesNotMatch(r.page, /Counted since/);
+        r = await see(page, signIn, st, { ...DB_OK, since: 3, per_day: 30000, forecast: 660000, full_on: '2030-01-25' });
+        assert.deepEqual([r.look, r.red], ['part', false], 'still a quarter used, but it will not last'); assert.match(r.banner, /limit is reached on 25 January/); assert.match(r.page, /Counted since 3 January/);
+        await back('menu'); assert.equal(await page.isVisible('#dbBanner'), true, 'the warning stays in sight');
+        r = await see(page, signIn, st, { ...DB_OK, total: 465000, percentage: 93 }); assert.deepEqual([r.menu, r.look, r.red], ['93 % used', 'bad', true]);
+        r = await see(page, signIn, st, { ...DB_OK, total: 0, percentage: 0, since: null, per_day: null, forecast: null }); assert.deepEqual([r.menu, r.banner, r.words], ['No count yet', null, 'A forecast comes after the first complete day.']);
+        st.fail = ['list', 'report_list', 'control_state']; r = await see(page, signIn, st, { month: '2030-01', limit: 500000, full: true, back: '2030-02-01' });
+        assert.deepEqual([r.menu, r.red, r.over], ['LIMIT REACHED', true, 0]); assert.match(r.banner, /500,000 commands are used up.*works again on 1 February, 00:00 UTC/s);
     });
 });
 
@@ -8181,6 +8197,7 @@ test('5.54.0 swipe feel: Snappy (pager) moves the next tab with the finger; a sh
         mid = await swipe(page, 350, 60, 8, 16);
         assert.equal(mid.tf, '', 'nothing moves with Reduce Motion'); assert.equal(mid.nb, null);
         await page.waitForTimeout(300);
+        await page.waitForFunction(() => { const e = document.getElementById('tab-atc'); return e.classList.contains('active') && getComputedStyle(e).opacity === '1'; }, null, { timeout: 5000 });   // the fade takes 250 ms, longer on a slow machine; a page that stays invisible fails here
         s = await st(page);
         assert.equal(s.id, 'tab-atc'); assert.equal(s.op, '1');
         assert.deepEqual(errors, []);

@@ -728,6 +728,8 @@
 
     <!-- GitHub token renewal reminder (5.31.0) -->
     <div id="tokenBanner" class="tok-banner" hidden></div>
+    <!-- Database: this month's commands run out (5.72.0) -->
+    <div id="dbBanner" class="tok-banner" hidden></div>
 
     <div class="shell">
       <!-- Menu (5.70.0): buildMenu() fills it from PAGES. On a phone it is the first screen, from 760 px on it stays beside the page -->
@@ -952,6 +954,7 @@
 
         <!-- ═══ System ═══ -->
         <div id="tabStats" hidden><div id="statsContent"><div class="empty">Loading…</div></div></div>
+        <div id="tabDb" hidden><div id="dbContent"><div class="empty">Loading…</div></div></div>
         <div id="tabEvents" hidden><div id="eventsContent"><div class="empty">Loading…</div></div></div>
         <div id="tabMaint" hidden>
           <div class="card">
@@ -1098,6 +1101,9 @@ const PAGES = [
   { id: 'stats', icon: '📊', name: 'API usage', perms: ['stats'], words: 'avwx calls keys limit quota requests today stats',
     note: 'AVWX calls today, for each key. The count starts again at midnight UTC.',
     state: () => { const a = window._statsData && window._statsData.aggregate, p = a && a.percentage; return a && [`${p} % used`, p >= 90 ? 'bad' : p >= 70 ? 'part' : '']; }, load: () => loadFreshStats(), quick: () => {} },
+  { id: 'db', icon: '🗄️', name: 'Database', perms: ['stats'], words: 'upstash redis commands month limit quota storage full refuses 500000',
+    note: 'How many of this month’s database commands are used, and whether they will last until the end of the month.',
+    state: () => _db && (_db.full ? ['LIMIT REACHED', 'bad pill'] : _db.since === null ? ['No count yet'] : [`${_db.percentage} % used`, { urgent: 'bad', warn: 'part' }[dbLevel(_db)] || '']), load: () => loadDb() },
   { id: 'events', icon: '⚡', name: 'Event log', perms: ['stats'], words: 'errors timeout slow rotation exhausted anomaly api',
     note: 'Errors, slow answers and key changes of the weather source: the last 100 events of the past 48 hours.',
     state: () => { const n = _events && _events.filter(e => /^(timeout|error|exhausted)$/.test(e.type)).length; return _events && (n ? [count(n, 'problem'), 'part'] : ['No problems']); }, load: () => loadEvents() },
@@ -1235,6 +1241,45 @@ async function loadFreshStats() {
   } catch(e) {
     el.innerHTML = `<div class="empty">⚠️ Failed to load stats</div>`;
   }
+}
+
+// ── Database: commands of this month (5.72.0) ─────────────────────────────
+// The app counts them itself (dbCounted in api/api-stats.js). Orange from 70 %, or when they will not last at the present pace; red from 90 %.
+let _db = null;
+const dbLevel = d => d.full || d.percentage >= 90 ? 'urgent' : d.percentage >= 70 || d.forecast > d.limit ? 'warn' : null;
+const dbDay = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const DB_FULL = 'Until then the weather comes from the AWC for people who are signed in. Signing in on a new device, settings sync, reports and most of this console do not work.';
+async function loadDb() {
+  const el = document.getElementById('dbContent');
+  if (!_db) el.innerHTML = `<div class="empty">⏳ Loading…</div>`;
+  try {
+    const res = await fetch('/api/api-stats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: _password, admin_name: _adminName, action: 'database' }) });
+    const data = await res.json();
+    if (!res.ok || !data.database) throw new Error(data.error || `Server error (${res.status})`);
+    _db = data.database; renderDb(_db); paintMenu();
+  } catch (e) { el.innerHTML = `<div class="empty">⚠️ ${esc(e.message || 'Network error')}</div>`; }
+}
+function renderDb(d) {
+  const n = x => Number(x).toLocaleString('en-US'), level = dbLevel(d), color = { urgent: 'var(--danger)', warn: 'var(--warn)' }[level] || 'var(--success)', banner = document.getElementById('dbBanner');
+  let words, short;
+  if (d.full) { short = `The database refuses: this month’s ${n(d.limit)} commands are used up.`; words = `It works again on ${dbDay(d.back)}, 00:00 UTC. ${DB_FULL}`; }
+  else {
+    short = `${d.percentage} % of this month’s database commands are used.`;
+    words = d.per_day === null ? 'A forecast comes after the first complete day.'
+      : d.full_on ? `About ${n(d.per_day)} a day lately. At this pace the limit is reached on ${dbDay(d.full_on)}.`
+      : `About ${n(d.per_day)} a day lately. At this pace it will be about ${n(d.forecast)} at the end of the month${d.forecast > d.limit ? '' : ': enough'}.`;
+  }
+  banner.hidden = !level; banner.className = 'tok-banner ' + (level === 'urgent' ? 'tok-urgent' : 'tok-warn');
+  banner.innerHTML = level ? `🗄️ ${short} ${words}` : '';
+  document.getElementById('dbContent').innerHTML = `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Commands in ${new Date(d.month + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })} (UTC)</div>
+      ${d.full ? `<div style="font-size:20px;font-weight:900;color:${color};">Limit reached</div>` : `<div style="font-size:32px;font-weight:900;margin-bottom:4px;">${n(d.total)} <span style="font-size:16px;color:var(--sub);font-weight:400;">/ ${n(d.limit)}</span></div>
+      <div style="font-size:12px;color:${color};">${d.percentage} % used</div>
+      <div class="progress-wrap"><div class="progress-bar" style="width:${Math.min(100, d.percentage)}%;background:${color};"></div></div>`}
+      <div id="dbWords" style="font-size:13px;line-height:1.5;margin-top:12px;">${words}</div>
+    </div>
+    <div class="u-note">${d.since > 1 ? `Counted since ${dbDay(`${d.month}-${String(d.since).padStart(2, '0')}`)}; what was used before that is not in the number. ` : ''}The app estimates this number from a sample of its own commands. Upstash’s console has the exact one. ${d.full ? '' : `At the limit the database refuses everything until the 1st of the next month. ${DB_FULL.replace('Until then the', 'The')}`}</div>`;
 }
 
 // ── Events log ────────────────────────────────────────────────────────────

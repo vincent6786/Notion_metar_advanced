@@ -1,9 +1,10 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 // How long cloud settings persist without activity (1 year rolling TTL)
 const SETTINGS_TTL    = 365 * 24 * 60 * 60;

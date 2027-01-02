@@ -1,10 +1,54 @@
 import { Redis } from '@upstash/redis';
 import crypto from 'crypto';
 
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
+
+// ── Database commands this month (shown in admin → Database) ─────────────────────────────────────────
+// Upstash's free plan stops at 500,000 commands a month. It tells that number only to its own console, so the app counts for itself: every
+// handler wraps its client in dbCounted(). About one command in 50, picked by chance, adds 50 to the hash efb:db:<YYYY-MM> (one field for each
+// UTC day). That costs 2 % more commands and is right to about 1 % at 500,000, with nothing to remember between two requests.
+// DB_COUNT_EVERY changes the 50 (0 = do not count); DB_MONTHLY_LIMIT the limit.
+export function dbCounted(client) {
+    const http = client && client.client;
+    if (!http || typeof http.request !== 'function') { console.warn('[DbCount] unknown Redis client: commands are not counted'); return client; }
+    const send = http.request.bind(http);
+    http.request = req => {
+        const b = req && req.body, n = Array.isArray(b) && Array.isArray(b[0]) ? b.length : 1;   // a pipeline is billed for each command in it
+        return Promise.all([send(req), dbNote(send, n)]).then(r => r[0]);
+    };
+    return client;
+}
+async function dbNote(send, n) {
+    const every = parseInt(process.env.DB_COUNT_EVERY || '50', 10);
+    const hits = every > 0 ? Math.floor(n / every + Math.random()) : 0;
+    if (!hits) return;
+    const now = new Date().toISOString(), key = `efb:db:${now.slice(0, 7)}`, add = hits * every + 1;   // + 1: this command itself
+    try {
+        const r = await send({ body: ['hincrby', key, now.slice(8, 10), add] });
+        if (Number(r && r.result) === add) await send({ body: ['expire', key, 100 * 86400] });   // first count of a day
+    } catch (e) { /* a missing count must not fail a request */ }
+}
+// → { month, limit, total, percentage, since, per_day, forecast, full_on } from the hash { '03': 5200, … }.
+// per_day = average of the last complete days (7 at most; the day the counting began is not complete, unless it is the 1st).
+function dbMonth(raw, now = new Date()) {
+    const limit = parseInt(process.env.DB_MONTHLY_LIMIT || '500000', 10) || 500000, month = now.toISOString().slice(0, 7);
+    const day = {}; Object.entries(raw && typeof raw === 'object' ? raw : {}).forEach(([d, v]) => { const k = parseInt(d, 10); if (k >= 1 && k <= 31) day[k] = parseInt(v, 10) || 0; });
+    const counted = Object.keys(day).map(Number), total = counted.reduce((s, d) => s + day[d], 0), since = counted.length ? Math.min(...counted) : null;
+    const today = now.getUTCDate(), last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+    const from = since === null ? today : Math.max(since === 1 ? 1 : since + 1, today - 7);
+    let per_day = null, forecast = null, full_on = null;
+    if (from < today) {
+        let sum = 0; for (let d = from; d < today; d++) sum += day[d] || 0;
+        per_day = Math.round(sum / (today - from));
+        const gone = today - 1 + (now.getUTCHours() * 60 + now.getUTCMinutes()) / 1440;   // days of this month that are over
+        forecast = Math.round(total + per_day * (last - gone));
+        if (forecast > limit && total < limit) full_on = `${month}-${String(Math.min(last, Math.floor(gone + (limit - total) / per_day) + 1)).padStart(2, '0')}`;
+    }
+    return { month, limit, total, percentage: Math.round(total / limit * 100), since, per_day, forecast, full_on };
+}
 
 const DAILY_LIMIT    = parseInt(process.env.AVWX_DAILY_LIMIT || '4000', 10);
 const ADMIN_PASSWORD = process.env.API_ADMIN_PASSWORD;
@@ -109,6 +153,19 @@ export default async function handler(req, res) {
     }
     if (!who.perms.includes('stats')) return res.status(403).json({ error: 'Your admin account does not have permission for this' });
 
+    // ── Database: commands used this month, and where that leads ──────────
+    if (action === 'database') {
+        const now = new Date();
+        try {
+            return res.json({ database: dbMonth(await kv.hgetall(`efb:db:${now.toISOString().slice(0, 7)}`), now) });
+        } catch (error) {
+            console.error('[API Stats] Database count error:', error.message);
+            if (!/max requests limit/i.test(error.message)) return res.status(500).json({ error: 'The database does not answer' });
+            const { month, limit } = dbMonth(null, now), back = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+            return res.json({ database: { month, limit, full: true, back } });   // Upstash refuses every command until the 1st
+        }
+    }
+
     // ── Events: return recent API anomaly log from Redis ──────────────────
     if (action === 'events') {
         try {
@@ -129,11 +186,9 @@ export default async function handler(req, res) {
             .filter(k => /^AVWX_KEY_[1-9]$/.test(k) && process.env[k])
             .length;
 
-        const usages = await Promise.all(
-            Array.from({ length: keyCount }, (_, i) =>
-                kv.get(`avwx:usage:${today}:key${i + 1}`).then(v => parseInt(v, 10) || 0)
-            )
-        );
+        // One MGET is one command, however many keys it reads
+        const num = v => parseInt(v, 10) || 0;
+        const usages = keyCount ? (await kv.mget(...Array.from({ length: keyCount }, (_, i) => `avwx:usage:${today}:key${i + 1}`))).map(num) : [];
 
         const keys = usages.map((u, i) => ({
             id:         i + 1,
@@ -150,9 +205,7 @@ export default async function handler(req, res) {
         let usersAvwx = 0;
         try {
             const codes = (await kv.smembers('efb:users:_registry')) || [];
-            const vals = await Promise.all(codes.map(c =>
-                kv.get(`efb:users:${c}:avwx:${today}`).then(v => parseInt(v, 10) || 0).catch(() => 0)));
-            usersAvwx = vals.reduce((a, b) => a + b, 0);
+            if (codes.length) usersAvwx = (await kv.mget(...codes.map(c => `efb:users:${c}:avwx:${today}`))).map(num).reduce((a, b) => a + b, 0);
         } catch (e) { console.error('[API Stats] users avwx sum failed:', e.message); }
 
         return res.json({

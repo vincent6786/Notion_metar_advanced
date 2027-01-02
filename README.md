@@ -91,6 +91,8 @@ Access, admin and reports
 - Back end: serverless functions in `api/`, deployed on Vercel.
 - Storage: Upstash Redis (via `@upstash/redis`) for response caching, rate limits, cloud settings, access codes, reports and admin configuration.
   - When it refuses (the free plan stops at 500,000 commands a month until the first of the next month) or is down, people who are signed in still get weather: from the AWC, without the shared copies. Signing in on a new device, settings sync, reports and the admin page wait until it is back; settings changed meanwhile stay on the device and are sent then.
+  - Admin → Database shows how many commands this month has used, the pace of the last days and the day the limit would be reached. It warns from 70 %, or as soon as the pace is too high. The app counts for itself, because Upstash tells that number only to its own console: every handler wraps its client in `dbCounted()` (`api/api-stats.js`), and about one command in 50, picked by chance, adds 50 to the hash `efb:db:<YYYY-MM>` (a field for each UTC day, kept 100 days). That is an estimate, right to about 1 % at 500,000. A new handler must wrap its client too, or its commands are missing from the count.
+  - Upstash bills every command in a pipeline, but one `MGET` only once, however many keys it reads.
 - External data sources, as used in `api/`:
   - AVWX (avwx.rest): METAR, TAF, NOTAM and station data, with several API keys rotated and a daily limit
   - aviationweather.gov (AWC): METAR / TAF for users set to the AWC data source, and past observations for the 24H trend
@@ -134,6 +136,8 @@ Set these in the Vercel project settings (Settings, Environment Variables). Name
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis connection |
 | `AVWX_KEY_1` to `AVWX_KEY_9` | AVWX API keys, rotated by the weather API |
 | `AVWX_DAILY_LIMIT` | Daily call limit per AVWX key |
+| `DB_MONTHLY_LIMIT` | Optional. Database commands a month that admin → Database measures against (default 500000, Upstash's free plan) |
+| `DB_COUNT_EVERY` | Optional. One database command in this many is counted (default 50; 0 = do not count) |
 | `ACCESS_GATE_ENABLED` | Set to `true` to require a valid access code |
 | `ACCESS_HOURLY_LIMIT` | Hourly request limit per access code |
 | `IP_HOURLY_LIMIT` | Hourly request limit per IP address |

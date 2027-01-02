@@ -1,12 +1,13 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 
 // Past METAR observations (last ~7 h) for the 24H trend chart. aviationweather.gov
 // sends no CORS header, so the browser can't call it directly. Costs no AVWX call
 // and does not count against the hourly limit. Cached in Redis for 10 minutes.
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 const TTL = 600;
 const WIND7_TTL = 6 * 3600;   // ?span=7d: 7 days of winds only, for the most-used runway (5.32.0)

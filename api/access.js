@@ -1,10 +1,11 @@
 import { Redis } from '@upstash/redis';
+import { dbCounted } from './api-stats.js';
 import crypto from 'crypto';
 
-const kv = new Redis({
+const kv = dbCounted(new Redis({
     url: process.env.KV_REST_API_URL,
     token: process.env.KV_REST_API_TOKEN,
-});
+}));
 
 const ADMIN_PASSWORD = process.env.API_ADMIN_PASSWORD;
 
@@ -1074,20 +1075,11 @@ export default async function handler(req, res) {
 
             const today = getTodayKey();
             const hourKey = getHourKey();
-            let seenAll = [];
-            try { seenAll = await kv.mget(...codes.map(c => `efb:users:${c}:seen`)); } catch (e) {}
-            const seenOf = {}; codes.forEach((c, i) => { const v = seenAll && seenAll[i]; if (v && typeof v === 'object') seenOf[c] = v; });
-            // Use allSettled so one corrupt record doesn't break the whole list
-            const settled = await Promise.allSettled(codes.map(async (c) => {
-                const user = await kv.get(`efb:users:${c}`);
-                const [calls, cached, avwx, awc, blocked, hourUsed] = await Promise.all([
-                    kv.get(`efb:users:${c}:calls:${today}`),
-                    kv.get(`efb:users:${c}:cached:${today}`),
-                    kv.get(`efb:users:${c}:avwx:${today}`),
-                    kv.get(`efb:users:${c}:awc:${today}`),
-                    kv.get(`efb:users:${c}:blocked:${today}`),
-                    kv.get(`efb:ratelimit:user:${c}:${hourKey}`),
-                ]);
+            // One MGET for everybody: one database command, where seven reads for each person were 140 with 20 people. A damaged record comes back as null.
+            const at = [c => `efb:users:${c}`, c => `efb:users:${c}:seen`, ...['calls', 'cached', 'avwx', 'awc', 'blocked'].map(f => c => `efb:users:${c}:${f}:${today}`), c => `efb:ratelimit:user:${c}:${hourKey}`];
+            const all = await kv.mget(...codes.flatMap(c => at.map(key => key(c))));
+            const users = codes.map((c, i) => {
+                const [user, seen, calls, cached, avwx, awc, blocked, hourUsed] = all.slice(i * at.length, (i + 1) * at.length);
                 const userObj = (user && typeof user === 'object') ? user : {};
                 const callsNum = parseInt(calls ?? 0, 10) || 0;
                 // Spread userObj first so stored fields can't overwrite the
@@ -1103,14 +1095,12 @@ export default async function handler(req, res) {
                     data_source: userObj.data_source === 'awc' ? 'awc' : 'avwx',
                     blocked_today: num(blocked),
                     used_this_hour: num(hourUsed),
-                    seen: seenOf[c] || null,
+                    seen: seen && typeof seen === 'object' ? seen : null,
                     hourly_limit: (Number.isInteger(hl) && hl > 0) ? hl : null,
                     code: String(c),
                 };
-            }));
-            const users = settled
-                .filter(r => r.status === 'fulfilled' && r.value && r.value.name)
-                .map(r => r.value)
+            })
+                .filter(u => u.name)
                 .sort((a,b) => a.code.localeCompare(b.code));
             return res.json({ users, default_hourly_limit: ACCESS_HOURLY_LIMIT });
         } catch (error) {
